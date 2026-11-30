@@ -87,7 +87,7 @@ cc -O2 -std=c11 -Wall -Wextra -Wpedantic \
 
 **Current outcome:** an independent Python arithmetic model of the exact base-2^64 packing/unpacking rule passed 648 checks (18×18 input-shape pairs, each with random coefficients and all-(p-1) boundary coefficients). This validates the no-carry mathematics for this bounded case. The committed C harness has not yet been compiled against x-cruncher in this environment, so the actual C-to-C API integration remains unverified.
 
-**Next gate:** compile and run the committed harness against the current x-cruncher checkout, then use sanitizer builds. Only after that should we widen coefficient slots beyond 64 bits to support longer polynomials.
+**Next gate:** a GitHub Actions workflow now checks out both repositories, compiles the committed harness against the current x-cruncher `main` source with AddressSanitizer and UndefinedBehaviorSanitizer, and runs the complete bounded test matrix. The workflow has been committed, but no run result is available yet. Only after a successful C-to-C run should we widen coefficient slots beyond 64 bits to support longer polynomials.
 
 ## Research guardrails
 
