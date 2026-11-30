@@ -55,7 +55,7 @@ The NTT results are compared coefficient-for-coefficient against schoolbook mult
 Local verification on the development machine:
 - Polynomial length 256: schoolbook and NTT agree; 5 independent coefficient probes pass; middle-window extraction passes.
 - Polynomial length 1024: same checks pass.
-- Matrix 128x128 over F_998244353: independent loop-order comparison passes.\n- Primal packing oracle: 256 parameter configurations × 25 randomized trials = 6,400 randomized cases pass.\n- C primal implementation: an equivalent build was compiled with AddressSanitizer and UndefinedBehaviorSanitizer; 256 parameter configurations pass without sanitizer findings.
+- Matrix 128x128 over F_998244353: independent loop-order comparison passes.\n- Primal packing oracle: 256 parameter configurations × 25 randomized trials = 6,400 randomized cases pass (recorded local result; the expanded CI reruns the committed script).\n- x-cruncher C-to-C bridge: GitHub Actions run [46522837073](https://github.com/santhoshsathish94/clover-framework/actions/runs/46522837073) passed. It checked out Clover and x-cruncher, compiled the committed bridge with AddressSanitizer and UndefinedBehaviorSanitizer, and passed 324 input-shape pairs × 2 coefficient classes.\n- The exact committed primal C harness and independent Python oracle are now included in the expanded CI workflow; their new run is pending.
 
 Observed timings are local kernel measurements only, not a 9/4 exponent result and not a comparison against an optimized BLAS.
 
@@ -85,9 +85,9 @@ cc -O2 -std=c11 -Wall -Wextra -Wpedantic \
 ./mm94_xc_pack
 ```
 
-**Current outcome:** an independent Python arithmetic model of the exact base-2^64 packing/unpacking rule passed 648 checks (18×18 input-shape pairs, each with random coefficients and all-(p-1) boundary coefficients). This validates the no-carry mathematics for this bounded case. The committed C harness has not yet been compiled against x-cruncher in this environment, so the actual C-to-C API integration remains unverified.
+**Current outcome:** the committed C harness was compiled against x-cruncher's `main` source on GitHub Actions with AddressSanitizer and UndefinedBehaviorSanitizer. Run [46522837073](https://github.com/santhoshsathish94/clover-framework/actions/runs/46522837073) passed all 324 shape pairs × 2 input classes (random and all-(p−1) boundary coefficients). This verifies the bounded C-to-C API integration and the no-carry mapping for this test domain; it does not establish a general polynomial backend.
 
-**Next gate:** a GitHub Actions workflow now checks out both repositories, compiles the committed harness against the current x-cruncher `main` source with AddressSanitizer and UndefinedBehaviorSanitizer, and runs the complete bounded test matrix. The workflow has been committed, but no run result is available yet. Only after a successful C-to-C run should we widen coefficient slots beyond 64 bits to support longer polynomials.
+**Next gate:** broaden coefficient packing beyond one 64-bit limb per coefficient only after deriving and testing a multi-limb carry strategy. The expanded workflow also tests the committed primal C implementation and independent Python oracle; do not treat that broader run as passed until its result is inspected.
 
 ## Research guardrails
 
