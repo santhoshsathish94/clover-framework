@@ -46,8 +46,10 @@ static int packed_mul(const uint32_t *a, size_t na,
                       const uint32_t *b, size_t nb, uint32_t *out) {
     if (na == 0 || nb == 0) return 0;
     size_t overlap = na < nb ? na : nb;
-    if ((uint64_t)overlap * (MOD - 1) * (MOD - 1) >= UINT64_MAX)
-        return 0; /* strict no-carry bound */
+    const uint64_t per_term = (MOD - 1) * (MOD - 1);
+    if (overlap > UINT64_MAX / per_term) return 0;
+    const uint64_t coefficient_bound = (uint64_t)overlap * per_term;
+    if (coefficient_bound == UINT64_MAX) return 0; /* require < 2^64 */
     uint64_t *aa = (uint64_t *)calloc(na, sizeof(uint64_t));
     uint64_t *bb = (uint64_t *)calloc(nb, sizeof(uint64_t));
     uint64_t *cc = (uint64_t *)calloc(na + nb, sizeof(uint64_t));
@@ -58,7 +60,7 @@ static int packed_mul(const uint32_t *a, size_t na,
     if (rc == XC_OK) {
         for (size_t k = 0; k < na + nb - 1; ++k) {
             /* No carry can enter this limb under the bound above. */
-            if (cc[k] > overlap * (MOD - 1) * (MOD - 1)) {
+            if (cc[k] > coefficient_bound) {
                 rc = XC_ERR_RANGE;
                 break;
             }
