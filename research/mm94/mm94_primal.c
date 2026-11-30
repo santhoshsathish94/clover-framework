@@ -27,15 +27,14 @@ static int run_case(size_t a,size_t b,size_t c,size_t t){
  u32*Qblocks=calloc(c*t,sizeof(u32));
  memcpy(Qblocks,Q,s*sizeof(u32));
  for(size_t j=0;j<c;j++){
-   u32*E=calloc(src_len,sizeof(u32)),*w0=calloc(wlen,sizeof(u32)),*w1=calloc(wlen,sizeof(u32));
-   for(size_t k=0;k<b;k++)E[k]=Ps[j][k];
-   for(size_t k=0;k<b;k++)E[k+t]=sub(E[k+t],Ps[j+1][k]);
-   for(size_t k=0;k<t;k++)E[b+k]=add(E[b+k],Qblocks[j*t+k]); /* epsilon coefficient */
-   conv(A,a,E,src_len,w0);
-   /* epsilon lane is A * z^b Q^(j), represented by shifted convolution */
+   u32*E0=calloc(src_len,sizeof(u32)),*w0=calloc(wlen,sizeof(u32)),*w1=calloc(a+t-1,sizeof(u32));
+   for(size_t k=0;k<b;k++)E0[k]=Ps[j][k];
+   for(size_t k=0;k<b;k++)E0[k+t]=sub(E0[k+t],Ps[j+1][k]);
+   conv(A,a,E0,src_len,w0);
+   /* Separate epsilon lane: A * z^b Q^(j). */
    u32*qb=calloc(t,sizeof(u32));memcpy(qb,Qblocks+j*t,t*sizeof(u32));conv(A,a,qb,t,w1);
-   Ws[j]=calloc(2*wlen,sizeof(u32));memcpy(Ws[j],w0,wlen*sizeof(u32));memcpy(Ws[j]+wlen,w1,(a+t-1)*sizeof(u32));
-   free(E);free(w0);free(w1);free(qb);
+   Ws[j]=calloc(wlen+(a+t-1),sizeof(u32));memcpy(Ws[j],w0,wlen*sizeof(u32));memcpy(Ws[j]+wlen,w1,(a+t-1)*sizeof(u32));
+   free(E0);free(w0);free(w1);free(qb);
  }
  /* Decode the telescoping sum W = sum z^(t*j) W_j in two epsilon lanes. */
  u32*W0=calloc(total,sizeof(u32)),*W1=calloc(total,sizeof(u32));
@@ -47,12 +46,15 @@ static int run_case(size_t a,size_t b,size_t c,size_t t){
  if(memcmp(recovered,want[0],s*sizeof(u32)))ok=0;
  for(size_t j=0;j<c;j++){
    u32*wj=Ws[j];
+   u32*next=calloc(a+b-1,sizeof(u32));
+   /* Wj[k+t] = APj[k+t] - AP(j+1)[k]. */
    for(size_t k=0;k<a+b-1;k++){
-     u32 lhs=k<wlen?wj[k]:0;
-     /* wj = APj - z^t AP(j+1) in epsilon^0 lane */
-     u32 diff=sub(recovered[k],lhs);
-     if(k>=t) recovered[k-t]=diff;
+     size_t pos=k+t;
+     u32 lhs=pos<a+b-1?recovered[pos]:0;
+     u32 rhs=pos<wlen?wj[pos]:0;
+     next[k]=sub(lhs,rhs);
    }
+   memcpy(recovered,next,(a+b-1)*sizeof(u32));free(next);
    if(memcmp(recovered,want[j+1],(a+b-1)*sizeof(u32)))ok=0;
  }
  /* Middle product: epsilon lane in W at s..s+b-1, shifted back. */
