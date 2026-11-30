@@ -42,6 +42,20 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: ./mm94_primal_san
 
+      - name: Compile matrix-valued primal harness with ASan and UBSan
+        working-directory: clover-framework
+        run: |
+          cc -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            research/mm94/mm94_matrix_primal.c -o mm94_matrix_primal_san
+
+      - name: Run 10 matrix-level packing cycles
+        working-directory: clover-framework
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ./mm94_matrix_primal_san
+
       - name: Run independent Python primal oracle
         working-directory: clover-framework
         run: python3 research/mm94/test_primal.py
