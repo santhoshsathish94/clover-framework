@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
         n = (size_t)x;
     }
     const u128 bound = (u128)n * (MOD-1) * (MOD-1);
-    if (bound >= (((u128)1) << 128)) {
+    if ((u128)n > (~(u128)0) / ((u128)(MOD-1) * (MOD-1))) {
         fprintf(stderr, "128-bit slot bound exceeded\n");
         return 3;
     }
@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
     /* Independent polynomial identity checks at 16 deterministic field points. */
     for (unsigned q=0; q<16; ++q) {
         uint64_t x = (next_u64() % (MOD-1)) + 1;
-        uint64_t lhs = 1, rhs;
+        uint64_t rhs;
         uint64_t pa = eval_mod(av,n,x), pb = eval_mod(bv,n,x);
         rhs = (uint64_t)((u128)pa * pb % MOD);
         uint64_t powx = 1, got = 0;
@@ -116,7 +116,6 @@ int main(int argc, char **argv) {
             got = (uint64_t)(((u128)got + (u128)slot_mod(out,k)*powx) % MOD);
             powx = (uint64_t)((u128)powx*x % MOD);
         }
-        (void)lhs;
         if (got != rhs) {
             fprintf(stderr, "field evaluation mismatch at point %u\n", q);
             free(a); free(b); free(out); free(av); free(bv);
