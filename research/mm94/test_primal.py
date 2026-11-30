@@ -7,9 +7,6 @@ multiplication algorithm. It checks the telescoping decoder over F_998244353.
 import random
 
 MOD = 998244353
-random.seed(0x94C10)
-
-
 def mul(a, b):
     out = [0] * (len(a) + len(b) - 1)
     for i, x in enumerate(a):
@@ -64,12 +61,22 @@ def check_case(a, b, c, t, trials=100):
 
 
 if __name__ == "__main__":
-    count = 0
-    for a in range(1, 9):
-        for b in range(1, 9):
-            for t in range(1, 5):
-                c = (a + 2 * b - 1 + t - 1) // t
-                case = (a, b, c, t)
-                check_case(*case, trials=25)
-                count += 1
-    print(f"primal packing parameter sweep: PASS ({count} configurations, 25 randomized trials each)")
+    cycles = 10
+    configs_per_cycle = 0
+    for cycle in range(cycles):
+        # Distinct deterministic seeds make each cycle reproducible and
+        # broaden coverage beyond repeatedly replaying one random stream.
+        random.seed(0x94C10 + cycle * 0x10001)
+        count = 0
+        for a in range(1, 9):
+            for b in range(1, 9):
+                for t in range(1, 5):
+                    c = (a + 2 * b - 1 + t - 1) // t
+                    check_case(a, b, c, t, trials=25)
+                    count += 1
+        configs_per_cycle = count
+        print(f"cycle {cycle + 1}/{cycles}: PASS ({count} configurations, 25 trials each)")
+    print(
+        f"primal packing oracle: PASS ({cycles} cycles, "
+        f"{cycles * configs_per_cycle * 25:,} randomized cases)"
+    )
