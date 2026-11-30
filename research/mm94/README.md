@@ -74,7 +74,7 @@ Do not proceed to multivariate packing until the univariate encoder/decoder pass
 \min(n_a,n_b)(p-1)^2 < 2^{64},\qquad p=998244353.
 ]
 
-For this field the maximum safe overlap is 18 coefficients. The prototype therefore deliberately caps each tested input length at 18; it is not a general-length polynomial backend. The resulting integer limbs are reduced modulo (p), and the output is compared against MM94's schoolbook field multiplication.
+For this field the maximum safe overlap is 18 coefficients. The prototype therefore deliberately caps each tested input length at 18; it is not a general-length polynomial backend. The resulting integer limbs are reduced modulo \\(p\\), and the output is compared against MM94's schoolbook field multiplication.
 
 Build from a workspace where `clover-framework` and `x-cruncher` are sibling directories:
 
@@ -85,7 +85,7 @@ cc -O2 -std=c11 -Wall -Wextra -Wpedantic \
 ./mm94_xc_pack
 ```
 
-**Current outcome:** an independent Python arithmetic model of the exact base-(2^{64}) packing/unpacking rule passed 648 checks (18×18 input-shape pairs, each with random coefficients and all-((p-1)) boundary coefficients). This validates the no-carry mathematics for this bounded case. The committed C harness has not yet been compiled against x-cruncher in this environment, so the actual C-to-C API integration remains unverified.
+**Current outcome:** an independent Python arithmetic model of the exact base-2^64 packing/unpacking rule passed 648 checks (18×18 input-shape pairs, each with random coefficients and all-(p-1) boundary coefficients). This validates the no-carry mathematics for this bounded case. The committed C harness has not yet been compiled against x-cruncher in this environment, so the actual C-to-C API integration remains unverified.
 
 **Next gate:** compile and run the committed harness against the current x-cruncher checkout, then use sanitizer builds. Only after that should we widen coefficient slots beyond 64 bits to support longer polynomials.
 
