@@ -96,3 +96,16 @@ cc -O2 -std=c11 -Wall -Wextra -Wpedantic \
 - The NTT is only a polynomial multiplication backend; it does not create the 9/4 saving by itself.
 - The November 24 lower-bound paper must not be presented as the algorithm construction.
 - Any later finite-field implementation must document characteristic and coefficient-field requirements of the identity before claiming it faithfully instantiates the integer/characteristic-zero construction.
+
+
+## Large polynomial-block bridge (new, validation pending)
+
+The earlier 64-bit-slot bridge was intentionally bounded to 18 overlapping terms. It is not the right scaling path for MM94 coefficients. The new `mm94_xc_block.c` encodes each coefficient of `F_998244353` in a 128-bit radix slot (two little-endian `uint64_t` limbs). For a block of (n) coefficients, every raw convolution coefficient is bounded by
+
+[
+n(998244352)^2.
+]
+
+When this is below (2^{128}), the exact integer product has no carries between coefficient slots. Each output coefficient can then be recovered from two limbs and reduced modulo the field prime. The harness checks small blocks against a direct exact convolution and large blocks with independent polynomial evaluations at 16 deterministic field points.
+
+The new CI target is a 1,000,000-coefficient block (2,000,000 input limbs per operand after trimming the final zero high limb). This is a substantial scale-up from the 18-term bridge and exercises x-cruncher's real multiplication engine. It is still a block-convolution primitive, not a 100M-coefficient polynomial product or the full MM94 matrix multiplication. CI is the first correctness gate; performance on the Ryzen 9 7950X3D / EPYC test machines must be measured separately with the reproducibility harness before making speed claims.
