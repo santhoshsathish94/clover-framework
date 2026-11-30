@@ -61,3 +61,19 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: ./mm94_xc_pack_san
+
+      - name: Compile large polynomial-block harness with ASan and UBSan
+        working-directory: clover-framework
+        run: |
+          cc -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            -fopenmp -pthread -I../x-cruncher/include \
+            research/mm94/mm94_xc_block.c ../x-cruncher/src/xcruncher.c \
+            -lm -o mm94_xc_block_san
+
+      - name: Run 1M-coefficient exact polynomial-block convolution
+        working-directory: clover-framework
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ./mm94_xc_block_san 1000000
