@@ -29,15 +29,6 @@ static uint64_t next_u64(void) {
     rng_state = x;
     return x;
 }
-static uint64_t mod_pow(uint64_t a, uint64_t e) {
-    uint64_t r = 1;
-    while (e) {
-        if (e & 1) r = (uint64_t)((u128)r * a % MOD);
-        a = (uint64_t)((u128)a * a % MOD);
-        e >>= 1;
-    }
-    return r;
-}
 static uint64_t eval_mod(const uint64_t *v, size_t n, uint64_t x) {
     uint64_t r = 0;
     for (size_t i = n; i-- > 0;)
@@ -96,7 +87,9 @@ int main(int argc, char **argv) {
         a[2*i] = av[i];
         b[2*i] = bv[i];
     }
-    int rc = xc_mul_u64(out, a, 2*n, b, 2*n);
+    /* Drop the final zero high limb; coefficients remain in radix 2^128 slots. */
+    const size_t packed_limbs = 2*n - 1;
+    int rc = xc_mul_u64(out, a, packed_limbs, b, packed_limbs);
     if (rc != XC_OK) {
         fprintf(stderr, "xc_mul_u64 failed: %d\n", rc);
         free(a); free(b); free(out); free(av); free(bv);
