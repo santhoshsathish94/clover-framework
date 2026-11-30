@@ -56,7 +56,7 @@ static int run_shape(size_t m,size_t k,size_t n,size_t a,size_t b,size_t t,size_
  for(size_t x=0;x<b;x++)if(!mat_eq(&mid.c[x],&AQ.c[a-1+x]))ok=0;
  printf("matrix packing M=%zuxK=%zuxN=%zu | a=%zu b=%zu c=%zu t=%zu | %zu packed matrix-poly products -> %zu full targets + middle | %s\n",m,k,n,a,b,c,t,c,c+2,ok?"PASS":"FAIL");
  poly_free(&A);poly_free(&Q);poly_free(&Qpad);poly_free(&W0);poly_free(&W1);poly_free(&rec);poly_free(&AQ);poly_free(&mid);
- for(size_t j=0;j<=c;j++){poly_free(&P[j]);poly_free(&want[j]);}for(size_t j=0;j<c;j++)poly_free(&W+j);
+ for(size_t j=0;j<=c;j++){poly_free(&P[j]);poly_free(&want[j]);}for(size_t j=0;j<c;j++)poly_free(&W[j]);
  free(P);free(want);free(W);return ok?0:1;
 }
 int main(void){int errors=0;for(size_t cycle=1;cycle<=10;cycle++){printf("MATRIX CYCLE %zu/10\n",cycle);errors|=run_shape(2+cycle,3+(cycle%5),2+(cycle%4),2,2,3,3);errors|=run_shape(8+cycle,7+(cycle%4),6+(cycle%3),3,2,4,3);errors|=run_shape(16+cycle,12+(cycle%5),10+(cycle%4),2,3,4,3);errors|=run_shape(5+(cycle%3),3+(cycle%4),4+(cycle%5),3,3,4,4);if(errors){fprintf(stderr,"matrix packing failed in cycle %zu\n",cycle);return 1;}}puts("10/10 matrix-level cycles PASS");return 0;}
