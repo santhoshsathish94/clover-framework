@@ -69,4 +69,4 @@ static int run_case(size_t a,size_t b,size_t c,size_t t){
  for(size_t j=0;j<=c;j++){free(Ps[j]);free(want[j]);}for(size_t j=0;j<c;j++)free(Ws[j]);
  free(Ps);free(Ws);free(want);return ok?0:1;
 }
-int main(void){int e=0;e|=run_case(3,2,4,2);e|=run_case(4,3,5,2);e|=run_case(5,2,4,2);e|=run_case(3,4,6,2);return e;}
+int main(void){int e=0;for(size_t a=1;a<=8;a++)for(size_t b=1;b<=8;b++)for(size_t t=1;t<=4;t++){size_t c=(a+2*b-1+t-1)/t;if(c<1)c=1;e|=run_case(a,b,c,t);}return e;}
