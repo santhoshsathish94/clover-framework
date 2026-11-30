@@ -55,13 +55,13 @@ The NTT results are compared coefficient-for-coefficient against schoolbook mult
 Local verification on the development machine:
 - Polynomial length 256: schoolbook and NTT agree; 5 independent coefficient probes pass; middle-window extraction passes.
 - Polynomial length 1024: same checks pass.
-- Matrix 128x128 over F_998244353: independent loop-order comparison passes.
+- Matrix 128x128 over F_998244353: independent loop-order comparison passes.\n- Primal packing oracle: 256 parameter configurations × 25 randomized trials = 6,400 randomized cases pass.\n- C primal implementation: an equivalent build was compiled with AddressSanitizer and UndefinedBehaviorSanitizer; 256 parameter configurations pass without sanitizer findings.
 
 Observed timings are local kernel measurements only, not a 9/4 exponent result and not a comparison against an optimized BLAS.
 
 ### 5. Growth
 
-Next gate: compile and execute `mm94_primal.c` with sanitizers, verify every recovered full-product coefficient and every middle-product coefficient across randomized inputs, boundary lengths and adversarial sparse inputs. Then implement the dual gadget. In parallel, resolve the Section 4.1 floor/ceiling issue before implementing the global recurrence.
+Next gate: run the committed C source itself under sanitizers and add sparse/boundary vectors. Then implement the dual gadget by applying the paper's role exchange \((23)\) to the verified packing maps, with coefficient-index reversal made explicit. Only then compose primal and dual packings in two variables. Resolve the Section 4.1 floor/ceiling issue before implementing the global recurrence.
 
 Do not proceed to multivariate packing until the univariate encoder/decoder passes. Do not claim a 9/4 algorithm until the fixed block identity is generated, independently verified, and recursively benchmarked.
 
