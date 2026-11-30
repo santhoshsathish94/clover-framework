@@ -54,7 +54,7 @@ static int run_shape(size_t m,size_t k,size_t n,size_t a,size_t b,size_t t,size_
  MPoly AQ=poly_new(a+s-1,m,n),mid=poly_new(b,m,n);poly_mul(&A,&Q,&AQ);
  for(size_t x=0;x<b;x++)for(size_t z=0;z<m*n;z++)mid.c[x].v[z]=W1.c[s+x].v[z];
  for(size_t x=0;x<b;x++)if(!mat_eq(&mid.c[x],&AQ.c[a-1+x]))ok=0;
- printf("matrix packing M=%zuxK=%zuxN=%zu | a=%zu b=%zu c=%zu t=%zu | %zu packed matrix-poly products -> %zu full targets + middle | %s\n",m,k,n,a,b,c,t,c,c+2,ok?"PASS":"FAIL");
+ printf("matrix packing M=%zuxK=%zuxN=%zu | a=%zu b=%zu c=%zu t=%zu | %zu packed dual-lane source products -> %zu full targets + middle | %s\n",m,k,n,a,b,c,t,c,c+2,ok?"PASS":"FAIL");
  poly_free(&A);poly_free(&Q);poly_free(&Qpad);poly_free(&W0);poly_free(&W1);poly_free(&rec);poly_free(&AQ);poly_free(&mid);
  for(size_t j=0;j<=c;j++){poly_free(&P[j]);poly_free(&want[j]);}for(size_t j=0;j<c;j++)poly_free(&W[j]);
  free(P);free(want);free(W);return ok?0:1;
