@@ -22,7 +22,7 @@ Build an independently testable C11 implementation in layers:
 1. Exact polynomial arithmetic over a documented field/ring.
 2. Full-product and middle-product coefficient extraction.
 3. Formal-parameter bookkeeping for the \u03b5 degeneration (never approximate it with a floating-point epsilon).
-4. Same-left packing encoder/decoder and property tests.
+4. Same-left primal packing encoder/decoder and property tests.
 5. Dual packing and multivariate composition.
 6. Interpolation that removes the shared-left restriction.
 7. Tensor/role-exchange construction of a fixed block identity.
@@ -48,6 +48,8 @@ cc -O3 -march=native -std=c11 -Wall -Wextra -pedantic mm94_lab.c -o mm94_lab
 
 The NTT results are compared coefficient-for-coefficient against schoolbook multiplication. Selected coefficients are also checked with an independent direct oracle. Matrix multiplication is checked using a different loop ordering.
 
+`mm94_primal.c` adds a finite-field implementation of the paper's primal telescoping gadget: it encodes (P_j-z^tP_{j+1}+\varepsilon z^bQ^{(j)}), computes the (c) source products, forms the telescoping sum, and attempts to recover the (c+1) full products plus the middle product. Its tests use small parameter sets satisfying (ct\geq a+2b-1). This validates the local gadget only; it does not validate the later multivariate/recursive proof.
+
 ### 4. Outcome
 
 Local verification on the development machine:
@@ -59,7 +61,7 @@ Observed timings are local kernel measurements only, not a 9/4 exponent result a
 
 ### 5. Growth
 
-Next gate: implement the paper's exact same-left primal packing as a formal coefficient-array transformation. Tests must verify every recovered full-product coefficient and every recovered middle-product coefficient for randomized inputs, including boundary lengths and adversarial sparse inputs.
+Next gate: compile and execute `mm94_primal.c` with sanitizers, verify every recovered full-product coefficient and every middle-product coefficient across randomized inputs, boundary lengths and adversarial sparse inputs. Then implement the dual gadget. In parallel, resolve the Section 4.1 floor/ceiling issue before implementing the global recurrence.
 
 Do not proceed to multivariate packing until the univariate encoder/decoder passes. Do not claim a 9/4 algorithm until the fixed block identity is generated, independently verified, and recursively benchmarked.
 
