@@ -64,7 +64,12 @@ def check_case(a, b, c, t, trials=100):
 
 
 if __name__ == "__main__":
-    cases = [(3, 2, 4, 2), (4, 3, 5, 2), (5, 2, 4, 2), (3, 4, 6, 2)]
-    for case in cases:
-        check_case(*case)
-        print(f"primal packing {case}: PASS (100 randomized trials)")
+    count = 0
+    for a in range(1, 9):
+        for b in range(1, 9):
+            for t in range(1, 5):
+                c = (a + 2 * b - 1 + t - 1) // t
+                case = (a, b, c, t)
+                check_case(*case, trials=25)
+                count += 1
+    print(f"primal packing parameter sweep: PASS ({count} configurations, 25 randomized trials each)")
