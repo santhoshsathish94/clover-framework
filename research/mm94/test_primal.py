@@ -61,7 +61,7 @@ def check_case(a, b, c, t, trials=100):
 
 
 if __name__ == "__main__":
-    cycles = 10
+    cycles = 15
     configs_per_cycle = 0
     for cycle in range(cycles):
         # Distinct deterministic seeds make each cycle reproducible and
