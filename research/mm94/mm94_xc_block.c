@@ -75,7 +75,6 @@ int main(int argc, char **argv) {
         }
         n = (size_t)x;
     }
-    const u128 bound = (u128)n * (MOD-1) * (MOD-1);
     if ((u128)n > (~(u128)0) / ((u128)(MOD-1) * (MOD-1))) {
         fprintf(stderr, "128-bit slot bound exceeded\n");
         return 3;
