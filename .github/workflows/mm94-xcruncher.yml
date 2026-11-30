@@ -1,10 +1,10 @@
-name: MM94 x-cruncher bridge
+name: MM94 polynomial-packing verification
 
 on:
   push:
     branches: [research/mm94-polynomial-packing]
     paths:
-      - "research/mm94/mm94_xc_pack.c"
+      - "research/mm94/**"
       - ".github/workflows/mm94-xcruncher.yml"
   workflow_dispatch:
 
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  bridge:
+  finite-field:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Clover MM94 branch
@@ -28,7 +28,25 @@ jobs:
           ref: main
           path: x-cruncher
 
-      - name: Compile bridge with ASan and UBSan
+      - name: Compile primal C harness with ASan and UBSan
+        working-directory: clover-framework
+        run: |
+          cc -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            research/mm94/mm94_primal.c -o mm94_primal_san
+
+      - name: Run committed primal C parameter sweep
+        working-directory: clover-framework
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ./mm94_primal_san
+
+      - name: Run independent Python primal oracle
+        working-directory: clover-framework
+        run: python3 research/mm94/test_primal.py
+
+      - name: Compile x-cruncher bridge with ASan and UBSan
         working-directory: clover-framework
         run: |
           cc -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
@@ -37,7 +55,7 @@ jobs:
             research/mm94/mm94_xc_pack.c ../x-cruncher/src/xcruncher.c \
             -lm -o mm94_xc_pack_san
 
-      - name: Run bridge tests
+      - name: Run x-cruncher C-to-C bridge tests
         working-directory: clover-framework
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
