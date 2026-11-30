@@ -6,8 +6,8 @@
  *
  * Build from a checkout with x-cruncher beside clover-framework:
  *   cc -O2 -std=c11 -Wall -Wextra -Wpedantic \
- *      -I../../x-cruncher/include mm94_xc_pack.c \
- *      ../../x-cruncher/src/xcruncher.c -lm -o mm94_xc_pack
+ *      -I../x-cruncher/include research/mm94/mm94_xc_pack.c \
+ *      ../x-cruncher/src/xcruncher.c -lm -o mm94_xc_pack
  */
 #include <inttypes.h>
 #include <stdint.h>
