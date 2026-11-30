@@ -1,0 +1,45 @@
+name: MM94 x-cruncher bridge
+
+on:
+  push:
+    branches: [research/mm94-polynomial-packing]
+    paths:
+      - "research/mm94/mm94_xc_pack.c"
+      - ".github/workflows/mm94-xcruncher.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Clover MM94 branch
+        uses: actions/checkout@v4
+        with:
+          path: clover-framework
+          ref: research/mm94-polynomial-packing
+
+      - name: Checkout x-cruncher
+        uses: actions/checkout@v4
+        with:
+          repository: santhoshsathish94/x-cruncher
+          ref: main
+          path: x-cruncher
+
+      - name: Compile bridge with ASan and UBSan
+        working-directory: clover-framework
+        run: |
+          cc -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            -fopenmp -pthread -I../x-cruncher/include \
+            research/mm94/mm94_xc_pack.c ../x-cruncher/src/xcruncher.c \
+            -lm -o mm94_xc_pack_san
+
+      - name: Run bridge tests
+        working-directory: clover-framework
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ./mm94_xc_pack_san
