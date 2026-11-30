@@ -58,7 +58,7 @@ static int packed_mul(const uint32_t *a, size_t na,
     if (rc == XC_OK) {
         for (size_t k = 0; k < na + nb - 1; ++k) {
             /* No carry can enter this limb under the bound above. */
-            if (cc[k] >= overlap * (MOD - 1) * (MOD - 1)) {
+            if (cc[k] > overlap * (MOD - 1) * (MOD - 1)) {
                 rc = XC_ERR_RANGE;
                 break;
             }
