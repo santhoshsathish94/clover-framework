@@ -99,7 +99,23 @@ def resolve_src_root() -> Path:
     )
 
 
+def _nvcc_supports_blackwell() -> bool:
+    nvcc = shutil.which("nvcc")
+    if not nvcc:
+        return False
+    try:
+        v_out = subprocess.check_output([nvcc, "--version"], text=True, timeout=5)
+        m = __import__("re").search(r"release\s+(\d+)\.(\d+)", v_out)
+        if m:
+            maj, min_v = int(m.group(1)), int(m.group(2))
+            return (maj > 12) or (maj == 12 and min_v >= 8)
+    except Exception:
+        pass
+    return False
+
+
 def detect_nvcc_arch_flags() -> list[str]:
+    has_bw = _nvcc_supports_blackwell()
     smi = shutil.which("nvidia-smi")
     if smi:
         try:
@@ -111,18 +127,29 @@ def detect_nvcc_arch_flags() -> list[str]:
             caps = sorted({ln.strip().replace(".", "") for ln in out.splitlines() if ln.strip()})
             if caps:
                 flags: list[str] = []
+                added_ptx90 = False
                 for c in caps:
-                    flags.extend(["-gencode", f"arch=compute_{c},code=sm_{c}"])
+                    if int(c) >= 100 and not has_bw:
+                        # CUDA < 12.8 on Blackwell (B200 sm_100 / RTX PRO 6000 sm_120): emit compute_90 PTX for driver JIT!
+                        if not added_ptx90:
+                            flags.extend(["-gencode", "arch=compute_90,code=compute_90"])
+                            added_ptx90 = True
+                    else:
+                        flags.extend(["-gencode", f"arch=compute_{c},code=sm_{c}"])
                 return flags
         except Exception:
             pass
-    # Universal multi-arch fatbin fallback (Ampere 3090/A100 + Ada 4090 + Hopper H100/H200)
-    return [
+    # Universal multi-arch fatbin fallback (Ampere 3090/A100 + Ada 4090 + Hopper H100/H200 + PTX forward-compat for Blackwell!)
+    base_flags = [
         "-gencode", "arch=compute_80,code=sm_80",
         "-gencode", "arch=compute_86,code=sm_86",
         "-gencode", "arch=compute_89,code=sm_89",
         "-gencode", "arch=compute_90,code=sm_90",
+        "-gencode", "arch=compute_90,code=compute_90",
     ]
+    if has_bw:
+        base_flags.extend(["-gencode", "arch=compute_100,code=sm_100", "-gencode", "arch=compute_120,code=sm_120"])
+    return base_flags
 
 
 def ensure_compiled(
