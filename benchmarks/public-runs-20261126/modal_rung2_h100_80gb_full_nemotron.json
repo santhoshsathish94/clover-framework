@@ -1,0 +1,134 @@
+{
+  "only": "full-nemotron",
+  "pure_vram_speed_of_light": {
+    "gpu_info": "NVIDIA H100 80GB HBM3 | VRAM=79.19 GiB | SMs/CUs=132 | Warp=32 | L2=50.0 MiB",
+    "compiler": "prebuilt multi-arch nvcc (-O3 sm_80/86/89/90/100 -lcublas)",
+    "shape": [
+      7168,
+      7168
+    ],
+    "measured_bf16_baseline": {
+      "weight_bytes": 102760448,
+      "cublas_bf16_cold_hbm_us": 42.21,
+      "uint4_splitk_bf16_cold_hbm_us": 42.59,
+      "best_bf16_cold_hbm_us": 42.21,
+      "best_bf16_physical_tb_s": 2.434
+    },
+    "kernels": {
+      "HG4_16R": {
+        "bpw": 4.125,
+        "split_k_cold_hbm_us_curve": {
+          "split_k_1": 24.12,
+          "split_k_2": 25.48,
+          "split_k_4": 20.59,
+          "split_k_7": 20.46,
+          "split_k_14": 22.08
+        },
+        "best_split_k": 7,
+        "best_cold_hbm_us": 20.46,
+        "legacy_sk1_cold_hbm_us": 24.12,
+        "splitk_gain_over_sk1": 1.18,
+        "speedup_vs_measured_bf16": 2.06,
+        "speedup_vs_cublas_bf16": 2.06,
+        "cold_hbm_physical_tb_s": 1.295,
+        "cold_hbm_equiv_bf16_tb_s": 5.02,
+        "l2_hot_us": 18.5,
+        "l2_hot_equiv_bf16_tb_s": 5.55,
+        "gpu_vs_fp32_ref_cosine_sk1": 0.99999988,
+        "gpu_vs_fp32_ref_cosine_sk4": 1.0
+      },
+      "HG2_16R": {
+        "bpw": 2.125,
+        "split_k_cold_hbm_us_curve": {
+          "split_k_1": 17.12,
+          "split_k_2": 18.26,
+          "split_k_4": 16.84,
+          "split_k_7": 16.45,
+          "split_k_14": 17.89
+        },
+        "best_split_k": 7,
+        "best_cold_hbm_us": 16.45,
+        "legacy_sk1_cold_hbm_us": 17.12,
+        "splitk_gain_over_sk1": 1.04,
+        "speedup_vs_measured_bf16": 2.57,
+        "speedup_vs_cublas_bf16": 2.57,
+        "cold_hbm_physical_tb_s": 0.829,
+        "cold_hbm_equiv_bf16_tb_s": 6.25,
+        "l2_hot_us": 14.87,
+        "l2_hot_equiv_bf16_tb_s": 6.91,
+        "gpu_vs_fp32_ref_cosine_sk1": 1.0,
+        "gpu_vs_fp32_ref_cosine_sk4": 1.00000012
+      }
+    }
+  },
+  "hardware": {
+    "provider": "Universal Local / Cloud",
+    "gpu_count": 1,
+    "total_vram_gib": 79.65,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA H100 80GB HBM3",
+        "total_mib": 81559,
+        "used_mib": 4,
+        "free_mib": 81089,
+        "compute_cap": "9.0"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "full_model_benchmark": {
+    "model": "nemotron-3.5-super-vl",
+    "bf16_equivalent_gib": 240.8,
+    "hg_disk_gib": 60.53,
+    "compression_vs_bf16_x": 3.98,
+    "fits_single_gpu_in_bf16": false,
+    "fits_single_gpu_in_hg4": true,
+    "init_wall_s": 109.96,
+    "vram_upload_warmup_s": 29.47,
+    "vram_pinned_gib": 58.83,
+    "vram_after_warmup": {
+      "provider": "Universal Local / Cloud",
+      "gpu_count": 1,
+      "total_vram_gib": 79.65,
+      "gpus": [
+        {
+          "index": 0,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA H100 80GB HBM3",
+          "total_mib": 81559,
+          "used_mib": 60243,
+          "free_mib": 20850,
+          "compute_cap": "9.0"
+        }
+      ],
+      "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+    },
+    "warm_pod_benchmark": {
+      "model": "nemotron-3.5-super-vl",
+      "prompt_tokens": 36,
+      "completion_tokens": 48,
+      "prefill_ms": 480.11,
+      "decode_ms": 1993.15,
+      "single_stream_decode_tok_s": 24.08,
+      "end_to_end_tok_s": 19.4,
+      "clubbed_4way_coalesced": 3,
+      "clubbed_4way_aggregate_tok_s": 65.2,
+      "sample_output": "LLM decoding is memory-bandwidth bound because each generated token requires loading the entire model's weights from VRAM to compute a single forward pass, making data movement the primary bottleneck rather than raw compute. 4-bit Hadamard quantization helps"
+    },
+    "nemotron_2l_mtp_speculative": {
+      "generated_tokens": 48,
+      "prefill_ms": 1035.67,
+      "decode_ms": 1435.27,
+      "speculative_2l_mtp_tok_s": 33.44,
+      "accepted_drafts": 31,
+      "total_drafts": 32,
+      "sample_code": "Here is a concise implementation using the Euclidean algorithm:\n\n```python\ndef gcd(a, b):\n    while b:\n        a, b = b, a % b\n    return abs(a)\n```\n\n**How it works:** Repeated"
+    }
+  },
+  "modal_gpu_inventory": [
+    "0, NVIDIA H100 80GB HBM3, 81559 MiB, 9.0"
+  ],
+  "total_gpu_burst_seconds": 148.6
+}

@@ -416,6 +416,9 @@ class FusionRouter:
         self.epistemic_memory = sem_mem.EpistemicMemoryStore()
         self.clover_cycle = cce.CloverCycleEngine(FAILURE_RE)
 
+    def register_backend(self, model_id: str, backend: BackendBase) -> None:
+        self.backends[model_id] = backend
+
     def reset_caches(self) -> dict[str, Any]:
         reset_models: list[str] = []
         for mid, be in self.backends.items():
@@ -504,8 +507,23 @@ class FusionRouter:
     # -- orchestration -----------------------------------------------------------------------------------------------
     def complete(self, body: dict[str, Any], on_delta: Callable[[str], None] | None = None) -> Completion:
         t0 = time.perf_counter()
-        requested = str(body.get("model") or "")
-        model = canonical_model(requested)
+        requested = str(body.get("model") or "").strip()
+        if requested in self.backends:
+            model = requested
+        elif not requested and len(self.backends) == 1:
+            model = next(iter(self.backends))
+        else:
+            model = canonical_model(requested)
+            if model not in self.backends and model not in VIRTUAL_MODELS:
+                tail_match = next(
+                    (
+                        k for k in self.backends
+                        if k.lower() == requested.lower() or k.split("/")[-1].lower() == model.lower()
+                    ),
+                    None,
+                )
+                if tail_match:
+                    model = tail_match
         messages = body.get("messages")
         if not isinstance(messages, list) or not messages:
             raise RouterError(400, "'messages' must be a non-empty array")

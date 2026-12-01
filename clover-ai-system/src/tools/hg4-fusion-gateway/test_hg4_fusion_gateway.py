@@ -1855,6 +1855,158 @@ class TestStudioCapabilitiesSuite(unittest.TestCase):
                 os.environ["CLOVER_STUDIO_S2_ALLOW_HOST_EXEC"] = old_exec
             shutil.rmtree(tmp_ctx, ignore_errors=True)
 
+    def test_universal_c11_hg_engine_and_pod_console(self):
+        import convert_to_hg as cth
+        import hg_universal_backend as hub
+        import numpy as np
+        import shutil
+        import tempfile
+        import urllib.error
+        import urllib.request
+        from unittest import mock as _umock
+
+        td = Path(tempfile.mkdtemp(prefix="clover_univ_pod_"))
+        try:
+            # 1. Convert a synthetic Qwen3-style GQA + QK-norm + SwiGLU safetensors checkpoint & verify C11 engine parity
+            raw_dir = td / "tiny-hf"
+            raw_dir.mkdir()
+            rng = np.random.Generator(np.random.PCG64(99))
+            d_m, ffn_d, voc, hq, hkv, hd = 256, 512, 160, 4, 2, 64
+            (raw_dir / "config.json").write_text(
+                json.dumps({
+                    "model_type": "qwen3",
+                    "num_hidden_layers": 1,
+                    "hidden_size": d_m,
+                    "intermediate_size": ffn_d,
+                    "vocab_size": voc,
+                    "num_attention_heads": hq,
+                    "num_key_value_heads": hkv,
+                    "head_dim": hd,
+                    "rms_norm_eps": 1e-6,
+                    "rope_theta": 10000.0,
+                    "tie_word_embeddings": True,
+                }),
+                encoding="utf-8",
+            )
+            tensors = {
+                "model.embed_tokens.weight": (rng.standard_normal((voc, d_m)) * 0.05).astype(np.float32),
+                "model.norm.weight": np.ones((d_m,), dtype=np.float32),
+                "model.layers.0.input_layernorm.weight": np.ones((d_m,), dtype=np.float32),
+                "model.layers.0.post_attention_layernorm.weight": np.ones((d_m,), dtype=np.float32),
+                "model.layers.0.self_attn.q_proj.weight": np.zeros((hq * hd, d_m), dtype=np.float32),
+                "model.layers.0.self_attn.k_proj.weight": np.zeros((hkv * hd, d_m), dtype=np.float32),
+                "model.layers.0.self_attn.v_proj.weight": np.zeros((hkv * hd, d_m), dtype=np.float32),
+                "model.layers.0.self_attn.o_proj.weight": np.zeros((d_m, hq * hd), dtype=np.float32),
+                "model.layers.0.mlp.gate_proj.weight": (rng.standard_normal((ffn_d, d_m)) * 0.05).astype(np.float32),
+                "model.layers.0.mlp.up_proj.weight": (rng.standard_normal((ffn_d, d_m)) * 0.05).astype(np.float32),
+                "model.layers.0.mlp.down_proj.weight": (rng.standard_normal((d_m, ffn_d)) * 0.05).astype(np.float32),
+            }
+            cth.write_safetensor_file(raw_dir / "model.safetensors", tensors)
+
+            hg_dir, meta = hub.ensure_any_model_hg(str(raw_dir), td / "cache", bits=4, verify=True)
+            so_path = hub.compile_universal_engine(td / "bin", force=False)
+            eng = hub.UniversalHGEngine(so_path, hg_dir, meta["arch"], max_seq=128)
+            logits_pf = eng.feed([3, 11, 27])
+            eng.truncate(2)
+            self.assertEqual(eng.cache_len(), 2)
+            logits_inc = eng.feed([27])
+            self.assertLess(float(np.max(np.abs(logits_pf - logits_inc))), 1e-5)
+
+            # 1b. Opus 5.5 Regression: Multi-model isolation (Model B w/ larger vocab must NOT clobber Model A!)
+            raw_dir2 = td / "raw2"
+            shutil.copytree(raw_dir, raw_dir2)
+            cfg2 = json.loads((raw_dir2 / "config.json").read_text(encoding="utf-8"))
+            cfg2["vocab_size"] = 384
+            (raw_dir2 / "config.json").write_text(json.dumps(cfg2), encoding="utf-8")
+            tensors2 = dict(tensors)
+            tensors2["model.embed_tokens.weight"] = (rng.standard_normal((384, d_m)) * 0.05).astype(np.float32)
+            tensors2["lm_head.weight"] = (rng.standard_normal((384, d_m)) * 0.05).astype(np.float32)
+            cth.write_safetensor_file(raw_dir2 / "model.safetensors", tensors2)
+            hg_dir2, meta2 = hub.ensure_any_model_hg(str(raw_dir2), td / "cache", bits=4, verify=False)
+            eng2 = hub.UniversalHGEngine(so_path, hg_dir2, meta2["arch"], max_seq=128)
+            lg2 = eng2.feed([5, 9])
+            self.assertEqual(lg2.shape, (384,))
+            # Model A (`eng`) must still return exact 256-vocab logits identical to before Model B loaded!
+            eng.truncate(2)
+            logits_after_b = eng.feed([27])
+            self.assertEqual(logits_after_b.shape, logits_pf.shape)
+            self.assertLess(float(np.max(np.abs(logits_pf - logits_after_b))), 1e-5)
+
+            # 1c. Opus 5.5 Regression: Truncated `.hg4` file must fail cleanly in `uhg_init` (no SIGBUS!)
+            corrupt_dir = td / "corrupt_hg"
+            shutil.copytree(hg_dir2, corrupt_dir)
+            first_hg4 = next(corrupt_dir.rglob("*q_proj*.hg4"))
+            first_hg4.write_bytes(first_hg4.read_bytes()[:48])
+            with self.assertRaises(RuntimeError):
+                hub.UniversalHGEngine(so_path, corrupt_dir, meta2["arch"], max_seq=64)
+
+            # 2. Pod Console HTTP routes, live 4-way clubbing benchmark, CSRF block, and Santhoshsathish94/* export guard
+            import os
+            router = FR.FusionRouter({"lfm3-omni-2b": B.make_mock_backend("lfm3-omni-2b", responder=lambda _m, _p: "Memory bus sets decode speed.")})
+            with _umock.patch.dict(os.environ, {}, clear=False):
+                for k_rm in ("CLOVER_API_KEY", "CLOVER_GATEWAY_API_KEY", "OPENAI_API_KEY", "API_KEY", "RUNPOD_POD_ID", "VAST_CONTAINERLABEL", "MODAL_TASK_ID", "MODAL_IMAGE_ID", "SPACE_ID", "CLOVER_POD_MODE"):
+                    os.environ.pop(k_rm, None)
+                with self.assertRaises(ValueError):
+                    G.create_server(router, host="0.0.0.0", port=0, quiet=True)
+
+            srv = G.create_server(router, host="127.0.0.1", port=0, quiet=True, enable_pod_console=True)
+            th = threading.Thread(target=srv.serve_forever, daemon=True)
+            th.start()
+            base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+            def _jcall(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+                data = json.dumps(body).encode("utf-8") if body is not None else None
+                hdr = {"Content-Type": "application/json"} if body is not None else {}
+                rq = urllib.request.Request(f"{base}{path}", data=data, headers=hdr, method=method)
+                try:
+                    with urllib.request.urlopen(rq, timeout=10) as rp:
+                        return rp.status, json.loads(rp.read().decode("utf-8"))
+                except urllib.error.HTTPError as he:
+                    try:
+                        raw_e = he.read().decode("utf-8")
+                    finally:
+                        he.close()
+                    return he.code, (json.loads(raw_e) if raw_e.startswith("{") else {"raw": raw_e})
+
+            try:
+                with urllib.request.urlopen(f"{base}/", timeout=5) as r_ui:
+                    html = r_ui.read().decode("utf-8")
+                    self.assertEqual(r_ui.status, 200)
+                    self.assertIn("Clover HG Engine", html)
+
+                st_code, st_obj = _jcall("GET", "/v1/clover/pod/status")
+                self.assertEqual(st_code, 200)
+                self.assertTrue(any(m["id"] == "lfm3-omni-2b" for m in st_obj["loaded_models"]))
+
+                b_code, b_obj = _jcall("POST", "/v1/clover/pod/benchmark", {"model": "lfm3-omni-2b", "max_tokens": 16})
+                self.assertEqual(b_code, 200)
+                self.assertEqual(b_obj["clubbed_4way_coalesced"], 3)
+                self.assertGreater(b_obj["single_stream_decode_tok_s"], 0.0)
+
+                csrf_req = urllib.request.Request(
+                    f"{base}/v1/clover/pod/benchmark",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx_csrf:
+                    urllib.request.urlopen(csrf_req, timeout=5)
+                ctx_csrf.exception.close()
+                self.assertEqual(ctx_csrf.exception.code, 403)
+
+                router.backends["lfm3-omni-2b"].hg_dir = hg_dir  # type: ignore[attr-defined]
+                exp_code, _ = _jcall(
+                    "POST",
+                    "/v1/clover/pod/export-hf",
+                    {"source_model": "lfm3-omni-2b", "target_repo": "Santhoshsathish94/Blocked-Upload", "hf_token": "hf_dummy"},
+                )
+                self.assertEqual(exp_code, 403)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
 
 # ====================================================================================================================
 _OMNI = B.discover_paths()["lfm3-omni-2b"]

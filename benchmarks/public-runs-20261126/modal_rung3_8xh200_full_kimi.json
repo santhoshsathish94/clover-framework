@@ -1,0 +1,265 @@
+{
+  "only": "full-kimi",
+  "pure_vram_speed_of_light": {
+    "gpu_info": "NVIDIA H200 | VRAM=139.81 GiB | SMs/CUs=132 | Warp=32 | L2=60.0 MiB",
+    "compiler": "prebuilt multi-arch nvcc (-O3 sm_80/86/89/90/100 -lcublas)",
+    "shape": [
+      7168,
+      7168
+    ],
+    "measured_bf16_baseline": {
+      "weight_bytes": 102760448,
+      "cublas_bf16_cold_hbm_us": 31.71,
+      "uint4_splitk_bf16_cold_hbm_us": 33.61,
+      "best_bf16_cold_hbm_us": 31.71,
+      "best_bf16_physical_tb_s": 3.24
+    },
+    "kernels": {
+      "HG4_16R": {
+        "bpw": 4.125,
+        "split_k_cold_hbm_us_curve": {
+          "split_k_1": 23.58,
+          "split_k_2": 24.56,
+          "split_k_4": 20.41,
+          "split_k_7": 19.52,
+          "split_k_14": 21.41
+        },
+        "best_split_k": 7,
+        "best_cold_hbm_us": 19.52,
+        "legacy_sk1_cold_hbm_us": 23.58,
+        "splitk_gain_over_sk1": 1.21,
+        "speedup_vs_measured_bf16": 1.62,
+        "speedup_vs_cublas_bf16": 1.62,
+        "cold_hbm_physical_tb_s": 1.357,
+        "cold_hbm_equiv_bf16_tb_s": 5.26,
+        "l2_hot_us": 17.62,
+        "l2_hot_equiv_bf16_tb_s": 5.83,
+        "gpu_vs_fp32_ref_cosine_sk1": 0.99999988,
+        "gpu_vs_fp32_ref_cosine_sk4": 1.0
+      },
+      "HG2_16R": {
+        "bpw": 2.125,
+        "split_k_cold_hbm_us_curve": {
+          "split_k_1": 16.89,
+          "split_k_2": 18.18,
+          "split_k_4": 16.71,
+          "split_k_7": 15.66,
+          "split_k_14": 17.18
+        },
+        "best_split_k": 7,
+        "best_cold_hbm_us": 15.66,
+        "legacy_sk1_cold_hbm_us": 16.89,
+        "splitk_gain_over_sk1": 1.08,
+        "speedup_vs_measured_bf16": 2.03,
+        "speedup_vs_cublas_bf16": 2.03,
+        "cold_hbm_physical_tb_s": 0.872,
+        "cold_hbm_equiv_bf16_tb_s": 6.56,
+        "l2_hot_us": 14.5,
+        "l2_hot_equiv_bf16_tb_s": 7.09,
+        "gpu_vs_fp32_ref_cosine_sk1": 1.0,
+        "gpu_vs_fp32_ref_cosine_sk4": 1.00000012
+      }
+    }
+  },
+  "hardware": {
+    "provider": "Universal Local / Cloud",
+    "gpu_count": 8,
+    "total_vram_gib": 1123.21,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA H200",
+        "total_mib": 143771,
+        "used_mib": 4,
+        "free_mib": 143166,
+        "compute_cap": "9.0"
+      },
+      {
+        "index": 1,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA H200",
+        "total_mib": 143771,
+        "used_mib": 4,
+        "free_mib": 143166,
+        "compute_cap": "9.0"
+      },
+      {
+        "index": 2,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA H200",
+        "total_mib": 143771,
+        "used_mib": 4,
+        "free_mib": 143166,
+        "compute_cap": "9.0"
+      },
+      {
+        "index": 3,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA H200",
+        "total_mib": 143771,
+        "used_mib": 4,
+        "free_mib": 143166,
+        "compute_cap": "9.0"
+      },
+      {
+        "index": 4,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA H200",
+        "total_mib": 143771,
+        "used_mib": 4,
+        "free_mib": 143166,
+        "compute_cap": "9.0"
+      },
+      {
+        "index": 5,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA H200",
+        "total_mib": 143771,
+        "used_mib": 4,
+        "free_mib": 143166,
+        "compute_cap": "9.0"
+      },
+      {
+        "index": 6,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA H200",
+        "total_mib": 143771,
+        "used_mib": 4,
+        "free_mib": 143166,
+        "compute_cap": "9.0"
+      },
+      {
+        "index": 7,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA H200",
+        "total_mib": 143771,
+        "used_mib": 4,
+        "free_mib": 143166,
+        "compute_cap": "9.0"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "full_model_benchmark": {
+    "model": "kimi-k3 (Full 93-Layer 2.8T K31H)",
+    "bf16_equivalent_gib": 5376.0,
+    "hg_disk_gib": 752.61,
+    "compression_vs_bf16_x": 7.14,
+    "fits_single_8gpu_node_in_bf16": false,
+    "fits_single_8gpu_node_in_k31h": true,
+    "init_and_cold_prepin_wall_s": 388.22,
+    "trunk_warmup_s": 12.99,
+    "vram_pinned_gib": 738.12,
+    "vram_after_warmup": {
+      "provider": "Universal Local / Cloud",
+      "gpu_count": 8,
+      "total_vram_gib": 1123.21,
+      "gpus": [
+        {
+          "index": 0,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA H200",
+          "total_mib": 143771,
+          "used_mib": 141889,
+          "free_mib": 1281,
+          "compute_cap": "9.0"
+        },
+        {
+          "index": 1,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA H200",
+          "total_mib": 143771,
+          "used_mib": 141903,
+          "free_mib": 1267,
+          "compute_cap": "9.0"
+        },
+        {
+          "index": 2,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA H200",
+          "total_mib": 143771,
+          "used_mib": 533,
+          "free_mib": 142637,
+          "compute_cap": "9.0"
+        },
+        {
+          "index": 3,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA H200",
+          "total_mib": 143771,
+          "used_mib": 141903,
+          "free_mib": 1267,
+          "compute_cap": "9.0"
+        },
+        {
+          "index": 4,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA H200",
+          "total_mib": 143771,
+          "used_mib": 141905,
+          "free_mib": 1265,
+          "compute_cap": "9.0"
+        },
+        {
+          "index": 5,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA H200",
+          "total_mib": 143771,
+          "used_mib": 533,
+          "free_mib": 142637,
+          "compute_cap": "9.0"
+        },
+        {
+          "index": 6,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA H200",
+          "total_mib": 143771,
+          "used_mib": 141903,
+          "free_mib": 1267,
+          "compute_cap": "9.0"
+        },
+        {
+          "index": 7,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA H200",
+          "total_mib": 143771,
+          "used_mib": 45267,
+          "free_mib": 97903,
+          "compute_cap": "9.0"
+        }
+      ],
+      "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+    },
+    "warm_t1_greedy_93layer": {
+      "prompt_tokens": 49,
+      "completion_tokens": 32,
+      "prefill_ms": 4657.36,
+      "decode_ms": 5761.04,
+      "single_stream_t1_tok_s": 5.55,
+      "sample_output": "At 2.8T parameters, decoding is memory-bound because each generated token requires streaming enormous expert weights from memory, so bandwidth\u2014not compute\u2014limits throughput."
+    },
+    "warm_5l_dspark_speculative_93layer": {
+      "prompt_tokens": 39,
+      "completion_tokens": 48,
+      "prefill_ms": 2181.13,
+      "decode_ms": 12082.26,
+      "speculative_5l_dspark_tok_s": 3.97,
+      "speedup_over_t1_x": 0.72,
+      "accepted_drafts": 34,
+      "total_drafts": 54,
+      "sample_code": "```python\ndef gcd(a, b):\n    while b:\n        a, b = b, a % b\n    return abs(a)\n```\n\nThis uses Euclid's algorithm, repeatedly replacing `(a, b)` with `(b"
+    }
+  },
+  "modal_gpu_inventory": [
+    "0, NVIDIA H200, 143771 MiB, 9.0",
+    "1, NVIDIA H200, 143771 MiB, 9.0",
+    "2, NVIDIA H200, 143771 MiB, 9.0",
+    "3, NVIDIA H200, 143771 MiB, 9.0",
+    "4, NVIDIA H200, 143771 MiB, 9.0",
+    "5, NVIDIA H200, 143771 MiB, 9.0",
+    "6, NVIDIA H200, 143771 MiB, 9.0",
+    "7, NVIDIA H200, 143771 MiB, 9.0"
+  ],
+  "total_gpu_burst_seconds": 430.76
+}

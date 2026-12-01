@@ -22,11 +22,22 @@ TOOLS_DIR = Path(__file__).resolve().parent
 def main() -> None:
     argv = sys.argv[1:]
     if not argv:
+        model_env = (
+            os.environ.get("MODEL_NAME")
+            or os.environ.get("MODEL_ID")
+            or os.environ.get("CLOVER_MODEL")
+            or "lfm3-omni-2b"
+        ).strip()
+        port_env = (os.environ.get("PORT") or os.environ.get("CLOVER_GATEWAY_PORT") or "8000").strip()
         target = TOOLS_DIR / "clover_hg_serve.py"
-        os.execv(sys.executable, [sys.executable, str(target), "--host", "0.0.0.0", "--port", "8000", "--model", "lfm3-omni-2b"])
+        os.execv(sys.executable, [sys.executable, str(target), "--host", "0.0.0.0", "--port", port_env, "--model", model_env])
 
     sub = argv[0]
     rest = argv[1:]
+
+    if sub == "convert":
+        target = TOOLS_DIR / "convert_to_hg.py"
+        os.execv(sys.executable, [sys.executable, str(target), *rest])
 
     if sub == "gateway":
         target = TOOLS_DIR / "hg4-fusion-gateway" / "gateway.py"

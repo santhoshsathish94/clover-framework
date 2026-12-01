@@ -1,0 +1,71 @@
+{
+  "only": "sol",
+  "pure_vram_speed_of_light": {
+    "gpu_info": "NVIDIA L40S | VRAM=44.44 GiB | SMs/CUs=142 | Warp=32 | L2=96.0 MiB",
+    "compiler": "prebuilt multi-arch nvcc (-O3 sm_80/86/89/90/100)",
+    "shape": [
+      7168,
+      7168
+    ],
+    "kernels": {
+      "HG4_16R": {
+        "bpw": 4.125,
+        "cold_hbm_us": 40.53,
+        "cold_hbm_physical_tb_s": 0.654,
+        "cold_hbm_equiv_bf16_tb_s": 2.54,
+        "l2_hot_us": 20.41,
+        "l2_hot_physical_tb_s": 1.298,
+        "l2_hot_equiv_bf16_tb_s": 5.04,
+        "gpu_vs_fp32_ref_cosine": 1.00000012
+      },
+      "HG2_16R": {
+        "bpw": 2.125,
+        "cold_hbm_us": 21.78,
+        "cold_hbm_physical_tb_s": 0.627,
+        "cold_hbm_equiv_bf16_tb_s": 4.72,
+        "l2_hot_us": 15.4,
+        "l2_hot_physical_tb_s": 0.886,
+        "l2_hot_equiv_bf16_tb_s": 6.67,
+        "gpu_vs_fp32_ref_cosine": 1.0
+      }
+    }
+  },
+  "hardware": {
+    "provider": "Universal Local / Cloud",
+    "gpu_count": 1,
+    "total_vram_gib": 44.99,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA L40S",
+        "total_mib": 46068,
+        "used_mib": 8,
+        "free_mib": 45501,
+        "compute_cap": "8.9"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "kernel_7168x7168_microbench": {
+    "available": true,
+    "matrix_shape": [
+      7168,
+      7168
+    ],
+    "hg4_16r": {
+      "weight_mib": 25.27,
+      "latency_us_t1": 67.62,
+      "effective_gbps_inc_pcie_sync": 391.78
+    },
+    "hg2_16r": {
+      "weight_mib": 13.02,
+      "latency_us_t1": 73.31,
+      "effective_gbps_inc_pcie_sync": 186.17
+    }
+  },
+  "modal_gpu_inventory": [
+    "0, NVIDIA L40S, 46068 MiB, 8.9"
+  ],
+  "total_gpu_burst_seconds": 1.07
+}

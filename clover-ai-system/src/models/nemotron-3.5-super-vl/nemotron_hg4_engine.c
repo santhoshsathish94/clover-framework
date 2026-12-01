@@ -1149,6 +1149,10 @@ static void nhg4_matmul_prequant(
 }
 
 static void nhg4_matmul(const nhg4_mat_t *M, const float *X, float *Y, int T, int apply_relu2, int use_omp) {
+    if (g_nhg4.is_16r && use_omp &&
+        hg_cuda_dispatch_matmul_f32(M->tiles, M->scales_fp16, M->pre_diag, M->R, M->K, M->bits, X, Y, T, apply_relu2 ? 3 : 4, NULL)) {
+        return;
+    }
     const int K = (int)M->K, nb = K / 128;
     int use_scr = (use_omp && T <= NEMO_PANEL_MAX && K <= NEMO_MAX_K && g_nhg4.scr_xq != NULL);
     int8_t  *xq   = use_scr ? g_nhg4.scr_xq   : (int8_t *)malloc((size_t)T * K);
@@ -2070,6 +2074,31 @@ NEMO_API int nemo_cache_feed(const int *token_ids, int n_tokens, float *out_last
         free(cur); free(nxt);
     }
     return g_nhg4.cache_len;
+}
+
+NEMO_API int nemo_cache_feed_argmax(const int *token_ids, int n_tokens, int *out_best_tok) {
+    if (!out_best_tok) return -1;
+    float h_last[NEMO_D];
+    int rc = nemo_cache_feed(token_ids, n_tokens, h_last, NULL);
+    if (rc < 0) return rc;
+    int best_id = 0;
+    if (g_nhg4.is_16r &&
+        hg_cuda_dispatch_matmul_f32(
+            g_nhg4.lm_mat.tiles, g_nhg4.lm_mat.scales_fp16, g_nhg4.lm_mat.pre_diag,
+            g_nhg4.lm_mat.R, g_nhg4.lm_mat.K, g_nhg4.lm_mat.bits,
+            h_last, NULL, 1, 4, &best_id)) {
+        *out_best_tok = best_id;
+        return rc;
+    }
+    float *lg = (float *)malloc((size_t)NEMO_VOCAB * sizeof(float));
+    nhg4_matmul(&g_nhg4.lm_mat, h_last, lg, 1, 0, 1);
+    float bv = lg[0];
+    for (int v = 1; v < NEMO_VOCAB; v++) {
+        if (lg[v] > bv) { bv = lg[v]; best_id = v; }
+    }
+    free(lg);
+    *out_best_tok = best_id;
+    return rc;
 }
 
 NEMO_API int nemo_generate_speculative(

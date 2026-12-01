@@ -1,0 +1,126 @@
+{
+  "only": "full-c35",
+  "pure_vram_speed_of_light": {
+    "gpu_info": "NVIDIA L40S | VRAM=44.44 GiB | SMs/CUs=142 | Warp=32 | L2=96.0 MiB",
+    "compiler": "prebuilt multi-arch nvcc (-O3 sm_80/86/89/90/100 -lcublas)",
+    "shape": [
+      7168,
+      7168
+    ],
+    "measured_bf16_baseline": {
+      "weight_bytes": 102760448,
+      "cublas_bf16_cold_hbm_us": 138.43,
+      "uint4_splitk_bf16_cold_hbm_us": 140.82,
+      "best_bf16_cold_hbm_us": 138.43,
+      "best_bf16_physical_tb_s": 0.742
+    },
+    "kernels": {
+      "HG4_16R": {
+        "bpw": 4.125,
+        "split_k_cold_hbm_us_curve": {
+          "split_k_1": 46.03,
+          "split_k_2": 46.81,
+          "split_k_4": 50.3,
+          "split_k_7": 46.06,
+          "split_k_14": 46.03
+        },
+        "best_split_k": 1,
+        "best_cold_hbm_us": 46.03,
+        "legacy_sk1_cold_hbm_us": 46.03,
+        "splitk_gain_over_sk1": 1.0,
+        "speedup_vs_measured_bf16": 3.01,
+        "speedup_vs_cublas_bf16": 3.01,
+        "cold_hbm_physical_tb_s": 0.576,
+        "cold_hbm_equiv_bf16_tb_s": 2.23,
+        "l2_hot_us": 13.54,
+        "l2_hot_equiv_bf16_tb_s": 7.59,
+        "gpu_vs_fp32_ref_cosine_sk1": 0.99999988,
+        "gpu_vs_fp32_ref_cosine_sk4": 1.0
+      },
+      "HG2_16R": {
+        "bpw": 2.125,
+        "split_k_cold_hbm_us_curve": {
+          "split_k_1": 20.81,
+          "split_k_2": 21.86,
+          "split_k_4": 23.63,
+          "split_k_7": 21.42,
+          "split_k_14": 21.43
+        },
+        "best_split_k": 1,
+        "best_cold_hbm_us": 20.81,
+        "legacy_sk1_cold_hbm_us": 20.81,
+        "splitk_gain_over_sk1": 1.0,
+        "speedup_vs_measured_bf16": 6.65,
+        "speedup_vs_cublas_bf16": 6.65,
+        "cold_hbm_physical_tb_s": 0.656,
+        "cold_hbm_equiv_bf16_tb_s": 4.94,
+        "l2_hot_us": 10.73,
+        "l2_hot_equiv_bf16_tb_s": 9.58,
+        "gpu_vs_fp32_ref_cosine_sk1": 1.0,
+        "gpu_vs_fp32_ref_cosine_sk4": 1.00000012
+      }
+    }
+  },
+  "hardware": {
+    "provider": "Universal Local / Cloud",
+    "gpu_count": 1,
+    "total_vram_gib": 44.99,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA L40S",
+        "total_mib": 46068,
+        "used_mib": 8,
+        "free_mib": 45501,
+        "compute_cap": "8.9"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "full_model_benchmark": {
+    "model": "clover-35b-a3b",
+    "bf16_equivalent_gib": 70.4,
+    "hg_disk_gib": 17.5,
+    "compression_vs_bf16_x": 4.02,
+    "fits_single_gpu_in_bf16": false,
+    "fits_single_gpu_in_hg4": true,
+    "init_wall_s": 45.66,
+    "vram_upload_warmup_s": 7.62,
+    "vram_pinned_gib": 17.56,
+    "vram_after_warmup": {
+      "provider": "Universal Local / Cloud",
+      "gpu_count": 1,
+      "total_vram_gib": 44.99,
+      "gpus": [
+        {
+          "index": 0,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA L40S",
+          "total_mib": 46068,
+          "used_mib": 17980,
+          "free_mib": 27530,
+          "compute_cap": "8.9"
+        }
+      ],
+      "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+    },
+    "warm_pod_benchmark": {
+      "model": "clover-35b-a3b",
+      "prompt_tokens": 38,
+      "completion_tokens": 48,
+      "prefill_ms": 192.4,
+      "decode_ms": 827.83,
+      "single_stream_decode_tok_s": 57.98,
+      "end_to_end_tok_s": 46.97,
+      "clubbed_4way_coalesced": 3,
+      "clubbed_4way_aggregate_tok_s": 149.55,
+      "sample_output": "Memory bandwidth limits LLM decoding because the process is memory-bound, meaning the GPU spends most of its time waiting for weights to be fetched from VRAM rather than performing computations. 4-bit Hadamard quantization alleviates this bottleneck by"
+    },
+    "nemotron_2l_mtp_speculative": null
+  },
+  "modal_gpu_inventory": [
+    "0, NVIDIA L40S, 46068 MiB, 8.9"
+  ],
+  "total_gpu_burst_seconds": 57.16
+}

@@ -507,6 +507,12 @@ class Clover35bEngine(_FeedEngine):
         lib.clover35b_hg4_cache_reset.restype = None
         lib.clover35b_hg4_cache_feed.argtypes = [_c_int_p, ctypes.c_int, _c_flt_p, _c_flt_p]
         lib.clover35b_hg4_cache_feed.restype = ctypes.c_int
+        if hasattr(lib, "clover35b_hg4_cache_feed_argmax"):
+            lib.clover35b_hg4_cache_feed_argmax.argtypes = [_c_int_p, ctypes.c_int, _c_int_p]
+            lib.clover35b_hg4_cache_feed_argmax.restype = ctypes.c_int
+            self._has_argmax = True
+        else:
+            self._has_argmax = False
         lib.clover35b_hg4_generate.argtypes = [_c_int_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
                                                _c_int_p, _c_dbl_p, _c_dbl_p]
         lib.clover35b_hg4_generate.restype = ctypes.c_int
@@ -522,6 +528,16 @@ class Clover35bEngine(_FeedEngine):
     def feed(self, ids: list[int]) -> np.ndarray:
         return self._call_feed(self.lib.clover35b_hg4_cache_feed, ids)
 
+    def feed_argmax(self, ids: list[int]) -> int:
+        if self._has_argmax:
+            arr = (ctypes.c_int * len(ids))(*ids)
+            best = ctypes.c_int(0)
+            rc = self.lib.clover35b_hg4_cache_feed_argmax(arr, len(ids), ctypes.byref(best))
+            if rc < 0:
+                raise RuntimeError(f"clover35b_hg4_cache_feed_argmax rc={rc}")
+            return int(best.value)
+        return int(np.argmax(self.feed(ids)))
+
 
 class NemotronEngine(_FeedEngine):
     name = "libnemotron_hg4_engine"
@@ -535,6 +551,12 @@ class NemotronEngine(_FeedEngine):
         lib.nemo_cache_reset.restype = None
         lib.nemo_cache_feed.argtypes = [_c_int_p, ctypes.c_int, _c_flt_p, _c_flt_p]
         lib.nemo_cache_feed.restype = ctypes.c_int
+        if hasattr(lib, "nemo_cache_feed_argmax"):
+            lib.nemo_cache_feed_argmax.argtypes = [_c_int_p, ctypes.c_int, _c_int_p]
+            lib.nemo_cache_feed_argmax.restype = ctypes.c_int
+            self._has_argmax = True
+        else:
+            self._has_argmax = False
         lib.nemo_generate_speculative.argtypes = [
             _c_int_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
             _c_int_p, _c_dbl_p, _c_dbl_p, _c_int_p, _c_int_p,
@@ -551,6 +573,16 @@ class NemotronEngine(_FeedEngine):
 
     def feed(self, ids: list[int]) -> np.ndarray:
         return self._call_feed(self.lib.nemo_cache_feed, ids)
+
+    def feed_argmax(self, ids: list[int]) -> int:
+        if self._has_argmax:
+            arr = (ctypes.c_int * len(ids))(*ids)
+            best = ctypes.c_int(0)
+            rc = self.lib.nemo_cache_feed_argmax(arr, len(ids), ctypes.byref(best))
+            if rc < 0:
+                raise RuntimeError(f"nemo_cache_feed_argmax rc={rc}")
+            return int(best.value)
+        return int(np.argmax(self.feed(ids)))
 
     def generate_speculative(self, prompt_ids: list[int], max_new: int, eos_id: int, draft_k: int = 2):
         """Stateless 2L-MTP lossless speculative greedy decode (resets the cache)."""
@@ -840,13 +872,41 @@ class StatefulBackend(BackendBase):
         self._last_logits = logits
         return logits, lcp, len(suffix)
 
+    def _prefill_greedy(self, ids: list[int]) -> tuple[int, int, int]:
+        cached = self.last_cached_ids
+        if cached and cached == ids and self._last_logits is not None:
+            return int(np.argmax(self._last_logits)), len(ids), 0
+        lcp = 0
+        lim = min(len(cached), len(ids) - 1)
+        while lcp < lim and cached[lcp] == ids[lcp]:
+            lcp += 1
+        if self.engine.supports_truncate:
+            if lcp < len(cached):
+                self.engine.truncate(lcp)
+                del cached[lcp:]
+        elif lcp < len(cached) or not cached:
+            self.engine.reset()
+            cached.clear()
+            lcp = 0
+        suffix = ids[lcp:]
+        tok0 = int(self.engine.feed_argmax(suffix))  # type: ignore[attr-defined]
+        cached.extend(suffix)
+        self._last_logits = None
+        return tok0, lcp, len(suffix)
+
     def stream(self, messages, tools, tool_choice, params: GenParams) -> Iterator[tuple[str, Any]]:
         with self._lock:
             ids = self._fit_context(messages, tools, tool_choice, params.max_tokens)
             max_new = max(1, min(int(params.max_tokens), self.engine.max_seq - len(ids) - 1))
+            use_fast_argmax = (params.temperature <= 0.0 and hasattr(self.engine, "feed_argmax"))
             t0 = time.perf_counter()
             try:
-                logits, lcp, n_fed = self._prefill(ids)
+                if use_fast_argmax:
+                    next_greedy_tok, lcp, n_fed = self._prefill_greedy(ids)
+                    logits = None
+                else:
+                    logits, lcp, n_fed = self._prefill(ids)
+                    next_greedy_tok = -1
             except Exception:
                 self.last_cached_ids = []
                 self._last_logits = None
@@ -865,7 +925,7 @@ class StatefulBackend(BackendBase):
             splice_ok = True
             t1 = time.perf_counter()
             for step in range(max_new):
-                tok = _sample(logits, params.temperature, params.top_p, rng)
+                tok = next_greedy_tok if use_fast_argmax else _sample(logits, params.temperature, params.top_p, rng)  # type: ignore[arg-type]
                 if tok in self.eos_ids:
                     finish = "stop"
                     break
@@ -891,9 +951,14 @@ class StatefulBackend(BackendBase):
                     yield "delta", text[emitted:safe]
                     emitted = safe
                 if step + 1 < max_new:
-                    logits = self.engine.feed([tok])
-                    self.last_cached_ids.append(tok)
-                    self._last_logits = logits
+                    if use_fast_argmax:
+                        next_greedy_tok = int(self.engine.feed_argmax([tok]))  # type: ignore[attr-defined]
+                        self.last_cached_ids.append(tok)
+                        self._last_logits = None
+                    else:
+                        logits = self.engine.feed([tok])
+                        self.last_cached_ids.append(tok)
+                        self._last_logits = logits
             if len(text) > emitted:
                 tail = text[emitted:].replace("\ufffd", "")
                 if tail:
@@ -1795,6 +1860,28 @@ def build_backends(mode: str = "auto", responders: dict[str, Responder] | None =
             elif include_specialists and mode in ("mock", "auto"):
                 out[smid] = make_mock_backend(smid, responders.get(smid))
                 log(f"[backends] specialist {smid}: mock ready")
+
+    # Universal Native C11 + CUDA HG4/HG2 Models (`CLOVER_UNIVERSAL_HG_MODELS` JSON: `{"Qwen/Qwen3-8B": "/models/ported/..."}`)
+    univ_raw = (os.environ.get("CLOVER_UNIVERSAL_HG_MODELS") or "").strip()
+    if univ_raw and mode != "mock":
+        try:
+            univ_map = json.loads(univ_raw) if univ_raw.startswith("{") else dict(
+                item.split("=", 1) for item in univ_raw.split(",") if "=" in item
+            )
+        except ValueError:
+            univ_map = {}
+        if isinstance(univ_map, dict) and univ_map:
+            import hg_universal_backend as hub
+
+            for umid, udir in univ_map.items():
+                umid_s, udir_s = str(umid).strip(), str(udir).strip()
+                if umid_s and udir_s and Path(udir_s).is_dir():
+                    try:
+                        be_u = hub.make_universal_hg_backend(umid_s, Path(udir_s))
+                        out[umid_s] = be_u
+                        log(f"[backends] universal {umid_s}: {be_u.kind} ready ({udir_s})")
+                    except Exception as exc:
+                        log(f"[backends] universal {umid_s}: failed to load ({exc})")
 
     # Distributed Multi-Node Replica Mesh (`CLOVER_MODEL_PEERS` JSON: `{"clover-35b-a3b": ["local", "http://node3:8080"]}`)
     peers_raw = (os.environ.get("CLOVER_MODEL_PEERS") or "").strip()

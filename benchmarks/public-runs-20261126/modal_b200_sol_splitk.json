@@ -1,0 +1,102 @@
+{
+  "only": "sol",
+  "pure_vram_speed_of_light": {
+    "gpu_info": "NVIDIA B200 | VRAM=178.36 GiB | SMs/CUs=148 | Warp=32 | L2=126.5 MiB",
+    "compiler": "prebuilt multi-arch nvcc (-O3 sm_80/86/89/90/100 -lcublas)",
+    "shape": [
+      7168,
+      7168
+    ],
+    "measured_bf16_baseline": {
+      "weight_bytes": 102760448,
+      "cublas_bf16_cold_hbm_us": 19.03,
+      "uint4_splitk_bf16_cold_hbm_us": 27.54,
+      "best_bf16_cold_hbm_us": 19.03,
+      "best_bf16_physical_tb_s": 5.4
+    },
+    "kernels": {
+      "HG4_16R": {
+        "bpw": 4.125,
+        "split_k_cold_hbm_us_curve": {
+          "split_k_1": 18.66,
+          "split_k_2": 20.39,
+          "split_k_4": 20.46,
+          "split_k_7": 18.56,
+          "split_k_14": 19.59
+        },
+        "best_split_k": 7,
+        "best_cold_hbm_us": 18.56,
+        "legacy_sk1_cold_hbm_us": 18.66,
+        "splitk_gain_over_sk1": 1.01,
+        "speedup_vs_measured_bf16": 1.03,
+        "speedup_vs_cublas_bf16": 1.03,
+        "cold_hbm_physical_tb_s": 1.428,
+        "cold_hbm_equiv_bf16_tb_s": 5.54,
+        "l2_hot_us": 16.97,
+        "l2_hot_equiv_bf16_tb_s": 6.05,
+        "gpu_vs_fp32_ref_cosine_sk1": 0.99999988,
+        "gpu_vs_fp32_ref_cosine_sk4": 1.0
+      },
+      "HG2_16R": {
+        "bpw": 2.125,
+        "split_k_cold_hbm_us_curve": {
+          "split_k_1": 14.52,
+          "split_k_2": 16.03,
+          "split_k_4": 15.74,
+          "split_k_7": 14.43,
+          "split_k_14": 15.84
+        },
+        "best_split_k": 7,
+        "best_cold_hbm_us": 14.43,
+        "legacy_sk1_cold_hbm_us": 14.52,
+        "splitk_gain_over_sk1": 1.01,
+        "speedup_vs_measured_bf16": 1.32,
+        "speedup_vs_cublas_bf16": 1.32,
+        "cold_hbm_physical_tb_s": 0.946,
+        "cold_hbm_equiv_bf16_tb_s": 7.12,
+        "l2_hot_us": 12.75,
+        "l2_hot_equiv_bf16_tb_s": 8.06,
+        "gpu_vs_fp32_ref_cosine_sk1": 1.0,
+        "gpu_vs_fp32_ref_cosine_sk4": 1.00000012
+      }
+    }
+  },
+  "hardware": {
+    "provider": "Universal Local / Cloud",
+    "gpu_count": 1,
+    "total_vram_gib": 179.06,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA B200",
+        "total_mib": 183359,
+        "used_mib": 5,
+        "free_mib": 182637,
+        "compute_cap": "10.0"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "kernel_7168x7168_microbench": {
+    "available": true,
+    "matrix_shape": [
+      7168,
+      7168
+    ],
+    "hg4_16r": {
+      "weight_mib": 25.27,
+      "latency_us_t1": 70.61,
+      "effective_gbps_inc_pcie_sync": 375.17
+    },
+    "hg2_16r": {
+      "weight_mib": 13.02,
+      "latency_us_t1": 93.64,
+      "effective_gbps_inc_pcie_sync": 145.74
+    }
+  },
+  "modal_gpu_inventory": [
+    "0, NVIDIA B200, 183359 MiB, 10.0"
+  ],
+  "total_gpu_burst_seconds": 15.08
+}

@@ -776,9 +776,46 @@ python3 reproduce_hg_myths.py --verify-all --out ./repro_hg_myths_report.json</c
       </div>
       <p style="font-size:0.84rem;color:var(--muted);margin-top:0.5rem"><sup>&dagger;</sup>JSON-badged speeds are recorded in committed benchmark files under <code>benchmarks/riemann-lean4/results/rtx4090_hg4_4models_benchmark.json</code> and <code>benchmarks/public-runs-20261126/*.json</code>; items marked <sup>&dagger;</sup> (<code>58.5</code>/<code>200.5</code> on 1&times; 3090, <code>38.4</code>/<code>80.8</code> on 4&times; 3090 <code>hg_cuda_accel</code>, <code>k3</code> DDR5 bus scaling, and Galaxy S23) are uncommitted interactive host CLI measurements recorded during bring-up (not reproducible from standalone JSON files in this repository).</p>
 
-      <p><strong>Convert any Hugging Face model or verify our benchmarks in one command:</strong></p>
+      <h3 id="universal-hg-engine" style="margin-top:2rem">Run the Universal Clover <code>HG</code> Engine Anywhere &mdash; or Port Any Model</h3>
+      <p style="font-size:0.95rem;color:var(--muted);margin-top:0.35rem"><strong>100% Clover Native C11 + GPU Engine (zero <code>llama.cpp</code>, zero <code>vLLM</code>, zero <code>PyTorch</code>):</strong> one canonical <code>.hg4</code> / <code>.hg2</code> checkpoint runs unchanged across <strong>Phone / Apple Silicon <code>ARM64 NEON</code></strong> (<code>vqtbl1q_s8</code>), <strong>Laptop / Server <code>x86_64 AVX-512 &amp; AVX2</code></strong>, <strong>NVIDIA <code>CUDA</code></strong> (<code>sm_80/86/89/90</code>), and <strong>AMD <code>ROCm / HIP</code></strong> (<code>hipcc</code>) &mdash; locally, on Hugging Face, or on any GPU cloud (RunPod, Vast.ai, Lambda, Hetzner, Kubernetes). Includes a built-in <code>:8000</code> Web Console to port <strong>any Hugging Face <code>safetensors</code> model</strong> on your own hardware.</p>
+
+      <div class="hg-table-wrap" style="margin-top:0.85rem">
+        <table class="hg-table">
+          <thead>
+            <tr>
+              <th>Target Device / Cloud</th>
+              <th>Native Clover Backend</th>
+              <th>One-Command Launch / Template</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Any Laptop, Server, or Phone</strong><br><small><code>x86_64</code>, <code>ARM64</code>, <code>NVIDIA</code>, or <code>AMD</code></small></td>
+              <td><code>C11 AVX-512 / AVX2 / NEON</code> + auto <code>nvcc</code> / <code>hipcc</code></td>
+              <td><code>python3 clover-ai-system/src/tools/clover_hg_serve.py --model Qwen/Qwen3-8B --port 8000</code></td>
+            </tr>
+            <tr>
+              <td><strong>Universal Docker Container</strong><br><small>GHCR &amp; Docker Hub</small></td>
+              <td>Prebuilt <code>C11 + CUDA</code> fatbin + <code>:8000</code> Porter UI</td>
+              <td><code>docker run --gpus all -p 8000:8000 -v $(pwd)/hg-cache:/workspace/hg-cache -e MODEL_NAME=qwen3.6-35b-a3b ghcr.io/santhoshsathish94/clover-hg-engine:latest</code></td>
+            </tr>
+            <tr>
+              <td><strong>RunPod / Vast.ai GPU Pods</strong><br><small>Pick just like <code>vLLM</code></small></td>
+              <td><code>MODEL_NAME=&lt;any HF repo or preset&gt;</code> + <code>:8000</code> Web Console</td>
+              <td>Image: <code>ghcr.io/santhoshsathish94/clover-hg-engine:latest</code> &middot; Ports: <code>8000/http, 10200/tcp</code> (<a href="https://github.com/santhoshsathish94/clover-framework/tree/main/cloud">RunPod Hub &amp; Vast.ai templates &rarr;</a>)</td>
+            </tr>
+            <tr>
+              <td><strong>Hugging Face Endpoints &amp; Leaderboard</strong><br><small>Custom Container + <code>lm_eval</code></small></td>
+              <td>Auto-mounts <code>/repository</code> + EleutherAI <code>lm-eval</code> API</td>
+              <td>Deploy custom container on port <code>8000</code> or run <code>./cloud/eval_lm_harness.sh qwen3.6-35b-a3b gsm8k,mmlu_pro</code> (<a href="https://github.com/santhoshsathish94/clover-framework/tree/main/cloud/hf-space">Free HF Space &rarr;</a>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p style="margin-top:1rem"><strong>Convert any Hugging Face model standalone or verify our benchmarks in one command:</strong></p>
       <pre style="background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:1rem 1.2rem;overflow-x:auto;font-size:0.88rem"><code>curl -fsSL https://cloverframework.com/hg-format/convert_to_hg.py -O
-python3 convert_to_hg.py --model Qwen/Qwen3.6-35B-A3B --out ./hg-model --ldlq --verify</code></pre>
+python3 convert_to_hg.py --model Qwen/Qwen3-8B --out ./hg-model --verify</code></pre>
       <p style="font-size:0.92rem;color:var(--muted)">Reproducible scripts &amp; raw SHA-256 verification ledgers live openly in <a href="https://github.com/santhoshsathish94/clover-framework/tree/main/benchmarks"><code>github.com/santhoshsathish94/clover-framework/benchmarks</code> &rarr;</a> &middot; Explore the self-hosted runtime in <a href="../ai-system/">Clover AI Studio (v6.0) &rarr;</a></p>
 
       <svg class="clover clover--close clover--golden-close" viewBox="0 0 100 100" role="img" aria-label="All six myths broken — the five-leaf clover glowing in sunlit gold.">

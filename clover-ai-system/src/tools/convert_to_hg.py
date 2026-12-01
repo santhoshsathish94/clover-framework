@@ -171,12 +171,78 @@ def _ldlq_block_feedback(block_rot: np.ndarray, sc_f32: np.ndarray, mids: np.nda
     return idx_out
 
 
+_CUDA_PACK_FN: Any = False
+
+
+def _get_native_cuda_pack_fn() -> Any:
+    global _CUDA_PACK_FN
+    if _CUDA_PACK_FN is not False:
+        return _CUDA_PACK_FN
+    import ctypes
+
+    cand_dirs = [
+        os.environ.get("CLOVER_NATIVE_LIB_DIR", ""),
+        str(Path.home() / ".cache" / "clover-hg" / "bin"),
+        "/models/bin",
+        "/workspace/hg-cache/bin",
+        str(Path(__file__).resolve().parent),
+    ]
+    lib_names = ("hg_cuda_accel.dll", "libhg_cuda_accel.so") if sys.platform == "win32" else ("libhg_cuda_accel.so",)
+    for d in cand_dirs:
+        if not d:
+            continue
+        for ln in lib_names:
+            p = Path(d) / ln
+            if p.is_file():
+                try:
+                    lib = ctypes.CDLL(str(p))
+                    fn = lib.hg_cuda_pack_matrix
+                    fn.argtypes = [
+                        ctypes.POINTER(ctypes.c_float),
+                        ctypes.POINTER(ctypes.c_float),
+                        ctypes.c_int,
+                        ctypes.c_int,
+                        ctypes.c_int,
+                        ctypes.POINTER(ctypes.c_uint16),
+                        ctypes.POINTER(ctypes.c_uint8),
+                    ]
+                    fn.restype = ctypes.c_int
+                    _CUDA_PACK_FN = fn
+                    return fn
+                except Exception:
+                    pass
+    _CUDA_PACK_FN = None
+    return None
+
+
 def _try_quantize_hg_cuda(
     w_pad: np.ndarray, pre_diag: np.ndarray, bits: int, use_ldlq: bool
 ) -> tuple[np.ndarray, np.ndarray] | None:
     """Optional CUDA fast-path (~30x faster on RTX 3090/4090) producing identical `(best_sc_u16, best_idx)`."""
     if os.environ.get("CLOVER_HG_DISABLE_CUDA_PACK") == "1":
         return None
+    if not use_ldlq:
+        fn = _get_native_cuda_pack_fn()
+        if fn is not None:
+            import ctypes
+
+            r_pad, k_pad = w_pad.shape
+            nb = k_pad // 128
+            w_c = np.ascontiguousarray(w_pad, dtype=np.float32)
+            pd_c = np.ascontiguousarray(pre_diag, dtype=np.float32)
+            out_sc = np.empty((r_pad, nb), dtype=np.uint16)
+            out_idx = np.empty((r_pad, nb, 128), dtype=np.uint8)
+            ok = fn(
+                w_c.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                pd_c.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                int(r_pad),
+                int(k_pad),
+                int(bits),
+                out_sc.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16)),
+                out_idx.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)),
+            )
+            if ok == 1:
+                return out_sc, out_idx
     try:
         import torch  # type: ignore[import-not-found]
         if not torch.cuda.is_available():

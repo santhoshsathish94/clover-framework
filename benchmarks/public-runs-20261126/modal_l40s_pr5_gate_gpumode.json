@@ -1,0 +1,187 @@
+{
+  "only": "pr5-gate",
+  "hardware": {
+    "provider": "Universal Local / Cloud",
+    "gpu_count": 1,
+    "total_vram_gib": 44.99,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA L40S",
+        "total_mib": 46068,
+        "used_mib": 5,
+        "free_mib": 45505,
+        "compute_cap": "8.9"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "pr5_universal_engine_live_gate": {
+    "ported_model": "Qwen/Qwen3-0.6B",
+    "port_wall_s": 12.41,
+    "conversion_summary": {
+      "format": "HG4-16R-OP-v1",
+      "source_model": "/models/raw-hf/Qwen--Qwen3-0.6B",
+      "copied_metadata": [
+        "config.json",
+        "generation_config.json",
+        "tokenizer.json",
+        "tokenizer_config.json"
+      ],
+      "quantized_tensors": 198,
+      "passthrough_tensors": 113,
+      "orig_total_bytes": 1503264768,
+      "hg_total_bytes": 388947832,
+      "compression_ratio_vs_orig": 3.865,
+      "wall_seconds": 12.399,
+      "verification_summary": {
+        "checked_tensors": 12,
+        "mean_hg_cosine": 0.995999,
+        "hg4_mean_cosine": 0.995999,
+        "hg2_mean_cosine": null,
+        "mean_naive_int4_cosine": 0.992764,
+        "mean_hg_sqnr_db": 20.97,
+        "mean_naive_int4_sqnr_db": 18.35,
+        "samples": [
+          {
+            "name": "lm_head.weight",
+            "bits": 4,
+            "hg_cosine": 0.996276,
+            "hg_sqnr_db": 21.27,
+            "hg_top1_pct": 71.88,
+            "naive_int4_cosine": 0.993758,
+            "naive_int4_sqnr_db": 18.99,
+            "naive_int4_top1_pct": 78.12
+          },
+          {
+            "name": "model.embed_tokens.weight",
+            "bits": 4,
+            "hg_cosine": 0.995954,
+            "hg_sqnr_db": 20.92,
+            "hg_top1_pct": 81.25,
+            "naive_int4_cosine": 0.993079,
+            "naive_int4_sqnr_db": 18.53,
+            "naive_int4_top1_pct": 78.12
+          },
+          {
+            "name": "model.layers.0.mlp.down_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.996017,
+            "hg_sqnr_db": 21.0,
+            "hg_top1_pct": 75.0,
+            "naive_int4_cosine": 0.992619,
+            "naive_int4_sqnr_db": 18.25,
+            "naive_int4_top1_pct": 78.12
+          },
+          {
+            "name": "model.layers.0.mlp.gate_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.99597,
+            "hg_sqnr_db": 20.94,
+            "hg_top1_pct": 75.0,
+            "naive_int4_cosine": 0.992778,
+            "naive_int4_sqnr_db": 18.35,
+            "naive_int4_top1_pct": 81.25
+          },
+          {
+            "name": "model.layers.0.mlp.up_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.99594,
+            "hg_sqnr_db": 20.91,
+            "hg_top1_pct": 87.5,
+            "naive_int4_cosine": 0.992471,
+            "naive_int4_sqnr_db": 18.17,
+            "naive_int4_top1_pct": 75.0
+          },
+          {
+            "name": "model.layers.0.self_attn.k_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.996053,
+            "hg_sqnr_db": 21.04,
+            "hg_top1_pct": 93.75,
+            "naive_int4_cosine": 0.992846,
+            "naive_int4_sqnr_db": 18.4,
+            "naive_int4_top1_pct": 75.0
+          },
+          {
+            "name": "model.layers.0.self_attn.o_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.995853,
+            "hg_sqnr_db": 20.82,
+            "hg_top1_pct": 84.38,
+            "naive_int4_cosine": 0.992995,
+            "naive_int4_sqnr_db": 18.49,
+            "naive_int4_top1_pct": 78.12
+          },
+          {
+            "name": "model.layers.0.self_attn.q_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.995983,
+            "hg_sqnr_db": 20.96,
+            "hg_top1_pct": 90.62,
+            "naive_int4_cosine": 0.992319,
+            "naive_int4_sqnr_db": 18.08,
+            "naive_int4_top1_pct": 90.62
+          },
+          {
+            "name": "model.layers.0.self_attn.v_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.996051,
+            "hg_sqnr_db": 21.03,
+            "hg_top1_pct": 90.62,
+            "naive_int4_cosine": 0.992818,
+            "naive_int4_sqnr_db": 18.37,
+            "naive_int4_top1_pct": 62.5
+          },
+          {
+            "name": "model.layers.1.mlp.down_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.995987,
+            "hg_sqnr_db": 20.96,
+            "hg_top1_pct": 87.5,
+            "naive_int4_cosine": 0.991638,
+            "naive_int4_sqnr_db": 17.72,
+            "naive_int4_top1_pct": 78.12
+          },
+          {
+            "name": "model.layers.1.mlp.gate_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.995949,
+            "hg_sqnr_db": 20.92,
+            "hg_top1_pct": 90.62,
+            "naive_int4_cosine": 0.99326,
+            "naive_int4_sqnr_db": 18.66,
+            "naive_int4_top1_pct": 81.25
+          },
+          {
+            "name": "model.layers.1.mlp.up_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.995951,
+            "hg_sqnr_db": 20.92,
+            "hg_top1_pct": 87.5,
+            "naive_int4_cosine": 0.992585,
+            "naive_int4_sqnr_db": 18.24,
+            "naive_int4_top1_pct": 81.25
+          }
+        ]
+      }
+    },
+    "pod_console_benchmark": {
+      "model": "Qwen/Qwen3-0.6B",
+      "prompt_tokens": 27,
+      "completion_tokens": 25,
+      "prefill_ms": 6.79,
+      "decode_ms": 81.43,
+      "single_stream_decode_tok_s": 307.01,
+      "end_to_end_tok_s": 275.43,
+      "clubbed_4way_coalesced": 3,
+      "clubbed_4way_aggregate_tok_s": 1015.44,
+      "sample_output": "Memory bandwidth limits the speed at which large language models (LLMs) can process and generate text, ensuring efficient resource utilization."
+    }
+  },
+  "modal_gpu_inventory": [
+    "0, NVIDIA L40S, 46068 MiB, 8.9"
+  ],
+  "total_gpu_burst_seconds": 13.83
+}

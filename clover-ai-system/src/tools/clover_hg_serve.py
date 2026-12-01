@@ -69,15 +69,20 @@ MODEL_REGISTRY: dict[str, dict[str, object]] = {
 ALIASES = {
     "2b": "lfm3-omni-2b",
     "lfm3": "lfm3-omni-2b",
+    "santhoshsathish94/lfm3-omni-2b-hg4-16r": "lfm3-omni-2b",
     "35b": "qwen3.6-35b-a3b",
     "qwen3.6": "qwen3.6-35b-a3b",
     "qwen3.6-35b": "qwen3.6-35b-a3b",
+    "santhoshsathish94/qwen3.6-35b-a3b-hg4-16r-op": "qwen3.6-35b-a3b",
     "clover-35b": "clover-35b-a3b",
+    "santhoshsathish94/clover-35b-a3b-hg4-16r-op": "clover-35b-a3b",
     "120b": "nemotron-3.5-super-vl",
     "nemotron": "nemotron-3.5-super-vl",
     "nemotron-120b": "nemotron-3.5-super-vl",
+    "santhoshsathish94/nemotron-3.5-super-vl-120b-hg4-16r-op": "nemotron-3.5-super-vl",
     "kimi": "kimi-k3",
     "kimi-k3.1-pro": "kimi-k3",
+    "santhoshsathish94/kimi-k3.1-pro-k31h-hot-hg4-op": "kimi-k3",
 }
 
 
@@ -94,7 +99,23 @@ def resolve_src_root() -> Path:
     )
 
 
+def _nvcc_supports_blackwell() -> bool:
+    nvcc = shutil.which("nvcc")
+    if not nvcc:
+        return False
+    try:
+        v_out = subprocess.check_output([nvcc, "--version"], text=True, timeout=5)
+        m = __import__("re").search(r"release\s+(\d+)\.(\d+)", v_out)
+        if m:
+            maj, min_v = int(m.group(1)), int(m.group(2))
+            return (maj > 12) or (maj == 12 and min_v >= 8)
+    except Exception:
+        pass
+    return False
+
+
 def detect_nvcc_arch_flags() -> list[str]:
+    has_bw = _nvcc_supports_blackwell()
     smi = shutil.which("nvidia-smi")
     if smi:
         try:
@@ -106,48 +127,103 @@ def detect_nvcc_arch_flags() -> list[str]:
             caps = sorted({ln.strip().replace(".", "") for ln in out.splitlines() if ln.strip()})
             if caps:
                 flags: list[str] = []
+                added_ptx90 = False
                 for c in caps:
-                    flags.extend(["-gencode", f"arch=compute_{c},code=sm_{c}"])
+                    if int(c) >= 100 and not has_bw:
+                        # CUDA < 12.8 on Blackwell (B200 sm_100 / RTX PRO 6000 sm_120): emit compute_90 PTX for driver JIT!
+                        if not added_ptx90:
+                            flags.extend(["-gencode", "arch=compute_90,code=compute_90"])
+                            added_ptx90 = True
+                    else:
+                        flags.extend(["-gencode", f"arch=compute_{c},code=sm_{c}"])
                 return flags
         except Exception:
             pass
-    # Universal multi-arch fatbin fallback (Ampere 3090/A100 + Ada 4090 + Hopper H100/H200)
-    return [
+    # Universal multi-arch fatbin fallback (Ampere 3090/A100 + Ada 4090 + Hopper H100/H200 + PTX forward-compat for Blackwell!)
+    base_flags = [
         "-gencode", "arch=compute_80,code=sm_80",
         "-gencode", "arch=compute_86,code=sm_86",
         "-gencode", "arch=compute_89,code=sm_89",
         "-gencode", "arch=compute_90,code=sm_90",
+        "-gencode", "arch=compute_90,code=compute_90",
     ]
+    if has_bw:
+        base_flags.extend(["-gencode", "arch=compute_100,code=sm_100", "-gencode", "arch=compute_120,code=sm_120"])
+    return base_flags
 
 
-def ensure_compiled(src_root: Path, lib_dir: Path, models: list[str], gpus: str, force_rebuild: bool = False) -> None:
+def ensure_compiled(
+    src_root: Path,
+    lib_dir: Path,
+    models: list[str],
+    gpus: str,
+    force_rebuild: bool = False,
+    include_universal: bool = True,
+) -> None:
     lib_dir.mkdir(parents=True, exist_ok=True)
+    so_ext = ".dll" if sys.platform == "win32" else (".dylib" if sys.platform == "darwin" else ".so")
+    prebuilt_dir = Path(os.environ.get("CLOVER_PREBUILT_BIN", "/app/bin"))
+    if not force_rebuild and prebuilt_dir.is_dir() and prebuilt_dir.resolve() != lib_dir.resolve():
+        for pb in prebuilt_dir.glob(f"*{so_ext}"):
+            dst = lib_dir / pb.name
+            if not dst.is_file():
+                shutil.copy2(pb, dst)
+
     cc = os.environ.get("CC") or shutil.which("gcc") or shutil.which("clang")
-    if not cc:
-        raise RuntimeError("C compiler (`gcc` or `clang`) not found. Install `build-essential` / `gcc`.")
+    if not cc and sys.platform == "win32" and Path(r"C:\msys64\mingw64\bin\gcc.exe").is_file():
+        cc = r"C:\msys64\mingw64\bin\gcc.exe"
+        os.environ["PATH"] = rf"C:\msys64\mingw64\bin;{os.environ.get('PATH', '')}"
 
     for mid in models:
         spec = MODEL_REGISTRY[mid]
         c_src = src_root / str(spec["c_rel"])
-        so_out = lib_dir / str(spec["so_name"])
-        if force_rebuild or not so_out.is_file() or so_out.stat().st_mtime < c_src.stat().st_mtime:
-            cmd = [cc, "-O3", "-fopenmp", "-ffp-contract=off", "-shared", "-fPIC", str(c_src), "-o", str(so_out), "-lm", "-ldl"]
+        so_out = lib_dir / str(spec["so_name"]).replace(".so", so_ext)
+        if force_rebuild or not so_out.is_file():
+            if not cc:
+                raise RuntimeError("C compiler (`gcc` or `clang`) not found.")
+            cmd = [cc, "-O3", "-fopenmp", "-ffp-contract=off", "-shared"]
+            if sys.platform != "win32":
+                cmd.append("-fPIC")
+            cmd.extend([str(c_src), "-o", str(so_out), "-lm"])
+            if sys.platform != "win32":
+                cmd.append("-ldl")
             print(f"[clover-hg] Compiling CPU SIMD engine `{so_out.name}` ...", flush=True)
             subprocess.check_call(cmd)
 
+    univ_src = src_root / "models" / "universal" / "universal_hg4_engine.c"
+    univ_out = lib_dir / f"libuniversal_hg4_engine{so_ext}"
+    if include_universal and univ_src.is_file():
+        if force_rebuild or not univ_out.is_file():
+            if not cc:
+                raise RuntimeError("C compiler (`gcc` or `clang`) not found.")
+            cmd = [cc, "-O3", "-fopenmp", "-ffp-contract=off", "-shared"]
+            if sys.platform != "win32":
+                cmd.append("-fPIC")
+            cmd.extend([str(univ_src), "-o", str(univ_out), "-lm"])
+            if sys.platform != "win32":
+                cmd.append("-ldl")
+            print(f"[clover-hg] Compiling Universal C11 HG4/HG2 engine `{univ_out.name}` ...", flush=True)
+            subprocess.check_call(cmd)
+
     nvcc = shutil.which("nvcc")
+    hipcc = shutil.which("hipcc")
     cuda_so = lib_dir / "libhg_cuda_accel.so"
     cu_src = src_root / "tools" / "hg_cuda_accel.cu"
     if gpus not in ("none", "off", "cpu") and nvcc and cu_src.is_file():
-        if force_rebuild or not cuda_so.is_file() or cuda_so.stat().st_mtime < cu_src.stat().st_mtime:
+        if force_rebuild or not cuda_so.is_file():
             arch_flags = detect_nvcc_arch_flags()
             cmd = [nvcc, "-O3", "--use_fast_math", "-Xcompiler", "-fPIC", "-shared", *arch_flags, str(cu_src), "-o", str(cuda_so)]
-            print(f"[clover-hg] Compiling CUDA VRAM accelerator `{cuda_so.name}` ({' '.join(arch_flags)}) ...", flush=True)
+            print(f"[clover-hg] Compiling NVIDIA CUDA VRAM accelerator `{cuda_so.name}` ({' '.join(arch_flags)}) ...", flush=True)
+            subprocess.check_call(cmd)
+    elif gpus not in ("none", "off", "cpu") and hipcc and cu_src.is_file():
+        if force_rebuild or not cuda_so.is_file():
+            cmd = [hipcc, "-O3", "-fPIC", "-shared", "-x", "hip", str(cu_src), "-o", str(cuda_so)]
+            print(f"[clover-hg] Compiling AMD ROCm/HIP VRAM accelerator `{cuda_so.name}` ...", flush=True)
             subprocess.check_call(cmd)
     elif gpus not in ("none", "off", "cpu") and cuda_so.is_file():
-        print(f"[clover-hg] Using prebuilt CUDA accelerator `{cuda_so}`.", flush=True)
+        print(f"[clover-hg] Using prebuilt GPU accelerator `{cuda_so}`.", flush=True)
     else:
-        print("[clover-hg] Running in pure C11 CPU mode (`CLOVER_CUDA_GPUS=none`).", flush=True)
+        print("[clover-hg] Running in pure C11 CPU SIMD mode (`AVX-512 / AVX2 / ARM64 NEON`).", flush=True)
 
 
 def ensure_weights(mid: str, cache_dir: Path, custom_dir: Path | None = None) -> Path:
@@ -187,60 +263,114 @@ def ensure_weights(mid: str, cache_dir: Path, custom_dir: Path | None = None) ->
 
 
 def main() -> None:
+    hf_endpoint_repo = "/repository" if (Path("/repository/config.json").is_file() or Path("/repository/meta.bin").is_file()) else ""
+    default_model = (
+        os.environ.get("MODEL_NAME")
+        or os.environ.get("MODEL_ID")
+        or os.environ.get("CLOVER_MODEL")
+        or hf_endpoint_repo
+        or "lfm3-omni-2b"
+    ).strip()
+    default_cache = os.environ.get("CLOVER_HG_CACHE") or (
+        "/workspace/hg-cache" if Path("/workspace").is_dir() else str(Path.home() / ".cache" / "clover-hg")
+    )
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument(
         "--model",
-        default="lfm3-omni-2b",
-        help="Model ID (or comma-separated list / 'all'): lfm3-omni-2b, clover-35b-a3b, nemotron-3.5-super-vl, kimi-k3",
+        default=default_model,
+        help="Any Hugging Face repo ID (`Qwen/Qwen3-8B`, `meta-llama/...`), Clover HG model (`lfm3-omni-2b`, `qwen3.6-35b-a3b`, `nemotron-3.5-super-vl`, `kimi-k3`), comma-separated list, 'console' (UI only), or 'all'",
     )
-    ap.add_argument("--model-dir", type=Path, default=None, help="Optional local path to an already-downloaded HG model folder")
-    ap.add_argument("--cache-dir", type=Path, default=Path(os.environ.get("CLOVER_HG_CACHE", Path.home() / ".cache" / "clover-hg")))
+    ap.add_argument("--model-dir", type=Path, default=None, help="Optional local path to an already-downloaded HG or safetensors model folder")
+    ap.add_argument("--cache-dir", type=Path, default=Path(default_cache))
     ap.add_argument("--gpus", default=os.environ.get("CLOVER_CUDA_GPUS", "auto"), help="'auto' (all NVIDIA GPUs), '0,1,2,3', or 'none' for pure CPU")
     ap.add_argument("--host", default=os.environ.get("CLOVER_GATEWAY_HOST", "127.0.0.1"))
-    ap.add_argument("--port", type=int, default=8000)
-    ap.add_argument("--token-socket-port", type=int, default=0, help="Optional binary TokenSocket port (tsock://)")
-    ap.add_argument("--api-key", default=os.environ.get("CLOVER_GATEWAY_API_KEY", ""))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT") or os.environ.get("CLOVER_GATEWAY_PORT") or "8000"))
+    ap.add_argument("--token-socket-port", type=int, default=int(os.environ.get("CLOVER_TOKEN_SOCKET_PORT", "0")), help="Optional binary TokenSocket port (tsock://)")
+    ap.add_argument("--api-key", default=os.environ.get("CLOVER_GATEWAY_API_KEY") or os.environ.get("OPENAI_API_KEY") or os.environ.get("API_KEY") or "")
+    ap.add_argument("--hg-bits", type=int, choices=(2, 4), default=int(os.environ.get("HG_BITS", "4")), help="HG quantization bits when porting raw HF models (default: 4)")
+    ap.add_argument("--moe-cold-bits", type=int, choices=(2, 4), default=int(os.environ.get("HG_MOE_COLD_BITS", "4")), help="Cold expert bits for MoE K31H mode (2 or 4)")
+    ap.add_argument("--console", action="store_true", default=(os.environ.get("CLOVER_POD_CONSOLE", "1") != "0"), help="Serve built-in Clover HG Console & Model Porter UI at GET /")
+    ap.add_argument("--no-console", action="store_false", dest="console", help="Disable GET / Pod Web Console")
     ap.add_argument("--rebuild", action="store_true", help="Force recompiling C11 / CUDA shared libraries")
-    ap.add_argument("--build-only", action="store_true", help="Compile shared libraries (and optionally verify) without starting HTTP server")
-    ap.add_argument("--download-only", action="store_true", help="Download HG model weights (and compile shared libraries) without starting HTTP server")
+    ap.add_argument("--build-only", action="store_true", help="Compile shared libraries without starting HTTP server")
+    ap.add_argument("--download-only", action="store_true", help="Download / port HG model weights and compile shared libraries without starting HTTP server")
     args = ap.parse_args()
 
-    raw_models = list(MODEL_REGISTRY.keys()) if args.model.strip().lower() == "all" else [m.strip().lower() for m in args.model.split(",") if m.strip()]
-    models: list[str] = []
-    for rm in raw_models:
-        mid = ALIASES.get(rm, rm)
-        if mid not in MODEL_REGISTRY:
-            raise SystemExit(f"Unknown model `{rm}`. Choose from: {', '.join(MODEL_REGISTRY)}")
-        if mid not in models:
-            models.append(mid)
-
     src_root = resolve_src_root()
+    gw_dir = src_root / "tools" / "hg4-fusion-gateway"
+    sys.path.insert(0, str(gw_dir))
     lib_dir = args.cache_dir / "bin"
-    ensure_compiled(src_root, lib_dir, models, args.gpus, force_rebuild=args.rebuild)
+
+    raw_spec = args.model.strip()
+    is_console_only = raw_spec.lower() in ("console", "ui", "none", "")
+    raw_items = (
+        [] if is_console_only
+        else (list(MODEL_REGISTRY.keys()) if raw_spec.lower() == "all" else [m.strip() for m in raw_spec.split(",") if m.strip()])
+    )
+
+    bespoke_models: list[str] = []
+    universal_specs: list[str] = []
+    for rm in raw_items:
+        low = rm.lower()
+        mid = ALIASES.get(low, low)
+        if mid in MODEL_REGISTRY:
+            if mid not in bespoke_models:
+                bespoke_models.append(mid)
+        else:
+            if rm not in universal_specs:
+                universal_specs.append(rm)
+
+    ensure_compiled(src_root, lib_dir, bespoke_models, args.gpus, force_rebuild=args.rebuild, include_universal=True)
 
     os.environ["CLOVER_NATIVE_LIB_DIR"] = str(lib_dir)
     os.environ["CLOVER_CUDA_GPUS"] = args.gpus
-    os.environ["CLOVER_ACTIVE_MODELS"] = ",".join(models)
+    os.environ["CLOVER_HG_CACHE"] = str(args.cache_dir)
     os.environ["CLOVER_KIMI_PREFER_NATIVE"] = "1"
+    if args.console:
+        os.environ["CLOVER_POD_CONSOLE"] = "1"
 
     if args.build_only:
-        print(f"[clover-hg] Build complete in `{lib_dir}` for models: {', '.join(models)}", flush=True)
+        print(f"[clover-hg] Build complete in `{lib_dir}` (bespoke={bespoke_models}, universal=libuniversal_hg4_engine)", flush=True)
         return
 
-    for mid in models:
-        mdir = ensure_weights(mid, args.cache_dir, args.model_dir if len(models) == 1 else None)
+    gw_active_bespoke: list[str] = []
+    for mid in bespoke_models:
+        mdir = ensure_weights(mid, args.cache_dir, args.model_dir if (len(bespoke_models) == 1 and not universal_specs) else None)
         env_key = str(MODEL_REGISTRY[mid]["env_var"])
         os.environ[env_key] = str(mdir)
         if mid == "kimi-k3":
             os.environ["CLOVER_KIMI_COLD_DIR"] = str(mdir)
+        gw_id = "clover-35b-a3b" if mid == "qwen3.6-35b-a3b" else mid
+        if gw_id not in gw_active_bespoke:
+            gw_active_bespoke.append(gw_id)
         print(f"[clover-hg] Ready `{mid}` -> `{mdir}` ({MODEL_REGISTRY[mid]['size_note']})", flush=True)
 
+    univ_env_map: dict[str, str] = {}
+    if universal_specs:
+        import hg_universal_backend as hub
+
+        for uspec in universal_specs:
+            src_arg = str(args.model_dir) if (args.model_dir and len(universal_specs) == 1 and not bespoke_models) else uspec
+            print(f"[clover-hg] Preparing universal HG model `{uspec}` (Clover Native C11 + CUDA) ...", flush=True)
+            hg_dir, meta = hub.ensure_any_model_hg(
+                src_arg,
+                args.cache_dir,
+                bits=args.hg_bits,
+                moe_cold_bits=args.moe_cold_bits,
+                verify=True,
+                cleanup_raw_download=bool(os.environ.get("RUNPOD_POD_ID") or os.environ.get("VAST_CONTAINERLABEL")),
+            )
+            univ_env_map[uspec] = str(hg_dir)
+            print(f"[clover-hg] Ready universal HG model `{uspec}` -> `{hg_dir}` ({meta.get('status')})", flush=True)
+
+    os.environ["CLOVER_ACTIVE_MODELS"] = ",".join(gw_active_bespoke) if gw_active_bespoke else "none"
+    if univ_env_map:
+        os.environ["CLOVER_UNIVERSAL_HG_MODELS"] = json.dumps(univ_env_map)
+
     if args.download_only:
-        print(f"[clover-hg] Download + build complete in `{args.cache_dir}` for models: {', '.join(models)}", flush=True)
+        print(f"[clover-hg] Download/port + build complete in `{args.cache_dir}`", flush=True)
         return
 
-    gw_dir = src_root / "tools" / "hg4-fusion-gateway"
-    sys.path.insert(0, str(gw_dir))
     import gateway  # type: ignore[import-not-found]
 
     gw_argv = ["gateway.py", "--mode", "real", "--host", args.host, "--port", str(args.port)]
@@ -248,7 +378,12 @@ def main() -> None:
         gw_argv.extend(["--token-socket-port", str(args.token_socket_port)])
     if args.api_key:
         gw_argv.extend(["--api-key", args.api_key])
-    print(f"[clover-hg] Serving OpenAI-compatible API at http://{args.host}:{args.port}/v1 (models: {', '.join(models)})", flush=True)
+    served_list = bespoke_models + list(univ_env_map.keys())
+    print(
+        f"[clover-hg] Serving OpenAI API at http://{args.host}:{args.port}/v1 "
+        f"& Pod Console at http://{args.host}:{args.port}/ (models: {served_list or ['console-interactive']})",
+        flush=True,
+    )
     gateway.main(gw_argv[1:])
 
 

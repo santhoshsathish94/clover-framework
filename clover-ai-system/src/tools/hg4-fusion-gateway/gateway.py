@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from backends import build_backends  # noqa: E402
 from clover_4part_agent import Clover4PartAgent  # noqa: E402
+from clover_pod_console import CONSOLE_HTML, PodConsoleController  # noqa: E402
 from clover_telemetry_ledger import CloverMetricsLedger  # noqa: E402
 from clover_token_socket import StepHardwareMeter, TokenSocketServer  # noqa: E402
 from cluster_scheduler_mcp2 import (  # noqa: E402
@@ -136,6 +137,15 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         p = self._path()
+        if p in ("/", "/console") and getattr(self, "pod_console", None) is not None:
+            body_html = CONSOLE_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body_html)))
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            self.end_headers()
+            self.wfile.write(body_html)
+            return
         if p in ("/health", "/v1/health"):
             self._send_json({
                 "status": "ok", "version": VERSION,
@@ -144,6 +154,9 @@ class GatewayHandler(BaseHTTPRequestHandler):
             return
         if not self._authorized():
             self._error(401, "invalid API key", "authentication_error")
+            return
+        if p == "/v1/clover/pod/status" and getattr(self, "pod_console", None) is not None:
+            self._send_json(self.pod_console.status_snapshot())
             return
         if p in ("/v1/models", "/models"):
             self._send_json({"object": "list", "data": self.router.list_models()})
@@ -195,6 +208,38 @@ class GatewayHandler(BaseHTTPRequestHandler):
         p = self._path()
         if not self._authorized():
             self._drain_and_error(401, "invalid API key", "authentication_error")
+            return
+        if p.startswith("/v1/clover/pod/") and getattr(self, "pod_console", None) is not None:
+            if (self.headers.get("Sec-Fetch-Site") or "").lower() == "cross-site":
+                self._drain_and_error(403, "cross-site pod control request blocked", "forbidden")
+                return
+            try:
+                n_p = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n_p = 0
+            if n_p < 0 or n_p > MAX_BODY:
+                self._drain_and_error(413, "oversized pod request")
+                return
+            try:
+                pbody = json.loads(self.rfile.read(n_p).decode("utf-8")) if n_p > 0 else {}
+                if not isinstance(pbody, dict):
+                    raise ValueError("JSON object expected")
+                if p == "/v1/clover/pod/load-preset":
+                    self._send_json(self.pod_console.start_load_preset(str(pbody.get("preset_id") or "")))
+                elif p == "/v1/clover/pod/port-model":
+                    self._send_json(self.pod_console.start_port_hf_model(pbody))
+                elif p == "/v1/clover/pod/benchmark":
+                    self._send_json(self.pod_console.run_live_benchmark(pbody))
+                elif p == "/v1/clover/pod/export-hf":
+                    self._send_json(self.pod_console.export_ported_model(pbody))
+                else:
+                    self._error(404, f"unknown pod endpoint {p}", "not_found")
+            except PermissionError as exc:
+                self._error(403, str(exc), "forbidden")
+            except (ValueError, UnicodeDecodeError) as exc:
+                self._error(400, str(exc), "invalid_request_error")
+            except Exception as exc:
+                self._error(500, f"{type(exc).__name__}: {exc}", "server_error")
             return
         if p in ("/v1/cache/reset", "/cache/reset"):
             self._send_json(self.router.reset_caches())
@@ -439,20 +484,49 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.close_connection = True
 
 
+def _is_managed_gpu_pod_env() -> bool:
+    return bool(
+        os.environ.get("CLOVER_POD_MODE") == "1"
+        or os.environ.get("RUNPOD_POD_ID")
+        or os.environ.get("VAST_CONTAINERLABEL")
+        or os.environ.get("MODAL_TASK_ID")
+        or os.environ.get("MODAL_IMAGE_ID")
+        or os.environ.get("SPACE_ID")
+    )
+
+
 def create_server(router: FusionRouter, host: str = "127.0.0.1", port: int = DEFAULT_PORT,
                   api_key: str | None = None, quiet: bool = False,
-                  batch_window_ms: float | None = None) -> ThreadingHTTPServer:
-    eff_key = (api_key if api_key is not None else (os.environ.get("CLOVER_GATEWAY_API_KEY") or "")).strip() or None
-    if host not in ("127.0.0.1", "localhost", "::1") and not eff_key and os.environ.get("CLOVER_ALLOW_UNAUTH_PUBLIC_GATEWAY") != "1":
+                  batch_window_ms: float | None = None,
+                  enable_pod_console: bool | None = None) -> ThreadingHTTPServer:
+    env_key = (
+        os.environ.get("CLOVER_API_KEY")
+        or os.environ.get("CLOVER_GATEWAY_API_KEY")
+        or os.environ.get("OPENAI_API_KEY")
+        or os.environ.get("API_KEY")
+        or ""
+    ).strip()
+    eff_key = (api_key if api_key is not None else env_key).strip() or None
+    allow_unauth = (
+        os.environ.get("CLOVER_ALLOW_UNAUTH_PUBLIC_GATEWAY") == "1"
+        or _is_managed_gpu_pod_env()
+    )
+    if host not in ("127.0.0.1", "localhost", "::1") and not eff_key and not allow_unauth:
         raise ValueError(
             f"Refusing to bind non-loopback host {host!r} without --api-key or CLOVER_GATEWAY_API_KEY "
-            "(set CLOVER_ALLOW_UNAUTH_PUBLIC_GATEWAY=1 only on an isolated private VLAN)."
+            "(set CLOVER_ALLOW_UNAUTH_PUBLIC_GATEWAY=1 only on an isolated private VLAN, or CLOVER_POD_MODE=1 on RunPod/Vast)."
         )
     bqueue = ClusterBatchQueue(router.complete, batch_window_ms=batch_window_ms)
     mcp2 = Mcp2MeshServer(router, bqueue)
     preg = PetalRegistry(router, mcp2)
     mledger = CloverMetricsLedger()
     agent4 = Clover4PartAgent(bqueue, mcp2, metrics_ledger=mledger)
+    use_console = (
+        enable_pod_console
+        if enable_pod_console is not None
+        else (os.environ.get("CLOVER_POD_CONSOLE") == "1" or _is_managed_gpu_pod_env())
+    )
+    pod_ctrl = PodConsoleController(router, bqueue, mledger) if use_console else None
     handler = type(
         "BoundGatewayHandler",
         (GatewayHandler,),
@@ -463,6 +537,7 @@ def create_server(router: FusionRouter, host: str = "127.0.0.1", port: int = DEF
             "petal_registry": preg,
             "metrics_ledger": mledger,
             "agent4": agent4,
+            "pod_console": pod_ctrl,
             "api_key": eff_key,
             "quiet": quiet,
         },
@@ -503,7 +578,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args(argv)
     backends = build_backends(a.mode, log=lambda s: print(s, flush=True))
-    if not backends:
+    console_on = os.environ.get("CLOVER_POD_CONSOLE") == "1" or _is_managed_gpu_pod_env()
+    if not backends and not console_on:
         print("no backends available", file=sys.stderr)
         return 2
     router = FusionRouter(backends)

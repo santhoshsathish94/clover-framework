@@ -1,39 +1,58 @@
-# One-command CPU + Multi-GPU CUDA OpenAI-compatible Server for Clover HG Models
-# Supports: RTX 3090 (sm_86), A100 (sm_80), RTX 4090 (sm_89), H100/H200 (sm_90), and x86_64/ARM64 CPUs
+# Clover HG Engine — 100% Native C11 SIMD + Multi-GPU CUDA OpenAI Server & Universal HG Model Porter
+# Zero llama.cpp · Zero vLLM · Zero PyTorch · Supports RTX 3090 (sm_86), A100 (sm_80), RTX 4090 (sm_89), H100/H200 (sm_90), & CPUs
 #
-# Build:
-#   docker build -f Dockerfile.hg-server -t clover-hg-server .
-#
-# Run (GPU — e.g. 1x RTX 3090/4090 for Clover-35B, or 4x RTX 3090/4090 for Nemotron-120B):
-#   docker run --gpus all -p 8000:8000 -v $(pwd)/hg-cache:/models clover-hg-server --model clover-35b-a3b
-#
-# Run (Pure CPU — zero GPUs needed):
-#   docker run -p 8000:8000 -v $(pwd)/hg-cache:/models clover-hg-server --model lfm3-omni-2b --gpus none
+# Ready for 1-click GPU Pods on RunPod & Vast.ai:
+#   - Set MODEL_NAME=qwen3.6-35b-a3b (or ANY Hugging Face repo ID like Qwen/Qwen3-8B or meta-llama/Llama-3.2-3B-Instruct)
+#   - Or set MODEL_NAME=console to open the interactive Web Console & Universal HG Model Porter on http://<pod>:8000/
 
-FROM nvidia/cuda:12.6.3-devel-ubuntu24.04
+FROM nvidia/cuda:12.6.3-devel-ubuntu24.04 AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential gcc g++ libgomp1 python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY clover-ai-system/src /build/clover-ai-system/src
+
+# Pre-compile all 4 bespoke C11 engines + Universal C11 HG4/HG2 engine + multi-arch CUDA fatbin (sm_80/86/89/90)
+RUN mkdir -p /app/bin && \
+    python3 /build/clover-ai-system/src/tools/clover_hg_serve.py \
+      --model all --gpus auto --cache-dir /tmp/hg-build --build-only && \
+    cp -a /tmp/hg-build/bin/*.so /app/bin/ && \
+    rm -rf /tmp/hg-build
+
+FROM nvidia/cuda:12.6.3-runtime-ubuntu24.04
+
+LABEL org.opencontainers.image.title="Clover HG Engine" \
+      org.opencontainers.image.description="100% Native C11 + CUDA Hadamard-Grouped (HG4-16R / K31H) Inference Engine & Universal Hugging Face Model Porter for RunPod & Vast.ai" \
+      org.opencontainers.image.source="https://github.com/santhoshsathish94/clover-framework" \
+      org.opencontainers.image.licenses="Apache-2.0"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
-    CLOVER_HG_CACHE=/models \
+    CLOVER_PREBUILT_BIN=/app/bin \
+    CLOVER_POD_MODE=1 \
+    CLOVER_POD_CONSOLE=1 \
     CLOVER_AGENTS_MD=/app/AGENTS.md \
-    CLOVER_CONTEXT_DIR=/models/clover-context \
-    HF_HUB_ENABLE_HF_TRANSFER=1
+    HF_HUB_ENABLE_HF_TRANSFER=1 \
+    MODEL_NAME=lfm3-omni-2b \
+    PORT=8000
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential gcc g++ libgomp1 python3 python3-pip python3-venv curl ca-certificates \
+        gcc libc6-dev libgomp1 python3 python3-pip curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python3 -m pip install --break-system-packages --no-cache-dir \
-        numpy huggingface_hub hf_transfer tokenizers safetensors
+        numpy huggingface_hub hf_transfer tokenizers tiktoken safetensors runpod
 
 WORKDIR /app
+COPY --from=builder /app/bin /app/bin
 COPY AGENTS.md /app/AGENTS.md
-RUN chmod 0444 /app/AGENTS.md
+RUN chmod 0444 /app/AGENTS.md && mkdir -p /workspace/hg-cache
 COPY clover-ai-system/src /app/clover-ai-system/src
+COPY .runpod/handler.py /app/handler.py
 
-# Pre-compile all 4 C11 SIMD engines + multi-arch CUDA accelerator (sm_80/86/89/90) at image build time
-RUN python3 /app/clover-ai-system/src/tools/clover_hg_serve.py --model all --gpus auto --build-only
-
-EXPOSE 8000 8080 8089 9100
+EXPOSE 8000 10200 9100
 ENTRYPOINT ["python3", "/app/clover-ai-system/src/tools/clover_docker_entry.py"]
-CMD ["--model", "lfm3-omni-2b"]
+CMD []
