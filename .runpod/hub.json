@@ -1,0 +1,75 @@
+{
+  "title": "Clover HG Engine (OpenAI /v1 + Universal HG4 Model Porter)",
+  "description": "100% Native C11 SIMD + CUDA Hadamard-Grouped (HG4-16R / K31H) inference engine (~4x smaller VRAM, LUT16 warp-shuffle CUDA kernels, T=0 request clubbing, tsock:// 4B/tok) with built-in Web Console & Universal Hugging Face Model Porter.",
+  "type": "serverless",
+  "category": "language",
+  "iconUrl": "https://cloverframework.com/favicon.svg",
+  "config": {
+    "runsOn": "GPU",
+    "containerDiskInGb": 40,
+    "dockerFilePath": "Dockerfile.hg-server",
+    "gpuIds": "AMPERE_24,ADA_24,AMPERE_80,HOPPER_141",
+    "gpuCount": 1,
+    "presets": [
+      {
+        "name": "Qwen3.6-35B-A3B-HG4 (17.2 GiB on 1x 24 GB GPU)",
+        "defaults": {
+          "MODEL_NAME": "qwen3.6-35b-a3b",
+          "HG_BITS": "4"
+        }
+      },
+      {
+        "name": "LFM3-Omni-2B-HG4 (0.83 GiB Ultra-Fast)",
+        "defaults": {
+          "MODEL_NAME": "lfm3-omni-2b",
+          "HG_BITS": "4"
+        }
+      },
+      {
+        "name": "Interactive Web Console (Port Any HF Model)",
+        "defaults": {
+          "MODEL_NAME": "console",
+          "HG_BITS": "4"
+        }
+      }
+    ],
+    "env": [
+      {
+        "key": "MODEL_NAME",
+        "input": {
+          "name": "Model Name or Hugging Face Repo ID",
+          "type": "string",
+          "description": "Clover HG preset (`qwen3.6-35b-a3b`, `lfm3-omni-2b`, `nemotron-3.5-super-vl`), `console` (UI picker), or ANY Hugging Face safetensors repo ID (`Qwen/Qwen3-8B`, `meta-llama/Llama-3.2-3B-Instruct`) to auto-port to HG4-16R.",
+          "default": "qwen3.6-35b-a3b"
+        }
+      },
+      {
+        "key": "HG_BITS",
+        "input": {
+          "name": "HG Quantization Bits (for custom HF models)",
+          "type": "string",
+          "description": "4 for HG4-16R (4.125 bpw) or 2 for HG2-16R (2.125 bpw).",
+          "default": "4"
+        }
+      },
+      {
+        "key": "OPENAI_API_KEY",
+        "input": {
+          "name": "Optional Bearer API Key",
+          "type": "string",
+          "description": "Leave empty for standard RunPod proxy access, or set a secret token to require Authorization: Bearer <key>.",
+          "default": ""
+        }
+      },
+      {
+        "key": "HF_TOKEN",
+        "input": {
+          "name": "Optional Hugging Face Read Token",
+          "type": "string",
+          "description": "Your own HF token if porting a gated Hugging Face model (never shared externally).",
+          "default": ""
+        }
+      }
+    ]
+  }
+}

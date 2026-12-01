@@ -1,0 +1,14 @@
+{
+  "name": "Clover HG Engine (OpenAI /v1 + Universal HG4 Model Porter)",
+  "image": "ghcr.io/santhoshsathish94/clover-hg-engine",
+  "image_tag": "latest",
+  "dockerhub_mirror": "santhoshsathish94/clover-hg-engine:latest",
+  "env": "-p 8000:8000 -p 10200:10200 -e MODEL_NAME=qwen3.6-35b-a3b -e HG_BITS=4 -e CLOVER_POD_MODE=1 -e CLOVER_POD_CONSOLE=1",
+  "onstart_cmd": "python3 /app/clover-ai-system/src/tools/clover_docker_entry.py",
+  "disk_space": 50,
+  "recommended_search_params": "gpu_ram>=23 num_gpus>=1 inet_down>200 disk_space>=50",
+  "public": true,
+  "ssh": true,
+  "direct": true,
+  "desc": "100% Native C11 + CUDA Hadamard-Grouped (HG4-16R / K31H) OpenAI /v1 Inference Server & Universal Hugging Face Model Porter (~4x smaller VRAM, LUT16 warp-shuffle CUDA kernels, T=0 request clubbing, tsock:// 4B/tok). Open port 8000 for the Web Console & Model Porter."
+}

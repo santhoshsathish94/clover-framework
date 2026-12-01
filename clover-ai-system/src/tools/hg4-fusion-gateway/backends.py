@@ -1796,6 +1796,28 @@ def build_backends(mode: str = "auto", responders: dict[str, Responder] | None =
                 out[smid] = make_mock_backend(smid, responders.get(smid))
                 log(f"[backends] specialist {smid}: mock ready")
 
+    # Universal Native C11 + CUDA HG4/HG2 Models (`CLOVER_UNIVERSAL_HG_MODELS` JSON: `{"Qwen/Qwen3-8B": "/models/ported/..."}`)
+    univ_raw = (os.environ.get("CLOVER_UNIVERSAL_HG_MODELS") or "").strip()
+    if univ_raw and mode != "mock":
+        try:
+            univ_map = json.loads(univ_raw) if univ_raw.startswith("{") else dict(
+                item.split("=", 1) for item in univ_raw.split(",") if "=" in item
+            )
+        except ValueError:
+            univ_map = {}
+        if isinstance(univ_map, dict) and univ_map:
+            import hg_universal_backend as hub
+
+            for umid, udir in univ_map.items():
+                umid_s, udir_s = str(umid).strip(), str(udir).strip()
+                if umid_s and udir_s and Path(udir_s).is_dir():
+                    try:
+                        be_u = hub.make_universal_hg_backend(umid_s, Path(udir_s))
+                        out[umid_s] = be_u
+                        log(f"[backends] universal {umid_s}: {be_u.kind} ready ({udir_s})")
+                    except Exception as exc:
+                        log(f"[backends] universal {umid_s}: failed to load ({exc})")
+
     # Distributed Multi-Node Replica Mesh (`CLOVER_MODEL_PEERS` JSON: `{"clover-35b-a3b": ["local", "http://node3:8080"]}`)
     peers_raw = (os.environ.get("CLOVER_MODEL_PEERS") or "").strip()
     if peers_raw.startswith("{") and mode != "mock":

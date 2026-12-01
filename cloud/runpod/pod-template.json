@@ -1,0 +1,30 @@
+{
+  "name": "Clover HG Engine (OpenAI /v1 + Universal HG4 Model Porter)",
+  "imageName": "ghcr.io/santhoshsathish94/clover-hg-engine:latest",
+  "dockerHubMirror": "santhoshsathish94/clover-hg-engine:latest",
+  "category": "NVIDIA",
+  "isPublic": true,
+  "isServerless": false,
+  "containerDiskInGb": 30,
+  "volumeInGb": 50,
+  "volumeMountPath": "/workspace",
+  "ports": "8000/http,10200/tcp,22/tcp",
+  "env": [
+    {
+      "key": "MODEL_NAME",
+      "value": "qwen3.6-35b-a3b",
+      "description": "Pre-built Clover HG model (`qwen3.6-35b-a3b`, `lfm3-omni-2b`, `nemotron-3.5-super-vl`), `console` (interactive UI), or ANY Hugging Face repo ID (`Qwen/Qwen3-8B`, `meta-llama/Llama-3.2-3B-Instruct`)"
+    },
+    {
+      "key": "HG_BITS",
+      "value": "4",
+      "description": "HG quantization bits when porting custom Hugging Face models (4 = HG4-16R, 2 = HG2-16R)"
+    },
+    {
+      "key": "OPENAI_API_KEY",
+      "value": "",
+      "description": "Optional Bearer key (leave empty for RunPod HTTPS proxy default, just like RunPod vLLM)"
+    }
+  ],
+  "readme": "# Clover HG Engine — 100% Native C11 + CUDA Inference & Universal HG Model Porter\n\n- **Web Console & Universal Model Porter:** Click **Connect -> HTTP Service [8000]** (`https://<pod-id>-8000.proxy.runpod.net/`).\n- **OpenAI `/v1` API:** `https://<pod-id>-8000.proxy.runpod.net/v1/chat/completions`\n- **Port Any Hugging Face Model:** Set `MODEL_NAME=Qwen/Qwen3-8B` (or any HF repo ID) or port interactively in the `:8000` Web Console. All ported models stay on your own `/workspace` volume."
+}

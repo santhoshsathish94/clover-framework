@@ -1,0 +1,32 @@
+{
+  "tests": [
+    {
+      "name": "chat_completion_smoke",
+      "input": {
+        "openai_route": "/v1/chat/completions",
+        "openai_input": {
+          "model": "lfm3-omni-2b",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Reply with the single word READY."
+            }
+          ],
+          "max_tokens": 16,
+          "temperature": 0.0
+        }
+      },
+      "timeout": 120000
+    }
+  ],
+  "config": {
+    "gpuTypeId": "NVIDIA GeForce RTX 3090",
+    "gpuCount": 1,
+    "env": [
+      {
+        "key": "MODEL_NAME",
+        "value": "lfm3-omni-2b"
+      }
+    ]
+  }
+}
