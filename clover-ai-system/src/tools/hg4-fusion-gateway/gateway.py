@@ -489,6 +489,9 @@ def _is_managed_gpu_pod_env() -> bool:
         os.environ.get("CLOVER_POD_MODE") == "1"
         or os.environ.get("RUNPOD_POD_ID")
         or os.environ.get("VAST_CONTAINERLABEL")
+        or os.environ.get("MODAL_TASK_ID")
+        or os.environ.get("MODAL_IMAGE_ID")
+        or os.environ.get("SPACE_ID")
     )
 
 
@@ -497,7 +500,8 @@ def create_server(router: FusionRouter, host: str = "127.0.0.1", port: int = DEF
                   batch_window_ms: float | None = None,
                   enable_pod_console: bool | None = None) -> ThreadingHTTPServer:
     env_key = (
-        os.environ.get("CLOVER_GATEWAY_API_KEY")
+        os.environ.get("CLOVER_API_KEY")
+        or os.environ.get("CLOVER_GATEWAY_API_KEY")
         or os.environ.get("OPENAI_API_KEY")
         or os.environ.get("API_KEY")
         or ""

@@ -1912,11 +1912,39 @@ class TestStudioCapabilitiesSuite(unittest.TestCase):
             logits_inc = eng.feed([27])
             self.assertLess(float(np.max(np.abs(logits_pf - logits_inc))), 1e-5)
 
+            # 1b. Opus 5.5 Regression: Multi-model isolation (Model B w/ larger vocab must NOT clobber Model A!)
+            raw_dir2 = td / "raw2"
+            shutil.copytree(raw_dir, raw_dir2)
+            cfg2 = json.loads((raw_dir2 / "config.json").read_text(encoding="utf-8"))
+            cfg2["vocab_size"] = 384
+            (raw_dir2 / "config.json").write_text(json.dumps(cfg2), encoding="utf-8")
+            tensors2 = dict(tensors)
+            tensors2["model.embed_tokens.weight"] = (rng.standard_normal((384, d_m)) * 0.05).astype(np.float32)
+            tensors2["lm_head.weight"] = (rng.standard_normal((384, d_m)) * 0.05).astype(np.float32)
+            cth.write_safetensor_file(raw_dir2 / "model.safetensors", tensors2)
+            hg_dir2, meta2 = hub.ensure_any_model_hg(str(raw_dir2), td / "cache", bits=4, verify=False)
+            eng2 = hub.UniversalHGEngine(so_path, hg_dir2, meta2["arch"], max_seq=128)
+            lg2 = eng2.feed([5, 9])
+            self.assertEqual(lg2.shape, (384,))
+            # Model A (`eng`) must still return exact 256-vocab logits identical to before Model B loaded!
+            eng.truncate(2)
+            logits_after_b = eng.feed([27])
+            self.assertEqual(logits_after_b.shape, logits_pf.shape)
+            self.assertLess(float(np.max(np.abs(logits_pf - logits_after_b))), 1e-5)
+
+            # 1c. Opus 5.5 Regression: Truncated `.hg4` file must fail cleanly in `uhg_init` (no SIGBUS!)
+            corrupt_dir = td / "corrupt_hg"
+            shutil.copytree(hg_dir2, corrupt_dir)
+            first_hg4 = next(corrupt_dir.rglob("*q_proj*.hg4"))
+            first_hg4.write_bytes(first_hg4.read_bytes()[:48])
+            with self.assertRaises(RuntimeError):
+                hub.UniversalHGEngine(so_path, corrupt_dir, meta2["arch"], max_seq=64)
+
             # 2. Pod Console HTTP routes, live 4-way clubbing benchmark, CSRF block, and Santhoshsathish94/* export guard
             import os
             router = FR.FusionRouter({"lfm3-omni-2b": B.make_mock_backend("lfm3-omni-2b", responder=lambda _m, _p: "Memory bus sets decode speed.")})
             with _umock.patch.dict(os.environ, {}, clear=False):
-                for k_rm in ("CLOVER_GATEWAY_API_KEY", "OPENAI_API_KEY", "API_KEY", "RUNPOD_POD_ID", "VAST_CONTAINERLABEL", "CLOVER_POD_MODE"):
+                for k_rm in ("CLOVER_API_KEY", "CLOVER_GATEWAY_API_KEY", "OPENAI_API_KEY", "API_KEY", "RUNPOD_POD_ID", "VAST_CONTAINERLABEL", "MODAL_TASK_ID", "MODAL_IMAGE_ID", "SPACE_ID", "CLOVER_POD_MODE"):
                     os.environ.pop(k_rm, None)
                 with self.assertRaises(ValueError):
                     G.create_server(router, host="0.0.0.0", port=0, quiet=True)

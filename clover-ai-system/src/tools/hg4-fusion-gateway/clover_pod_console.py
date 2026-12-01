@@ -223,17 +223,19 @@ class PodConsoleController:
                     env_key = str(chs.MODEL_REGISTRY[canon]["env_var"])
                     os.environ[env_key] = str(mdir)
                     gw_id = "clover-35b-a3b" if canon == "qwen3.6-35b-a3b" else canon
-                    paths = B.discover_paths()
-                    be = B.make_native_backend(gw_id, paths[gw_id])
-                    self.router.register_backend(gw_id, be)
-                    if canon == "qwen3.6-35b-a3b":
-                        self.router.register_backend("qwen3.6-35b-a3b", be)
+                    with B.ENGINE_LOCK:
+                        paths = B.discover_paths()
+                        be = B.make_native_backend(gw_id, paths[gw_id])
+                        self.router.register_backend(gw_id, be)
+                        if canon == "qwen3.6-35b-a3b":
+                            self.router.register_backend("qwen3.6-35b-a3b", be)
                     self._update_job(jid, status="completed", step="ready", result={"model_id": canon, "hg_dir": str(mdir)})
                 else:
                     self._update_job(jid, step=f"Downloading {preset['hf_repo']} & building index...")
                     hg_dir, meta = hub.ensure_any_model_hg(preset["hf_repo"], self.cache_dir, verify=False)
-                    be = hub.make_universal_hg_backend(preset["hf_repo"], hg_dir, lib_dir=self.cache_dir / "bin")
-                    self.router.register_backend(preset["hf_repo"], be)
+                    with B.ENGINE_LOCK:
+                        be = hub.make_universal_hg_backend(preset["hf_repo"], hg_dir, lib_dir=self.cache_dir / "bin")
+                        self.router.register_backend(preset["hf_repo"], be)
                     self._update_job(jid, status="completed", step="ready", result={"model_id": preset["hf_repo"], "meta": meta})
             except Exception as exc:
                 self._update_job(jid, status="failed", step="error", error=f"{type(exc).__name__}: {exc}")
@@ -274,8 +276,9 @@ class PodConsoleController:
                     cleanup_raw_download=cleanup_raw,
                 )
                 self._update_job(jid, step=f"Loading `{repo_id}` onto Clover Native C11 + CUDA HG Engine...")
-                be = hub.make_universal_hg_backend(repo_id, hg_dir, lib_dir=self.cache_dir / "bin")
-                self.router.register_backend(repo_id, be)
+                with B.ENGINE_LOCK:
+                    be = hub.make_universal_hg_backend(repo_id, hg_dir, lib_dir=self.cache_dir / "bin")
+                    self.router.register_backend(repo_id, be)
                 with self._lock:
                     self._ported_registry[repo_id] = {
                         "repo_id": repo_id,
@@ -360,8 +363,13 @@ class PodConsoleController:
         club_toks_total = sum(int((c.usage or {}).get("completion_tokens") or 0) for c, _ in club_outs if c is not None)
         club_agg_tok_s = round((club_toks_total * 1000.0) / max(club_wall_ms, 0.1), 2)
 
+        eng_obj = getattr(be, "engine", None)
+        gpu_res = getattr(eng_obj, "gpu_resident", None)
+        isa_nm = getattr(eng_obj, "isa_name", None)
         return {
             "model": model_id,
+            "gpu_resident": gpu_res,
+            "engine_mode": isa_nm,
             "prompt_tokens": prompt_toks,
             "completion_tokens": comp_toks,
             "prefill_ms": round(prefill_ms, 2),

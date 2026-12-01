@@ -55,5 +55,18 @@ Make Clover's **HG Engine** directly selectable on **RunPod** and **Vast.ai** GP
        - Live 93-layer `T=1` decode: **`5.55 tok/s`** (`180 ms/tok`, coherent technical prose & Python code); `5L-DSpark` accepted **`34 / 54` (`63.0%`)** draft tokens (`3.97 tok/s`).
        - **Critical Telemetry Finding (`used` vs `unused` resources):** Per-GPU `nvidia-smi` telemetry caught **`GPUs 2 & 5` sitting completely unused (`533 MiB` used, `140 GiB` free)** because `pick_best_fit_gpu_locked` packed whole layers sequentially onto `5.3` GPUs instead of striping `Expert-Parallel = 8` across all `8` `H200`s simultaneously (which also caused `ver_n = 4` DSpark drafts to read `4×` cold experts sequentially on 1 GPU). Next optimization target: `EP=8` sharding across all 8 GPUs (`8×` aggregate `38.4 TB/s` HBM3e) + GPU-resident KDA/MLA to unlock `45–80+ tok/s` on single-box `8× H200`.
   - Added self-serve `cloud/modal_serve_hg.py` (`min_containers=0`, `$30` free Starter tier compatible) alongside RunPod, Vast.ai, Hugging Face, and Docker deployment manifests.
+- **Cycle 5 (Completed — `Claude Opus 5.5` Adversarial Audit Debate, 4 Hardening Fixes & PR #6 Roofline/Multi-Token Roadmap):**
+  - **Debate Outcomes:**
+    - **Accepted & Fixed (4 items):**
+      1. Isolated per-model GPU contexts (`uhg_gpu_ctx_t *`, `void *` handle) in `hg_cuda_accel.cu` + `shutil.copy2` distinct-inode library isolation in `hg_universal_backend.py` + `ENGINE_LOCK` around background Pod Console loads in `clover_pod_console.py` (preventing multi-model `dlopen`/VRAM collisions).
+      2. Eliminated CPU `NULL` KV-cache fallthrough when `gpu_ctx != NULL` in `universal_hg4_engine.c` and exposed `uhg_is_gpu_resident()` in Pod Console benchmark telemetry.
+      3. Added `CLOVER_API_KEY` priority + `MODAL_TASK_ID` / `MODAL_IMAGE_ID` / `SPACE_ID` detection in `gateway.py` and `CLOVER_POD_MODE=1` in `cloud/modal_serve_hg.py`.
+      4. Added strict `.hg4` file-size & `w1d` offset/matrix validation in `universal_hg4_engine.c`, `n_routed_experts` (`DeepSeek-V2/V3/R1`, `GLM-4-MoE`) support in `hg_universal_backend.py`, and deterministic fixed-order MoE reduction (`k_uhg_moe_reduce_det`) replacing `atomicAdd`.
+    - **Argued Back & Rejected (2 items):** Preserved 1-click RunPod/Vast Web Console UX when `CLOVER_API_KEY` is unset (matching official RunPod `vLLM`/`ComfyUI` proxy & Vast `OPEN_BUTTON_TOKEN` conventions), and corrected Opus's pre-upgrade `B200` timestamp reading and `FP32` FWHT weight-packing parity math.
+  - **PR #6 Roadmap Recorded (`CUDA Graphs` + `INT8 Tensor-Core Multi-Token Batching` + `GPU-Resident Hybrid State`):**
+    1. **`T >= 32` INT8 Tensor-Core (`mma.sync` `tblk=128`) Prefill & Continuous Multi-Request Batching (`B=64..256`) + Chunked `1M`-Token Stream Ingestion** (reusing 1 weight load across 128–256 tokens instead of `tblk=4` to reach `50,000–250,000+ tok/s`).
+    2. **`CUDA Graphs` (`1` replay vs `595` launches/tok)** on `uhg_gpu` (`307 -> ~1,000–1,500 tok/s` on `Qwen3-0.6B`).
+    3. **GPU-resident `BDGDN` (`35B`: `58 -> ~350 tok/s`), `Mamba-2` (`120B`: `33 -> ~300 tok/s`), and `EP=8` `KDA + MLA` (`Kimi 2.8T`: `5.55 -> ~180–400+ tok/s` across all 8 `H200`s).**
+
 
 

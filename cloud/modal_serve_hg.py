@@ -70,6 +70,7 @@ hg_engine_image = (
 def clover_hg_web_server() -> None:
     env = os.environ.copy()
     env.setdefault("MODEL_NAME", DEFAULT_MODEL)
+    env.setdefault("CLOVER_POD_MODE", "1")
     env.setdefault("CLOVER_CACHE_DIR", "/workspace/hg-cache")
     env.setdefault("CLOVER_NATIVE_LIB_DIR", "/opt/clover-prebuilt/bin")
     env.setdefault("PORT", "8000")

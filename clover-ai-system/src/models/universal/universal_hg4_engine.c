@@ -165,7 +165,18 @@ static int open_hg_blob_file(const char *base_dir, const char *rel_path, uhg_mat
     memcpy(&m->k_orig, p + 8, 4);
     memcpy(&m->r_pad,  p + 12, 4);
     memcpy(&m->k_pad,  p + 16, 4);
+    if (m->r_orig == 0 || m->k_orig == 0 || m->r_orig > m->r_pad || m->k_orig > m->k_pad ||
+        (m->r_pad & 15u) != 0 || (m->k_pad & 127u) != 0 || m->r_pad > (1u << 24) || m->k_pad > (1u << 20)) {
+        uhg_mmap_close(&m->mf);
+        return -4;
+    }
     size_t nb = (size_t)(m->k_pad / 128u);
+    size_t bstride = (m->bits == 2u) ? 512u : 1024u;
+    size_t need_sz = 20u + (size_t)m->k_pad * 4u + (size_t)m->r_pad * nb * 2u + (size_t)(m->r_pad / 16u) * nb * bstride;
+    if (need_sz > m->mf.size) {
+        uhg_mmap_close(&m->mf);
+        return -5;
+    }
     size_t off = 20;
     m->pre_diag = (const float *)(p + off);
     off += (size_t)m->k_pad * 4u;
@@ -210,11 +221,11 @@ static const int8_t  UHG_LUT16_S8[16] = {-127,-96,-75,-58,-44,-31,-18,-6,6,18,31
 static const int8_t  UHG_LUT4_S8[4]   = {-127,-38,38,127};
 
 static struct {
-    int ready;
-    int isa_tier;
-    int gpu_resident;
-    int max_seq;
-    int cache_len;
+    int   ready;
+    int   isa_tier;
+    void *gpu_ctx;
+    int   max_seq;
+    int   cache_len;
 
     uint32_t n_layers, d_model, ffn_dim, vocab_size;
     uint32_t n_heads, n_kv_heads, head_dim, rot_dim;
@@ -255,8 +266,12 @@ static int detect_uhg_isa(void) {
     return 0;
 }
 
+UHG_API int uhg_is_gpu_resident(void) {
+    return (g_uhg.ready && g_uhg.gpu_ctx != NULL) ? 1 : 0;
+}
+
 UHG_API const char *uhg_isa_name(void) {
-    if (g_uhg.ready && g_uhg.gpu_resident) {
+    if (g_uhg.ready && g_uhg.gpu_ctx != NULL) {
         return "Clover Native C11 100%-GPU-Resident CUDA/ROCm HG4/HG2-16R Universal Engine";
     }
     int t = g_uhg.ready ? g_uhg.isa_tier : detect_uhg_isa();
@@ -699,8 +714,12 @@ static void run_expert_mlp(const uhg_expert_t *ex, const float *x_in, float *y_o
  * Binary Index Loader (`uhg_index.bin` + `uhg_1d_weights.bin`)
  * ============================================================================================================ */
 
-static const float *ptr_1d_or_null(uint64_t byte_off) {
-    if (byte_off == (uint64_t)-1 || !g_uhg.w1d_mf.ptr) return NULL;
+static const float *ptr_1d_checked(uint64_t byte_off, size_t n_floats, int *io_err) {
+    if (byte_off == (uint64_t)-1) return NULL;
+    if (!g_uhg.w1d_mf.ptr || byte_off > g_uhg.w1d_mf.size || n_floats * sizeof(float) > g_uhg.w1d_mf.size - (size_t)byte_off) {
+        if (io_err) *io_err = 1;
+        return NULL;
+    }
     return (const float *)((const uint8_t *)g_uhg.w1d_mf.ptr + byte_off);
 }
 
@@ -815,12 +834,12 @@ static void try_init_full_gpu_mode(void) {
         DL->shared_exp = to_gpu_exp_desc(&SL->shared_exp);
     }
 
-    int ok = hg_cuda_dispatch_uhg_init(&desc);
+    void *ctx = hg_cuda_dispatch_uhg_init(&desc);
     for (uint32_t l = 0; l < g_uhg.n_layers; l++) free(desc.layers[l].experts);
     free(desc.layers);
 
-    if (ok) {
-        g_uhg.gpu_resident = 1;
+    if (ctx != NULL) {
+        g_uhg.gpu_ctx = ctx;
         /* Release unused host CPU KV-cache allocations when running 100% GPU-resident */
         for (uint32_t l = 0; l < g_uhg.n_layers; l++) {
             free(g_uhg.layers[l].k_cache); g_uhg.layers[l].k_cache = NULL;
@@ -828,6 +847,7 @@ static void try_init_full_gpu_mode(void) {
         }
     }
 }
+
 static void track_mat_bounds(const uhg_mat_t *m) {
     if (!m->present) return;
     if (m->k_pad > g_uhg.max_k_pad) g_uhg.max_k_pad = m->k_pad;
@@ -835,7 +855,10 @@ static void track_mat_bounds(const uhg_mat_t *m) {
 }
 
 UHG_API void uhg_free(void) {
-    hg_cuda_dispatch_uhg_free();
+    if (g_uhg.gpu_ctx) {
+        hg_cuda_dispatch_uhg_free(g_uhg.gpu_ctx);
+        g_uhg.gpu_ctx = NULL;
+    }
     if (g_uhg.layers) {
         for (uint32_t l = 0; l < g_uhg.n_layers; l++) {
             uhg_layer_t *L = &g_uhg.layers[l];
@@ -934,15 +957,26 @@ UHG_API int uhg_init(const char *hg_dir, int max_seq) {
     g_uhg.max_seq = (max_seq > 0) ? max_seq : (idx_max_seq > 0 ? idx_max_seq : 8192);
     if (g_uhg.max_seq > 32768) g_uhg.max_seq = 32768;
 
+    if (g_uhg.n_layers == 0 || g_uhg.d_model == 0 || g_uhg.vocab_size == 0 ||
+        g_uhg.n_heads == 0 || g_uhg.n_kv_heads == 0 || g_uhg.head_dim == 0 ||
+        (g_uhg.n_heads % g_uhg.n_kv_heads) != 0 || g_uhg.rot_dim > g_uhg.head_dim) {
+        uhg_mmap_close(&idx_mf); uhg_free(); return -3;
+    }
+
     uint64_t g_offs[3];
+    if (off + 3 * sizeof(uint64_t) > sz) { uhg_mmap_close(&idx_mf); uhg_free(); return -3; }
     memcpy(g_offs, b + off, 3 * sizeof(uint64_t));
     off += 3 * sizeof(uint64_t);
-    g_uhg.inv_freq     = ptr_1d_or_null(g_offs[0]);
-    g_uhg.final_norm   = ptr_1d_or_null(g_offs[1]);
-    g_uhg.lm_head_bias = ptr_1d_or_null(g_offs[2]);
+    int w1d_err = 0;
+    g_uhg.inv_freq     = ptr_1d_checked(g_offs[0], g_uhg.rot_dim / 2u, &w1d_err);
+    g_uhg.final_norm   = ptr_1d_checked(g_offs[1], g_uhg.d_model, &w1d_err);
+    g_uhg.lm_head_bias = ptr_1d_checked(g_offs[2], g_uhg.vocab_size, &w1d_err);
+    if (w1d_err || !g_uhg.inv_freq || !g_uhg.final_norm) {
+        uhg_mmap_close(&idx_mf); uhg_free(); return -3;
+    }
 
     char rel[256];
-    if (read_str128(b, &off, sz, rel) != 0 || open_hg_blob_file(hg_dir, rel, &g_uhg.embed_tokens) != 0) {
+    if (read_str128(b, &off, sz, rel) != 0 || open_hg_blob_file(hg_dir, rel, &g_uhg.embed_tokens) != 0 || !g_uhg.embed_tokens.present) {
         uhg_mmap_close(&idx_mf); uhg_free(); return -4;
     }
     track_mat_bounds(&g_uhg.embed_tokens);
@@ -952,12 +986,14 @@ UHG_API int uhg_init(const char *hg_dir, int max_seq) {
         g_uhg.lm_head = g_uhg.embed_tokens;
         g_uhg.tie_word_embeddings = 1;
     } else {
-        if (open_hg_blob_file(hg_dir, rel, &g_uhg.lm_head) != 0) { uhg_mmap_close(&idx_mf); uhg_free(); return -6; }
+        if (open_hg_blob_file(hg_dir, rel, &g_uhg.lm_head) != 0 || !g_uhg.lm_head.present) { uhg_mmap_close(&idx_mf); uhg_free(); return -6; }
     }
     track_mat_bounds(&g_uhg.lm_head);
 
     g_uhg.layers = (uhg_layer_t *)calloc(g_uhg.n_layers, sizeof(uhg_layer_t));
     size_t kv_elems = (size_t)g_uhg.max_seq * g_uhg.n_kv_heads * g_uhg.head_dim;
+    size_t q_dim = (size_t)g_uhg.n_heads * g_uhg.head_dim;
+    size_t kv_dim = (size_t)g_uhg.n_kv_heads * g_uhg.head_dim;
 
     for (uint32_t l = 0; l < g_uhg.n_layers; l++) {
         uhg_layer_t *L = &g_uhg.layers[l];
@@ -967,20 +1003,23 @@ UHG_API int uhg_init(const char *hg_dir, int max_seq) {
         memcpy(loffs, b + off, 13 * sizeof(uint64_t)); off += 13 * sizeof(uint64_t);
         memcpy(&qn_ph, b + off, sizeof(uint32_t));    off += sizeof(uint32_t);
 
-        L->in_norm         = ptr_1d_or_null(loffs[0]);
-        L->post_attn_norm  = ptr_1d_or_null(loffs[1]);
-        L->pre_ffn_norm    = ptr_1d_or_null(loffs[2]);
-        L->post_ffn_norm   = ptr_1d_or_null(loffs[3]);
-        L->q_bias          = ptr_1d_or_null(loffs[4]);
-        L->k_bias          = ptr_1d_or_null(loffs[5]);
-        L->v_bias          = ptr_1d_or_null(loffs[6]);
-        L->o_bias          = ptr_1d_or_null(loffs[7]);
-        L->q_norm          = ptr_1d_or_null(loffs[8]);
-        L->k_norm          = ptr_1d_or_null(loffs[9]);
-        L->router_w        = ptr_1d_or_null(loffs[10]);
-        L->router_bias     = ptr_1d_or_null(loffs[11]);
-        L->shared_gate_w   = ptr_1d_or_null(loffs[12]);
         L->q_norm_per_head = (int)qn_ph;
+        size_t qn_len = qn_ph ? g_uhg.head_dim : q_dim;
+        size_t kn_len = qn_ph ? g_uhg.head_dim : kv_dim;
+        L->in_norm        = ptr_1d_checked(loffs[0], g_uhg.d_model, &w1d_err);
+        L->post_attn_norm = ptr_1d_checked(loffs[1], g_uhg.d_model, &w1d_err);
+        L->pre_ffn_norm   = ptr_1d_checked(loffs[2], g_uhg.d_model, &w1d_err);
+        L->post_ffn_norm  = ptr_1d_checked(loffs[3], g_uhg.d_model, &w1d_err);
+        L->q_bias         = ptr_1d_checked(loffs[4], q_dim, &w1d_err);
+        L->k_bias         = ptr_1d_checked(loffs[5], kv_dim, &w1d_err);
+        L->v_bias         = ptr_1d_checked(loffs[6], kv_dim, &w1d_err);
+        L->o_bias         = ptr_1d_checked(loffs[7], g_uhg.d_model, &w1d_err);
+        L->q_norm         = ptr_1d_checked(loffs[8], qn_len, &w1d_err);
+        L->k_norm         = ptr_1d_checked(loffs[9], kn_len, &w1d_err);
+        L->router_w       = ptr_1d_checked(loffs[10], (size_t)g_uhg.n_experts * g_uhg.d_model, &w1d_err);
+        L->router_bias    = ptr_1d_checked(loffs[11], g_uhg.n_experts, &w1d_err);
+        L->shared_gate_w  = ptr_1d_checked(loffs[12], g_uhg.d_model, &w1d_err);
+        if (w1d_err || !L->in_norm) { uhg_mmap_close(&idx_mf); uhg_free(); return -7; }
 
         uhg_mat_t *mats[9] = {
             &L->q_proj, &L->k_proj, &L->v_proj, &L->qkv_proj, &L->o_proj,
@@ -992,8 +1031,14 @@ UHG_API int uhg_init(const char *hg_dir, int max_seq) {
             }
             track_mat_bounds(mats[mi]);
         }
+        int has_qkv = L->qkv_proj.present || (L->q_proj.present && L->k_proj.present && L->v_proj.present);
+        if (!has_qkv || !L->o_proj.present) { uhg_mmap_close(&idx_mf); uhg_free(); return -8; }
 
-        if (g_uhg.n_experts > 0) {
+        if (g_uhg.n_experts == 0) {
+            int has_mlp = (L->gate_up_proj.present || (L->gate_proj.present && L->up_proj.present)) && L->down_proj.present;
+            if (!has_mlp) { uhg_mmap_close(&idx_mf); uhg_free(); return -8; }
+        } else {
+            if (!L->router_w) { uhg_mmap_close(&idx_mf); uhg_free(); return -9; }
             L->experts = (uhg_expert_t *)calloc(g_uhg.n_experts, sizeof(uhg_expert_t));
             for (uint32_t e = 0; e < g_uhg.n_experts; e++) {
                 uhg_mat_t *em[4] = {&L->experts[e].gate, &L->experts[e].up, &L->experts[e].down, &L->experts[e].gate_up};
@@ -1003,6 +1048,8 @@ UHG_API int uhg_init(const char *hg_dir, int max_seq) {
                     }
                     track_mat_bounds(em[k]);
                 }
+                int ok_ex = (L->experts[e].gate_up.present || (L->experts[e].gate.present && L->experts[e].up.present)) && L->experts[e].down.present;
+                if (!ok_ex) { uhg_mmap_close(&idx_mf); uhg_free(); return -9; }
             }
             if (g_uhg.has_shared_expert) {
                 uhg_mat_t *sm[4] = {&L->shared_exp.gate, &L->shared_exp.up, &L->shared_exp.down, &L->shared_exp.gate_up};
@@ -1052,13 +1099,14 @@ UHG_API int uhg_cache_feed_argmax(const int32_t *ids, int n_ids, int *out_best_t
             n_ids = g_uhg.max_seq;
         }
     }
-    if (g_uhg.gpu_resident) {
+    if (g_uhg.gpu_ctx != NULL) {
         int best = 0;
-        if (hg_cuda_dispatch_uhg_forward(ids, n_ids, g_uhg.cache_len, NULL, &best)) {
-            *out_best_tok = best;
-            g_uhg.cache_len += n_ids;
-            return g_uhg.cache_len;
+        if (!hg_cuda_dispatch_uhg_forward(g_uhg.gpu_ctx, ids, n_ids, g_uhg.cache_len, NULL, &best)) {
+            return -2;
         }
+        *out_best_tok = best;
+        g_uhg.cache_len += n_ids;
+        return g_uhg.cache_len;
     }
     float *lg = (float *)malloc((size_t)g_uhg.vocab_size * sizeof(float));
     if (!lg) return -1;
@@ -1083,11 +1131,12 @@ UHG_API int uhg_cache_feed(const int32_t *ids, int n_ids, float *out_logits) {
             n_ids = g_uhg.max_seq;
         }
     }
-    if (g_uhg.gpu_resident) {
-        if (hg_cuda_dispatch_uhg_forward(ids, n_ids, g_uhg.cache_len, out_logits, NULL)) {
-            g_uhg.cache_len += n_ids;
-            return g_uhg.cache_len;
+    if (g_uhg.gpu_ctx != NULL) {
+        if (!hg_cuda_dispatch_uhg_forward(g_uhg.gpu_ctx, ids, n_ids, g_uhg.cache_len, out_logits, NULL)) {
+            return -2;
         }
+        g_uhg.cache_len += n_ids;
+        return g_uhg.cache_len;
     }
 
     const int T = n_ids;

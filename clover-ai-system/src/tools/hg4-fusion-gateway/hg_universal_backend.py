@@ -166,7 +166,7 @@ def build_uhg_binary_index(hg_dir: Path, force: bool = False) -> dict[str, Any]:
     q_pre_attn = cfg.get("query_pre_attn_scalar")
     attn_scale = (1.0 / math.sqrt(float(q_pre_attn))) if q_pre_attn else (1.0 / math.sqrt(float(head_dim)))
 
-    n_experts = int(cfg.get("num_local_experts") or cfg.get("num_experts") or 0)
+    n_experts = int(cfg.get("num_local_experts") or cfg.get("num_experts") or cfg.get("n_routed_experts") or 0)
     moe_top_k = int(cfg.get("num_experts_per_tok") or cfg.get("moe_top_k") or (2 if n_experts > 0 else 0))
     moe_ffn_dim = int(cfg.get("moe_intermediate_size") or ffn_dim)
     norm_topk_prob = 1 if bool(cfg.get("norm_topk_prob", True)) else 0
@@ -352,14 +352,12 @@ class UniversalHGEngine(B.EngineAdapter):
         self.max_seq = int(max_seq)
         self._logits = np.zeros(self.vocab, dtype=np.float32)
 
-        # Give each unique model directory its own linked `.so`/`.dll` symbol table if multiple universal models coexist
+        # Copy `.so`/`.dll` to a distinct inode per model directory (`shutil.copy2`, NOT `os.link`,
+        # because glibc `dlopen` deduplicates by `(st_dev, st_ino)`!) so multiple Universal models never share C globals.
         slug = hashlib.sha1(str(hg_dir.resolve()).encode("utf-8")).hexdigest()[:10]
         inst_lib = lib_path.parent / f"libuniversal_hg4_{slug}{_SO}"
-        if not inst_lib.is_file():
-            try:
-                os.link(lib_path, inst_lib)
-            except OSError:
-                shutil.copy2(lib_path, inst_lib)
+        if not inst_lib.is_file() or inst_lib.stat().st_mtime < lib_path.stat().st_mtime:
+            shutil.copy2(lib_path, inst_lib)
 
         if _IS_WIN and hasattr(os, "add_dll_directory"):
             mingw_bin = Path(r"C:\msys64\mingw64\bin")
@@ -382,6 +380,9 @@ class UniversalHGEngine(B.EngineAdapter):
             self._has_argmax = True
         else:
             self._has_argmax = False
+        if hasattr(lib, "uhg_is_gpu_resident"):
+            lib.uhg_is_gpu_resident.argtypes = []
+            lib.uhg_is_gpu_resident.restype = ctypes.c_int
         lib.uhg_isa_name.argtypes = []
         lib.uhg_isa_name.restype = ctypes.c_char_p
 
@@ -389,6 +390,7 @@ class UniversalHGEngine(B.EngineAdapter):
         if rc != 0:
             raise RuntimeError(f"uhg_init({hg_dir}) failed with rc={rc}")
         self.lib = lib
+        self.gpu_resident = bool(lib.uhg_is_gpu_resident()) if hasattr(lib, "uhg_is_gpu_resident") else False
         self.isa_name = (lib.uhg_isa_name() or b"").decode("utf-8", errors="replace")
 
     def reset(self) -> None:

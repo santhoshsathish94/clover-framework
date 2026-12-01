@@ -1667,7 +1667,7 @@ typedef struct {
     uint16_t      *d_k_cache, *d_v_cache;
 } dev_uhg_layer_t;
 
-static struct {
+typedef struct uhg_gpu_ctx_s {
     int              active;
     int              dev;
     int              max_seq;
@@ -1682,14 +1682,14 @@ static struct {
     dev_uhg_mat_t    embed_tokens, lm_head;
     dev_uhg_layer_t *layers;
 
-    /* Persistent VRAM activation workspace */
+    /* Persistent VRAM activation workspace (isolated per loaded Universal model!) */
     size_t   tok_cap, max_k_pad, max_r_pad, max_ffn;
     int     *d_ids, *d_argmax, *d_moe_ids;
     float   *d_x, *d_xn, *d_q, *d_k, *d_v, *d_qkv, *d_att_o, *d_proj_o;
     float   *d_gate, *d_up, *d_gu, *d_eout, *d_sho, *d_moe_w, *d_logits;
     int8_t  *d_xq;
     float   *d_xsc;
-} g_uhg_gpu;
+} uhg_gpu_ctx_t;
 
 __global__ void k_uhg_embed(
     const int * __restrict__ d_ids, int T,
@@ -2124,14 +2124,24 @@ __global__ void k_uhg_moe_ind_linear(
         int out_r = rg * 16 + r;
         if (out_r < R_orig) {
             float tot = (sm[0][r] + sm[1][r]) + (sm[2][r] + sm[3][r]);
-            if (accum_to_tok) {
-                int t = pair / top_k;
-                atomicAdd(&d_out[(size_t)t * R_orig + out_r], tot * d_moe_w[pair]);
-            } else {
-                d_out[(size_t)pair * R_orig + out_r] = tot;
-            }
+            (void)accum_to_tok; (void)top_k;
+            d_out[(size_t)pair * R_orig + out_r] = accum_to_tok ? (tot * d_moe_w[pair]) : tot;
         }
     }
+}
+
+/* Deterministic fixed-order MoE reduction across `ki = 0 .. top_k - 1` (eliminates FP32 `atomicAdd` jitter!) */
+__global__ void k_uhg_moe_reduce_det(
+    const float * __restrict__ d_pair_out, float * __restrict__ d_proj_o, int T, int top_k, int D
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= T * D) return;
+    int t = idx / D, c = idx % D;
+    float acc = 0.0f;
+    for (int ki = 0; ki < top_k; ki++) {
+        acc += d_pair_out[((size_t)t * top_k + ki) * D + c];
+    }
+    d_proj_o[idx] = acc;
 }
 
 __global__ void k_uhg_shared_gate_add(
@@ -2160,7 +2170,7 @@ static void free_dev_mat(dev_uhg_mat_t *m) {
     memset(m, 0, sizeof(*m));
 }
 
-static int upload_dev_mat(const uhg_gpu_mat_t *src, dev_uhg_mat_t *dst) {
+static int upload_dev_mat(uhg_gpu_ctx_t *C, const uhg_gpu_mat_t *src, dev_uhg_mat_t *dst) {
     memset(dst, 0, sizeof(*dst));
     if (!src || !src->present) return 1;
     dst->r_orig = src->r_orig; dst->k_orig = src->k_orig;
@@ -2186,8 +2196,8 @@ static int upload_dev_mat(const uhg_gpu_mat_t *src, dev_uhg_mat_t *dst) {
         release_host_pages(src->scales_fp16, sc_b);
     }
     dst->present = 1;
-    if (src->k_pad > g_uhg_gpu.max_k_pad) g_uhg_gpu.max_k_pad = src->k_pad;
-    if (src->r_pad > g_uhg_gpu.max_r_pad) g_uhg_gpu.max_r_pad = src->r_pad;
+    if (src->k_pad > C->max_k_pad) C->max_k_pad = src->k_pad;
+    if (src->r_pad > C->max_r_pad) C->max_r_pad = src->r_pad;
     return 1;
 }
 
@@ -2202,36 +2212,35 @@ static int upload_f32_1d(const float *h_ptr, size_t n_elems, float **d_out) {
     return 1;
 }
 
-static void uhg_dev_linear(const dev_uhg_mat_t *M, const float *d_x, const float *d_bias, float *d_y, int T, cudaStream_t st) {
+static void uhg_dev_linear(uhg_gpu_ctx_t *C, const dev_uhg_mat_t *M, const float *d_x, const float *d_bias, float *d_y, int T, cudaStream_t st) {
     int nb = (int)(M->k_pad >> 7);
     k_f32_rot_quant<<<dim3((unsigned int)nb, (unsigned int)T), 128, 0, st>>>(
-        d_x, M->d_pre_diag, T, (int)M->k_orig, (int)M->k_pad, g_uhg_gpu.d_xq, g_uhg_gpu.d_xsc
+        d_x, M->d_pre_diag, T, (int)M->k_orig, (int)M->k_pad, C->d_xq, C->d_xsc
     );
     k_dev_hg_16r<<<dim3((unsigned int)(M->r_pad >> 4), (unsigned int)((T + 3) >> 2)), 256, 0, st>>>(
         M->d_tiles, M->d_scales, d_bias, (int)M->r_orig, (int)M->r_pad, (int)M->k_pad, (int)M->bits, 0,
-        g_uhg_gpu.d_xq, g_uhg_gpu.d_xsc, d_y, T
+        C->d_xq, C->d_xsc, d_y, T
     );
 }
 
-static void uhg_dev_mlp(const dev_uhg_exp_t *ex, const float *d_in, float *d_out, int T, uint32_t ffn_d, cudaStream_t st) {
+static void uhg_dev_mlp(uhg_gpu_ctx_t *C, const dev_uhg_exp_t *ex, const float *d_in, float *d_out, int T, uint32_t ffn_d, cudaStream_t st) {
     int tot = T * (int)ffn_d;
     if (ex->gate_up.present) {
-        uhg_dev_linear(&ex->gate_up, d_in, NULL, g_uhg_gpu.d_gu, T, st);
-        k_uhg_fused_glu<<<(tot + 255) / 256, 256, 0, st>>>(g_uhg_gpu.d_gu, g_uhg_gpu.d_gate, T, (int)ffn_d, g_uhg_gpu.act_kind);
+        uhg_dev_linear(C, &ex->gate_up, d_in, NULL, C->d_gu, T, st);
+        k_uhg_fused_glu<<<(tot + 255) / 256, 256, 0, st>>>(C->d_gu, C->d_gate, T, (int)ffn_d, C->act_kind);
     } else {
-        uhg_dev_linear(&ex->gate, d_in, NULL, g_uhg_gpu.d_gate, T, st);
-        uhg_dev_linear(&ex->up,   d_in, NULL, g_uhg_gpu.d_up,   T, st);
-        k_uhg_glu<<<(tot + 255) / 256, 256, 0, st>>>(g_uhg_gpu.d_gate, g_uhg_gpu.d_up, tot, g_uhg_gpu.act_kind);
+        uhg_dev_linear(C, &ex->gate, d_in, NULL, C->d_gate, T, st);
+        uhg_dev_linear(C, &ex->up,   d_in, NULL, C->d_up,   T, st);
+        k_uhg_glu<<<(tot + 255) / 256, 256, 0, st>>>(C->d_gate, C->d_up, tot, C->act_kind);
     }
-    uhg_dev_linear(&ex->down, g_uhg_gpu.d_gate, NULL, d_out, T, st);
+    uhg_dev_linear(C, &ex->down, C->d_gate, NULL, d_out, T, st);
 }
 
-extern "C" void hg_cuda_uhg_free(void) {
-    if (!g_uhg_gpu.active && !g_uhg_gpu.layers) return;
-    cudaSetDevice(g_uhg_gpu.dev);
-    if (g_uhg_gpu.layers) {
-        for (uint32_t l = 0; l < g_uhg_gpu.n_layers; l++) {
-            dev_uhg_layer_t *L = &g_uhg_gpu.layers[l];
+static void free_uhg_ctx_locked(uhg_gpu_ctx_t *C) {
+    cudaSetDevice(C->dev);
+    if (C->layers) {
+        for (uint32_t l = 0; l < C->n_layers; l++) {
+            dev_uhg_layer_t *L = &C->layers[l];
             if (L->d_in_norm) cudaFree(L->d_in_norm);
             if (L->d_post_attn_norm) cudaFree(L->d_post_attn_norm);
             if (L->d_pre_ffn_norm) cudaFree(L->d_pre_ffn_norm);
@@ -2251,7 +2260,7 @@ extern "C" void hg_cuda_uhg_free(void) {
             if (L->d_shared_gate_w) cudaFree(L->d_shared_gate_w);
             if (L->d_experts) cudaFree(L->d_experts);
             if (L->experts) {
-                for (uint32_t e = 0; e < g_uhg_gpu.n_experts; e++) {
+                for (uint32_t e = 0; e < C->n_experts; e++) {
                     free_dev_mat(&L->experts[e].gate); free_dev_mat(&L->experts[e].up);
                     free_dev_mat(&L->experts[e].down); free_dev_mat(&L->experts[e].gate_up);
                 }
@@ -2262,100 +2271,118 @@ extern "C" void hg_cuda_uhg_free(void) {
             if (L->d_k_cache) cudaFree(L->d_k_cache);
             if (L->d_v_cache) cudaFree(L->d_v_cache);
         }
-        free(g_uhg_gpu.layers);
+        free(C->layers);
     }
-    free_dev_mat(&g_uhg_gpu.embed_tokens);
-    if (!g_uhg_gpu.tie_word_embeddings) free_dev_mat(&g_uhg_gpu.lm_head);
-    if (g_uhg_gpu.d_inv_freq) cudaFree(g_uhg_gpu.d_inv_freq);
-    if (g_uhg_gpu.d_final_norm) cudaFree(g_uhg_gpu.d_final_norm);
-    if (g_uhg_gpu.d_lm_head_bias) cudaFree(g_uhg_gpu.d_lm_head_bias);
-    if (g_uhg_gpu.d_ids) cudaFree(g_uhg_gpu.d_ids);
-    if (g_uhg_gpu.d_argmax) cudaFree(g_uhg_gpu.d_argmax);
-    if (g_uhg_gpu.d_moe_ids) cudaFree(g_uhg_gpu.d_moe_ids);
-    if (g_uhg_gpu.d_x) cudaFree(g_uhg_gpu.d_x);
-    if (g_uhg_gpu.d_xn) cudaFree(g_uhg_gpu.d_xn);
-    if (g_uhg_gpu.d_q) cudaFree(g_uhg_gpu.d_q);
-    if (g_uhg_gpu.d_k) cudaFree(g_uhg_gpu.d_k);
-    if (g_uhg_gpu.d_v) cudaFree(g_uhg_gpu.d_v);
-    if (g_uhg_gpu.d_qkv) cudaFree(g_uhg_gpu.d_qkv);
-    if (g_uhg_gpu.d_att_o) cudaFree(g_uhg_gpu.d_att_o);
-    if (g_uhg_gpu.d_proj_o) cudaFree(g_uhg_gpu.d_proj_o);
-    if (g_uhg_gpu.d_gate) cudaFree(g_uhg_gpu.d_gate);
-    if (g_uhg_gpu.d_up) cudaFree(g_uhg_gpu.d_up);
-    if (g_uhg_gpu.d_gu) cudaFree(g_uhg_gpu.d_gu);
-    if (g_uhg_gpu.d_eout) cudaFree(g_uhg_gpu.d_eout);
-    if (g_uhg_gpu.d_sho) cudaFree(g_uhg_gpu.d_sho);
-    if (g_uhg_gpu.d_moe_w) cudaFree(g_uhg_gpu.d_moe_w);
-    if (g_uhg_gpu.d_logits) cudaFree(g_uhg_gpu.d_logits);
-    if (g_uhg_gpu.d_xq) cudaFree(g_uhg_gpu.d_xq);
-    if (g_uhg_gpu.d_xsc) cudaFree(g_uhg_gpu.d_xsc);
-    memset(&g_uhg_gpu, 0, sizeof(g_uhg_gpu));
+    free_dev_mat(&C->embed_tokens);
+    if (!C->tie_word_embeddings) free_dev_mat(&C->lm_head);
+    if (C->d_inv_freq) cudaFree(C->d_inv_freq);
+    if (C->d_final_norm) cudaFree(C->d_final_norm);
+    if (C->d_lm_head_bias) cudaFree(C->d_lm_head_bias);
+    if (C->d_ids) cudaFree(C->d_ids);
+    if (C->d_argmax) cudaFree(C->d_argmax);
+    if (C->d_moe_ids) cudaFree(C->d_moe_ids);
+    if (C->d_x) cudaFree(C->d_x);
+    if (C->d_xn) cudaFree(C->d_xn);
+    if (C->d_q) cudaFree(C->d_q);
+    if (C->d_k) cudaFree(C->d_k);
+    if (C->d_v) cudaFree(C->d_v);
+    if (C->d_qkv) cudaFree(C->d_qkv);
+    if (C->d_att_o) cudaFree(C->d_att_o);
+    if (C->d_proj_o) cudaFree(C->d_proj_o);
+    if (C->d_gate) cudaFree(C->d_gate);
+    if (C->d_up) cudaFree(C->d_up);
+    if (C->d_gu) cudaFree(C->d_gu);
+    if (C->d_eout) cudaFree(C->d_eout);
+    if (C->d_sho) cudaFree(C->d_sho);
+    if (C->d_moe_w) cudaFree(C->d_moe_w);
+    if (C->d_logits) cudaFree(C->d_logits);
+    if (C->d_xq) cudaFree(C->d_xq);
+    if (C->d_xsc) cudaFree(C->d_xsc);
+    free(C);
 }
 
-extern "C" int hg_cuda_uhg_init(const uhg_gpu_model_t *desc) {
-    if (!desc || desc->head_dim > 256 || desc->n_experts > 512) return 0;
+extern "C" void hg_cuda_uhg_free(void *raw_ctx) {
+    if (!raw_ctx) return;
+    uhg_gpu_ctx_t *C = (uhg_gpu_ctx_t *)raw_ctx;
+    int dev = C->dev;
+    pthread_mutex_lock(&g_dev_mu[dev]);
+    cudaSetDevice(dev);
+    cudaStreamSynchronize(g_st[dev]);
+    free_uhg_ctx_locked(C);
+    pthread_mutex_unlock(&g_dev_mu[dev]);
+}
+
+extern "C" void *hg_cuda_uhg_init(const uhg_gpu_model_t *desc) {
+    if (!desc || desc->head_dim > 256 || desc->n_experts > 512) return NULL;
     pthread_mutex_lock(&g_mu);
     ensure_init_locked();
     if (!g_enabled || g_n_gpus <= 0) {
         pthread_mutex_unlock(&g_mu);
-        return 0;
+        return NULL;
     }
     int dev = g_gpus[0];
     pthread_mutex_unlock(&g_mu);
 
-    hg_cuda_uhg_free();
+    uhg_gpu_ctx_t *C = (uhg_gpu_ctx_t *)calloc(1, sizeof(uhg_gpu_ctx_t));
+    if (!C) return NULL;
+
+    pthread_mutex_lock(&g_dev_mu[dev]);
     cudaSetDevice(dev);
-    g_uhg_gpu.dev = dev;
-    g_uhg_gpu.max_seq = desc->max_seq;
-    g_uhg_gpu.n_layers = desc->n_layers;
-    g_uhg_gpu.d_model = desc->d_model;
-    g_uhg_gpu.ffn_dim = desc->ffn_dim;
-    g_uhg_gpu.vocab_size = desc->vocab_size;
-    g_uhg_gpu.n_heads = desc->n_heads;
-    g_uhg_gpu.n_kv_heads = desc->n_kv_heads;
-    g_uhg_gpu.head_dim = desc->head_dim;
-    g_uhg_gpu.rot_dim = desc->rot_dim;
-    g_uhg_gpu.rope_style = desc->rope_style;
-    g_uhg_gpu.act_kind = desc->act_kind;
-    g_uhg_gpu.norm_add_one = desc->norm_add_one;
-    g_uhg_gpu.tie_word_embeddings = desc->tie_word_embeddings;
-    g_uhg_gpu.n_experts = desc->n_experts;
-    g_uhg_gpu.moe_top_k = desc->moe_top_k;
-    g_uhg_gpu.moe_ffn_dim = desc->moe_ffn_dim;
-    g_uhg_gpu.norm_topk_prob = desc->norm_topk_prob;
-    g_uhg_gpu.has_shared_expert = desc->has_shared_expert;
-    g_uhg_gpu.shared_ffn_dim = desc->shared_ffn_dim;
-    g_uhg_gpu.has_gemma2_4norms = desc->has_gemma2_4norms;
-    g_uhg_gpu.rms_eps = desc->rms_eps;
-    g_uhg_gpu.embed_scale = desc->embed_scale;
-    g_uhg_gpu.routed_scaling_factor = desc->routed_scaling_factor;
-    g_uhg_gpu.attn_softcap = desc->attn_softcap;
-    g_uhg_gpu.final_softcap = desc->final_softcap;
-    g_uhg_gpu.attn_scale = desc->attn_scale;
+    C->dev = dev;
+    C->max_seq = desc->max_seq;
+    C->n_layers = desc->n_layers;
+    C->d_model = desc->d_model;
+    C->ffn_dim = desc->ffn_dim;
+    C->vocab_size = desc->vocab_size;
+    C->n_heads = desc->n_heads;
+    C->n_kv_heads = desc->n_kv_heads;
+    C->head_dim = desc->head_dim;
+    C->rot_dim = desc->rot_dim;
+    C->rope_style = desc->rope_style;
+    C->act_kind = desc->act_kind;
+    C->norm_add_one = desc->norm_add_one;
+    C->tie_word_embeddings = desc->tie_word_embeddings;
+    C->n_experts = desc->n_experts;
+    C->moe_top_k = desc->moe_top_k;
+    C->moe_ffn_dim = desc->moe_ffn_dim;
+    C->norm_topk_prob = desc->norm_topk_prob;
+    C->has_shared_expert = desc->has_shared_expert;
+    C->shared_ffn_dim = desc->shared_ffn_dim;
+    C->has_gemma2_4norms = desc->has_gemma2_4norms;
+    C->rms_eps = desc->rms_eps;
+    C->embed_scale = desc->embed_scale;
+    C->routed_scaling_factor = desc->routed_scaling_factor;
+    C->attn_softcap = desc->attn_softcap;
+    C->final_softcap = desc->final_softcap;
+    C->attn_scale = desc->attn_scale;
+    C->max_k_pad = 128;
+    C->max_r_pad = 16;
 
     uint32_t D = desc->d_model, Hq = desc->n_heads, Hkv = desc->n_kv_heads, hd = desc->head_dim;
     uint32_t q_dim = Hq * hd, kv_dim = Hkv * hd;
-    if (!upload_f32_1d(desc->inv_freq, desc->rot_dim / 2u, &g_uhg_gpu.d_inv_freq) ||
-        !upload_f32_1d(desc->final_norm, D, &g_uhg_gpu.d_final_norm) ||
-        !upload_f32_1d(desc->lm_head_bias, desc->vocab_size, &g_uhg_gpu.d_lm_head_bias) ||
-        !upload_dev_mat(&desc->embed_tokens, &g_uhg_gpu.embed_tokens)) {
-        hg_cuda_uhg_free();
-        return 0;
+    if (!upload_f32_1d(desc->inv_freq, desc->rot_dim / 2u, &C->d_inv_freq) ||
+        !upload_f32_1d(desc->final_norm, D, &C->d_final_norm) ||
+        !upload_f32_1d(desc->lm_head_bias, desc->vocab_size, &C->d_lm_head_bias) ||
+        !upload_dev_mat(C, &desc->embed_tokens, &C->embed_tokens)) {
+        free_uhg_ctx_locked(C);
+        pthread_mutex_unlock(&g_dev_mu[dev]);
+        return NULL;
     }
     if (desc->tie_word_embeddings) {
-        g_uhg_gpu.lm_head = g_uhg_gpu.embed_tokens;
-    } else if (!upload_dev_mat(&desc->lm_head, &g_uhg_gpu.lm_head)) {
-        hg_cuda_uhg_free();
-        return 0;
+        C->lm_head = C->embed_tokens;
+    } else if (!upload_dev_mat(C, &desc->lm_head, &C->lm_head)) {
+        free_uhg_ctx_locked(C);
+        pthread_mutex_unlock(&g_dev_mu[dev]);
+        return NULL;
     }
 
-    g_uhg_gpu.layers = (dev_uhg_layer_t *)calloc(desc->n_layers, sizeof(dev_uhg_layer_t));
-    if (!g_uhg_gpu.layers) { hg_cuda_uhg_free(); return 0; }
+    C->layers = (dev_uhg_layer_t *)calloc(desc->n_layers, sizeof(dev_uhg_layer_t));
+    if (!C->layers) { free_uhg_ctx_locked(C); pthread_mutex_unlock(&g_dev_mu[dev]); return NULL; }
 
     size_t kv_bytes = (size_t)desc->max_seq * (size_t)kv_dim * sizeof(uint16_t);
     for (uint32_t l = 0; l < desc->n_layers; l++) {
         const uhg_gpu_layer_t *SL = &desc->layers[l];
-        dev_uhg_layer_t *DL = &g_uhg_gpu.layers[l];
+        dev_uhg_layer_t *DL = &C->layers[l];
         DL->q_norm_per_head = SL->q_norm_per_head;
         size_t qn_len = SL->q_norm_per_head ? hd : q_dim;
         size_t kn_len = SL->q_norm_per_head ? hd : kv_dim;
@@ -2369,62 +2396,69 @@ extern "C" int hg_cuda_uhg_init(const uhg_gpu_model_t *desc) {
             !upload_f32_1d(SL->o_bias, D, &DL->d_o_bias) ||
             !upload_f32_1d(SL->q_norm, qn_len, &DL->d_q_norm) ||
             !upload_f32_1d(SL->k_norm, kn_len, &DL->d_k_norm) ||
-            !upload_dev_mat(&SL->q_proj, &DL->q_proj) ||
-            !upload_dev_mat(&SL->k_proj, &DL->k_proj) ||
-            !upload_dev_mat(&SL->v_proj, &DL->v_proj) ||
-            !upload_dev_mat(&SL->qkv_proj, &DL->qkv_proj) ||
-            !upload_dev_mat(&SL->o_proj, &DL->o_proj)) {
-            hg_cuda_uhg_free();
-            return 0;
+            !upload_dev_mat(C, &SL->q_proj, &DL->q_proj) ||
+            !upload_dev_mat(C, &SL->k_proj, &DL->k_proj) ||
+            !upload_dev_mat(C, &SL->v_proj, &DL->v_proj) ||
+            !upload_dev_mat(C, &SL->qkv_proj, &DL->qkv_proj) ||
+            !upload_dev_mat(C, &SL->o_proj, &DL->o_proj)) {
+            free_uhg_ctx_locked(C);
+            pthread_mutex_unlock(&g_dev_mu[dev]);
+            return NULL;
         }
         if (desc->n_experts == 0) {
-            if (!upload_dev_mat(&SL->gate_proj, &DL->gate_proj) ||
-                !upload_dev_mat(&SL->up_proj, &DL->up_proj) ||
-                !upload_dev_mat(&SL->gate_up_proj, &DL->gate_up_proj) ||
-                !upload_dev_mat(&SL->down_proj, &DL->down_proj)) {
-                hg_cuda_uhg_free();
-                return 0;
+            if (!upload_dev_mat(C, &SL->gate_proj, &DL->gate_proj) ||
+                !upload_dev_mat(C, &SL->up_proj, &DL->up_proj) ||
+                !upload_dev_mat(C, &SL->gate_up_proj, &DL->gate_up_proj) ||
+                !upload_dev_mat(C, &SL->down_proj, &DL->down_proj)) {
+                free_uhg_ctx_locked(C);
+                pthread_mutex_unlock(&g_dev_mu[dev]);
+                return NULL;
             }
         } else {
             if (!upload_f32_1d(SL->router_w, (size_t)desc->n_experts * D, &DL->d_router_w) ||
                 !upload_f32_1d(SL->router_bias, desc->n_experts, &DL->d_router_bias) ||
                 !upload_f32_1d(SL->shared_gate_w, D, &DL->d_shared_gate_w)) {
-                hg_cuda_uhg_free();
-                return 0;
+                free_uhg_ctx_locked(C);
+                pthread_mutex_unlock(&g_dev_mu[dev]);
+                return NULL;
             }
             DL->experts = (dev_uhg_exp_t *)calloc(desc->n_experts, sizeof(dev_uhg_exp_t));
-            if (!DL->experts) { hg_cuda_uhg_free(); return 0; }
+            if (!DL->experts) { free_uhg_ctx_locked(C); pthread_mutex_unlock(&g_dev_mu[dev]); return NULL; }
             for (uint32_t e = 0; e < desc->n_experts; e++) {
-                if (!upload_dev_mat(&SL->experts[e].gate, &DL->experts[e].gate) ||
-                    !upload_dev_mat(&SL->experts[e].up, &DL->experts[e].up) ||
-                    !upload_dev_mat(&SL->experts[e].down, &DL->experts[e].down) ||
-                    !upload_dev_mat(&SL->experts[e].gate_up, &DL->experts[e].gate_up)) {
-                    hg_cuda_uhg_free();
-                    return 0;
+                if (!upload_dev_mat(C, &SL->experts[e].gate, &DL->experts[e].gate) ||
+                    !upload_dev_mat(C, &SL->experts[e].up, &DL->experts[e].up) ||
+                    !upload_dev_mat(C, &SL->experts[e].down, &DL->experts[e].down) ||
+                    !upload_dev_mat(C, &SL->experts[e].gate_up, &DL->experts[e].gate_up)) {
+                    free_uhg_ctx_locked(C);
+                    pthread_mutex_unlock(&g_dev_mu[dev]);
+                    return NULL;
                 }
             }
             size_t exp_tbl_b = (size_t)desc->n_experts * sizeof(dev_uhg_exp_t);
             if (cudaMalloc(&DL->d_experts, exp_tbl_b) != cudaSuccess) {
                 cudaGetLastError();
-                hg_cuda_uhg_free();
-                return 0;
+                free_uhg_ctx_locked(C);
+                pthread_mutex_unlock(&g_dev_mu[dev]);
+                return NULL;
             }
             cudaMemcpy(DL->d_experts, DL->experts, exp_tbl_b, cudaMemcpyHostToDevice);
             if (desc->has_shared_expert) {
-                if (!upload_dev_mat(&SL->shared_exp.gate, &DL->shared_exp.gate) ||
-                    !upload_dev_mat(&SL->shared_exp.up, &DL->shared_exp.up) ||
-                    !upload_dev_mat(&SL->shared_exp.down, &DL->shared_exp.down) ||
-                    !upload_dev_mat(&SL->shared_exp.gate_up, &DL->shared_exp.gate_up)) {
-                    hg_cuda_uhg_free();
-                    return 0;
+                if (!upload_dev_mat(C, &SL->shared_exp.gate, &DL->shared_exp.gate) ||
+                    !upload_dev_mat(C, &SL->shared_exp.up, &DL->shared_exp.up) ||
+                    !upload_dev_mat(C, &SL->shared_exp.down, &DL->shared_exp.down) ||
+                    !upload_dev_mat(C, &SL->shared_exp.gate_up, &DL->shared_exp.gate_up)) {
+                    free_uhg_ctx_locked(C);
+                    pthread_mutex_unlock(&g_dev_mu[dev]);
+                    return NULL;
                 }
             }
         }
         if (cudaMalloc(&DL->d_k_cache, kv_bytes) != cudaSuccess ||
             cudaMalloc(&DL->d_v_cache, kv_bytes) != cudaSuccess) {
             cudaGetLastError();
-            hg_cuda_uhg_free();
-            return 0;
+            free_uhg_ctx_locked(C);
+            pthread_mutex_unlock(&g_dev_mu[dev]);
+            return NULL;
         }
     }
 
@@ -2432,129 +2466,130 @@ extern "C" int hg_cuda_uhg_init(const uhg_gpu_model_t *desc) {
     if (desc->moe_ffn_dim > max_ffn) max_ffn = desc->moe_ffn_dim;
     if (desc->shared_ffn_dim > max_ffn) max_ffn = desc->shared_ffn_dim;
     if (max_ffn < 256) max_ffn = 256;
-    g_uhg_gpu.max_ffn = max_ffn;
+    C->max_ffn = max_ffn;
 
     size_t tcap = 128;
     size_t k_lim_max = (desc->n_experts > 0) ? (desc->moe_top_k <= 32 ? desc->moe_top_k : 32) : 1;
     size_t pair_cap = tcap * k_lim_max;
-    g_uhg_gpu.tok_cap = tcap;
+    C->tok_cap = tcap;
     size_t qkv_d = q_dim + 2u * kv_dim;
-    if (cudaMalloc(&g_uhg_gpu.d_ids,     tcap * sizeof(int)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_argmax,  sizeof(int)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_moe_ids, pair_cap * sizeof(int)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_moe_w,   pair_cap * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_x,       tcap * D * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_xn,      tcap * D * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_q,       tcap * q_dim * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_k,       tcap * kv_dim * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_v,       tcap * kv_dim * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_qkv,     tcap * qkv_d * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_att_o,   tcap * q_dim * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_proj_o,  tcap * D * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_gate,    pair_cap * max_ffn * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_up,      pair_cap * max_ffn * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_gu,      pair_cap * max_ffn * 2u * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_eout,    D * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_sho,     tcap * D * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_logits,  desc->vocab_size * sizeof(float)) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_xq,      pair_cap * g_uhg_gpu.max_k_pad) != cudaSuccess ||
-        cudaMalloc(&g_uhg_gpu.d_xsc,     pair_cap * (g_uhg_gpu.max_k_pad >> 7) * sizeof(float)) != cudaSuccess) {
+    if (cudaMalloc(&C->d_ids,     tcap * sizeof(int)) != cudaSuccess ||
+        cudaMalloc(&C->d_argmax,  sizeof(int)) != cudaSuccess ||
+        cudaMalloc(&C->d_moe_ids, pair_cap * sizeof(int)) != cudaSuccess ||
+        cudaMalloc(&C->d_moe_w,   pair_cap * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_x,       tcap * D * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_xn,      tcap * D * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_q,       tcap * q_dim * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_k,       tcap * kv_dim * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_v,       tcap * kv_dim * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_qkv,     tcap * qkv_d * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_att_o,   tcap * q_dim * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_proj_o,  tcap * D * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_gate,    pair_cap * max_ffn * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_up,      pair_cap * max_ffn * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_gu,      pair_cap * max_ffn * 2u * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_eout,    pair_cap * D * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_sho,     tcap * D * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_logits,  desc->vocab_size * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_xq,      pair_cap * C->max_k_pad) != cudaSuccess ||
+        cudaMalloc(&C->d_xsc,     pair_cap * (C->max_k_pad >> 7) * sizeof(float)) != cudaSuccess) {
         cudaGetLastError();
-        hg_cuda_uhg_free();
-        return 0;
+        free_uhg_ctx_locked(C);
+        pthread_mutex_unlock(&g_dev_mu[dev]);
+        return NULL;
     }
 
     static const int8_t lut16[16] = {-127,-96,-75,-58,-44,-31,-18,-6,6,18,31,44,58,75,96,127};
     cudaMemcpyToSymbol(c_lut16_acc, lut16, 16);
-    g_uhg_gpu.active = 1;
-    return 1;
+    C->active = 1;
+    pthread_mutex_unlock(&g_dev_mu[dev]);
+    return (void *)C;
 }
 
-static int uhg_gpu_forward_chunk(const int *h_ids, int T, int base_pos, int is_last_chunk, float *h_out_logits, int *h_out_argmax) {
-    int dev = g_uhg_gpu.dev;
+static int uhg_gpu_forward_chunk(uhg_gpu_ctx_t *C, const int *h_ids, int T, int base_pos, int is_last_chunk, float *h_out_logits, int *h_out_argmax) {
+    int dev = C->dev;
     pthread_mutex_lock(&g_dev_mu[dev]);
     cudaSetDevice(dev);
     cudaStream_t st = g_st[dev];
 
-    uint32_t D = g_uhg_gpu.d_model, Hq = g_uhg_gpu.n_heads, Hkv = g_uhg_gpu.n_kv_heads, hd = g_uhg_gpu.head_dim;
+    uint32_t D = C->d_model, Hq = C->n_heads, Hkv = C->n_kv_heads, hd = C->head_dim;
     uint32_t q_dim = Hq * hd, kv_dim = Hkv * hd;
     size_t ids_b = (size_t)T * sizeof(int);
-    size_t logits_b = (size_t)g_uhg_gpu.vocab_size * sizeof(float);
+    size_t logits_b = (size_t)C->vocab_size * sizeof(float);
     if (!ensure_pinned_bufs_locked(dev, ids_b < 256 ? 256 : ids_b, logits_b + 64u)) {
         pthread_mutex_unlock(&g_dev_mu[dev]);
         return 0;
     }
 
     memcpy(g_pin_in[dev], h_ids, ids_b);
-    cudaMemcpyAsync(g_uhg_gpu.d_ids, g_pin_in[dev], ids_b, cudaMemcpyHostToDevice, st);
+    cudaMemcpyAsync(C->d_ids, g_pin_in[dev], ids_b, cudaMemcpyHostToDevice, st);
 
-    uint32_t nb_emb = g_uhg_gpu.embed_tokens.k_pad >> 7;
+    uint32_t nb_emb = C->embed_tokens.k_pad >> 7;
     k_uhg_embed<<<dim3(nb_emb, (unsigned int)T), 128, 0, st>>>(
-        g_uhg_gpu.d_ids, T,
-        g_uhg_gpu.embed_tokens.d_tiles, g_uhg_gpu.embed_tokens.d_scales, g_uhg_gpu.embed_tokens.d_pre_diag,
-        g_uhg_gpu.embed_tokens.r_orig, g_uhg_gpu.embed_tokens.k_pad, g_uhg_gpu.embed_tokens.bits,
-        D, g_uhg_gpu.embed_scale, g_uhg_gpu.d_x
+        C->d_ids, T,
+        C->embed_tokens.d_tiles, C->embed_tokens.d_scales, C->embed_tokens.d_pre_diag,
+        C->embed_tokens.r_orig, C->embed_tokens.k_pad, C->embed_tokens.bits,
+        D, C->embed_scale, C->d_x
     );
 
     int td_elems = T * (int)D;
-    for (uint32_t l = 0; l < g_uhg_gpu.n_layers; l++) {
-        dev_uhg_layer_t *L = &g_uhg_gpu.layers[l];
-        k_uhg_rmsnorm<<<T, 256, 0, st>>>(g_uhg_gpu.d_x, L->d_in_norm, g_uhg_gpu.d_xn, (int)D, g_uhg_gpu.rms_eps, (int)g_uhg_gpu.norm_add_one);
+    for (uint32_t l = 0; l < C->n_layers; l++) {
+        dev_uhg_layer_t *L = &C->layers[l];
+        k_uhg_rmsnorm<<<T, 256, 0, st>>>(C->d_x, L->d_in_norm, C->d_xn, (int)D, C->rms_eps, (int)C->norm_add_one);
 
         if (L->qkv_proj.present) {
-            uhg_dev_linear(&L->qkv_proj, g_uhg_gpu.d_xn, NULL, g_uhg_gpu.d_qkv, T, st);
+            uhg_dev_linear(C, &L->qkv_proj, C->d_xn, NULL, C->d_qkv, T, st);
             int tot_qkv = T * (int)(q_dim + 2u * kv_dim);
             k_uhg_split_qkv<<<(tot_qkv + 255) / 256, 256, 0, st>>>(
-                g_uhg_gpu.d_qkv, g_uhg_gpu.d_q, g_uhg_gpu.d_k, g_uhg_gpu.d_v, T, (int)q_dim, (int)kv_dim
+                C->d_qkv, C->d_q, C->d_k, C->d_v, T, (int)q_dim, (int)kv_dim
             );
         } else {
-            uhg_dev_linear(&L->q_proj, g_uhg_gpu.d_xn, L->d_q_bias, g_uhg_gpu.d_q, T, st);
-            uhg_dev_linear(&L->k_proj, g_uhg_gpu.d_xn, L->d_k_bias, g_uhg_gpu.d_k, T, st);
-            uhg_dev_linear(&L->v_proj, g_uhg_gpu.d_xn, L->d_v_bias, g_uhg_gpu.d_v, T, st);
+            uhg_dev_linear(C, &L->q_proj, C->d_xn, L->d_q_bias, C->d_q, T, st);
+            uhg_dev_linear(C, &L->k_proj, C->d_xn, L->d_k_bias, C->d_k, T, st);
+            uhg_dev_linear(C, &L->v_proj, C->d_xn, L->d_v_bias, C->d_v, T, st);
         }
 
         if (L->d_q_norm && !L->q_norm_per_head) {
-            k_uhg_rmsnorm<<<T, 256, 0, st>>>(g_uhg_gpu.d_q, L->d_q_norm, g_uhg_gpu.d_q, (int)q_dim, g_uhg_gpu.rms_eps, (int)g_uhg_gpu.norm_add_one);
+            k_uhg_rmsnorm<<<T, 256, 0, st>>>(C->d_q, L->d_q_norm, C->d_q, (int)q_dim, C->rms_eps, (int)C->norm_add_one);
         }
         if (L->d_k_norm && !L->q_norm_per_head) {
-            k_uhg_rmsnorm<<<T, 256, 0, st>>>(g_uhg_gpu.d_k, L->d_k_norm, g_uhg_gpu.d_k, (int)kv_dim, g_uhg_gpu.rms_eps, (int)g_uhg_gpu.norm_add_one);
+            k_uhg_rmsnorm<<<T, 256, 0, st>>>(C->d_k, L->d_k_norm, C->d_k, (int)kv_dim, C->rms_eps, (int)C->norm_add_one);
         }
 
         k_uhg_qknorm_rope_kv<<<dim3(Hq + Hkv, (unsigned int)T), 128, 0, st>>>(
-            g_uhg_gpu.d_q, g_uhg_gpu.d_k, g_uhg_gpu.d_v,
+            C->d_q, C->d_k, C->d_v,
             L->d_q_norm, L->d_k_norm, L->q_norm_per_head,
-            g_uhg_gpu.d_inv_freq, L->d_k_cache, L->d_v_cache,
-            base_pos, (int)Hq, (int)Hkv, (int)hd, (int)g_uhg_gpu.rot_dim,
-            (int)g_uhg_gpu.rope_style, g_uhg_gpu.rms_eps, (int)g_uhg_gpu.norm_add_one
+            C->d_inv_freq, L->d_k_cache, L->d_v_cache,
+            base_pos, (int)Hq, (int)Hkv, (int)hd, (int)C->rot_dim,
+            (int)C->rope_style, C->rms_eps, (int)C->norm_add_one
         );
 
         k_uhg_gqa_attn<<<dim3(Hq, (unsigned int)T), 128, 0, st>>>(
-            g_uhg_gpu.d_q, L->d_k_cache, L->d_v_cache, g_uhg_gpu.d_att_o,
-            base_pos, (int)Hq, (int)Hkv, (int)hd, g_uhg_gpu.attn_scale, g_uhg_gpu.attn_softcap
+            C->d_q, L->d_k_cache, L->d_v_cache, C->d_att_o,
+            base_pos, (int)Hq, (int)Hkv, (int)hd, C->attn_scale, C->attn_softcap
         );
 
-        uhg_dev_linear(&L->o_proj, g_uhg_gpu.d_att_o, L->d_o_bias, g_uhg_gpu.d_proj_o, T, st);
-        if (g_uhg_gpu.has_gemma2_4norms && L->d_post_attn_norm) {
-            k_uhg_rmsnorm<<<T, 256, 0, st>>>(g_uhg_gpu.d_proj_o, L->d_post_attn_norm, g_uhg_gpu.d_proj_o, (int)D, g_uhg_gpu.rms_eps, (int)g_uhg_gpu.norm_add_one);
+        uhg_dev_linear(C, &L->o_proj, C->d_att_o, L->d_o_bias, C->d_proj_o, T, st);
+        if (C->has_gemma2_4norms && L->d_post_attn_norm) {
+            k_uhg_rmsnorm<<<T, 256, 0, st>>>(C->d_proj_o, L->d_post_attn_norm, C->d_proj_o, (int)D, C->rms_eps, (int)C->norm_add_one);
         }
-        k_uhg_add_scaled<<<(td_elems + 255) / 256, 256, 0, st>>>(g_uhg_gpu.d_x, g_uhg_gpu.d_proj_o, 1.0f, td_elems);
+        k_uhg_add_scaled<<<(td_elems + 255) / 256, 256, 0, st>>>(C->d_x, C->d_proj_o, 1.0f, td_elems);
 
-        const float *d_ffn_ln = (g_uhg_gpu.has_gemma2_4norms && L->d_pre_ffn_norm) ? L->d_pre_ffn_norm : L->d_post_attn_norm;
+        const float *d_ffn_ln = (C->has_gemma2_4norms && L->d_pre_ffn_norm) ? L->d_pre_ffn_norm : L->d_post_attn_norm;
         if (d_ffn_ln) {
-            k_uhg_rmsnorm<<<T, 256, 0, st>>>(g_uhg_gpu.d_x, d_ffn_ln, g_uhg_gpu.d_xn, (int)D, g_uhg_gpu.rms_eps, (int)g_uhg_gpu.norm_add_one);
+            k_uhg_rmsnorm<<<T, 256, 0, st>>>(C->d_x, d_ffn_ln, C->d_xn, (int)D, C->rms_eps, (int)C->norm_add_one);
         } else {
-            cudaMemcpyAsync(g_uhg_gpu.d_xn, g_uhg_gpu.d_x, (size_t)td_elems * sizeof(float), cudaMemcpyDeviceToDevice, st);
+            cudaMemcpyAsync(C->d_xn, C->d_x, (size_t)td_elems * sizeof(float), cudaMemcpyDeviceToDevice, st);
         }
 
-        if (g_uhg_gpu.n_experts == 0) {
+        if (C->n_experts == 0) {
             dev_uhg_exp_t dex = {L->gate_proj, L->up_proj, L->down_proj, L->gate_up_proj};
-            uhg_dev_mlp(&dex, g_uhg_gpu.d_xn, g_uhg_gpu.d_proj_o, T, g_uhg_gpu.ffn_dim, st);
+            uhg_dev_mlp(C, &dex, C->d_xn, C->d_proj_o, T, C->ffn_dim, st);
         } else {
-            /* 100% GPU-Resident MoE: Router + Indirect Expert Up/GLU/Down — ZERO CPU syncs! */
-            cudaMemsetAsync(g_uhg_gpu.d_proj_o, 0, (size_t)td_elems * sizeof(float), st);
-            int k_lim = g_uhg_gpu.moe_top_k <= 32 ? (int)g_uhg_gpu.moe_top_k : 32;
+            /* 100% GPU-Resident Deterministic MoE: Router + Indirect Up/GLU/Down + Fixed-Order Reduce */
+            int k_lim = C->moe_top_k <= 32 ? (int)C->moe_top_k : 32;
             int n_pairs = T * k_lim;
-            uint32_t m_ffn = g_uhg_gpu.moe_ffn_dim;
+            uint32_t m_ffn = C->moe_ffn_dim;
             uint32_t d_kpad = ((D + 127u) & ~127u);
             uint32_t ffn_kpad = ((m_ffn + 127u) & ~127u);
             uint32_t ffn_rpad = ((m_ffn + 15u) & ~15u);
@@ -2562,94 +2597,98 @@ static int uhg_gpu_forward_chunk(const int *h_ids, int T, int base_pos, int is_l
             uint32_t d_rpad   = ((D + 15u) & ~15u);
 
             k_uhg_moe_router<<<T, 256, 0, st>>>(
-                g_uhg_gpu.d_xn, L->d_router_w, L->d_router_bias, (int)g_uhg_gpu.n_experts, (int)D,
-                k_lim, (int)g_uhg_gpu.norm_topk_prob, g_uhg_gpu.routed_scaling_factor,
-                g_uhg_gpu.d_moe_ids, g_uhg_gpu.d_moe_w
+                C->d_xn, L->d_router_w, L->d_router_bias, (int)C->n_experts, (int)D,
+                k_lim, (int)C->norm_topk_prob, C->routed_scaling_factor,
+                C->d_moe_ids, C->d_moe_w
             );
 
             if (L->experts[0].gate_up.present) {
                 k_uhg_moe_ind_rot_quant<<<dim3(d_kpad >> 7, (unsigned int)n_pairs), 128, 0, st>>>(
-                    g_uhg_gpu.d_xn, 0, L->d_experts, g_uhg_gpu.d_moe_ids, k_lim, 3, (int)D, (int)d_kpad,
-                    g_uhg_gpu.d_xq, g_uhg_gpu.d_xsc
+                    C->d_xn, 0, L->d_experts, C->d_moe_ids, k_lim, 3, (int)D, (int)d_kpad,
+                    C->d_xq, C->d_xsc
                 );
                 k_uhg_moe_ind_linear<<<dim3(gu_rpad >> 4, (unsigned int)n_pairs), 128, 0, st>>>(
-                    L->d_experts, g_uhg_gpu.d_moe_ids, g_uhg_gpu.d_moe_w, k_lim, 3, 0,
-                    g_uhg_gpu.d_xq, g_uhg_gpu.d_xsc, g_uhg_gpu.d_gu
+                    L->d_experts, C->d_moe_ids, C->d_moe_w, k_lim, 3, 0,
+                    C->d_xq, C->d_xsc, C->d_gu
                 );
                 int tot_m = n_pairs * (int)m_ffn;
                 k_uhg_fused_glu<<<(tot_m + 255) / 256, 256, 0, st>>>(
-                    g_uhg_gpu.d_gu, g_uhg_gpu.d_gate, n_pairs, (int)m_ffn, g_uhg_gpu.act_kind
+                    C->d_gu, C->d_gate, n_pairs, (int)m_ffn, C->act_kind
                 );
             } else {
                 k_uhg_moe_ind_rot_quant<<<dim3(d_kpad >> 7, (unsigned int)n_pairs), 128, 0, st>>>(
-                    g_uhg_gpu.d_xn, 0, L->d_experts, g_uhg_gpu.d_moe_ids, k_lim, 0, (int)D, (int)d_kpad,
-                    g_uhg_gpu.d_xq, g_uhg_gpu.d_xsc
+                    C->d_xn, 0, L->d_experts, C->d_moe_ids, k_lim, 0, (int)D, (int)d_kpad,
+                    C->d_xq, C->d_xsc
                 );
                 k_uhg_moe_ind_linear<<<dim3(ffn_rpad >> 4, (unsigned int)n_pairs), 128, 0, st>>>(
-                    L->d_experts, g_uhg_gpu.d_moe_ids, g_uhg_gpu.d_moe_w, k_lim, 0, 0,
-                    g_uhg_gpu.d_xq, g_uhg_gpu.d_xsc, g_uhg_gpu.d_gate
+                    L->d_experts, C->d_moe_ids, C->d_moe_w, k_lim, 0, 0,
+                    C->d_xq, C->d_xsc, C->d_gate
                 );
                 k_uhg_moe_ind_rot_quant<<<dim3(d_kpad >> 7, (unsigned int)n_pairs), 128, 0, st>>>(
-                    g_uhg_gpu.d_xn, 0, L->d_experts, g_uhg_gpu.d_moe_ids, k_lim, 1, (int)D, (int)d_kpad,
-                    g_uhg_gpu.d_xq, g_uhg_gpu.d_xsc
+                    C->d_xn, 0, L->d_experts, C->d_moe_ids, k_lim, 1, (int)D, (int)d_kpad,
+                    C->d_xq, C->d_xsc
                 );
                 k_uhg_moe_ind_linear<<<dim3(ffn_rpad >> 4, (unsigned int)n_pairs), 128, 0, st>>>(
-                    L->d_experts, g_uhg_gpu.d_moe_ids, g_uhg_gpu.d_moe_w, k_lim, 1, 0,
-                    g_uhg_gpu.d_xq, g_uhg_gpu.d_xsc, g_uhg_gpu.d_up
+                    L->d_experts, C->d_moe_ids, C->d_moe_w, k_lim, 1, 0,
+                    C->d_xq, C->d_xsc, C->d_up
                 );
                 int tot_m = n_pairs * (int)m_ffn;
                 k_uhg_glu<<<(tot_m + 255) / 256, 256, 0, st>>>(
-                    g_uhg_gpu.d_gate, g_uhg_gpu.d_up, tot_m, g_uhg_gpu.act_kind
+                    C->d_gate, C->d_up, tot_m, C->act_kind
                 );
             }
 
             k_uhg_moe_ind_rot_quant<<<dim3(ffn_kpad >> 7, (unsigned int)n_pairs), 128, 0, st>>>(
-                g_uhg_gpu.d_gate, 1, L->d_experts, g_uhg_gpu.d_moe_ids, k_lim, 2, (int)m_ffn, (int)ffn_kpad,
-                g_uhg_gpu.d_xq, g_uhg_gpu.d_xsc
+                C->d_gate, 1, L->d_experts, C->d_moe_ids, k_lim, 2, (int)m_ffn, (int)ffn_kpad,
+                C->d_xq, C->d_xsc
             );
             k_uhg_moe_ind_linear<<<dim3(d_rpad >> 4, (unsigned int)n_pairs), 128, 0, st>>>(
-                L->d_experts, g_uhg_gpu.d_moe_ids, g_uhg_gpu.d_moe_w, k_lim, 2, 1,
-                g_uhg_gpu.d_xq, g_uhg_gpu.d_xsc, g_uhg_gpu.d_proj_o
+                L->d_experts, C->d_moe_ids, C->d_moe_w, k_lim, 2, 1,
+                C->d_xq, C->d_xsc, C->d_eout
+            );
+            k_uhg_moe_reduce_det<<<(td_elems + 255) / 256, 256, 0, st>>>(
+                C->d_eout, C->d_proj_o, T, k_lim, (int)D
             );
 
-            if (g_uhg_gpu.has_shared_expert) {
-                uhg_dev_mlp(&L->shared_exp, g_uhg_gpu.d_xn, g_uhg_gpu.d_sho, T, g_uhg_gpu.shared_ffn_dim, st);
+            if (C->has_shared_expert) {
+                uhg_dev_mlp(C, &L->shared_exp, C->d_xn, C->d_sho, T, C->shared_ffn_dim, st);
                 if (!L->d_shared_gate_w) {
-                    k_uhg_add_scaled<<<(td_elems + 255) / 256, 256, 0, st>>>(g_uhg_gpu.d_proj_o, g_uhg_gpu.d_sho, 1.0f, td_elems);
+                    k_uhg_add_scaled<<<(td_elems + 255) / 256, 256, 0, st>>>(C->d_proj_o, C->d_sho, 1.0f, td_elems);
                 } else {
                     k_uhg_shared_gate_add<<<T, 256, 0, st>>>(
-                        g_uhg_gpu.d_proj_o, g_uhg_gpu.d_sho, g_uhg_gpu.d_xn, L->d_shared_gate_w, T, (int)D
+                        C->d_proj_o, C->d_sho, C->d_xn, L->d_shared_gate_w, T, (int)D
                     );
                 }
             }
         }
 
-        if (g_uhg_gpu.has_gemma2_4norms && L->d_post_ffn_norm) {
-            k_uhg_rmsnorm<<<T, 256, 0, st>>>(g_uhg_gpu.d_proj_o, L->d_post_ffn_norm, g_uhg_gpu.d_proj_o, (int)D, g_uhg_gpu.rms_eps, (int)g_uhg_gpu.norm_add_one);
+        if (C->has_gemma2_4norms && L->d_post_ffn_norm) {
+            k_uhg_rmsnorm<<<T, 256, 0, st>>>(C->d_proj_o, L->d_post_ffn_norm, C->d_proj_o, (int)D, C->rms_eps, (int)C->norm_add_one);
         }
-        k_uhg_add_scaled<<<(td_elems + 255) / 256, 256, 0, st>>>(g_uhg_gpu.d_x, g_uhg_gpu.d_proj_o, 1.0f, td_elems);
+        k_uhg_add_scaled<<<(td_elems + 255) / 256, 256, 0, st>>>(C->d_x, C->d_proj_o, 1.0f, td_elems);
     }
 
     if (is_last_chunk) {
         k_uhg_rmsnorm<<<1, 256, 0, st>>>(
-            g_uhg_gpu.d_x + (size_t)(T - 1) * D, g_uhg_gpu.d_final_norm, g_uhg_gpu.d_xn,
-            (int)D, g_uhg_gpu.rms_eps, (int)g_uhg_gpu.norm_add_one
+            C->d_x + (size_t)(T - 1) * D, C->d_final_norm, C->d_xn,
+            (int)D, C->rms_eps, (int)C->norm_add_one
         );
-        uhg_dev_linear(&g_uhg_gpu.lm_head, g_uhg_gpu.d_xn, g_uhg_gpu.d_lm_head_bias, g_uhg_gpu.d_logits, 1, st);
-        if (g_uhg_gpu.final_softcap > 0.0f) {
-            int vs = (int)g_uhg_gpu.vocab_size;
-            k_uhg_softcap<<<(vs + 255) / 256, 256, 0, st>>>(g_uhg_gpu.d_logits, vs, g_uhg_gpu.final_softcap);
+        uhg_dev_linear(C, &C->lm_head, C->d_xn, C->d_lm_head_bias, C->d_logits, 1, st);
+        if (C->final_softcap > 0.0f) {
+            int vs = (int)C->vocab_size;
+            k_uhg_softcap<<<(vs + 255) / 256, 256, 0, st>>>(C->d_logits, vs, C->final_softcap);
         }
         if (h_out_argmax) {
-            k_argmax_f32<<<1, 256, 0, st>>>(g_uhg_gpu.d_logits, (int)g_uhg_gpu.vocab_size, g_uhg_gpu.d_argmax);
-            cudaMemcpyAsync(g_pin_out[dev], g_uhg_gpu.d_argmax, sizeof(int), cudaMemcpyDeviceToHost, st);
+            k_argmax_f32<<<1, 256, 0, st>>>(C->d_logits, (int)C->vocab_size, C->d_argmax);
+            cudaMemcpyAsync(g_pin_out[dev], C->d_argmax, sizeof(int), cudaMemcpyDeviceToHost, st);
         }
         if (h_out_logits) {
-            cudaMemcpyAsync(g_pin_out[dev] + 16, g_uhg_gpu.d_logits, logits_b, cudaMemcpyDeviceToHost, st);
+            cudaMemcpyAsync(g_pin_out[dev] + 16, C->d_logits, logits_b, cudaMemcpyDeviceToHost, st);
         }
     }
 
-    if (cudaStreamSynchronize(st) != cudaSuccess) {
+    cudaError_t lerr = cudaGetLastError();
+    if (lerr != cudaSuccess || cudaStreamSynchronize(st) != cudaSuccess) {
         cudaGetLastError();
         pthread_mutex_unlock(&g_dev_mu[dev]);
         return 0;
@@ -2662,13 +2701,14 @@ static int uhg_gpu_forward_chunk(const int *h_ids, int T, int base_pos, int is_l
     return 1;
 }
 
-extern "C" int hg_cuda_uhg_forward(const int *h_ids, int T, int base_pos, float *h_out_logits, int *h_out_argmax) {
-    if (!g_uhg_gpu.active || !h_ids || T <= 0) return 0;
-    int chunk = (int)g_uhg_gpu.tok_cap;
+extern "C" int hg_cuda_uhg_forward(void *raw_ctx, const int *h_ids, int T, int base_pos, float *h_out_logits, int *h_out_argmax) {
+    uhg_gpu_ctx_t *C = (uhg_gpu_ctx_t *)raw_ctx;
+    if (!C || !C->active || !h_ids || T <= 0) return 0;
+    int chunk = (int)C->tok_cap;
     for (int off = 0; off < T; off += chunk) {
         int cur = (off + chunk <= T) ? chunk : (T - off);
         int is_last = (off + cur >= T) ? 1 : 0;
-        if (!uhg_gpu_forward_chunk(h_ids + off, cur, base_pos + off, is_last, h_out_logits, h_out_argmax)) {
+        if (!uhg_gpu_forward_chunk(C, h_ids + off, cur, base_pos + off, is_last, h_out_logits, h_out_argmax)) {
             return 0;
         }
     }

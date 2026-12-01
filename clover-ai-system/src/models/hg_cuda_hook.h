@@ -81,9 +81,9 @@ typedef struct {
     uhg_gpu_layer_t *layers;
 } uhg_gpu_model_t;
 
-typedef int  (*hg_cuda_uhg_init_fn)(const uhg_gpu_model_t *desc);
-typedef int  (*hg_cuda_uhg_forward_fn)(const int *h_ids, int T, int base_pos, float *h_out_logits, int *h_out_argmax);
-typedef void (*hg_cuda_uhg_free_fn)(void);
+typedef void *(*hg_cuda_uhg_init_fn)(const uhg_gpu_model_t *desc);
+typedef int   (*hg_cuda_uhg_forward_fn)(void *ctx, const int *h_ids, int T, int base_pos, float *h_out_logits, int *h_out_argmax);
+typedef void  (*hg_cuda_uhg_free_fn)(void *ctx);
 
 static int g_hg_cuda_hook_state = 0; /* 0 = uninitialized, 1 = active, -1 = disabled/absent */
 static hg_cuda_try_matmul_fn     g_fn_hg_cuda_matmul     = NULL;
@@ -160,19 +160,19 @@ static inline int hg_cuda_dispatch_matmul_f32(
     return g_fn_hg_cuda_matmul_f32(h_tiles, h_scales, h_pre_diag, R, K, bits, h_X, h_Y, T, act_mode, out_argmax);
 }
 
-static inline int hg_cuda_dispatch_uhg_init(const uhg_gpu_model_t *desc) {
+static inline void *hg_cuda_dispatch_uhg_init(const uhg_gpu_model_t *desc) {
     if (g_hg_cuda_hook_state == 0) hg_cuda_hook_init_once();
-    if (g_hg_cuda_hook_state != 1 || !g_fn_hg_cuda_uhg_init || !g_fn_hg_cuda_uhg_fwd) return 0;
+    if (g_hg_cuda_hook_state != 1 || !g_fn_hg_cuda_uhg_init || !g_fn_hg_cuda_uhg_fwd) return NULL;
     return g_fn_hg_cuda_uhg_init(desc);
 }
 
-static inline int hg_cuda_dispatch_uhg_forward(const int *h_ids, int T, int base_pos, float *h_out_logits, int *h_out_argmax) {
-    if (g_hg_cuda_hook_state != 1 || !g_fn_hg_cuda_uhg_fwd) return 0;
-    return g_fn_hg_cuda_uhg_fwd(h_ids, T, base_pos, h_out_logits, h_out_argmax);
+static inline int hg_cuda_dispatch_uhg_forward(void *ctx, const int *h_ids, int T, int base_pos, float *h_out_logits, int *h_out_argmax) {
+    if (g_hg_cuda_hook_state != 1 || !g_fn_hg_cuda_uhg_fwd || !ctx) return 0;
+    return g_fn_hg_cuda_uhg_fwd(ctx, h_ids, T, base_pos, h_out_logits, h_out_argmax);
 }
 
-static inline void hg_cuda_dispatch_uhg_free(void) {
-    if (g_hg_cuda_hook_state == 1 && g_fn_hg_cuda_uhg_free) g_fn_hg_cuda_uhg_free();
+static inline void hg_cuda_dispatch_uhg_free(void *ctx) {
+    if (g_hg_cuda_hook_state == 1 && g_fn_hg_cuda_uhg_free && ctx) g_fn_hg_cuda_uhg_free(ctx);
 }
 
 static inline int hg_cuda_dispatch_prepin(const uint8_t *h_base, size_t total_b) {
