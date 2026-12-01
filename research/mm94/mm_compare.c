@@ -53,7 +53,8 @@ static void recurse(u32*c,const u32*a,const u32*b,size_t n,size_t leaf,Counts*ct
   c[(i+h)*n+j]=T21[i*h+j];c[(i+h)*n+j+h]=T22[i*h+j];
  }
  free(A11);free(A12);free(A21);free(A22);free(B11);free(B12);free(B21);free(B22);free(X);free(Y);
- for(int q=0;q<7;q++){free(P[q]);}\n free(T11);free(T12);free(T21);free(T22);
+ for(int q=0;q<7;q++){free(P[q]);}
+ free(T11);free(T12);free(T21);free(T22);
 }
 static size_t next_pow2(size_t n){size_t p=1;while(p<n)p*=2;return p;}
 static uint32_t rng=0x12345678u;
