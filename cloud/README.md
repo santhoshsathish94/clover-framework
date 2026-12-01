@@ -37,6 +37,13 @@ Run **Clover's 100% Native C11 SIMD + GPU `HG4-16R` / `K31H` Engine** (`Zero lla
   MODEL_NAME=qwen3.6-35b-a3b
   ```
 
-## 3. Zero-Credential / BYO-Account Guarantee
+## 3. Modal.com (`$30/mo` Free Starter Credit — Scales to `$0` When Idle)
+Anyone with a free Modal Starter account can launch Clover's `:8000` HG Web Console + OpenAI `/v1` API in one command (`min_containers=0`, per-second billing):
+```bash
+pip install modal && python -m modal setup
+CLOVER_DEFAULT_MODEL=qwen3.6-35b-a3b CLOVER_MODAL_GPU=L40S modal serve cloud/modal_serve_hg.py
+```
+
+## 4. Zero-Credential / BYO-Account Guarantee
 - Porting any Hugging Face model stores weights **only on your own Pod's `/workspace/hg-cache`**.
 - Optional Hugging Face export in the `:8000` Web Console requires **your own `HF_TOKEN`** and **`<your-hf-username>/<repo>`**, and hard-blocks `Santhoshsathish94/*`.

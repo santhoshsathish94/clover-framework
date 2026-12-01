@@ -44,7 +44,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python3 -m pip install --break-system-packages --no-cache-dir \
-        numpy huggingface_hub hf_transfer tokenizers safetensors runpod
+        numpy huggingface_hub hf_transfer tokenizers tiktoken safetensors runpod
 
 WORKDIR /app
 COPY --from=builder /app/bin /app/bin

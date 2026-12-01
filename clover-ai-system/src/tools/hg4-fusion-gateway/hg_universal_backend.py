@@ -376,6 +376,12 @@ class UniversalHGEngine(B.EngineAdapter):
         lib.uhg_cache_len.restype = ctypes.c_int
         lib.uhg_cache_feed.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_int, ctypes.POINTER(ctypes.c_float)]
         lib.uhg_cache_feed.restype = ctypes.c_int
+        if hasattr(lib, "uhg_cache_feed_argmax"):
+            lib.uhg_cache_feed_argmax.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_int, ctypes.POINTER(ctypes.c_int)]
+            lib.uhg_cache_feed_argmax.restype = ctypes.c_int
+            self._has_argmax = True
+        else:
+            self._has_argmax = False
         lib.uhg_isa_name.argtypes = []
         lib.uhg_isa_name.restype = ctypes.c_char_p
 
@@ -400,6 +406,16 @@ class UniversalHGEngine(B.EngineAdapter):
         if rc < 0:
             raise RuntimeError(f"uhg_cache_feed failed rc={rc}")
         return self._logits.copy()
+
+    def feed_argmax(self, ids: list[int]) -> int:
+        if self._has_argmax:
+            arr = (ctypes.c_int * len(ids))(*ids)
+            best = ctypes.c_int(0)
+            rc = self.lib.uhg_cache_feed_argmax(arr, len(ids), ctypes.byref(best))
+            if rc < 0:
+                raise RuntimeError(f"uhg_cache_feed_argmax failed rc={rc}")
+            return int(best.value)
+        return int(np.argmax(self.feed(ids)))
 
 
 def detect_universal_template_and_eos(hg_dir: Path, mtype: str, tok: B.HFTokenizer) -> tuple[B.ChatTemplate, set[int]]:

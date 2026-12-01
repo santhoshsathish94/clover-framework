@@ -1,0 +1,102 @@
+{
+  "only": "sol",
+  "pure_vram_speed_of_light": {
+    "gpu_info": "NVIDIA L40S | VRAM=44.44 GiB | SMs/CUs=142 | Warp=32 | L2=96.0 MiB",
+    "compiler": "prebuilt multi-arch nvcc (-O3 sm_80/86/89/90/100 -lcublas)",
+    "shape": [
+      7168,
+      7168
+    ],
+    "measured_bf16_baseline": {
+      "weight_bytes": 102760448,
+      "cublas_bf16_cold_hbm_us": 138.63,
+      "uint4_splitk_bf16_cold_hbm_us": 140.77,
+      "best_bf16_cold_hbm_us": 138.63,
+      "best_bf16_physical_tb_s": 0.741
+    },
+    "kernels": {
+      "HG4_16R": {
+        "bpw": 4.125,
+        "split_k_cold_hbm_us_curve": {
+          "split_k_1": 43.15,
+          "split_k_2": 44.71,
+          "split_k_4": 44.05,
+          "split_k_7": 43.82,
+          "split_k_14": 44.0
+        },
+        "best_split_k": 1,
+        "best_cold_hbm_us": 43.15,
+        "legacy_sk1_cold_hbm_us": 43.15,
+        "splitk_gain_over_sk1": 1.0,
+        "speedup_vs_measured_bf16": 3.21,
+        "speedup_vs_cublas_bf16": 3.21,
+        "cold_hbm_physical_tb_s": 0.614,
+        "cold_hbm_equiv_bf16_tb_s": 2.38,
+        "l2_hot_us": 19.67,
+        "l2_hot_equiv_bf16_tb_s": 5.23,
+        "gpu_vs_fp32_ref_cosine_sk1": 0.99999988,
+        "gpu_vs_fp32_ref_cosine_sk4": 1.0
+      },
+      "HG2_16R": {
+        "bpw": 2.125,
+        "split_k_cold_hbm_us_curve": {
+          "split_k_1": 20.98,
+          "split_k_2": 21.99,
+          "split_k_4": 22.42,
+          "split_k_7": 22.09,
+          "split_k_14": 21.69
+        },
+        "best_split_k": 1,
+        "best_cold_hbm_us": 20.98,
+        "legacy_sk1_cold_hbm_us": 20.98,
+        "splitk_gain_over_sk1": 1.0,
+        "speedup_vs_measured_bf16": 6.61,
+        "speedup_vs_cublas_bf16": 6.61,
+        "cold_hbm_physical_tb_s": 0.65,
+        "cold_hbm_equiv_bf16_tb_s": 4.9,
+        "l2_hot_us": 10.94,
+        "l2_hot_equiv_bf16_tb_s": 9.39,
+        "gpu_vs_fp32_ref_cosine_sk1": 1.0,
+        "gpu_vs_fp32_ref_cosine_sk4": 1.00000012
+      }
+    }
+  },
+  "hardware": {
+    "provider": "Universal Local / Cloud",
+    "gpu_count": 1,
+    "total_vram_gib": 44.99,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA L40S",
+        "total_mib": 46068,
+        "used_mib": 5,
+        "free_mib": 45505,
+        "compute_cap": "8.9"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "kernel_7168x7168_microbench": {
+    "available": true,
+    "matrix_shape": [
+      7168,
+      7168
+    ],
+    "hg4_16r": {
+      "weight_mib": 25.27,
+      "latency_us_t1": 66.98,
+      "effective_gbps_inc_pcie_sync": 395.51
+    },
+    "hg2_16r": {
+      "weight_mib": 13.02,
+      "latency_us_t1": 67.83,
+      "effective_gbps_inc_pcie_sync": 201.2
+    }
+  },
+  "modal_gpu_inventory": [
+    "0, NVIDIA L40S, 46068 MiB, 8.9"
+  ],
+  "total_gpu_burst_seconds": 2.11
+}

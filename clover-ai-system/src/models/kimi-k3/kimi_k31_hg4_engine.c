@@ -783,6 +783,10 @@ static void k31_matmul_prequant(const k31_mat_t *M, const int8_t *xq, const floa
 }
 
 static void k31_matmul(const k31_mat_t *M, const float *X, float *Y, int T, int glu_mode, int use_omp) {
+    if (use_omp &&
+        hg_cuda_dispatch_matmul_f32(M->tiles, M->scales_fp16, M->pre_diag, M->R, M->K, M->bits, X, Y, T, glu_mode, NULL)) {
+        return;
+    }
     const int K = (int)M->K, nb = K / 128;
     int use_scr = (use_omp && T <= K31_PANEL_MAX && K <= 35840 && g_k31.scr_xq != NULL);
     int8_t  *xq   = use_scr ? g_k31.scr_xq   : (int8_t *)malloc((size_t)T * K);
@@ -2902,8 +2906,16 @@ K31_API int kimi_k31_generate_speculative(
             );
             g_k31_cache.cached_ids[pos] = cur_tok;
             g_k31_cache.cur_len = pos + 1;
-            k31_matmul(&g_k31.lm_mat, h_step, lg_st, 1, 0, 1);
-            cur_tok = k31_argmax_f32(lg_st, K31_VOCAB);
+            int gpu_best = -1;
+            if (hg_cuda_dispatch_matmul_f32(
+                    g_k31.lm_mat.tiles, g_k31.lm_mat.scales_fp16, g_k31.lm_mat.pre_diag,
+                    g_k31.lm_mat.R, g_k31.lm_mat.K, g_k31.lm_mat.bits,
+                    h_step, NULL, 1, 0, &gpu_best)) {
+                cur_tok = gpu_best;
+            } else {
+                k31_matmul(&g_k31.lm_mat, h_step, lg_st, 1, 0, 1);
+                cur_tok = k31_argmax_f32(lg_st, K31_VOCAB);
+            }
             out_gen_ids[gen_n++] = cur_tok;
         }
     } else {

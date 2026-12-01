@@ -256,14 +256,213 @@ def validate_pr5_universal_porter_and_console(cache_root: Path, bin_dir: Path, h
     }
 
 
+def benchmark_full_bespoke_model(cache_root: Path, bin_dir: Path, target: str) -> dict[str, Any]:
+    """Run an end-to-end 100%-layer full-model GPU benchmark for:
+      - `full-c35`      -> `Qwen3.6-35B-A3B-HG4-16R-OP` (`17.4 GiB` HG4 vs `~70 GiB` BF16) on 1x L40S (48 GB)
+      - `full-nemotron` -> `Nemotron-3.5-Super-VL-120B-HG4-16R-OP` (`60.2 GiB` HG4 vs `~240 GiB` BF16) on 1x A100-80GB
+      - `full-kimi`     -> `Kimi-K3.1-Pro-K31H` (`740.6 GiB` K31H vs `~5,376 GiB` BF16) on 8x H200 (1,128 GB)
+    """
+    os.environ["CLOVER_NATIVE_LIB_DIR"] = str(bin_dir)
+    if target == "full-c35":
+        mdir = cache_root / "qwen3.6-35b"
+        os.environ["CLOVER35B_HG4_DIR"] = str(mdir)
+        os.environ["CLOVER35B_CTX"] = "4096"
+        gw_id = "clover-35b-a3b"
+        bf16_equiv_gib = 70.4
+    elif target == "full-nemotron":
+        mdir = cache_root / "nemotron-120b"
+        os.environ["CLOVER_NEMO_HG4_DIR"] = str(mdir)
+        os.environ["CLOVER_NEMO_CTX"] = "4096"
+        gw_id = "nemotron-3.5-super-vl"
+        bf16_equiv_gib = 240.8
+    elif target == "full-kimi":
+        mdir = cache_root / "kimi-full"
+        if not mdir.is_dir():
+            raise FileNotFoundError(f"Staged Kimi directory not found: {mdir}. Run `--action stage --stage-model kimi-full` first.")
+        hg_disk_bytes = sum(f.stat().st_size for f in mdir.rglob("*") if f.is_file())
+        hg_disk_gib = round(hg_disk_bytes / (1024 ** 3), 2)
+
+        os.environ["CLOVER_KIMI_HG4_DIR"] = str(mdir)
+        os.environ["CLOVER_KIMI_COLD_DIR"] = str(mdir)
+        os.environ["CLOVER_PIN_COLD_VRAM"] = "1"
+        os.environ["CLOVER_KIMI_THINKING"] = "off"
+
+        t_init = time.perf_counter()
+        paths = B.discover_paths()
+        be_k = B.make_native_backend("kimi-k3", paths["kimi-k3"])
+        # Trigger eager Cold-First + Hot VRAM pre-pinning across all 8 GPUs
+        be_k._ensure_native()  # type: ignore[attr-defined]
+        init_s = round(time.perf_counter() - t_init, 2)
+
+        # 1. Warmup pass (2 tokens) to pin trunk + MLA + lm_head + dspark matrices in VRAM
+        os.environ["CLOVER_KIMI_DRAFT_K"] = "0"
+        t_warm = time.perf_counter()
+        _txt_w, _res_w = be_k._native(  # type: ignore[attr-defined]
+            [{"role": "user", "content": "Say ready."}], None, None, B.GenParams(max_tokens=2, temperature=0.0)
+        )
+        warm_s = round(time.perf_counter() - t_warm, 2)
+        hw_after = cpc.query_gpu_inventory()
+        vram_used_gib = round(sum(float(g.get("used_mib", 0)) for g in hw_after.get("gpus", [])) / 1024.0, 2)
+
+        # 2. Full 93-Layer T=1 Greedy Decode (`draft_k = 0`)
+        be_k.reset_cache()
+        os.environ["CLOVER_KIMI_DRAFT_K"] = "0"
+        txt_t1, res_t1 = be_k._native(  # type: ignore[attr-defined]
+            [{"role": "user", "content": "Explain in two crisp sentences why memory bandwidth limits 2.8T MoE LLM decoding and how Hadamard quantization solves it."}],
+            None, None, B.GenParams(max_tokens=32, temperature=0.0),
+        )
+        t1_tok_s = round(res_t1.completion_tokens / max(res_t1.decode_ms / 1000.0, 1e-6), 2)
+
+        # 3. Full 93-Layer Lossless 5L-DSpark Speculative Decode (`draft_k = 4`)
+        be_k.reset_cache()
+        os.environ["CLOVER_KIMI_DRAFT_K"] = "4"
+        txt_ds, res_ds = be_k._native(  # type: ignore[attr-defined]
+            [{"role": "user", "content": "Write a concise Python function `gcd(a, b)` using Euclid's algorithm."}],
+            None, None, B.GenParams(max_tokens=48, temperature=0.0),
+        )
+        ds_tok_s = round(res_ds.completion_tokens / max(res_ds.decode_ms / 1000.0, 1e-6), 2)
+
+        return {
+            "model": "kimi-k3 (Full 93-Layer 2.8T K31H)",
+            "bf16_equivalent_gib": 5376.0,
+            "hg_disk_gib": hg_disk_gib,
+            "compression_vs_bf16_x": round(5376.0 / max(hg_disk_gib, 0.01), 2),
+            "fits_single_8gpu_node_in_bf16": False,
+            "fits_single_8gpu_node_in_k31h": vram_used_gib <= float(hw_after.get("total_vram_gib", 0)),
+            "init_and_cold_prepin_wall_s": init_s,
+            "trunk_warmup_s": warm_s,
+            "vram_pinned_gib": vram_used_gib,
+            "vram_after_warmup": hw_after,
+            "warm_t1_greedy_93layer": {
+                "prompt_tokens": res_t1.prompt_tokens,
+                "completion_tokens": res_t1.completion_tokens,
+                "prefill_ms": round(res_t1.prefill_ms, 2),
+                "decode_ms": round(res_t1.decode_ms, 2),
+                "single_stream_t1_tok_s": t1_tok_s,
+                "sample_output": txt_t1[:300],
+            },
+            "warm_5l_dspark_speculative_93layer": {
+                "prompt_tokens": res_ds.prompt_tokens,
+                "completion_tokens": res_ds.completion_tokens,
+                "prefill_ms": round(res_ds.prefill_ms, 2),
+                "decode_ms": round(res_ds.decode_ms, 2),
+                "speculative_5l_dspark_tok_s": ds_tok_s,
+                "speedup_over_t1_x": round(ds_tok_s / max(t1_tok_s, 0.01), 2),
+                "accepted_drafts": (res_ds.extra or {}).get("dspark_accepted"),
+                "total_drafts": (res_ds.extra or {}).get("dspark_drafted"),
+                "sample_code": txt_ds[:300],
+            },
+        }
+    else:
+        raise ValueError(f"Unknown full-model target: {target}")
+
+    if not mdir.is_dir():
+        raise FileNotFoundError(f"Staged model directory not found: {mdir}. Run `--action stage --stage-model ...` first.")
+
+    hg_disk_bytes = sum(f.stat().st_size for f in mdir.rglob("*") if f.is_file())
+    hg_disk_gib = round(hg_disk_bytes / (1024 ** 3), 2)
+
+    t_init = time.perf_counter()
+    paths = B.discover_paths()
+    be = B.make_native_backend(gw_id, paths[gw_id])
+    init_s = round(time.perf_counter() - t_init, 2)
+
+    router = FR.FusionRouter({gw_id: be})
+    srv = G.create_server(router, host="127.0.0.1", port=0, quiet=True, enable_pod_console=True)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        # 1. Warmup pass (uploads 100% of layers + MoE experts from disk into GPU VRAM!)
+        t_warm = time.perf_counter()
+        warm_req = urllib.request.Request(
+            f"{base}/v1/chat/completions",
+            data=json.dumps({
+                "model": gw_id,
+                "temperature": 0.0,
+                "max_tokens": 4,
+                "messages": [{"role": "user", "content": "Say ready."}],
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(warm_req, timeout=600) as rw:
+            _ = json.loads(rw.read().decode("utf-8"))
+        vram_upload_s = round(time.perf_counter() - t_warm, 2)
+        hw_after = cpc.query_gpu_inventory()
+        vram_used_gib = round(sum(float(g.get("used_mib", 0)) for g in hw_after.get("gpus", [])) / 1024.0, 2)
+
+        # 2. True Warm Benchmark (`batch=1` decode + `4-way T=0` clubbing)
+        bench_req = urllib.request.Request(
+            f"{base}/v1/clover/pod/benchmark",
+            data=json.dumps({
+                "model": gw_id,
+                "max_tokens": 48,
+                "prompt": "Explain in two crisp sentences why memory bandwidth limits LLM decoding speed and how 4-bit Hadamard quantization helps.",
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(bench_req, timeout=600) as rb:
+            pod_bench = json.loads(rb.read().decode("utf-8"))
+
+        # 3. For Nemotron-120B, also test built-in lossless 2L-MTP speculative decode!
+        mtp_spec = None
+        if target == "full-nemotron" and hasattr(be, "engine") and hasattr(be.engine, "generate_speculative"):
+            p_ids = be._fit_context([{"role": "user", "content": "Write a short Python function to compute gcd(a, b)."}], None, None, 48)
+            im_end_id = be.tok.token_to_id("<|im_end|>")
+            eos_id = int(im_end_id) if (im_end_id is not None and im_end_id in be.eos_ids) else (max(be.eos_ids) if getattr(be, "eos_ids", None) else 11)
+            gen_ids, pf_ms, dc_ms, acc_n, tot_n = be.engine.generate_speculative(p_ids, 48, eos_id, draft_k=2)
+            mtp_spec = {
+                "generated_tokens": len(gen_ids),
+                "prefill_ms": round(pf_ms, 2),
+                "decode_ms": round(dc_ms, 2),
+                "speculative_2l_mtp_tok_s": round(len(gen_ids) / max(dc_ms / 1000.0, 1e-6), 2),
+                "accepted_drafts": acc_n,
+                "total_drafts": tot_n,
+                "sample_code": be.tok.decode(gen_ids)[:240],
+            }
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    return {
+        "model": gw_id,
+        "bf16_equivalent_gib": bf16_equiv_gib,
+        "hg_disk_gib": hg_disk_gib,
+        "compression_vs_bf16_x": round(bf16_equiv_gib / max(hg_disk_gib, 0.01), 2),
+        "fits_single_gpu_in_bf16": bf16_equiv_gib < float(hw_after.get("total_vram_gib", 0)),
+        "fits_single_gpu_in_hg4": vram_used_gib <= float(hw_after.get("total_vram_gib", 0)),
+        "init_wall_s": init_s,
+        "vram_upload_warmup_s": vram_upload_s,
+        "vram_pinned_gib": vram_used_gib,
+        "vram_after_warmup": hw_after,
+        "warm_pod_benchmark": pod_bench,
+        "nemotron_2l_mtp_speculative": mtp_spec,
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--cache-root", type=Path, default=Path("/workspace/hg-cache"))
     ap.add_argument("--bin-dir", type=Path, default=None)
     ap.add_argument("--kimi-layers", type=int, default=4)
     ap.add_argument("--port-hf-model", default="Qwen/Qwen3-0.6B")
+    ap.add_argument(
+        "--only",
+        choices=["all", "sol", "kimi-slice", "pr5-gate", "cosine", "full-c35", "full-nemotron", "full-kimi"],
+        default="all",
+        help="Run strictly one focused benchmark step at a time.",
+    )
     ap.add_argument("--out", type=Path, default=Path("bench_kimi_and_pr5_report.json"))
     args = ap.parse_args()
+
+    if args.only == "cosine":
+        report = {"only": "cosine", "kimi_cosine_precision_study": measure_kimi_cosine_variants()}
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        return
 
     bin_dir = args.bin_dir or (args.cache_root / "bin")
     if not bin_dir.is_dir():
@@ -277,13 +476,22 @@ def main() -> None:
         ])
     os.environ["CLOVER_NATIVE_LIB_DIR"] = str(bin_dir)
 
-    report = {
+    report: dict[str, Any] = {
+        "only": args.only,
         "hardware": cpc.query_gpu_inventory(),
-        "kernel_7168x7168_microbench": measure_gpu_hg_kernel_bandwidth(bin_dir),
-        "kimi_cosine_precision_study": measure_kimi_cosine_variants(),
-        "kimi_real_layer_slice": benchmark_kimi_real_slice(args.cache_root, bin_dir, args.kimi_layers),
-        "pr5_universal_engine_live_gate": validate_pr5_universal_porter_and_console(args.cache_root, bin_dir, args.port_hf_model),
     }
+    if args.only in ("all", "sol"):
+        report["kernel_7168x7168_microbench"] = measure_gpu_hg_kernel_bandwidth(bin_dir)
+    if args.only == "all":
+        report["kimi_cosine_precision_study"] = measure_kimi_cosine_variants()
+    if args.only in ("all", "kimi-slice"):
+        report["kimi_real_layer_slice"] = benchmark_kimi_real_slice(args.cache_root, bin_dir, args.kimi_layers)
+    if args.only in ("all", "pr5-gate"):
+        report["pr5_universal_engine_live_gate"] = validate_pr5_universal_porter_and_console(
+            args.cache_root, bin_dir, args.port_hf_model
+        )
+    if args.only in ("full-c35", "full-nemotron", "full-kimi"):
+        report["full_model_benchmark"] = benchmark_full_bespoke_model(args.cache_root, bin_dir, args.only)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))

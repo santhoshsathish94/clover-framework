@@ -1,0 +1,32 @@
+{
+  "only": "kimi-slice",
+  "hardware": {
+    "provider": "Universal Local / Cloud",
+    "gpu_count": 1,
+    "total_vram_gib": 44.99,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA L40S",
+        "total_mib": 46068,
+        "used_mib": 5,
+        "free_mib": 45505,
+        "compute_cap": "8.9"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "kimi_real_layer_slice": {
+    "ran": true,
+    "layers_measured": "[0:4)",
+    "slice_median_ms_t1": 8.372,
+    "per_layer_ms_t1": 2.093,
+    "projected_93layer_single_box_t1_tok_s": 5.14,
+    "projected_93layer_with_5l_dspark_tok_s": 17.47
+  },
+  "modal_gpu_inventory": [
+    "0, NVIDIA L40S, 46068 MiB, 8.9"
+  ],
+  "total_gpu_burst_seconds": 20.98
+}

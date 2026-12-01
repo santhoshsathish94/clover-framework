@@ -1,0 +1,261 @@
+{
+  "hardware": {
+    "provider": "Universal Local / Cloud",
+    "gpu_count": 1,
+    "total_vram_gib": 179.06,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA B200",
+        "total_mib": 183359,
+        "used_mib": 5,
+        "free_mib": 182637,
+        "compute_cap": "10.0"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "kernel_7168x7168_microbench": {
+    "available": true,
+    "matrix_shape": [
+      7168,
+      7168
+    ],
+    "hg4_16r": {
+      "weight_mib": 25.27,
+      "latency_us_t1": 67.85,
+      "effective_gbps_inc_pcie_sync": 390.45
+    },
+    "hg2_16r": {
+      "weight_mib": 13.02,
+      "latency_us_t1": 90.25,
+      "effective_gbps_inc_pcie_sync": 151.22
+    }
+  },
+  "kimi_cosine_precision_study": {
+    "k31h_741gib_top42_hot4b_cold2b": {
+      "full_model_vram_gib": 740.6,
+      "output_cosine": 0.956665,
+      "sqnr_db": 10.72,
+      "mean_expert_bytes_per_tok": 1392800
+    },
+    "k31h_plus_845gib_top128_hot4b_cold2b": {
+      "full_model_vram_gib": 845.2,
+      "output_cosine": 0.968328,
+      "sqnr_db": 12.05,
+      "mean_expert_bytes_per_tok": 1622176
+    },
+    "pure_all_hg4_1384gib_all896_4b": {
+      "full_model_vram_gib": 1384.0,
+      "output_cosine": 0.996165,
+      "sqnr_db": 21.16,
+      "mean_expert_bytes_per_tok": 2195616
+    }
+  },
+  "kimi_real_layer_slice": {
+    "ran": true,
+    "layers_measured": "[0:4)",
+    "slice_median_ms_t1": 7.354,
+    "per_layer_ms_t1": 1.839,
+    "projected_93layer_single_box_t1_tok_s": 5.85,
+    "projected_93layer_with_5l_dspark_tok_s": 19.88
+  },
+  "pr5_universal_engine_live_gate": {
+    "ported_model": "Qwen/Qwen3-0.6B",
+    "port_wall_s": 11.8,
+    "conversion_summary": {
+      "format": "HG4-16R-OP-v1",
+      "source_model": "/models/raw-hf/Qwen--Qwen3-0.6B",
+      "copied_metadata": [
+        "config.json",
+        "generation_config.json",
+        "tokenizer.json",
+        "tokenizer_config.json"
+      ],
+      "quantized_tensors": 198,
+      "passthrough_tensors": 113,
+      "orig_total_bytes": 1503264768,
+      "hg_total_bytes": 388947832,
+      "compression_ratio_vs_orig": 3.865,
+      "wall_seconds": 11.795,
+      "verification_summary": {
+        "checked_tensors": 12,
+        "mean_hg_cosine": 0.996007,
+        "hg4_mean_cosine": 0.996007,
+        "hg2_mean_cosine": null,
+        "mean_naive_int4_cosine": 0.992764,
+        "mean_hg_sqnr_db": 20.98,
+        "mean_naive_int4_sqnr_db": 18.35,
+        "samples": [
+          {
+            "name": "lm_head.weight",
+            "bits": 4,
+            "hg_cosine": 0.996278,
+            "hg_sqnr_db": 21.28,
+            "hg_top1_pct": 71.88,
+            "naive_int4_cosine": 0.993758,
+            "naive_int4_sqnr_db": 18.99,
+            "naive_int4_top1_pct": 78.12
+          },
+          {
+            "name": "model.embed_tokens.weight",
+            "bits": 4,
+            "hg_cosine": 0.995957,
+            "hg_sqnr_db": 20.92,
+            "hg_top1_pct": 81.25,
+            "naive_int4_cosine": 0.993079,
+            "naive_int4_sqnr_db": 18.53,
+            "naive_int4_top1_pct": 78.12
+          },
+          {
+            "name": "model.layers.0.mlp.down_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.996017,
+            "hg_sqnr_db": 21.0,
+            "hg_top1_pct": 75.0,
+            "naive_int4_cosine": 0.992619,
+            "naive_int4_sqnr_db": 18.25,
+            "naive_int4_top1_pct": 78.12
+          },
+          {
+            "name": "model.layers.0.mlp.gate_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.995976,
+            "hg_sqnr_db": 20.95,
+            "hg_top1_pct": 75.0,
+            "naive_int4_cosine": 0.992778,
+            "naive_int4_sqnr_db": 18.35,
+            "naive_int4_top1_pct": 81.25
+          },
+          {
+            "name": "model.layers.0.mlp.up_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.99594,
+            "hg_sqnr_db": 20.91,
+            "hg_top1_pct": 87.5,
+            "naive_int4_cosine": 0.992471,
+            "naive_int4_sqnr_db": 18.17,
+            "naive_int4_top1_pct": 75.0
+          },
+          {
+            "name": "model.layers.0.self_attn.k_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.996058,
+            "hg_sqnr_db": 21.04,
+            "hg_top1_pct": 93.75,
+            "naive_int4_cosine": 0.992846,
+            "naive_int4_sqnr_db": 18.4,
+            "naive_int4_top1_pct": 75.0
+          },
+          {
+            "name": "model.layers.0.self_attn.o_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.995902,
+            "hg_sqnr_db": 20.87,
+            "hg_top1_pct": 84.38,
+            "naive_int4_cosine": 0.992995,
+            "naive_int4_sqnr_db": 18.49,
+            "naive_int4_top1_pct": 78.12
+          },
+          {
+            "name": "model.layers.0.self_attn.q_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.995983,
+            "hg_sqnr_db": 20.96,
+            "hg_top1_pct": 90.62,
+            "naive_int4_cosine": 0.992319,
+            "naive_int4_sqnr_db": 18.08,
+            "naive_int4_top1_pct": 90.62
+          },
+          {
+            "name": "model.layers.0.self_attn.v_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.996051,
+            "hg_sqnr_db": 21.03,
+            "hg_top1_pct": 90.62,
+            "naive_int4_cosine": 0.992818,
+            "naive_int4_sqnr_db": 18.37,
+            "naive_int4_top1_pct": 62.5
+          },
+          {
+            "name": "model.layers.1.mlp.down_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.996019,
+            "hg_sqnr_db": 21.0,
+            "hg_top1_pct": 87.5,
+            "naive_int4_cosine": 0.991638,
+            "naive_int4_sqnr_db": 17.72,
+            "naive_int4_top1_pct": 78.12
+          },
+          {
+            "name": "model.layers.1.mlp.gate_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.995949,
+            "hg_sqnr_db": 20.92,
+            "hg_top1_pct": 90.62,
+            "naive_int4_cosine": 0.99326,
+            "naive_int4_sqnr_db": 18.66,
+            "naive_int4_top1_pct": 81.25
+          },
+          {
+            "name": "model.layers.1.mlp.up_proj.weight",
+            "bits": 4,
+            "hg_cosine": 0.995957,
+            "hg_sqnr_db": 20.93,
+            "hg_top1_pct": 87.5,
+            "naive_int4_cosine": 0.992585,
+            "naive_int4_sqnr_db": 18.24,
+            "naive_int4_top1_pct": 81.25
+          }
+        ]
+      }
+    },
+    "pod_console_benchmark": {
+      "model": "Qwen/Qwen3-0.6B",
+      "prompt_tokens": 27,
+      "completion_tokens": 23,
+      "prefill_ms": 226.79,
+      "decode_ms": 290.04,
+      "single_stream_decode_tok_s": 79.3,
+      "end_to_end_tok_s": 44.27,
+      "clubbed_4way_coalesced": 3,
+      "clubbed_4way_aggregate_tok_s": 280.62,
+      "sample_output": "Memory bandwidth limits the speed at which large language models can process and generate text, ensuring efficient use of available resources."
+    }
+  },
+  "pure_vram_speed_of_light": {
+    "gpu_info": "NVIDIA B200 | VRAM=178.36 GiB | SMs/CUs=148 | Warp=32 | L2=126.5 MiB",
+    "compiler": "nvcc -arch=native",
+    "shape": [
+      7168,
+      7168
+    ],
+    "kernels": {
+      "HG4_16R": {
+        "bpw": 4.125,
+        "cold_hbm_us": 20.1,
+        "cold_hbm_physical_tb_s": 1.318,
+        "cold_hbm_equiv_bf16_tb_s": 5.11,
+        "l2_hot_us": 16.64,
+        "l2_hot_physical_tb_s": 1.592,
+        "l2_hot_equiv_bf16_tb_s": 6.18,
+        "gpu_vs_fp32_ref_cosine": 1.00000012
+      },
+      "HG2_16R": {
+        "bpw": 2.125,
+        "cold_hbm_us": 24.01,
+        "cold_hbm_physical_tb_s": 0.568,
+        "cold_hbm_equiv_bf16_tb_s": 4.28,
+        "l2_hot_us": 20.45,
+        "l2_hot_physical_tb_s": 0.668,
+        "l2_hot_equiv_bf16_tb_s": 5.03,
+        "gpu_vs_fp32_ref_cosine": 1.0
+      }
+    }
+  },
+  "modal_gpu_inventory": [
+    "0, NVIDIA B200, 183359 MiB, 10.0"
+  ],
+  "total_gpu_burst_seconds": 65.53
+}

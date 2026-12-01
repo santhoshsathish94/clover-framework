@@ -889,6 +889,10 @@ static void c35_matmul_prequant(
 }
 
 static void c35_matmul(const c35_mat_t *M, const float *X, float *Y, int T, int fused_swiglu, int use_omp) {
+    if (g_c35.is_16r && use_omp &&
+        hg_cuda_dispatch_matmul_f32(M->tiles, M->scales_fp16, M->pre_diag, M->R, M->K, M->bits, X, Y, T, fused_swiglu ? 1 : 0, NULL)) {
+        return;
+    }
     const int K = (int)M->K, nb = K / 128;
     int use_global_scr = (use_omp && T <= C35_PANEL_MAX && K <= 4096 && g_c35.scr_xq != NULL);
     int8_t  *xq   = use_global_scr ? g_c35.scr_xq   : (int8_t *)malloc((size_t)T * K);
@@ -1864,13 +1868,29 @@ C35_API float clover35b_hg4_all_logits(const float *hidden_t_2048, int T, float 
 }
 
 C35_API int clover35b_hg4_lm_head_top1(const float *h_last_2048, float *out_logits_248k) {
+    int best_id = 0;
+    if (!out_logits_248k && g_c35.is_16r &&
+        hg_cuda_dispatch_matmul_f32(
+            g_c35.lm_mat.tiles, g_c35.lm_mat.scales_fp16, g_c35.lm_mat.pre_diag,
+            g_c35.lm_mat.R, g_c35.lm_mat.K, g_c35.lm_mat.bits,
+            h_last_2048, NULL, 1, 0, &best_id)) {
+        return best_id;
+    }
     float *lg = out_logits_248k ? out_logits_248k : (float *)malloc((size_t)C35_VOCAB * sizeof(float));
     c35_matmul(&g_c35.lm_mat, h_last_2048, lg, 1, 0, 1);
-    int best_id = 0;
     float best_v = lg[0];
     for (int v = 1; v < C35_VOCAB; v++) {
         if (lg[v] > best_v) { best_v = lg[v]; best_id = v; }
     }
     if (!out_logits_248k) free(lg);
     return best_id;
+}
+
+C35_API int clover35b_hg4_cache_feed_argmax(const int *token_ids, int n_tokens, int *out_best_tok) {
+    if (!out_best_tok) return -1;
+    float h_last[C35_D];
+    int rc = clover35b_hg4_cache_feed(token_ids, n_tokens, h_last, NULL);
+    if (rc < 0) return rc;
+    *out_best_tok = clover35b_hg4_lm_head_top1(h_last, NULL);
+    return rc;
 }

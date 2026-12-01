@@ -212,6 +212,7 @@ static const int8_t  UHG_LUT4_S8[4]   = {-127,-38,38,127};
 static struct {
     int ready;
     int isa_tier;
+    int gpu_resident;
     int max_seq;
     int cache_len;
 
@@ -255,6 +256,9 @@ static int detect_uhg_isa(void) {
 }
 
 UHG_API const char *uhg_isa_name(void) {
+    if (g_uhg.ready && g_uhg.gpu_resident) {
+        return "Clover Native C11 100%-GPU-Resident CUDA/ROCm HG4/HG2-16R Universal Engine";
+    }
     int t = g_uhg.ready ? g_uhg.isa_tier : detect_uhg_isa();
     if (t == 2) return "Clover Native C11 ARM64 NEON + CUDA/ROCm HG4/HG2-16R Universal Engine";
     if (t >= 1) return "Clover Native C11 AVX2+FMA + CUDA/ROCm HG4/HG2-16R Universal Engine";
@@ -712,6 +716,118 @@ static int read_str128(const uint8_t *buf, size_t *off, size_t total, char out[2
     return 0;
 }
 
+static uhg_gpu_mat_t to_gpu_mat_desc(const uhg_mat_t *m) {
+    uhg_gpu_mat_t d;
+    memset(&d, 0, sizeof(d));
+    if (!m || !m->present) return d;
+    d.present     = 1;
+    d.r_orig      = m->r_orig;
+    d.k_orig      = m->k_orig;
+    d.r_pad       = m->r_pad;
+    d.k_pad       = m->k_pad;
+    d.bits        = m->bits;
+    d.pre_diag    = m->pre_diag;
+    d.scales_fp16 = m->scales_fp16;
+    d.tiles       = m->tiles;
+    return d;
+}
+
+static uhg_gpu_expert_t to_gpu_exp_desc(const uhg_expert_t *e) {
+    uhg_gpu_expert_t d;
+    d.gate    = to_gpu_mat_desc(&e->gate);
+    d.up      = to_gpu_mat_desc(&e->up);
+    d.down    = to_gpu_mat_desc(&e->down);
+    d.gate_up = to_gpu_mat_desc(&e->gate_up);
+    return d;
+}
+
+static void try_init_full_gpu_mode(void) {
+    uhg_gpu_model_t desc;
+    memset(&desc, 0, sizeof(desc));
+    desc.max_seq               = g_uhg.max_seq;
+    desc.n_layers              = g_uhg.n_layers;
+    desc.d_model               = g_uhg.d_model;
+    desc.ffn_dim               = g_uhg.ffn_dim;
+    desc.vocab_size            = g_uhg.vocab_size;
+    desc.n_heads               = g_uhg.n_heads;
+    desc.n_kv_heads            = g_uhg.n_kv_heads;
+    desc.head_dim              = g_uhg.head_dim;
+    desc.rot_dim               = g_uhg.rot_dim;
+    desc.rope_style            = g_uhg.rope_style;
+    desc.act_kind              = g_uhg.act_kind;
+    desc.norm_add_one          = g_uhg.norm_add_one;
+    desc.tie_word_embeddings   = g_uhg.tie_word_embeddings;
+    desc.n_experts             = g_uhg.n_experts;
+    desc.moe_top_k             = g_uhg.moe_top_k;
+    desc.moe_ffn_dim           = g_uhg.moe_ffn_dim;
+    desc.norm_topk_prob        = g_uhg.norm_topk_prob;
+    desc.has_shared_expert     = g_uhg.has_shared_expert;
+    desc.shared_ffn_dim        = g_uhg.shared_ffn_dim;
+    desc.has_gemma2_4norms     = g_uhg.has_gemma2_4norms;
+    desc.rms_eps               = g_uhg.rms_eps;
+    desc.embed_scale           = g_uhg.embed_scale;
+    desc.routed_scaling_factor = g_uhg.routed_scaling_factor;
+    desc.attn_softcap          = g_uhg.attn_softcap;
+    desc.final_softcap         = g_uhg.final_softcap;
+    desc.attn_scale            = g_uhg.attn_scale;
+    desc.inv_freq              = g_uhg.inv_freq;
+    desc.final_norm            = g_uhg.final_norm;
+    desc.lm_head_bias          = g_uhg.lm_head_bias;
+    desc.embed_tokens          = to_gpu_mat_desc(&g_uhg.embed_tokens);
+    desc.lm_head               = to_gpu_mat_desc(&g_uhg.lm_head);
+
+    desc.layers = (uhg_gpu_layer_t *)calloc(g_uhg.n_layers, sizeof(uhg_gpu_layer_t));
+    if (!desc.layers) return;
+    for (uint32_t l = 0; l < g_uhg.n_layers; l++) {
+        const uhg_layer_t *SL = &g_uhg.layers[l];
+        uhg_gpu_layer_t *DL = &desc.layers[l];
+        DL->in_norm         = SL->in_norm;
+        DL->post_attn_norm  = SL->post_attn_norm;
+        DL->pre_ffn_norm    = SL->pre_ffn_norm;
+        DL->post_ffn_norm   = SL->post_ffn_norm;
+        DL->q_bias          = SL->q_bias;
+        DL->k_bias          = SL->k_bias;
+        DL->v_bias          = SL->v_bias;
+        DL->o_bias          = SL->o_bias;
+        DL->q_norm          = SL->q_norm;
+        DL->k_norm          = SL->k_norm;
+        DL->q_norm_per_head = SL->q_norm_per_head;
+        DL->q_proj          = to_gpu_mat_desc(&SL->q_proj);
+        DL->k_proj          = to_gpu_mat_desc(&SL->k_proj);
+        DL->v_proj          = to_gpu_mat_desc(&SL->v_proj);
+        DL->qkv_proj        = to_gpu_mat_desc(&SL->qkv_proj);
+        DL->o_proj          = to_gpu_mat_desc(&SL->o_proj);
+        DL->gate_proj       = to_gpu_mat_desc(&SL->gate_proj);
+        DL->up_proj         = to_gpu_mat_desc(&SL->up_proj);
+        DL->gate_up_proj    = to_gpu_mat_desc(&SL->gate_up_proj);
+        DL->down_proj       = to_gpu_mat_desc(&SL->down_proj);
+        DL->router_w        = SL->router_w;
+        DL->router_bias     = SL->router_bias;
+        DL->shared_gate_w   = SL->shared_gate_w;
+        if (g_uhg.n_experts > 0 && SL->experts) {
+            DL->experts = (uhg_gpu_expert_t *)calloc(g_uhg.n_experts, sizeof(uhg_gpu_expert_t));
+            if (DL->experts) {
+                for (uint32_t e = 0; e < g_uhg.n_experts; e++) {
+                    DL->experts[e] = to_gpu_exp_desc(&SL->experts[e]);
+                }
+            }
+        }
+        DL->shared_exp = to_gpu_exp_desc(&SL->shared_exp);
+    }
+
+    int ok = hg_cuda_dispatch_uhg_init(&desc);
+    for (uint32_t l = 0; l < g_uhg.n_layers; l++) free(desc.layers[l].experts);
+    free(desc.layers);
+
+    if (ok) {
+        g_uhg.gpu_resident = 1;
+        /* Release unused host CPU KV-cache allocations when running 100% GPU-resident */
+        for (uint32_t l = 0; l < g_uhg.n_layers; l++) {
+            free(g_uhg.layers[l].k_cache); g_uhg.layers[l].k_cache = NULL;
+            free(g_uhg.layers[l].v_cache); g_uhg.layers[l].v_cache = NULL;
+        }
+    }
+}
 static void track_mat_bounds(const uhg_mat_t *m) {
     if (!m->present) return;
     if (m->k_pad > g_uhg.max_k_pad) g_uhg.max_k_pad = m->k_pad;
@@ -719,6 +835,7 @@ static void track_mat_bounds(const uhg_mat_t *m) {
 }
 
 UHG_API void uhg_free(void) {
+    hg_cuda_dispatch_uhg_free();
     if (g_uhg.layers) {
         for (uint32_t l = 0; l < g_uhg.n_layers; l++) {
             uhg_layer_t *L = &g_uhg.layers[l];
@@ -904,6 +1021,7 @@ UHG_API int uhg_init(const char *hg_dir, int max_seq) {
     }
 
     uhg_mmap_close(&idx_mf);
+    try_init_full_gpu_mode();
     g_uhg.cache_len = 0;
     g_uhg.ready = 1;
     return 0;
@@ -923,6 +1041,39 @@ UHG_API int uhg_cache_truncate(int new_len) {
     return g_uhg.cache_len;
 }
 
+UHG_API int uhg_cache_feed(const int32_t *ids, int n_ids, float *out_logits);
+
+UHG_API int uhg_cache_feed_argmax(const int32_t *ids, int n_ids, int *out_best_tok) {
+    if (!g_uhg.ready || n_ids <= 0 || !ids || !out_best_tok) return -1;
+    if (g_uhg.cache_len + n_ids > g_uhg.max_seq) {
+        g_uhg.cache_len = 0;
+        if (n_ids > g_uhg.max_seq) {
+            ids += (n_ids - g_uhg.max_seq);
+            n_ids = g_uhg.max_seq;
+        }
+    }
+    if (g_uhg.gpu_resident) {
+        int best = 0;
+        if (hg_cuda_dispatch_uhg_forward(ids, n_ids, g_uhg.cache_len, NULL, &best)) {
+            *out_best_tok = best;
+            g_uhg.cache_len += n_ids;
+            return g_uhg.cache_len;
+        }
+    }
+    float *lg = (float *)malloc((size_t)g_uhg.vocab_size * sizeof(float));
+    if (!lg) return -1;
+    int rc = uhg_cache_feed(ids, n_ids, lg);
+    if (rc >= 0) {
+        int bi = 0; float bv = lg[0];
+        for (uint32_t v = 1; v < g_uhg.vocab_size; v++) {
+            if (lg[v] > bv) { bv = lg[v]; bi = (int)v; }
+        }
+        *out_best_tok = bi;
+    }
+    free(lg);
+    return rc;
+}
+
 UHG_API int uhg_cache_feed(const int32_t *ids, int n_ids, float *out_logits) {
     if (!g_uhg.ready || n_ids <= 0 || !ids || !out_logits) return -1;
     if (g_uhg.cache_len + n_ids > g_uhg.max_seq) {
@@ -930,6 +1081,12 @@ UHG_API int uhg_cache_feed(const int32_t *ids, int n_ids, float *out_logits) {
         if (n_ids > g_uhg.max_seq) {
             ids += (n_ids - g_uhg.max_seq);
             n_ids = g_uhg.max_seq;
+        }
+    }
+    if (g_uhg.gpu_resident) {
+        if (hg_cuda_dispatch_uhg_forward(ids, n_ids, g_uhg.cache_len, out_logits, NULL)) {
+            g_uhg.cache_len += n_ids;
+            return g_uhg.cache_len;
         }
     }
 
