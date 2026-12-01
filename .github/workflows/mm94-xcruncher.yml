@@ -56,6 +56,16 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: ./mm94_matrix_primal_san
 
+      - name: Compile exact classical and Strassen matrix baselines
+        working-directory: clover-framework
+        run: |
+          cc -O2 -std=c11 -Wall -Wextra -Wpedantic \
+            research/mm94/mm_compare.c -o mm_compare
+
+      - name: Compare exact matrix products and operation counts
+        working-directory: clover-framework
+        run: ./mm_compare 128 16
+
       - name: Run independent Python primal oracle
         working-directory: clover-framework
         run: python3 research/mm94/test_primal.py
