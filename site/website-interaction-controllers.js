@@ -587,6 +587,19 @@
       var variable_toggle_button = this.variable_toggle_button_element;
       var variable_navigation_bar = this.variable_navigation_element;
 
+      var variable_backdrop_element = document.createElement('div');
+      variable_backdrop_element.className = 'nav-backdrop';
+      variable_backdrop_element.setAttribute('aria-hidden', 'true');
+      variable_navigation_bar.parentNode.insertBefore(variable_backdrop_element, variable_navigation_bar);
+
+      var variable_drawer_header = document.createElement('div');
+      variable_drawer_header.className = 'nav-drawer-head';
+      variable_drawer_header.innerHTML =
+        '<span class="nav-drawer-title">Clover <span>Framework</span></span>' +
+        '<button type="button" class="nav-drawer-close" aria-label="Close navigation menu">&times;</button>';
+      variable_navigation_bar.insertBefore(variable_drawer_header, variable_navigation_bar.firstChild);
+      var variable_drawer_close_button = variable_drawer_header.querySelector('.nav-drawer-close');
+
       var variable_submenu_items = Array.prototype.slice.call(
         variable_navigation_bar.querySelectorAll('.nav-item.has-sub')
       );
@@ -625,10 +638,23 @@
       var function_set_navigation_open_state = function (flag_should_open_menu) {
         variable_toggle_button.setAttribute('aria-expanded', flag_should_open_menu ? 'true' : 'false');
         variable_navigation_bar.classList.toggle('is-open', flag_should_open_menu);
+        variable_backdrop_element.classList.toggle('is-open', flag_should_open_menu);
+        document.documentElement.style.overflow = flag_should_open_menu ? 'hidden' : '';
         if (!flag_should_open_menu) {
           function_close_all_submenus();
         }
       };
+
+      variable_backdrop_element.addEventListener('click', function () {
+        function_set_navigation_open_state(false);
+      });
+
+      if (variable_drawer_close_button) {
+        variable_drawer_close_button.addEventListener('click', function () {
+          function_set_navigation_open_state(false);
+          variable_toggle_button.focus();
+        });
+      }
 
       variable_toggle_button.addEventListener('click', function () {
         var flag_is_currently_expanded =
@@ -668,7 +694,7 @@
       });
 
       window.addEventListener('resize', function () {
-        if (window.innerWidth > constant_desktop_navigation_breakpoint_pixels) {
+        if (window.innerWidth > constant_desktop_navigation_breakpoint_pixels + 24) {
           function_set_navigation_open_state(false);
         }
       });
