@@ -1,0 +1,178 @@
+{
+  "timestamp_utc": "2026-12-02T23:50:28Z",
+  "sense_speak_hear_roundtrip": {
+    "voice_converter": "kokoro-82m-onnx-v1.0",
+    "voice_sha256": "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
+    "ear_converter": "moonshine-base-en-int8",
+    "ear_sha256": "7e38770f776f2e5583a53b052936005df2ba5c833d7e09c2a5fd796b94bf73e2",
+    "synthesized_samples_24k": 276480,
+    "synthesized_duration_sec": 11.52,
+    "transcribed_text": "Invoice 984,512 for $1,250 and 50 cents was approved on November 27, 2026.",
+    "prosody_telemetry": {
+      "f0_median_hz": 194.49,
+      "f0_slope_semitones_per_sec": -0.066,
+      "voiced_fraction": 0.6095,
+      "rms_dbfs": -22.57,
+      "peak_dbfs": -4.92,
+      "pause_spans_ms": [
+        {
+          "start_sec": 0.52,
+          "end_sec": 0.56,
+          "duration_ms": 40.0
+        },
+        {
+          "start_sec": 3.6,
+          "end_sec": 4.04,
+          "duration_ms": 440.0
+        },
+        {
+          "start_sec": 6.34,
+          "end_sec": 6.56,
+          "duration_ms": 220.0
+        },
+        {
+          "start_sec": 7.42,
+          "end_sec": 7.68,
+          "duration_ms": 260.0
+        },
+        {
+          "start_sec": 9.84,
+          "end_sec": 10.18,
+          "duration_ms": 340.0
+        }
+      ],
+      "speech_sec": 10.08,
+      "skipped_silence_ratio": 0.125
+    },
+    "roundtrip_verified": true
+  },
+  "sense_see_live_ocr": {
+    "ocr_converter": "pp-ocrv4-rapidocr-onnx",
+    "ocr_sha256": "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b",
+    "scanned_pdf_quality_reason": "empty_or_scanned_page",
+    "scanned_pdf_engine_used": "converter:pp-ocrv4-rapidocr-onnx",
+    "scanned_pdf_recovered_text": "CLOVERSETTLEMENTLEDGER\nCONTRACTID774499110022\nTOTAL USD 48120.00",
+    "hospital_invoice_png_lines": 6,
+    "hospital_invoice_excerpt": "STMARY'SHOSPITAL-BRISTOL\nInvoice#7420|Date:14March2026\n1. Pediatric Monitors (45 units) : 12 million pounds\n2.Operating TheatreSuites(4units):6millionpounds\nTotal Project Cost: 18 millionpounds\nProjectDirector:DrElenaVance(Duration:3years)",
+    "ocr_verified": true
+  },
+  "multilingual_150tool_benchmark": {
+    "embedder_id": "73908c3438cf03b6a01bcb9611d62b23d0726f08",
+    "embedder_license": "MIT",
+    "embedder_sha256": "14b5eb39cb4ce5666da8ad1f3dc6be4346e9b2d601c073302fa0a31bf7943397",
+    "lexical_only_ncm_vs_bm25": {
+      "eval_queries": 60,
+      "bm25_0b_top1": 0.3833,
+      "bm25_0b_top3": 0.45,
+      "bm25_coverage": 0.5,
+      "ncm_top1": 0.5167,
+      "ncm_top3": 0.7333,
+      "rrf_top1": 0.6167,
+      "rrf_top3": 0.75,
+      "mcnemar_ncm_wins": 16,
+      "mcnemar_bm25_wins": 8,
+      "mcnemar_p_value": 0.075795,
+      "fit_stats": {
+        "svd_rank": 48,
+        "loo_mse": 0.006756,
+        "shuffled_control_loo_mse": 0.008932,
+        "shuffled_spike_ratio": 1.322
+      },
+      "promote_ncm_over_0b": false
+    },
+    "model2vec_ncm_vs_bm25": {
+      "eval_queries": 60,
+      "bm25_0b_top1": 0.3833,
+      "bm25_0b_top3": 0.45,
+      "bm25_coverage": 0.5,
+      "ncm_top1": 0.9167,
+      "ncm_top3": 0.9667,
+      "rrf_top1": 0.85,
+      "rrf_top3": 0.95,
+      "mcnemar_ncm_wins": 33,
+      "mcnemar_bm25_wins": 1,
+      "mcnemar_p_value": 0.0,
+      "fit_stats": {
+        "svd_rank": 48,
+        "loo_mse": 0.006667,
+        "shuffled_control_loo_mse": 0.013394,
+        "shuffled_spike_ratio": 2.009
+      },
+      "promote_ncm_over_0b": true
+    }
+  },
+  "live_hg4_coordinator_brain": {
+    "available_hg4_models": [
+      "lfm3-omni-2b",
+      "clover-35b-a3b",
+      "nemotron-3.5-super-vl",
+      "kimi-k3",
+      "goedel-prover-v2-32b",
+      "vjepa-2.1",
+      "chronos-2",
+      "boltz-2",
+      "kimi-k3.1-pro",
+      "clover-fusion-standard",
+      "clover-fusion-high",
+      "clover-fusion-cluster",
+      "clover-fusion-max",
+      "clover-egm-elephant",
+      "clover-egm-goldfish"
+    ],
+    "selected_model": "clover-35b-a3b",
+    "task_status": "VERIFIED",
+    "cycles": 2,
+    "final_answer": "The exact sum is 999999999999999999.",
+    "spoken_samples_24k": 309248,
+    "spoken_asr_check": "The exact sum is 999, quadrillion 999, trillion 999, billion 999, million 999, thousand 999.",
+    "schema_pruning": {
+      "total_registered_tools": 10,
+      "exposed_tools": 5,
+      "full_schema_est_tokens": 666,
+      "exposed_schema_est_tokens": 349,
+      "tokens_saved": 317,
+      "reduction_ratio": 0.476
+    },
+    "telemetry_ledger": {
+      "total_runs": 1,
+      "verified_runs": 1,
+      "components_used": {
+        "boundary_gate_0b": 1,
+        "defeasible_rules_0b": 1,
+        "exact_bigint_math_0b": 1,
+        "symbol_tape_0b": 1,
+        "topk_router_0b": 1,
+        "verbatim_quote_gate_0b": 1
+      },
+      "components_unused": [
+        "conformal_forecast_0b",
+        "hear_wav_telemetry_0b",
+        "inspect_code_ast_0b",
+        "see_desktop_windows_0b",
+        "see_html_ui_boxes_0b",
+        "see_pdf_document_0b",
+        "solve_finite_csp_0b",
+        "solve_rational_linear_0b",
+        "speak_normalize_clauses_0b"
+      ],
+      "models_used": {
+        "clover-35b-a3b": 1
+      },
+      "models_unused": [
+        "goedel-prover-v2-32b-hg4",
+        "qwen3.6-35b-a3b-hg4",
+        "qwen3.8-27b-hg4"
+      ],
+      "decode_tok_s": {
+        "mean": 3.57,
+        "p50": 3.57,
+        "p95": 3.57,
+        "max": 3.57
+      },
+      "parallel_instances_max": 1,
+      "cycles_mean": 2,
+      "cycle2_plus_repairs": 0
+    }
+  },
+  "total_wall_sec": 41.18
+}
