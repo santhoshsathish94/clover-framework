@@ -273,6 +273,56 @@
         </table>
       </div>
       <p style="font-size:0.84rem;color:var(--muted);margin-top:0.45rem"><sup>&dagger;</sup>JSON-badged figures are committed in <code>benchmarks/riemann-lean4/results/rtx4090_hg4_4models_benchmark.json</code> and <code>benchmarks/public-runs-20261126/*.json</code>; figures marked <sup>&dagger;</sup> are uncommitted interactive host CLI measurements recorded during bring-up (not in standalone JSON files in this repository).</p>
+
+      <div class="studio-card" id="hg-datacenter-ladder" style="margin-top:1.5rem;border-left:4px solid var(--accent)">
+        <span class="studio-tag studio-tag--ready">Model-Independent <code>HG</code> Engine &middot; GPU Roofline &amp; Multi-User Token Clubbing</span>
+        <h3 style="margin-bottom:0.45rem">Live datacenter GPU scaling (<code>L40S</code> &rarr; <code>H100</code>) &amp; 100% bit-exact multi-user slot isolation</h3>
+        <p style="margin-bottom:0.75rem">Clover&rsquo;s native runtime is now unified under the model-independent <strong><code>HG</code></strong> engine (<code>clover-ai-system/src/tools/hg.py</code>: <code>hg serve &lt;model&gt;</code>, <code>hg port &lt;model&gt;</code> &mdash; zero <code>vLLM</code>, zero <code>llama.cpp</code>, zero <code>PyTorch</code>), pairing CPU SIMD fallback with 100%-GPU-resident <code>CUDA Graph</code> decode replay, <code>Wide-32</code> shared-weight tiling, and context-window-independent <strong>multi-user token clubbing</strong> (<code>clubbed_tokens[u] == solo_tokens[u]</code>):</p>
+        <div class="hw-wrap" style="margin-top:0.75rem">
+          <table class="hw-table">
+            <thead>
+              <tr>
+                <th>Rung &amp; Model</th>
+                <th>Official BF16 Setup &amp; Speed</th>
+                <th><code>HG</code> Setup (100% Pure 4-Bit <code>HG4</code>)</th>
+                <th><code>HG</code> Solo (<code>T=1</code>) &amp; Clubbed Throughput</th>
+                <th>Status &amp; Raw Ledger</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Rung 0 &middot; Qwen3-0.6B</strong></td>
+                <td><code>1&times; L40S</code> BF16 (<code>1.50 GB</code>)<br><small><code>~95&ndash;130 tok/s</code></small></td>
+                <td><strong><code>1&times; L40S</code></strong> (<code>0.39 GB</code>)</td>
+                <td><strong><code>351.26 tok/s</code></strong> solo &rarr; <strong><code>8,420.37 tok/s</code></strong> (64u)<br><small><code>21,460.6 tok/s</code> (2K) / <code>21,112.2</code> (32K) &middot; <code>320/320</code> exact</small></td>
+                <td><span class="studio-tag studio-tag--ready">Verified Live</span><br><small><code>modal_l40s_rung0_uhg_clubbing.json</code></small></td>
+              </tr>
+              <tr>
+                <td><strong>Rung 1 &middot; Qwen3.5-35B-A3B</strong></td>
+                <td><strong><code>2&times; L40S</code></strong> BF16 (<code>~70 GB</code>)<br><small><code>~85&ndash;110 tok/s</code></small></td>
+                <td><strong><code>1&times; L40S</code></strong> (<code>20.67 GiB</code> VRAM)<br><small><strong>2&times; fewer GPUs</strong></small></td>
+                <td><strong><code>126.90 tok/s</code></strong> solo &rarr; <strong><code>1,041.51 tok/s</code></strong> (32u)<br><small><strong><code>2,117.21 tok/s</code></strong> prefill &middot; <code>128/128</code> exact</small></td>
+                <td><span class="studio-tag studio-tag--ready">Verified Live</span><br><small><code>modal_l40s_rung1_hg_35b.json</code></small></td>
+              </tr>
+              <tr>
+                <td><strong>Rung 2 &middot; Nemotron-120B</strong></td>
+                <td><strong><code>4&times; A100-80GB</code></strong> BF16 (<code>240.8 GB</code>)<br><small>NVIDIA published: <strong><code>19.6 tok/s</code></strong></small></td>
+                <td><strong><code>1&times; H100-80GB</code></strong> (<code>62.49 GiB</code>)<br><small><strong>4&times; fewer GPUs</strong></small></td>
+                <td><strong><code>53.14 tok/s</code></strong> solo (<code>2.71&times;</code>; <code>10.8&times;</code> b=1/GPU)<br><small><strong><code>279.10 tok/s</code></strong> (16u = <code>5.25&times;</code> vs b=1) &middot; <code>128/128</code> exact</small></td>
+                <td><span class="studio-tag studio-tag--ready">Verified Live</span><br><small><code>modal_h100_rung2_hg_120b.json</code></small></td>
+              </tr>
+              <tr>
+                <td><strong>Rung 3 &middot; Kimi K3.1 Pro 2.8T</strong></td>
+                <td><strong><code>16&times; H200</code></strong> (<code>1,393 GiB</code> MXFP4+BF16)<br><small>Multi-node: <code>~25&ndash;40 tok/s</code></small></td>
+                <td><code>8&times; H200</code> <code>752.6 GiB K31H</code><br><small>&amp; <strong><code>1,356.8 GiB</code> Pure <code>HG4</code></strong> (<code>8&times; B200</code> / <code>8&times; MI300X</code>)</small></td>
+                <td><code>5.55 tok/s</code> T=1 / <code>3.97 tok/s</code> pre-GPU-KDA DSpark (PR #5)<br><small><em>Pending live:</em> <code>EP=8</code> all-8-GPU + 8/16-user clubbing</small></td>
+                <td><span class="studio-tag studio-tag--gpu">Staged &middot; Pending Run</span><br><small><code>92/92</code> Pure <code>HG4</code> layers verified</small></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p id="hg-pending-status" style="font-size:0.86rem;color:var(--muted);margin:0.75rem 0 0"><strong>Why we still default to small right-sized GPUs + <code>tsock://</code> sockets:</strong> Even though <code>HG</code> pushes single-stream datacenter throughput up to <code>10.8&times;</code> higher per GPU (and <code>5.25&times;&ndash;24&times;</code> further when clubbing concurrent users), routing routine specialized tasks (math, forecasting, <code>Lean 4</code> proofs, 3D folding) to giant <code>80&ndash;288 GB</code> GPUs and <code>120B&ndash;2.8T</code> monoliths wastes both VRAM capacity and joules per answer. Connecting right-sized <code>24&ndash;48 GB</code> specialist GPUs over <strong><code>4 Bytes/token</code> <code>tsock://</code> sockets</strong> (plus multi-user clubbing on each petal) cuts hardware cost dramatically and wakes heavy <code>120B</code>/<code>2.8T</code> tiers only on verifier failure.<br><strong>Pending / Yet to Be Tested:</strong> (1) Live <code>8&times; B200</code> (<code>1,432.5 GiB</code> total VRAM, <code>~48&ndash;55 GiB</code> net free after runtime state) benchmark on the staged &amp; preflight-verified <code>1,356.8 GiB</code> 100% pure 4-bit <code>HG4</code> Kimi K3.1 Pro (<code>0%</code> 2-bit, <code>0.9962</code> cosine, with <code>EP=8</code> striping, GPU-resident <code>KDA</code>/router, and 8-thread parallel shard loading wired in code); (2) live cross-vendor <strong>AMD Instinct <code>MI300X</code> ROCm</strong> verification (<code>1&times; MI300X 192 GB</code> &rarr; <code>8&times; MI300X 1,536 GB</code>, compiled in <code>hg_cuda_accel.cu</code> via <code>hipcc</code> + <code>__builtin_amdgcn_sdot4</code>); and (3) corpus-wide teacher-forced KL-divergence &amp; top-1 parity tables vs. upstream <code>BF16</code> (<a href="../hg-format/#hg-pending-tests">full details &rarr;</a>).</p>
+      </div>
     </div>
   </section>
 

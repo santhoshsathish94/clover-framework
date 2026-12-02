@@ -42,6 +42,17 @@ In **Settings → Model → Clover System Setup** (or on first launch via *Choos
 | **`Nemotron 3.5 Super VL`** (`120B-A12B` `HG4-16R-OP`) | `58.2 GiB` (`4 × 14.6 GiB`) | `4× 24 GB RTX 3090` server or `1× 80 GB` GPU (`>= 72 GB` VRAM) | **`71.3 T=1 / 172.2 MTP`** (`4× 4090` JSON) · `13.4–14.5` e2e `3090` JSON (`38.4` CLI*) |
 | **`Kimi K3.1 Pro`** (`2.8T MoE` `K31H` two-tier `HG4+HG2`) | `741 GB` (`~780 GB` resident) | Same-rack GPU cluster `>= 780 GB` VRAM (`5× 8-GPU 3090` or `2× 8×80 GB`) | **`7.89 tok/s`** (`8× 4090` 3-tier + `288.4 tok/s DSpark` JSON; `~6` `3090` CLI*) |
 
+### Model-Independent `HG` Engine (`src/tools/hg.py`) — Verified Datacenter Rungs & Pending Tests
+
+Run any Hugging Face `safetensors` model or pre-converted `.hg4` checkpoint through the unified **`HG`** engine (`python src/tools/hg.py serve <model> --port 8000` or `python src/tools/hg.py port <model>`):
+
+- **Verified Live (`100.0%` exact multi-user isolation `clubbed[u] == solo[u]`, 100% pure 4-bit `HG4`):**
+  - **`Qwen3-0.6B` (`1× L40S`):** `351.26 tok/s` solo (`CUDA Graph`) → **`8,420.37 tok/s`** (`64` users) + **`21,460.6 tok/s`** (`2K`) / **`21,112.2 tok/s`** (`32K`) clubbed prefill (`320/320` exact; [`modal_l40s_rung0_uhg_clubbing.json`](../benchmarks/public-runs-20261126/modal_l40s_rung0_uhg_clubbing.json)).
+  - **`Qwen3.5-35B-A3B` (`1× L40S 48GB`, `20.67 GiB` VRAM — 2× fewer GPUs than `BF16`):** **`126.90 tok/s`** solo → **`1,041.51 tok/s`** (`32` users) + **`2,117.21 tok/s`** clubbed prefill (`128/128` exact; [`modal_l40s_rung1_hg_35b.json`](../benchmarks/public-runs-20261126/modal_l40s_rung1_hg_35b.json)).
+  - **`Nemotron-3-Super-120B` (`1× H100 80GB`, `62.49 GiB` VRAM — 4× fewer GPUs than `BF16`):** **`53.14 tok/s`** solo (`2.71×` faster than NVIDIA's `4× A100` `19.6 tok/s` = `10.8×` b=1 tok/s/GPU) → **`279.10 tok/s`** (`16` users = `5.25×` vs `HG` b=1, `128/128` exact; [`modal_h100_rung2_hg_120b.json`](../benchmarks/public-runs-20261126/modal_h100_rung2_hg_120b.json)).
+- **Code-Complete & Staged, Pending Live Execution:**
+  - **`Kimi K3.1 Pro 2.8T` (`100%` Pure 4-Bit `HG4`, `1,356.8 GiB` disk weights, zero 2-bit):** All `92/92` pure-`HG4` expert layers (`896/896` experts/layer) are packed & preflight-verified, with `EP=8` all-8-GPU sharding, GPU-resident `KDA`/router, and 8-thread parallel loading ready for **`8× B200` (`1,432.5 GiB` total VRAM, `~48–55 GiB` net free after runtime state)**, alongside **AMD Instinct `MI300X` ROCm** (`1× MI300X 192 GB` → `8× MI300X 1,536 GB`) cross-vendor verification ([`gpu-roofline-and-multiuser-clubbing-2026-12-02.md`](../docs/runtime-context/gpu-roofline-and-multiuser-clubbing-2026-12-02.md)).
+
 ---
 
 ## 3. Directory Map

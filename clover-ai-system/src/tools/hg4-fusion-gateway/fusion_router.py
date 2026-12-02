@@ -819,6 +819,166 @@ class FusionRouter:
         return Completion(model=requested or model, content=content, tool_calls=tool_calls, finish_reason=finish,
                           usage=usage, telemetry=telem)
 
+    def complete_multi_slot(self, bodies: list[dict[str, Any]]) -> list[Completion] | None:
+        """
+        Club `B >= 2` distinct concurrent user requests into ONE slot-isolated GPU/C11 forward batch
+        when all requests target the same multi-slot-capable direct backend at deterministic `T <= 0`.
+        Returns `None` when requests require heterogeneous routing, sampling, or tool-call loops.
+        """
+        if len(bodies) < 2 or os.environ.get("CLOVER_DISABLE_MULTI_SLOT") == "1":
+            return None
+
+        resolved_model: str | None = None
+        batch_inputs: list[tuple[list[dict[str, Any]], list[dict[str, Any]] | None, Any, GenParams]] = []
+        req_names: list[str] = []
+        allow_unsafe_req = os.environ.get("CLOVER_ALLOW_UNSAFE_REQUEST_OVERRIDES", "0") == "1"
+        server_enforces_agents_cycle = os.environ.get("CLOVER_ENABLE_AGENTS_CYCLE", "1") != "0"
+
+        for body in bodies:
+            if not isinstance(body, dict):
+                return None
+            if body.get("tools") or float(body.get("temperature") or 0.0) > 0.0:
+                return None
+            if any(body.get(k) for k in ("x_clover_studio_s1", "x_clover_studio_s2_mode", "x_clover_studio_s4", "x_clover_studio_s5", "x_clover_studio_s6")):
+                return None
+            if any(os.environ.get(e, "0") not in ("0", "off", "") for e in ("CLOVER_STUDIO_S1_SEMANTICS", "CLOVER_STUDIO_S2_MODE", "CLOVER_STUDIO_S4_ONTOLOGY", "CLOVER_STUDIO_S5_MEMORY", "CLOVER_STUDIO_S6_JEPA")):
+                return None
+
+            requested = str(body.get("model") or "").strip()
+            if requested in self.backends:
+                model = requested
+            elif not requested and len(self.backends) == 1:
+                model = next(iter(self.backends))
+            else:
+                model = canonical_model(requested)
+                if model not in self.backends and model not in VIRTUAL_MODELS:
+                    tail_match = next(
+                        (
+                            k for k in self.backends
+                            if k.lower() == requested.lower() or k.split("/")[-1].lower() == model.lower()
+                        ),
+                        None,
+                    )
+                    if tail_match:
+                        model = tail_match
+
+            if model in VIRTUAL_MODELS or model not in self.backends:
+                return None
+            if resolved_model is None:
+                resolved_model = model
+            elif model != resolved_model:
+                return None
+
+            msgs = body.get("messages")
+            if not isinstance(msgs, list) or not msgs:
+                return None
+            use_econ = bool(body["x_clover_economizer"]) if "x_clover_economizer" in body else (os.environ.get("CLOVER_ENABLE_ECONOMIZER", "1") != "0")
+            if use_econ:
+                msgs, _, _ = te.apply_economizer(model, msgs, None)
+            use_budget = bool(body["x_clover_output_budget"]) if "x_clover_output_budget" in body else (os.environ.get("CLOVER_ENABLE_OUTPUT_BUDGET", "1") != "0")
+            if use_budget:
+                msgs, _ = te.budget_tool_outputs(msgs)
+
+            use_skills_idx = bool(body["x_clover_skills_index"]) if "x_clover_skills_index" in body else (os.environ.get("CLOVER_ENABLE_SKILLS_INDEX", "1") != "0")
+            if use_skills_idx:
+                default_skills_dirs = [
+                    Path(__file__).resolve().parents[3] / "skills" if len(Path(__file__).resolve().parents) > 3 else Path("/nonexistent"),
+                    Path(__file__).resolve().parents[1] / "skills",
+                    Path("/opt/clover-k3/skills"),
+                ]
+                req_skills_dir = body.get("x_clover_skills_dir") if allow_unsafe_req else None
+                skills_root = req_skills_dir or os.environ.get("CLOVER_SKILLS_DIR") or next(
+                    (str(p) for p in default_skills_dirs if p.is_dir()), None
+                )
+                if skills_root:
+                    entries = sl.discover_skills(Path(str(skills_root)))
+                    idx_block = sl.format_compact_skill_index(entries)
+                    if idx_block:
+                        msgs = self._with_system(msgs, idx_block)
+
+            use_agents_cycle = (
+                bool(body["x_clover_agents_cycle"]) and server_enforces_agents_cycle
+                if "x_clover_agents_cycle" in body
+                else server_enforces_agents_cycle
+            )
+            if use_agents_cycle:
+                msgs, _, stop_response = self.clover_cycle.prepare_cycle(body, msgs)
+                if stop_response is not None:
+                    return None
+
+            use_s3 = bool(body["x_clover_studio_s3"]) if "x_clover_studio_s3" in body else (os.environ.get("CLOVER_STUDIO_S3_XCRUNCHER", "1") != "0")
+            if use_s3:
+                msgs, s3_pre = sxc.apply_pre_xcruncher_context(msgs)
+                if s3_pre.get("latest_has_math"):
+                    return None
+
+            params = parse_params(body)
+            batch_inputs.append((msgs, None, None, params))
+            req_names.append(requested or model)
+
+        assert resolved_model is not None
+        be = self.backends[resolved_model]
+        if not getattr(be, "supports_multi_slot", lambda: False)():
+            return None
+
+        t0 = time.perf_counter()
+        gen_results = be.generate_batch(batch_inputs)  # type: ignore[attr-defined]
+        wall_ms = (time.perf_counter() - t0) * 1000.0
+
+        completions: list[Completion] = []
+        for u, (r, req_m, (msgs, _, _, _)) in enumerate(zip(gen_results, req_names, batch_inputs)):
+            content = r.text.strip()
+            if r.gen_ids:
+                be.remember_assistant(content, [], r.gen_ids, msgs)
+            ms_meta = r.extra.get("multi_slot_batch") or {}
+            step_row = {
+                "model": resolved_model,
+                "role": "multi-slot-clubbed",
+                "prompt_tokens": r.prompt_tokens,
+                "cached_tokens": 0,
+                "prefill_tokens": r.prefill_tokens,
+                "completion_tokens": r.completion_tokens,
+                "prefill_ms": round(r.prefill_ms, 2),
+                "decode_ms": round(r.decode_ms, 2),
+                "cache_hit_pct": 0.0,
+                "backend_kind": be.kind,
+            }
+            telem = {
+                "virtual_model": None,
+                "escalations": 0,
+                "requested_model": req_m,
+                "served_by": resolved_model,
+                "multi_slot_clubbed": True,
+                "multi_slot_users": len(bodies),
+                "multi_slot_id": u,
+                "multi_slot_batch": ms_meta,
+                "steps": [step_row],
+                "tool_call_repairs": 0,
+                "tool_call_retries": 0,
+                "prefill_cache_hit_pct": 0.0,
+                "prefill_tokens": r.prefill_tokens,
+                "wall_ms": round(wall_ms, 2),
+                "decode_tokens_per_sec": float(ms_meta.get("decode_agg_tok_s") or 0.0),
+            }
+            self.telemetry.record(resolved_model, telem)
+            usage = {
+                "prompt_tokens": r.prompt_tokens,
+                "completion_tokens": r.completion_tokens,
+                "total_tokens": r.prompt_tokens + r.completion_tokens,
+                "prompt_tokens_details": {"cached_tokens": 0},
+            }
+            completions.append(
+                Completion(
+                    model=req_m,
+                    content=content,
+                    tool_calls=[],
+                    finish_reason="length" if r.finish_reason == "length" else "stop",
+                    usage=usage,
+                    telemetry=telem,
+                )
+            )
+        return completions
+
     def _apply_studio_post_verifiers(
         self,
         *,

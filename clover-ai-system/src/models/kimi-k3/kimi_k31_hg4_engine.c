@@ -1195,36 +1195,15 @@ static void k31_run_moe(const k31_moe_trunk_t *m, k31_experts_t *ex, const float
     int   *all_sel = (int *)malloc((size_t)T * top_k * sizeof(int));
     float *all_sw  = (float *)malloc((size_t)T * top_k * sizeof(float));
 
-    if (T == 1) {
-        float sc[896], ch[896];
-        #pragma omp parallel for schedule(static)
-        for (int e = 0; e < E; e++) {
-            const float *gw = m->gate_w + (size_t)e * K31_D;
-            float dot = 0.0f;
-            #pragma omp simd reduction(+:dot)
-            for (int d = 0; d < K31_D; d++) dot += post[d] * gw[d];
-            float sv = 1.0f / (1.0f + expf(-dot));
-            sc[e] = sv;
-            ch[e] = sv + m->gate_b[e];
-        }
-        float wsum = 0.0f;
-        for (int k = 0; k < top_k; k++) {
-            int be = 0; float bv = -1e30f;
-            for (int e = 0; e < E; e++) if (ch[e] > bv) { bv = ch[e]; be = e; }
-            ch[be] = -1e30f;
-            all_sel[k] = be; all_sw[k] = sc[be]; wsum += sc[be];
-        }
-        for (int k = 0; k < top_k; k++) all_sw[k] /= (wsum + 1e-12f);
-    } else {
-        #pragma omp parallel for schedule(static)
-        for (int t = 0; t < T; t++) {
-            const float *pt = post + (size_t)t * K31_D;
+    if (!hg_cuda_dispatch_router_topk(m->gate_w, m->gate_b, K31_D, E, top_k, 1, 1.0f, post, T, all_sel, all_sw)) {
+        if (T == 1) {
             float sc[896], ch[896];
+            #pragma omp parallel for schedule(static)
             for (int e = 0; e < E; e++) {
                 const float *gw = m->gate_w + (size_t)e * K31_D;
                 float dot = 0.0f;
                 #pragma omp simd reduction(+:dot)
-                for (int d = 0; d < K31_D; d++) dot += pt[d] * gw[d];
+                for (int d = 0; d < K31_D; d++) dot += post[d] * gw[d];
                 float sv = 1.0f / (1.0f + expf(-dot));
                 sc[e] = sv;
                 ch[e] = sv + m->gate_b[e];
@@ -1234,11 +1213,34 @@ static void k31_run_moe(const k31_moe_trunk_t *m, k31_experts_t *ex, const float
                 int be = 0; float bv = -1e30f;
                 for (int e = 0; e < E; e++) if (ch[e] > bv) { bv = ch[e]; be = e; }
                 ch[be] = -1e30f;
-                all_sel[t * top_k + k] = be;
-                all_sw[t * top_k + k]  = sc[be];
-                wsum += sc[be];
+                all_sel[k] = be; all_sw[k] = sc[be]; wsum += sc[be];
             }
-            for (int k = 0; k < top_k; k++) all_sw[t * top_k + k] /= (wsum + 1e-12f);
+            for (int k = 0; k < top_k; k++) all_sw[k] /= (wsum + 1e-12f);
+        } else {
+            #pragma omp parallel for schedule(static)
+            for (int t = 0; t < T; t++) {
+                const float *pt = post + (size_t)t * K31_D;
+                float sc[896], ch[896];
+                for (int e = 0; e < E; e++) {
+                    const float *gw = m->gate_w + (size_t)e * K31_D;
+                    float dot = 0.0f;
+                    #pragma omp simd reduction(+:dot)
+                    for (int d = 0; d < K31_D; d++) dot += pt[d] * gw[d];
+                    float sv = 1.0f / (1.0f + expf(-dot));
+                    sc[e] = sv;
+                    ch[e] = sv + m->gate_b[e];
+                }
+                float wsum = 0.0f;
+                for (int k = 0; k < top_k; k++) {
+                    int be = 0; float bv = -1e30f;
+                    for (int e = 0; e < E; e++) if (ch[e] > bv) { bv = ch[e]; be = e; }
+                    ch[be] = -1e30f;
+                    all_sel[t * top_k + k] = be;
+                    all_sw[t * top_k + k]  = sc[be];
+                    wsum += sc[be];
+                }
+                for (int k = 0; k < top_k; k++) all_sw[t * top_k + k] /= (wsum + 1e-12f);
+            }
         }
     }
 
@@ -1464,26 +1466,36 @@ static int open_k31_experts(const char *hg4_dir, int layer_id, k31_experts_t *ex
     ex->cold_fd = -1;
 #endif
     char hot_path[1024], cold_path[1024];
+    const char *exp_dir  = getenv("CLOVER_KIMI_EXPERTS_DIR");
     const char *cold_dir = getenv("CLOVER_KIMI_COLD_DIR");
     if (!cold_dir || !cold_dir[0]) cold_dir = "/mnt/nvme1/kimi-k31-hybrid";
 
-    /* Prefer Hybrid `K31H` (`experts_hot_%02d.hg4` + `experts_cold_%02d.hg2`) when present */
-    snprintf(hot_path, sizeof(hot_path), "%s/experts_hot_%02d.hg4", hg4_dir, layer_id);
-    if (k31_mmap_open(hot_path, &ex->mf) != 0) {
+    /* Prefer explicit `CLOVER_KIMI_EXPERTS_DIR` (e.g. `/pure_hg4` with `n_hot=896, n_cold=0` 100% 4-bit HG4) */
+    int opened_hot = 0;
+    if (exp_dir && exp_dir[0]) {
+        snprintf(hot_path, sizeof(hot_path), "%s/experts_hot_%02d.hg4", exp_dir, layer_id);
+        if (k31_mmap_open(hot_path, &ex->mf) == 0) opened_hot = 1;
+    }
+    if (!opened_hot) {
+        snprintf(hot_path, sizeof(hot_path), "%s/experts_hot_%02d.hg4", hg4_dir, layer_id);
+        if (k31_mmap_open(hot_path, &ex->mf) == 0) opened_hot = 1;
+    }
+    if (!opened_hot) {
         snprintf(hot_path, sizeof(hot_path), "%s/experts_hot_%02d.hg4", cold_dir, layer_id);
-        if (k31_mmap_open(hot_path, &ex->mf) != 0) {
-            /* Fall back to legacy `K31E` (`experts_%02d.hg4`) */
-            snprintf(hot_path, sizeof(hot_path), "%s/experts_%02d.hg4", hg4_dir, layer_id);
-            if (k31_mmap_open(hot_path, &ex->mf) != 0) return -1;
-            const uint8_t *p = (const uint8_t *)ex->mf.ptr;
-            if (memcmp(p, "K31E", 4) != 0) { k31_mmap_close(&ex->mf); return -2; }
-            memcpy(&ex->n_cached, p + 4, 4);
-            memcpy(&ex->exp_stride, p + 24, 4);
-            ex->pre_diag_up = (const float *)(p + 28);
-            ex->exp_base = p + 28 + K31_LATENT * 4;
-            ex->loaded = 1;
-            return 0;
-        }
+        if (k31_mmap_open(hot_path, &ex->mf) == 0) opened_hot = 1;
+    }
+    if (!opened_hot) {
+        /* Fall back to legacy `K31E` (`experts_%02d.hg4`) */
+        snprintf(hot_path, sizeof(hot_path), "%s/experts_%02d.hg4", hg4_dir, layer_id);
+        if (k31_mmap_open(hot_path, &ex->mf) != 0) return -1;
+        const uint8_t *p = (const uint8_t *)ex->mf.ptr;
+        if (memcmp(p, "K31E", 4) != 0) { k31_mmap_close(&ex->mf); return -2; }
+        memcpy(&ex->n_cached, p + 4, 4);
+        memcpy(&ex->exp_stride, p + 24, 4);
+        ex->pre_diag_up = (const float *)(p + 28);
+        ex->exp_base = p + 28 + K31_LATENT * 4;
+        ex->loaded = 1;
+        return 0;
     }
 
     const uint8_t *p = (const uint8_t *)ex->mf.ptr;
@@ -1504,36 +1516,41 @@ static int open_k31_experts(const char *hg4_dir, int layer_id, k31_experts_t *ex
 
 #ifndef _WIN32
 #ifdef MADV_WILLNEED
-    if (ex->mf.size > 0) madvise(ex->mf.ptr, ex->mf.size, MADV_WILLNEED);
+    /* Only fault-ahead small hot caches (<= 1 GiB); full 14.2 GiB pure-HG4 layers stream directly to GPU & release via MADV_DONTNEED */
+    if (ex->mf.size > 0 && ex->mf.size <= (size_t)(1ULL << 30)) {
+        madvise(ex->mf.ptr, ex->mf.size, MADV_WILLNEED);
+    }
 #endif
 #endif
 
-    snprintf(cold_path, sizeof(cold_path), "%s/experts_cold_%02d.hg2", cold_dir, layer_id);
+    if (ex->n_cold > 0) {
+        snprintf(cold_path, sizeof(cold_path), "%s/experts_cold_%02d.hg2", cold_dir, layer_id);
 #ifdef _WIN32
-    ex->cold_fh = CreateFileA(cold_path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (ex->cold_fh == INVALID_HANDLE_VALUE) {
-        snprintf(cold_path, sizeof(cold_path), "%s/experts_cold_%02d.hg2", hg4_dir, layer_id);
         ex->cold_fh = CreateFileA(cold_path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    }
-    if (ex->n_cold > 0 && ex->cold_fh == INVALID_HANDLE_VALUE) {
-        k31_mmap_close(&ex->mf);
-        return -4;
-    }
+        if (ex->cold_fh == INVALID_HANDLE_VALUE) {
+            snprintf(cold_path, sizeof(cold_path), "%s/experts_cold_%02d.hg2", hg4_dir, layer_id);
+            ex->cold_fh = CreateFileA(cold_path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        }
+        if (ex->cold_fh == INVALID_HANDLE_VALUE) {
+            k31_mmap_close(&ex->mf);
+            return -4;
+        }
 #else
-    ex->cold_fd = open(cold_path, O_RDONLY);
-    if (ex->cold_fd < 0) {
-        snprintf(cold_path, sizeof(cold_path), "%s/experts_cold_%02d.hg2", hg4_dir, layer_id);
         ex->cold_fd = open(cold_path, O_RDONLY);
-    }
-    if (ex->n_cold > 0 && ex->cold_fd < 0) {
-        k31_mmap_close(&ex->mf);
-        return -4;
-    }
+        if (ex->cold_fd < 0) {
+            snprintf(cold_path, sizeof(cold_path), "%s/experts_cold_%02d.hg2", hg4_dir, layer_id);
+            ex->cold_fd = open(cold_path, O_RDONLY);
+        }
+        if (ex->cold_fd < 0) {
+            k31_mmap_close(&ex->mf);
+            return -4;
+        }
 #endif
-    const char *pin_cold = getenv("CLOVER_PIN_COLD_VRAM");
-    if (ex->n_cold > 0 && pin_cold && strcmp(pin_cold, "1") == 0) {
-        if (k31_mmap_open(cold_path, &ex->cold_mf) == 0) {
-            ex->cold_base = (const uint8_t *)ex->cold_mf.ptr;
+        const char *pin_cold = getenv("CLOVER_PIN_COLD_VRAM");
+        if (pin_cold && strcmp(pin_cold, "1") == 0) {
+            if (k31_mmap_open(cold_path, &ex->cold_mf) == 0) {
+                ex->cold_base = (const uint8_t *)ex->cold_mf.ptr;
+            }
         }
     }
     ex->loaded = 1;
@@ -1748,18 +1765,28 @@ K31_API int kimi_k31_hg4_init_range(const char *hg4_dir, int l_lo, int l_hi, int
     /* Eager Cold-First Best-Fit-Decreasing GPU VRAM Pre-Pinning when `CLOVER_PIN_COLD_VRAM=1`:
      * Pass 1 pins ~6.99 GiB Cold HG2 expert blocks BEFORE smaller Hot HG4 / Trunk matrices so
      * 7-GPU and 8-GPU petals never fragment VRAM or suffer a 150 GB first-request copy timeout. */
+    /* Multi-GPU `EP = g_n_gpus` Expert Striping + Cold-First VRAM Pre-Pinning:
+     * Shards Cold HG2 (`854` experts) and Hot HG4 (`42` experts) contiguously across all GPUs
+     * (`~107` cold + `~6` hot per GPU on `8x H200`), so all 8 GPUs hold equal ~92 GiB shards and
+     * execute concurrently in parallel on every MoE layer! */
     const char *pin_env = getenv("CLOVER_PIN_COLD_VRAM");
-    if (pin_env && strcmp(pin_env, "1") == 0) {
+    const int allow_stripe = (!pin_env || strcmp(pin_env, "0") != 0) ? 1 : 0;
+    const int force_pin1   = (pin_env && strcmp(pin_env, "1") == 0) ? 1 : 0;
+    if (allow_stripe) {
         for (int l = l_lo; l < l_hi; l++) {
             k31_experts_t *ex = &g_k31.layers[l].ex;
             if (ex->cold_base && ex->n_cold > 0 && ex->cold_stride > 0) {
-                hg_cuda_dispatch_prepin(ex->cold_base, (size_t)ex->n_cold * (size_t)ex->cold_stride);
+                if (!hg_cuda_dispatch_prepin_striped(ex->cold_base, (uint32_t)ex->n_cold, (size_t)ex->cold_stride) && force_pin1) {
+                    hg_cuda_dispatch_prepin(ex->cold_base, (size_t)ex->n_cold * (size_t)ex->cold_stride);
+                }
             }
         }
         for (int l = l_lo; l < l_hi; l++) {
             k31_experts_t *ex = &g_k31.layers[l].ex;
             if (ex->exp_base && ex->n_hot > 0 && ex->exp_stride > 0) {
-                hg_cuda_dispatch_prepin(ex->exp_base, (size_t)ex->n_hot * (size_t)ex->exp_stride);
+                if (!hg_cuda_dispatch_prepin_striped(ex->exp_base, (uint32_t)ex->n_hot, (size_t)ex->exp_stride) && force_pin1) {
+                    hg_cuda_dispatch_prepin(ex->exp_base, (size_t)ex->n_hot * (size_t)ex->exp_stride);
+                }
             }
         }
     }
@@ -2104,6 +2131,7 @@ typedef struct {
     float *step_qr;   /* [8 * 12288] */
     float *step_kr;   /* [8 * 12288] */
     float *step_vr;   /* [8 * 12288] */
+    int    gpu_active;
 } k31_kda_cache_t;
 
 typedef struct {
@@ -2134,7 +2162,10 @@ K31_API void kimi_k31_cache_reset(void) {
     g_k31_cache.cur_len = 0;
     g_k31_cache.ds_len = 0;
     g_k31_cache.last_lcp = 0;
+    /* Slot 0 is dedicated strictly to single-user `g_k31_cache`; multi-user uses GPU KDA slots `1..K31_MS_MAX_SLOTS` */
+    hg_cuda_dispatch_kda_reset_slot(0);
     for (int l = 0; l < K31_MAX_LAYERS; l++) {
+        g_k31_cache.kda[l].gpu_active = 0;
         if (g_k31_cache.kda[l].S) {
             memset(g_k31_cache.kda[l].S,      0, (size_t)96 * 128 * 128 * sizeof(float));
             memset(g_k31_cache.kda[l].conv_q, 0, (size_t)3 * 12288 * sizeof(float));
@@ -2223,21 +2254,11 @@ static void k31_run_kda_cached(
     float *q_raw = (float *)malloc((size_t)T * 12288 * sizeof(float));
     float *k_raw = (float *)malloc((size_t)T * 12288 * sizeof(float));
     float *v_raw = (float *)malloc((size_t)T * 12288 * sizeof(float));
-    float *q_c   = (float *)malloc((size_t)T * 12288 * sizeof(float));
-    float *k_c   = (float *)malloc((size_t)T * 12288 * sizeof(float));
-    float *v_c   = (float *)malloc((size_t)T * 12288 * sizeof(float));
     float *b_raw = (float *)malloc((size_t)T * 96 * sizeof(float));
     float *fa_o  = (float *)malloc((size_t)T * 128 * sizeof(float));
     float *fb_o  = (float *)malloc((size_t)T * 12288 * sizeof(float));
     float *g_raw = (float *)malloc((size_t)T * 12288 * sizeof(float));
     float *a_out = (float *)malloc((size_t)T * 12288 * sizeof(float));
-
-    if (save_for_rollback && T <= 8) {
-        memcpy(kc->S_bak,  kc->S,      (size_t)96 * 128 * 128 * sizeof(float));
-        memcpy(kc->cq_bak, kc->conv_q, (size_t)3 * 12288 * sizeof(float));
-        memcpy(kc->ck_bak, kc->conv_k, (size_t)3 * 12288 * sizeof(float));
-        memcpy(kc->cv_bak, kc->conv_v, (size_t)3 * 12288 * sizeof(float));
-    }
 
     k31_matmul(&kda->q,  u,    q_raw, T, 0, 1);
     k31_matmul(&kda->k,  u,    k_raw, T, 0, 1);
@@ -2246,6 +2267,48 @@ static void k31_run_kda_cached(
     k31_matmul(&kda->fa, u,    fa_o,  T, 0, 1);
     k31_matmul(&kda->fb, fa_o, fb_o,  T, 0, 1);
     k31_matmul(&kda->g,  u,    g_raw, T, 0, 1);
+
+    /* Chunk arbitrary prompt lengths `T` in slices <= 512 so GPU KDA never drifts back to CPU on `T > 1024` */
+    {
+        int gpu_ok = 1;
+        for (int off = 0; off < T; off += 512) {
+            int cur = (off + 512 <= T) ? 512 : (T - off);
+            int s_zero[512], p_seq[512];
+            for (int t = 0; t < cur; t++) { s_zero[t] = 0; p_seq[t] = base_pos + off + t; }
+            int do_rb = (save_for_rollback && T <= 8 && off == 0) ? 1 : 0;
+            if (!hg_cuda_dispatch_kda_step(
+                    kda->A_neg, 17, 96, 128,
+                    kda->qc, kda->kc, kda->vc, kda->dtb, kda->A_neg, kda->o_norm,
+                    q_raw + (size_t)off * 12288, k_raw + (size_t)off * 12288, v_raw + (size_t)off * 12288,
+                    b_raw + (size_t)off * 96,    fb_o  + (size_t)off * 12288, g_raw + (size_t)off * 12288,
+                    s_zero, p_seq, do_rb, cur, a_out + (size_t)off * 12288)) {
+                gpu_ok = 0;
+                break;
+            }
+        }
+        if (gpu_ok) {
+            kc->gpu_active = 1;
+            k31_matmul(&kda->o, a_out, attn_proj, T, 0, 1);
+            free(q_raw); free(k_raw); free(v_raw);
+            free(b_raw); free(fa_o); free(fb_o); free(g_raw); free(a_out);
+            return;
+        }
+        if (kc->gpu_active) {
+            /* If GPU ran earlier in this sequence, reset GPU slot 0 and disallow mixed-state continuation */
+            hg_cuda_dispatch_kda_reset_slot(0);
+        }
+    }
+    kc->gpu_active = 0;
+
+    float *q_c   = (float *)malloc((size_t)T * 12288 * sizeof(float));
+    float *k_c   = (float *)malloc((size_t)T * 12288 * sizeof(float));
+    float *v_c   = (float *)malloc((size_t)T * 12288 * sizeof(float));
+    if (save_for_rollback && T <= 8) {
+        memcpy(kc->S_bak,  kc->S,      (size_t)96 * 128 * 128 * sizeof(float));
+        memcpy(kc->cq_bak, kc->conv_q, (size_t)3 * 12288 * sizeof(float));
+        memcpy(kc->ck_bak, kc->conv_k, (size_t)3 * 12288 * sizeof(float));
+        memcpy(kc->cv_bak, kc->conv_v, (size_t)3 * 12288 * sizeof(float));
+    }
 
     #pragma omp parallel for schedule(static)
     for (int c = 0; c < 12288; c++) {
@@ -2361,8 +2424,11 @@ static void k31_run_kda_cached(
     free(b_raw); free(fa_o); free(fb_o); free(g_raw); free(a_out);
 }
 
-/* Zero-IO ~1.5ms KDA Delta-Rule state rollback when only `keep_n < T_step` speculative tokens were accepted */
-static void k31_rollback_kda_keep(k31_kda_cache_t *kc, int base_pos, int keep_n) {
+/* Zero-IO KDA Delta-Rule state rollback (~2 us on HBM3e GPU, ~1.5 ms on CPU fallback) */
+static void k31_rollback_kda_keep(const k31_kda_t *kda, k31_kda_cache_t *kc, int base_pos, int keep_n) {
+    if (kc->gpu_active && kda && hg_cuda_dispatch_kda_rollback(kda->A_neg, base_pos, keep_n)) {
+        return;
+    }
     memcpy(kc->S, kc->S_bak, (size_t)96 * 128 * 128 * sizeof(float));
     k31_update_conv_ring(kc->conv_q, kc->cq_bak, kc->step_qr, base_pos, keep_n);
     k31_update_conv_ring(kc->conv_k, kc->ck_bak, kc->step_kr, base_pos, keep_n);
@@ -2991,7 +3057,7 @@ K31_API int kimi_k31_generate_speculative(
                 for (int i = 0; i < n_sel_layers; i++) {
                     int lid = layer_ids[i];
                     if (lid >= 0 && lid < g_k31.n_layers && g_k31.layers[lid].kind != 2) {
-                        k31_rollback_kda_keep(&g_k31_cache.kda[lid], cur_len, keep_n);
+                        k31_rollback_kda_keep(&g_k31.layers[lid].kda, &g_k31_cache.kda[lid], cur_len, keep_n);
                     }
                 }
             }
@@ -3159,7 +3225,7 @@ K31_API void kimi_k31_pipeline_rollback_range(int l_lo, int l_hi, int base_pos, 
     if (l_hi > g_k31.n_layers) l_hi = g_k31.n_layers;
     for (int lid = l_lo; lid < l_hi; lid++) {
         if (g_k31.layers[lid].kind != 2 && g_k31_cache.kda[lid].S) {
-            k31_rollback_kda_keep(&g_k31_cache.kda[lid], base_pos, keep_n);
+            k31_rollback_kda_keep(&g_k31.layers[lid].kda, &g_k31_cache.kda[lid], base_pos, keep_n);
         }
     }
 }
@@ -3191,4 +3257,425 @@ K31_API int kimi_k31_pipeline_dspark_draft(
     }
     return K;
 }
+
+/* ============================================================================================================
+ * Multi-User Slot-Isolated Token Clubbing (`EP=8` Shared-Weight MoE + Slotted KDA & Slotted DSA/MLA)
+ * ============================================================================================================ */
+
+#define K31_MS_MAX_SLOTS 16
+
+static struct {
+    int    slot_cap;
+    int    alloc_slots;
+    float *dsa_kv_exp[K31_MAX_LAYERS]; /* [alloc_slots * slot_cap * 24576] for kind==2 layers */
+    float *dsa_k_rope[K31_MAX_LAYERS]; /* [alloc_slots * slot_cap * 64]    for kind==2 layers */
+    float *cpu_kda_S[K31_MS_MAX_SLOTS][K31_MAX_LAYERS];
+    float *cpu_kda_cq[K31_MS_MAX_SLOTS][K31_MAX_LAYERS];
+    float *cpu_kda_ck[K31_MS_MAX_SLOTS][K31_MAX_LAYERS];
+    float *cpu_kda_cv[K31_MS_MAX_SLOTS][K31_MAX_LAYERS];
+} g_k31_ms;
+
+K31_API void kimi_k31_multi_slot_reset(int slot) {
+    int s_lo = (slot < 0) ? 0 : slot;
+    int s_hi = (slot < 0) ? K31_MS_MAX_SLOTS : (slot + 1);
+    if (s_lo < 0) s_lo = 0;
+    if (s_hi > K31_MS_MAX_SLOTS) s_hi = K31_MS_MAX_SLOTS;
+    /* Multi-slot users map to GPU KDA slots `1 .. K31_MS_MAX_SLOTS` so single-user slot 0 is never touched */
+    for (int s = s_lo; s < s_hi; s++) {
+        hg_cuda_dispatch_kda_reset_slot(1 + s);
+        for (int l = 0; l < K31_MAX_LAYERS; l++) {
+            if (g_k31_ms.cpu_kda_S[s][l]) {
+                memset(g_k31_ms.cpu_kda_S[s][l],  0, (size_t)96 * 128 * 128 * sizeof(float));
+                memset(g_k31_ms.cpu_kda_cq[s][l], 0, (size_t)3 * 12288 * sizeof(float));
+                memset(g_k31_ms.cpu_kda_ck[s][l], 0, (size_t)3 * 12288 * sizeof(float));
+                memset(g_k31_ms.cpu_kda_cv[s][l], 0, (size_t)3 * 12288 * sizeof(float));
+            }
+        }
+    }
+}
+
+static int k31_ms_ensure_dsa_cap(int need_slots, int need_stride) {
+    if (need_slots < 1) need_slots = 1;
+    if (need_slots > K31_MS_MAX_SLOTS || need_stride > 2048) return -1;
+    if (need_slots <= g_k31_ms.alloc_slots && need_stride <= g_k31_ms.slot_cap) return 0;
+
+    int new_slots = g_k31_ms.alloc_slots > need_slots ? g_k31_ms.alloc_slots : need_slots;
+    int new_cap = g_k31_ms.slot_cap ? g_k31_ms.slot_cap : 128;
+    while (new_cap < need_stride) new_cap *= 2;
+    if (new_cap > 2048) new_cap = 2048;
+
+    for (int l = 0; l < g_k31.n_layers; l++) {
+        if (g_k31.layers[l].kind != 2) continue;
+        float *n_exp = (float *)calloc((size_t)new_slots * (size_t)new_cap * 24576u, sizeof(float));
+        float *n_kr  = (float *)calloc((size_t)new_slots * (size_t)new_cap * 64u,    sizeof(float));
+        if (!n_exp || !n_kr) {
+            free(n_exp); free(n_kr);
+            return -1;
+        }
+        if (g_k31_ms.dsa_kv_exp[l] && g_k31_ms.slot_cap > 0 && g_k31_ms.alloc_slots > 0) {
+            for (int s = 0; s < g_k31_ms.alloc_slots; s++) {
+                memcpy(n_exp + (size_t)s * (size_t)new_cap * 24576u,
+                       g_k31_ms.dsa_kv_exp[l] + (size_t)s * (size_t)g_k31_ms.slot_cap * 24576u,
+                       (size_t)g_k31_ms.slot_cap * 24576u * sizeof(float));
+                memcpy(n_kr + (size_t)s * (size_t)new_cap * 64u,
+                       g_k31_ms.dsa_k_rope[l] + (size_t)s * (size_t)g_k31_ms.slot_cap * 64u,
+                       (size_t)g_k31_ms.slot_cap * 64u * sizeof(float));
+            }
+            free(g_k31_ms.dsa_kv_exp[l]);
+            free(g_k31_ms.dsa_k_rope[l]);
+        }
+        g_k31_ms.dsa_kv_exp[l] = n_exp;
+        g_k31_ms.dsa_k_rope[l] = n_kr;
+    }
+    g_k31_ms.alloc_slots = new_slots;
+    g_k31_ms.slot_cap    = new_cap;
+    return 0;
+}
+
+static void k31_run_kda_slotted(
+    int lid, const k31_kda_t *kda, const float *u, float *attn_proj,
+    const int *slots, const int *pos, int T
+) {
+    float *q_raw = (float *)malloc((size_t)T * 12288 * sizeof(float));
+    float *k_raw = (float *)malloc((size_t)T * 12288 * sizeof(float));
+    float *v_raw = (float *)malloc((size_t)T * 12288 * sizeof(float));
+    float *b_raw = (float *)malloc((size_t)T * 96 * sizeof(float));
+    float *fa_o  = (float *)malloc((size_t)T * 256 * sizeof(float));
+    float *fb_o  = (float *)malloc((size_t)T * 12288 * sizeof(float));
+    float *g_raw = (float *)malloc((size_t)T * 12288 * sizeof(float));
+    float *a_out = (float *)malloc((size_t)T * 12288 * sizeof(float));
+
+    k31_matmul(&kda->q,  u,    q_raw, T, 0, 1);
+    k31_matmul(&kda->k,  u,    k_raw, T, 0, 1);
+    k31_matmul(&kda->v,  u,    v_raw, T, 0, 1);
+    k31_matmul(&kda->b,  u,    b_raw, T, 0, 1);
+    k31_matmul(&kda->fa, u,    fa_o,  T, 0, 1);
+    k31_matmul(&kda->fb, fa_o, fb_o,  T, 0, 1);
+    k31_matmul(&kda->g,  u,    g_raw, T, 0, 1);
+
+    /* Chunk arbitrary clubbed prefill lengths along contiguous run boundaries (<= 512) using GPU slots `1..K31_MS_MAX_SLOTS` */
+    int gpu_ok = 1;
+    {
+        int off = 0;
+        while (off < T) {
+            int end = off;
+            while (end < T) {
+                int s = slots[end], p0 = pos[end], ln = 1;
+                while (end + ln < T && slots[end + ln] == s && pos[end + ln] == p0 + ln) ln++;
+                if (end > off && (end - off) + ln > 512) break;
+                if (ln > 512) ln = 512 - (end - off);
+                end += ln;
+                if (end - off >= 512) break;
+            }
+            int cur = end - off;
+            int gpu_slots[512];
+            for (int t = 0; t < cur; t++) gpu_slots[t] = 1 + slots[off + t];
+            if (!hg_cuda_dispatch_kda_step(
+                    kda->A_neg, K31_MS_MAX_SLOTS + 1, 96, 128,
+                    kda->qc, kda->kc, kda->vc, kda->dtb, kda->A_neg, kda->o_norm,
+                    q_raw + (size_t)off * 12288, k_raw + (size_t)off * 12288, v_raw + (size_t)off * 12288,
+                    b_raw + (size_t)off * 96,    fb_o  + (size_t)off * 12288, g_raw + (size_t)off * 12288,
+                    gpu_slots, pos + off, 0, cur, a_out + (size_t)off * 12288)) {
+                gpu_ok = 0;
+                break;
+            }
+            off = end;
+        }
+    }
+    if (!gpu_ok) {
+        /* Pure C11 CPU fallback per contiguous (slot, pos) run */
+        float *q_c = (float *)malloc((size_t)T * 12288 * sizeof(float));
+        float *k_c = (float *)malloc((size_t)T * 12288 * sizeof(float));
+        float *v_c = (float *)malloc((size_t)T * 12288 * sizeof(float));
+        int tc = 0;
+        while (tc < T) {
+            int s = slots[tc], p0 = pos[tc], ln = 1;
+            while (tc + ln < T && slots[tc + ln] == s && pos[tc + ln] == p0 + ln) ln++;
+            if (!g_k31_ms.cpu_kda_S[s][lid]) {
+                g_k31_ms.cpu_kda_S[s][lid]  = (float *)calloc((size_t)96 * 128 * 128, sizeof(float));
+                g_k31_ms.cpu_kda_cq[s][lid] = (float *)calloc((size_t)3 * 12288, sizeof(float));
+                g_k31_ms.cpu_kda_ck[s][lid] = (float *)calloc((size_t)3 * 12288, sizeof(float));
+                g_k31_ms.cpu_kda_cv[s][lid] = (float *)calloc((size_t)3 * 12288, sizeof(float));
+            }
+            float *S_s  = g_k31_ms.cpu_kda_S[s][lid];
+            float *cq_s = g_k31_ms.cpu_kda_cq[s][lid];
+            float *ck_s = g_k31_ms.cpu_kda_ck[s][lid];
+            float *cv_s = g_k31_ms.cpu_kda_cv[s][lid];
+            if (p0 == 0) {
+                memset(S_s,  0, (size_t)96 * 128 * 128 * sizeof(float));
+                memset(cq_s, 0, (size_t)3 * 12288 * sizeof(float));
+                memset(ck_s, 0, (size_t)3 * 12288 * sizeof(float));
+                memset(cv_s, 0, (size_t)3 * 12288 * sizeof(float));
+            }
+
+            #pragma omp parallel for schedule(static)
+            for (int c = 0; c < 12288; c++) {
+                const float *qw = kda->qc + c * 4, *kw = kda->kc + c * 4, *vw = kda->vc + c * 4;
+                for (int r = 0; r < ln; r++) {
+                    float sq = 0.0f, sk = 0.0f, sv = 0.0f;
+                    for (int tap = 0; tap < 4; tap++) {
+                        int rel = r - 3 + tap;
+                        int gpos = p0 + rel;
+                        if (gpos < 0) continue;
+                        if (rel >= 0) {
+                            sq += q_raw[(size_t)(tc + rel) * 12288 + c] * qw[tap];
+                            sk += k_raw[(size_t)(tc + rel) * 12288 + c] * kw[tap];
+                            sv += v_raw[(size_t)(tc + rel) * 12288 + c] * vw[tap];
+                        } else {
+                            int hslot = 3 + rel;
+                            sq += cq_s[(size_t)hslot * 12288 + c] * qw[tap];
+                            sk += ck_s[(size_t)hslot * 12288 + c] * kw[tap];
+                            sv += cv_s[(size_t)hslot * 12288 + c] * vw[tap];
+                        }
+                    }
+                    q_c[(size_t)(tc + r) * 12288 + c] = sq / (1.0f + expf(-sq));
+                    k_c[(size_t)(tc + r) * 12288 + c] = sk / (1.0f + expf(-sk));
+                    v_c[(size_t)(tc + r) * 12288 + c] = sv / (1.0f + expf(-sv));
+                }
+            }
+            float cq_old[3 * 12288], ck_old[3 * 12288], cv_old[3 * 12288];
+            memcpy(cq_old, cq_s, sizeof(cq_old));
+            memcpy(ck_old, ck_s, sizeof(ck_old));
+            memcpy(cv_old, cv_s, sizeof(cv_old));
+            k31_update_conv_ring(cq_s, cq_old, q_raw + (size_t)tc * 12288, p0, ln);
+            k31_update_conv_ring(ck_s, ck_old, k_raw + (size_t)tc * 12288, p0, ln);
+            k31_update_conv_ring(cv_s, cv_old, v_raw + (size_t)tc * 12288, p0, ln);
+
+            const float q_scale = 1.0f / sqrtf(128.0f);
+            #pragma omp parallel for schedule(static)
+            for (int h = 0; h < 96; h++) {
+                float *Sh = S_s + (size_t)h * 128 * 128;
+                const float b_a = -kda->A_neg[h];
+                for (int r = 0; r < ln; r++) {
+                    int t = tc + r;
+                    const float *qh = q_c   + (size_t)t * 12288 + h * 128;
+                    const float *kh = k_c   + (size_t)t * 12288 + h * 128;
+                    const float *vh = v_c   + (size_t)t * 12288 + h * 128;
+                    const float *dr = fb_o  + (size_t)t * 12288 + h * 128;
+                    const float beta = 1.0f / (1.0f + expf(-b_raw[t * 96 + h]));
+                    float sq_n = 1e-6f, sk_n = 1e-6f;
+                    for (int d = 0; d < 128; d++) { sq_n += qh[d] * qh[d]; sk_n += kh[d] * kh[d]; }
+                    float iq = (1.0f / sqrtf(sq_n)) * q_scale, ik = 1.0f / sqrtf(sk_n);
+                    float dec[128], qn[128], kn[128], yh[128];
+                    for (int d = 0; d < 128; d++) {
+                        dec[d] = expf(-5.0f / (1.0f + expf(-(b_a * (dr[d] + kda->dtb[h * 128 + d])))));
+                        qn[d]  = qh[d] * iq;
+                        kn[d]  = kh[d] * ik;
+                    }
+                    for (int v = 0; v < 128; v++) {
+                        float *Srow = Sh + v * 128;
+                        float pred = 0.0f;
+                        for (int k = 0; k < 128; k++) { float sd = Srow[k] * dec[k]; Srow[k] = sd; pred += sd * kn[k]; }
+                        float vd = beta * (vh[v] - pred), yv = 0.0f;
+                        for (int k = 0; k < 128; k++) { float sn = Srow[k] + vd * kn[k]; Srow[k] = sn; yv += sn * qn[k]; }
+                        yh[v] = yv;
+                    }
+                    double ss = 0.0;
+                    for (int d = 0; d < 128; d++) ss += (double)yh[d] * yh[d];
+                    float inv = 1.0f / sqrtf((float)(ss / 128.0) + 1e-5f);
+                    float *dst = a_out + (size_t)t * 12288 + h * 128;
+                    const float *gr = g_raw + (size_t)t * 12288 + h * 128;
+                    for (int d = 0; d < 128; d++) dst[d] = (yh[d] * inv * kda->o_norm[d]) * (1.0f / (1.0f + expf(-gr[d])));
+                }
+            }
+            tc += ln;
+        }
+        free(q_c); free(k_c); free(v_c);
+    }
+
+    k31_matmul(&kda->o, a_out, attn_proj, T, 0, 1);
+    free(q_raw); free(k_raw); free(v_raw); free(b_raw); free(fa_o); free(fb_o); free(g_raw); free(a_out);
+}
+
+static void k31_run_dsa_slotted(
+    int lid, const k31_dsa_t *dsa, const float *u, float *attn_proj,
+    const int *slots, const int *pos, int T
+) {
+    float *q_lat   = (float *)malloc((size_t)T * 1536 * sizeof(float));
+    float *q_all   = (float *)malloc((size_t)T * 18432 * sizeof(float));
+    float *kv_all  = (float *)malloc((size_t)T * 576 * sizeof(float));
+    float *kv_lat  = (float *)malloc((size_t)T * 512 * sizeof(float));
+    float *kv_step = (float *)malloc((size_t)T * 24576 * sizeof(float));
+    float *g_raw   = (float *)malloc((size_t)T * 12288 * sizeof(float));
+    float *a_out   = (float *)malloc((size_t)T * 12288 * sizeof(float));
+
+    k31_matmul(&dsa->qa, u, q_lat, T, 0, 1);
+    rms_norm_batch(q_lat, dsa->qa_ln, q_lat, T, 1536, 1e-5f);
+    k31_matmul(&dsa->qb, q_lat, q_all, T, 0, 1);
+
+    k31_matmul(&dsa->kva, u, kv_all, T, 0, 1);
+    int stride = g_k31_ms.slot_cap;
+    float *kv_cache = g_k31_ms.dsa_kv_exp[lid];
+    float *kr_cache = g_k31_ms.dsa_k_rope[lid];
+    for (int t = 0; t < T; t++) {
+        rms_norm_row(kv_all + (size_t)t * 576, dsa->kva_ln, kv_lat + (size_t)t * 512, 512, 1e-5f);
+        size_t row = (size_t)slots[t] * (size_t)stride + (size_t)pos[t];
+        memcpy(kr_cache + row * 64u, kv_all + (size_t)t * 576 + 512, 64 * sizeof(float));
+    }
+    k31_matmul(&dsa->kvb, kv_lat, kv_step, T, 0, 1);
+    for (int t = 0; t < T; t++) {
+        size_t row = (size_t)slots[t] * (size_t)stride + (size_t)pos[t];
+        memcpy(kv_cache + row * 24576u, kv_step + (size_t)t * 24576u, 24576 * sizeof(float));
+    }
+    k31_matmul(&dsa->g, u, g_raw, T, 0, 1);
+
+    int max_p = 0;
+    for (int t = 0; t < T; t++) if (pos[t] > max_p) max_p = pos[t];
+    const float mla_scale = 1.0f / sqrtf(192.0f);
+
+    #pragma omp parallel for schedule(static)
+    for (int h = 0; h < 96; h++) {
+        float *scores = (float *)malloc((size_t)(max_p + 1) * sizeof(float));
+        for (int t = 0; t < T; t++) {
+            int g_end = pos[t];
+            size_t s_base = (size_t)slots[t] * (size_t)stride;
+            const float *qn = q_all + (size_t)t * 18432 + h * 192;
+            const float *qr = qn + 128;
+            float mx = -1e30f;
+            for (int s = 0; s <= g_end; s++) {
+                const float *kn = kv_cache + (s_base + (size_t)s) * 24576u + h * 256;
+                const float *kr = kr_cache + (s_base + (size_t)s) * 64u;
+                float dot = 0.0f;
+                for (int d = 0; d < 128; d++) dot += qn[d] * kn[d];
+                for (int d = 0; d < 64;  d++) dot += qr[d] * kr[d];
+                scores[s] = dot * mla_scale;
+                if (scores[s] > mx) mx = scores[s];
+            }
+            float sw = 0.0f;
+            for (int s = 0; s <= g_end; s++) { scores[s] = expf(scores[s] - mx); sw += scores[s]; }
+            for (int s = 0; s <= g_end; s++) scores[s] /= (sw + 1e-12f);
+
+            float yh[128] = {0};
+            for (int s = 0; s <= g_end; s++) {
+                const float *vs = kv_cache + (s_base + (size_t)s) * 24576u + h * 256 + 128;
+                float ws = scores[s];
+                for (int d = 0; d < 128; d++) yh[d] += ws * vs[d];
+            }
+            float *dst = a_out + (size_t)t * 12288 + h * 128;
+            const float *gr = g_raw + (size_t)t * 12288 + h * 128;
+            for (int d = 0; d < 128; d++) dst[d] = yh[d] * (1.0f / (1.0f + expf(-gr[d])));
+        }
+        free(scores);
+    }
+
+    k31_matmul(&dsa->o, a_out, attn_proj, T, 0, 1);
+    free(q_lat); free(q_all); free(kv_all); free(kv_lat); free(kv_step); free(g_raw); free(a_out);
+}
+
+K31_API int kimi_k31_multi_slot_step(
+    const int *token_ids, const int *slots, const int *pos, int T,
+    const int *layer_ids, int n_sel_layers,
+    const int *out_rows, int n_out, int *out_argmax, double *out_step_ms
+) {
+    if (!g_k31.ready || T <= 0 || !token_ids || !slots || !pos) return -1;
+    int max_p = 0, max_s = 0;
+    for (int t = 0; t < T; t++) {
+        if (slots[t] < 0 || slots[t] >= K31_MS_MAX_SLOTS || pos[t] < 0) return -2;
+        if (pos[t] > max_p) max_p = pos[t];
+        if (slots[t] > max_s) max_s = slots[t];
+    }
+    if (k31_ms_ensure_dsa_cap(max_s + 1, max_p + 1) != 0) return -3;
+
+    int all_lids[K31_MAX_LAYERS];
+    if (!layer_ids || n_sel_layers <= 0) {
+        n_sel_layers = g_k31.n_layers;
+        for (int i = 0; i < n_sel_layers; i++) all_lids[i] = i;
+        layer_ids = all_lids;
+    }
+
+    double t0 = omp_get_wtime();
+    float *prefix_sum = (float *)malloc((size_t)T * K31_D * sizeof(float));
+    float *delta      = (float *)malloc((size_t)T * K31_D * sizeof(float));
+    float *nxt_delta  = (float *)malloc((size_t)T * K31_D * sizeof(float));
+    float *blocks     = (float *)calloc((size_t)T * K31_MAX_BLOCKS * K31_D, sizeof(float));
+    float *mixed      = (float *)malloc((size_t)T * K31_D * sizeof(float));
+    float *u          = (float *)malloc((size_t)T * K31_D * sizeof(float));
+    float *attn_proj  = (float *)malloc((size_t)T * K31_D * sizeof(float));
+    float *post       = (float *)malloc((size_t)T * K31_D * sizeof(float));
+
+    #pragma omp parallel for schedule(static) if (T >= 4)
+    for (int t = 0; t < T; t++) {
+        k31_embed_lookup_row(&g_k31.emb_mat, token_ids[t], prefix_sum + (size_t)t * K31_D);
+    }
+
+    int has_delta = 0, max_lid = 0;
+    for (int i = 0; i < n_sel_layers; i++) {
+        int lid = layer_ids[i];
+        if (lid < 0 || lid >= g_k31.n_layers) continue;
+        if (lid > max_lid) max_lid = lid;
+        k31_layer_t *lyr = &g_k31.layers[lid];
+        const int is_write    = (lid % K31_ATTN_RES_BLK == 0) ? 1 : 0;
+        const int write_idx   = lid / K31_ATTN_RES_BLK;
+        const int prev_blocks = (lid + K31_ATTN_RES_BLK - 1) / K31_ATTN_RES_BLK;
+        const int mlp_blocks  = prev_blocks + is_write;
+
+        if (has_delta) {
+            for (int idx = 0; idx < T * K31_D; idx++) prefix_sum[idx] += delta[idx];
+        }
+        if (is_write && write_idx < K31_MAX_BLOCKS) {
+            for (int t = 0; t < T; t++) {
+                memcpy(blocks + ((size_t)t * K31_MAX_BLOCKS + (size_t)write_idx) * K31_D,
+                       prefix_sum + (size_t)t * K31_D, K31_D * sizeof(float));
+            }
+        }
+        k31_attn_res_mix(blocks, prev_blocks, prefix_sum, lyr->sa_rn, lyr->sa_rp, mixed, T);
+        rms_norm_batch(mixed, lyr->in_ln, u, T, K31_D, 1e-5f);
+
+        if (lyr->kind == 2) k31_run_dsa_slotted(lid, &lyr->dsa, u, attn_proj, slots, pos, T);
+        else                k31_run_kda_slotted(lid, &lyr->kda, u, attn_proj, slots, pos, T);
+
+        if (is_write) memcpy(prefix_sum, attn_proj, (size_t)T * K31_D * sizeof(float));
+        else          for (int idx = 0; idx < T * K31_D; idx++) prefix_sum[idx] += attn_proj[idx];
+
+        k31_attn_res_mix(blocks, mlp_blocks, prefix_sum, lyr->mlp_rn, lyr->mlp_rp, mixed, T);
+        rms_norm_batch(mixed, lyr->post_ln, post, T, K31_D, 1e-5f);
+
+        if (lyr->kind == 0) {
+            float *dhid = (float *)malloc((size_t)T * K31_DENSE_INT * sizeof(float));
+            k31_matmul(&lyr->dense_w13, post, dhid, T, 2, 1);
+            k31_matmul(&lyr->dense_dn,  dhid, nxt_delta, T, 0, 1);
+            free(dhid);
+        } else {
+            k31_run_moe(&lyr->moe, &lyr->ex, post, nxt_delta, T);
+        }
+        float *sw = delta; delta = nxt_delta; nxt_delta = sw;
+        has_delta = 1;
+    }
+    if (has_delta) {
+        for (int idx = 0; idx < T * K31_D; idx++) prefix_sum[idx] += delta[idx];
+    }
+
+    if (n_out > 0 && out_rows && out_argmax) {
+        int final_blocks = (max_lid + 1 + K31_ATTN_RES_BLK - 1) / K31_ATTN_RES_BLK;
+        if (final_blocks > K31_MAX_BLOCKS) final_blocks = K31_MAX_BLOCKS;
+        float *g_blk  = (float *)malloc((size_t)n_out * K31_MAX_BLOCKS * K31_D * sizeof(float));
+        float *g_ps   = (float *)malloc((size_t)n_out * K31_D * sizeof(float));
+        float *g_agg  = (float *)malloc((size_t)n_out * K31_D * sizeof(float));
+        float *g_fin  = (float *)malloc((size_t)n_out * K31_D * sizeof(float));
+        float *logits = (float *)malloc((size_t)n_out * K31_VOCAB * sizeof(float));
+
+        for (int j = 0; j < n_out; j++) {
+            int rt = out_rows[j];
+            if (rt < 0) rt = 0;
+            if (rt >= T) rt = T - 1;
+            memcpy(g_blk + (size_t)j * K31_MAX_BLOCKS * K31_D,
+                   blocks + (size_t)rt * K31_MAX_BLOCKS * K31_D,
+                   (size_t)K31_MAX_BLOCKS * K31_D * sizeof(float));
+            memcpy(g_ps + (size_t)j * K31_D, prefix_sum + (size_t)rt * K31_D, K31_D * sizeof(float));
+        }
+        k31_attn_res_mix(g_blk, final_blocks, g_ps, g_k31.out_res_norm, g_k31.out_res_proj, g_agg, n_out);
+        rms_norm_batch(g_agg, g_k31.norm_w, g_fin, n_out, K31_D, 1e-5f);
+        k31_matmul(&g_k31.lm_mat, g_fin, logits, n_out, 0, 1);
+        for (int j = 0; j < n_out; j++) {
+            out_argmax[j] = k31_argmax_f32(logits + (size_t)j * K31_VOCAB, K31_VOCAB);
+        }
+        free(g_blk); free(g_ps); free(g_agg); free(g_fin); free(logits);
+    }
+
+    free(prefix_sum); free(delta); free(nxt_delta); free(blocks);
+    free(mixed); free(u); free(attn_proj); free(post);
+    if (out_step_ms) *out_step_ms = (omp_get_wtime() - t0) * 1000.0;
+    return 0;
+}
+
 

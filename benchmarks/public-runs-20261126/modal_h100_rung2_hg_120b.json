@@ -1,0 +1,186 @@
+{
+  "only": "full-nemotron",
+  "hardware": {
+    "provider": "Universal Local / Cloud",
+    "gpu_count": 1,
+    "total_vram_gib": 79.65,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA H100 80GB HBM3",
+        "total_mib": 81559,
+        "used_mib": 4,
+        "free_mib": 81089,
+        "compute_cap": "9.0"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "full_model_benchmark": {
+    "engine": "HG",
+    "model": "nemotron-3.5-super-vl",
+    "gpu_resident": true,
+    "bf16_equivalent_gib": 240.8,
+    "hg_disk_gib": 60.53,
+    "compression_vs_bf16_x": 3.98,
+    "fits_single_gpu_in_bf16": false,
+    "fits_single_gpu_in_hg4": true,
+    "init_wall_s": 62.48,
+    "vram_upload_warmup_s": 0.19,
+    "vram_pinned_gib": 62.49,
+    "vram_after_warmup": {
+      "provider": "Universal Local / Cloud",
+      "gpu_count": 1,
+      "total_vram_gib": 79.65,
+      "gpus": [
+        {
+          "index": 0,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA H100 80GB HBM3",
+          "total_mib": 81559,
+          "used_mib": 63985,
+          "free_mib": 17108,
+          "compute_cap": "9.0"
+        }
+      ],
+      "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+    },
+    "warm_pod_benchmark": {
+      "model": "nemotron-3.5-super-vl",
+      "gpu_resident": true,
+      "engine_mode": null,
+      "prompt_tokens": 36,
+      "completion_tokens": 48,
+      "prefill_ms": 111.34,
+      "decode_ms": 903.19,
+      "single_stream_decode_tok_s": 53.14,
+      "end_to_end_tok_s": 47.22,
+      "clubbed_4way_coalesced": 3,
+      "clubbed_4way_aggregate_tok_s": 172.37,
+      "sample_output": "LLM decoding is memory-bandwidth bound because each generated token requires loading the entire model's weights from memory, making the time to move data the bottleneck rather than raw compute. 4-bit Hadamard quantization helps by reducing the weight size"
+    },
+    "hg_multi_slot_clubbing": {
+      "engine": "HG (100% Model-Independent GPU Engine)",
+      "gpu_resident": true,
+      "isolation_proof_8_distinct_users": {
+        "exact_sequence_matches": "8/8",
+        "token_matches": "128/128",
+        "solo_8_wall_ms": 2868.45,
+        "clubbed_8_wall_ms": 1097.39,
+        "wall_speedup_x": 2.61,
+        "samples": [
+          {
+            "slot": 0,
+            "question": "What is 19 * 21? Reply with only the integer.",
+            "exact_match": true,
+            "output": "399<|im_end|> <think></think>399<|im_end|> </think>399"
+          },
+          {
+            "slot": 1,
+            "question": "Write a one-line Python function `cube(x)`.",
+            "exact_match": true,
+            "output": "```python cube = lambda x: x ** 3 ```<|im_end|>"
+          },
+          {
+            "slot": 2,
+            "question": "Name the capital city of France.",
+            "exact_match": true,
+            "output": "The capital city of France is Paris.<|im_end|>  \\boxed{Paris"
+          },
+          {
+            "slot": 3,
+            "question": "Write Euclid's `gcd(a, b)` in Python.",
+            "exact_match": true,
+            "output": "Here is the standard implementation of Euclid's algorithm in Python:  ```python"
+          }
+        ]
+      },
+      "multi_user_decode_scaling": {
+        "users_1": {
+          "n_users": 1,
+          "slot_stride": 32768,
+          "prefill_tokens_total": 27,
+          "prefill_ms": 85.466,
+          "prefill_tok_s": 315.91,
+          "decode_steps": 31,
+          "decode_step_tokens": 31,
+          "completion_tokens_total": 32,
+          "decode_ms": 590.886,
+          "decode_agg_tok_s": 52.46,
+          "e2e_gen_agg_tok_s": 47.31
+        },
+        "users_4": {
+          "n_users": 4,
+          "slot_stride": 8192,
+          "prefill_tokens_total": 93,
+          "prefill_ms": 251.473,
+          "prefill_tok_s": 369.82,
+          "decode_steps": 31,
+          "decode_step_tokens": 124,
+          "completion_tokens_total": 128,
+          "decode_ms": 872.903,
+          "decode_agg_tok_s": 142.05,
+          "e2e_gen_agg_tok_s": 113.84
+        },
+        "users_8": {
+          "n_users": 8,
+          "slot_stride": 4096,
+          "prefill_tokens_total": 176,
+          "prefill_ms": 461.7,
+          "prefill_tok_s": 381.2,
+          "decode_steps": 31,
+          "decode_step_tokens": 248,
+          "completion_tokens_total": 256,
+          "decode_ms": 1314.436,
+          "decode_agg_tok_s": 188.67,
+          "e2e_gen_agg_tok_s": 144.13
+        },
+        "users_16": {
+          "n_users": 16,
+          "slot_stride": 2048,
+          "prefill_tokens_total": 352,
+          "prefill_ms": 927.446,
+          "prefill_tok_s": 379.54,
+          "decode_steps": 31,
+          "decode_step_tokens": 496,
+          "completion_tokens_total": 512,
+          "decode_ms": 1777.155,
+          "decode_agg_tok_s": 279.1,
+          "e2e_gen_agg_tok_s": 189.31
+        }
+      },
+      "clubbed_input_scaling": {
+        "clubbed_input_64": {
+          "tokens": 64,
+          "users": 1,
+          "latency_ms": 185.75,
+          "throughput_tok_s": 344.55
+        },
+        "clubbed_input_256": {
+          "tokens": 256,
+          "users": 4,
+          "latency_ms": 670.84,
+          "throughput_tok_s": 381.61
+        },
+        "clubbed_input_512": {
+          "tokens": 512,
+          "users": 8,
+          "latency_ms": 1342.58,
+          "throughput_tok_s": 381.36
+        },
+        "clubbed_input_1024": {
+          "tokens": 1024,
+          "users": 16,
+          "latency_ms": 2692.73,
+          "throughput_tok_s": 380.28
+        }
+      }
+    },
+    "nemotron_2l_mtp_speculative": null
+  },
+  "modal_gpu_inventory": [
+    "0, NVIDIA H100 80GB HBM3, 81559 MiB, 9.0"
+  ],
+  "total_gpu_burst_seconds": 83.27
+}

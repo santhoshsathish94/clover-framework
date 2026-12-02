@@ -233,6 +233,8 @@ static struct {
     int isa_tier;
     int n_layers;
     int cache_len;
+    int max_slots;
+    void *gpu_ctx;
     char loaded_dir[512];
 
     uint8_t lut16_u8[16];
@@ -1626,9 +1628,119 @@ static void parse_gqa_layer_blob(const uint8_t *p, size_t off, c35_layer_t *lyr)
 
 C35_API void clover35b_hg4_cache_reset(void) {
     g_c35.cache_len = 0;
+    if (g_c35.gpu_ctx) {
+        hg_cuda_dispatch_engine_reset(g_c35.gpu_ctx);
+        return;
+    }
     for (int l = 0; l < g_c35.n_layers; l++) {
         if (g_c35.layers[l].gdn_state) memset(g_c35.layers[l].gdn_state, 0, 32 * 128 * 128 * sizeof(float));
         if (g_c35.layers[l].conv_hist) memset(g_c35.layers[l].conv_hist, 0, 3 * 8192 * sizeof(float));
+    }
+}
+
+C35_API int clover35b_hg4_is_gpu_resident(void) {
+    return g_c35.gpu_ctx != NULL ? 1 : 0;
+}
+
+static hg_mat_desc_t to_hg_mat_desc(const c35_mat_t *m) {
+    hg_mat_desc_t d;
+    d.R = m->R; d.K = m->K; d.bits = m->bits;
+    d.pre_diag = m->pre_diag; d.scales_fp16 = m->scales_fp16; d.tiles = m->tiles;
+    return d;
+}
+
+static void try_init_c35_gpu_mode(void) {
+    if (!g_c35.is_16r || g_c35.n_layers <= 0) return;
+    hg_model_desc_t desc;
+    memset(&desc, 0, sizeof(desc));
+    desc.n_layers     = g_c35.n_layers;
+    desc.max_seq      = C35_MAX_SEQ;
+    desc.max_slots    = 32;
+    desc.d_model      = C35_D;
+    desc.vocab_size   = C35_VOCAB;
+    desc.rms_eps      = 1e-6f;
+    desc.bf16_round   = 0;
+    desc.lut16_u8     = g_c35.lut16_u8;
+    desc.norm_w       = g_c35.norm_w;
+    desc.inv_freq     = g_c35.inv_freq;
+    desc.inv_freq_len = 32u;
+    desc.emb_mat      = to_hg_mat_desc(&g_c35.emb_mat);
+    desc.lm_mat       = to_hg_mat_desc(&g_c35.lm_mat);
+    desc.layers       = (hg_layer_desc_t *)calloc((size_t)g_c35.n_layers, sizeof(hg_layer_desc_t));
+    if (!desc.layers) return;
+
+    for (int l = 0; l < g_c35.n_layers; l++) {
+        const c35_layer_t *SL = &g_c35.layers[l];
+        hg_layer_desc_t *DL = &desc.layers[l];
+        DL->in_ln    = SL->in_ln;
+        DL->post_ln  = SL->post_ln;
+        DL->ffn_kind = HG_FFN_MOE;
+        if (SL->kind == 0) {
+            DL->seq_kind      = HG_SEQ_GDN;
+            DL->conv_channels = SL->qkv.R;
+            DL->conv_taps     = 4u;
+            DL->n_v_heads     = 32u;
+            DL->n_k_heads     = 16u;
+            DL->qkv_dim       = SL->qkv.R;
+            DL->z_dim         = SL->z.R;
+            DL->conv_w        = SL->conv_w;
+            DL->a_w           = SL->a_w;
+            DL->b_w           = SL->b_w;
+            DL->neg_exp_A     = SL->neg_exp_A;
+            DL->dt_bias       = SL->dt_bias;
+            DL->sub_norm      = SL->gdn_norm;
+            DL->qkv           = to_hg_mat_desc(&SL->qkv);
+            DL->z             = to_hg_mat_desc(&SL->z);
+            DL->seq_out       = to_hg_mat_desc(&SL->out);
+        } else {
+            DL->seq_kind      = HG_SEQ_GQA;
+            DL->n_heads       = 16u;
+            DL->n_kv_heads    = 2u;
+            DL->head_dim      = 256u;
+            DL->rot_dim       = 64u;
+            DL->has_attn_gate = 1;
+            DL->attn_scale    = 1.0f / 16.0f;
+            DL->qn            = SL->qn;
+            DL->kn            = SL->kn;
+            DL->q             = to_hg_mat_desc(&SL->q);
+            DL->k             = to_hg_mat_desc(&SL->k);
+            DL->v             = to_hg_mat_desc(&SL->v);
+            DL->o             = to_hg_mat_desc(&SL->o);
+        }
+        DL->n_experts_routed = SL->moe.k_cached;
+        DL->n_experts_stored = SL->ex.k_exp;
+        DL->top_k            = C35_TOP_K;
+        DL->moe_in_dim       = C35_D;
+        DL->moe_ffn_dim      = C35_MOE_INT;
+        DL->shared_ffn_dim   = C35_MOE_INT;
+        DL->exp_stride       = SL->ex.exp_stride;
+        DL->up_tiles_off     = 32768u;
+        DL->dn_blob_off      = 1081344u;
+        DL->router_mode      = 0;
+        DL->up_act_mode      = 1;
+        DL->sh_act_mode      = 1;
+        DL->bf16_round       = 0;
+        DL->has_latent_proj  = 0;
+        DL->routed_scale     = 1.0f;
+        DL->gate_w           = SL->moe.gate_w;
+        DL->sh_g             = SL->moe.sh_g;
+        DL->pre_diag_up      = SL->ex.pre_diag_up;
+        DL->exp_base         = SL->ex.exp_base;
+        DL->sh_up            = to_hg_mat_desc(&SL->moe.sh_w13);
+        DL->sh_dn            = to_hg_mat_desc(&SL->moe.sh_dn);
+    }
+
+    void *ctx = hg_cuda_dispatch_engine_init(&desc);
+    free(desc.layers);
+    if (ctx != NULL) {
+        g_c35.gpu_ctx   = ctx;
+        g_c35.max_slots = 32;
+        for (int l = 0; l < g_c35.n_layers; l++) {
+            free(g_c35.layers[l].gdn_state);    g_c35.layers[l].gdn_state = NULL;
+            free(g_c35.layers[l].conv_hist);    g_c35.layers[l].conv_hist = NULL;
+            free(g_c35.layers[l].k_cache_bf16); g_c35.layers[l].k_cache_bf16 = NULL;
+            free(g_c35.layers[l].v_cache_bf16); g_c35.layers[l].v_cache_bf16 = NULL;
+        }
     }
 }
 
@@ -1669,6 +1781,10 @@ static void c35_pin_hot_experts_from_constants(const char *hg4_dir) {
 C35_API int clover35b_hg4_init(const char *hg4_dir) {
     if (g_c35.ready && strcmp(g_c35.loaded_dir, hg4_dir) == 0) return 0;
     if (g_c35.ready) {
+        if (g_c35.gpu_ctx) {
+            hg_cuda_dispatch_engine_free(g_c35.gpu_ctx);
+            g_c35.gpu_ctx = NULL;
+        }
         c35_mmap_close(&g_c35.emb_mf);
         c35_mmap_close(&g_c35.lm_mf);
         for (int l = 0; l < g_c35.n_layers; l++) {
@@ -1760,6 +1876,7 @@ C35_API int clover35b_hg4_init(const char *hg4_dir) {
 #ifndef _WIN32
     if (g_c35.is_16r) c35_pin_hot_experts_from_constants(hg4_dir);
 #endif
+    try_init_c35_gpu_mode();
     snprintf(g_c35.loaded_dir, sizeof(g_c35.loaded_dir), "%s", hg4_dir);
     g_c35.cache_len = 0;
     g_c35.ready = 1;
@@ -1792,6 +1909,31 @@ C35_API int clover35b_hg4_cache_feed(
     const int *token_ids, int n_tokens, float *out_last_hidden, float *out_last_logits
 ) {
     if (!g_c35.ready || n_tokens <= 0 || g_c35.cache_len + n_tokens > C35_MAX_SEQ) return -1;
+    if (g_c35.gpu_ctx != NULL) {
+        int s_slots[256], s_pos[256];
+        int *slots = (n_tokens <= 256) ? s_slots : (int *)malloc((size_t)n_tokens * sizeof(int));
+        int *pos   = (n_tokens <= 256) ? s_pos   : (int *)malloc((size_t)n_tokens * sizeof(int));
+        if (!slots || !pos) {
+            if (slots != s_slots) free(slots);
+            if (pos != s_pos) free(pos);
+            return -1;
+        }
+        for (int t = 0; t < n_tokens; t++) {
+            slots[t] = 0;
+            pos[t]   = g_c35.cache_len + t;
+        }
+        int out_r = n_tokens - 1;
+        int n_out = (out_last_hidden || out_last_logits) ? 1 : 0;
+        int ok = hg_cuda_dispatch_engine_step_slotted(
+            g_c35.gpu_ctx, token_ids, slots, pos, n_tokens, C35_MAX_SEQ,
+            n_out ? &out_r : NULL, n_out, NULL, out_last_hidden, out_last_logits
+        );
+        if (slots != s_slots) free(slots);
+        if (pos != s_pos) free(pos);
+        if (!ok) return -2;
+        g_c35.cache_len += n_tokens;
+        return g_c35.cache_len;
+    }
     float h_last[C35_D];
     int done = 0;
     while (done < n_tokens) {
@@ -1887,10 +2029,70 @@ C35_API int clover35b_hg4_lm_head_top1(const float *h_last_2048, float *out_logi
 }
 
 C35_API int clover35b_hg4_cache_feed_argmax(const int *token_ids, int n_tokens, int *out_best_tok) {
-    if (!out_best_tok) return -1;
+    if (!g_c35.ready || !token_ids || n_tokens <= 0 || !out_best_tok) return -1;
+    if (g_c35.cache_len + n_tokens > C35_MAX_SEQ) return -1;
+    if (g_c35.gpu_ctx != NULL) {
+        if (n_tokens == 1) {
+            int s0 = 0, p0 = g_c35.cache_len, r0 = 0, best = 0;
+            if (!hg_cuda_dispatch_engine_step_slotted(
+                    g_c35.gpu_ctx, token_ids, &s0, &p0, 1, C35_MAX_SEQ, &r0, 1, &best, NULL, NULL)) {
+                return -2;
+            }
+            *out_best_tok = best;
+            g_c35.cache_len += 1;
+            return g_c35.cache_len;
+        }
+        int s_slots[256], s_pos[256];
+        int *slots = (n_tokens <= 256) ? s_slots : (int *)malloc((size_t)n_tokens * sizeof(int));
+        int *pos   = (n_tokens <= 256) ? s_pos   : (int *)malloc((size_t)n_tokens * sizeof(int));
+        if (!slots || !pos) {
+            if (slots != s_slots) free(slots);
+            if (pos != s_pos) free(pos);
+            return -1;
+        }
+        for (int t = 0; t < n_tokens; t++) {
+            slots[t] = 0;
+            pos[t]   = g_c35.cache_len + t;
+        }
+        int out_r = n_tokens - 1, best = 0;
+        int ok = hg_cuda_dispatch_engine_step_slotted(
+            g_c35.gpu_ctx, token_ids, slots, pos, n_tokens, C35_MAX_SEQ, &out_r, 1, &best, NULL, NULL
+        );
+        if (slots != s_slots) free(slots);
+        if (pos != s_pos) free(pos);
+        if (!ok) return -2;
+        *out_best_tok = best;
+        g_c35.cache_len += n_tokens;
+        return g_c35.cache_len;
+    }
     float h_last[C35_D];
     int rc = clover35b_hg4_cache_feed(token_ids, n_tokens, h_last, NULL);
     if (rc < 0) return rc;
     *out_best_tok = clover35b_hg4_lm_head_top1(h_last, NULL);
     return rc;
+}
+
+C35_API int clover35b_hg4_multi_slot_step(
+    const int *h_ids, const int *h_slots, const int *h_pos, int T, int slot_stride,
+    const int *h_out_rows, int n_out, int *h_out_argmax, float *h_out_logits
+) {
+    if (!g_c35.ready || !h_ids || !h_slots || !h_pos || T <= 0 || slot_stride <= 0) return -1;
+    if (n_out < 0 || (n_out > 0 && !h_out_rows)) return -1;
+    if (!g_c35.gpu_ctx) return -4;
+
+    for (int t = 0; t < T; t++) {
+        if (h_slots[t] < 0 || h_slots[t] >= g_c35.max_slots || h_pos[t] < 0 || h_pos[t] >= slot_stride) return -3;
+        int64_t kv_row = (int64_t)h_slots[t] * (int64_t)slot_stride + (int64_t)h_pos[t];
+        if (kv_row < 0 || kv_row >= (int64_t)C35_MAX_SEQ) return -3;
+    }
+    for (int u = 0; u < n_out; u++) {
+        if (h_out_rows[u] < 0 || h_out_rows[u] >= T) return -3;
+    }
+    g_c35.cache_len = 0;
+    if (!hg_cuda_dispatch_engine_step_slotted(
+            g_c35.gpu_ctx, h_ids, h_slots, h_pos, T, slot_stride,
+            h_out_rows, n_out, h_out_argmax, NULL, h_out_logits)) {
+        return -2;
+    }
+    return n_out;
 }
