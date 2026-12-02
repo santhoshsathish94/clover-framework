@@ -643,7 +643,7 @@ def build_act_tool_specs() -> list[ToolSpec]:
     return [
         ToolSpec(
             name="exact_bigint_math_0b",
-            description="Compute exact arbitrary-precision integer add, sub, mul, div, mod, pow, modpow, factorial, gcd, lcm, and BBP hexadecimal digits of pi.",
+            description="Compute exact arbitrary-precision integer add, sub, mul, div, mod, pow, modpow, factorial, gcd, lcm, and BBP hexadecimal digits of pi. Pass exact numbers or ⟦lit:...⟧ handles directly as string arguments a and b.",
             input_schema={
                 "required": ["op", "a"],
                 "properties": {

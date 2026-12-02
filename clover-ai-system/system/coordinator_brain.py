@@ -200,10 +200,29 @@ def make_http_hg_brain_callable(
             {"role": "user", "content": req.encoded_goal},
         ]
         for idx, obs in enumerate(req.tool_observations):
+            call_id = f"call_{idx}"
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": call_id,
+                            "type": "function",
+                            "function": {
+                                "name": obs["tool"],
+                                "arguments": json.dumps(
+                                    obs.get("arguments", {}), ensure_ascii=False
+                                ),
+                            },
+                        }
+                    ],
+                }
+            )
             messages.append(
                 {
                     "role": "tool",
-                    "tool_call_id": f"call_{idx}",
+                    "tool_call_id": call_id,
                     "name": obs["tool"],
                     "content": json.dumps(obs["output"], ensure_ascii=False, default=str),
                 }
@@ -225,7 +244,9 @@ def make_http_hg_brain_callable(
             "messages": messages,
             "temperature": 0.0,
         }
-        if openai_tools:
+        # Expose tools on initial call or repair cycles; omit on synthesis turn after clean observations
+        # so grammar-constrained HG servers synthesize the final grounded answer instead of looping.
+        if openai_tools and (not req.tool_observations or req.prior_verification_errors):
             payload_dict["tools"] = openai_tools
 
         body = json.dumps(payload_dict, ensure_ascii=False).encode("utf-8")
@@ -534,7 +555,9 @@ class CloverCoordinatorBrain:
                 else:
                     components_used.add(tc.name)
                     invoked_tools.add(tc.name)
-                    observations.append({"tool": tc.name, "output": inv["output"]})
+                    observations.append(
+                        {"tool": tc.name, "arguments": tc.arguments, "output": inv["output"]}
+                    )
                     if inv.get("grounds_factual_claims", True):
                         # Only admit output numbers/quotes that were NOT purely echoed from model-invented args
                         arg_leaves: list[str] = []

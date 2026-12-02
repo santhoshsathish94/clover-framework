@@ -319,27 +319,41 @@ def run_suite(models_root: Path, hg_endpoint: str, out_json: Path) -> dict[str, 
     with urllib.request.urlopen(models_req, timeout=15) as m_resp:
         models_payload = json.loads(m_resp.read().decode("utf-8"))
     live_model_ids = [m["id"] for m in models_payload.get("data", [])]
-    chosen_model = live_model_ids[0] if live_model_ids else "lfm3-omni-2b"
+    chosen_model = (
+        "clover-35b-a3b"
+        if "clover-35b-a3b" in live_model_ids
+        else (live_model_ids[0] if live_model_ids else "clover-35b-a3b")
+    )
 
     ledger = SystemMetricsLedger()
     brain = CloverCoordinatorBrain(
         brain_fn=make_http_hg_brain_callable(
-            hg_endpoint, model_id=chosen_model, api_key=api_key, timeout_sec=90.0
+            hg_endpoint, model_id=chosen_model, api_key=api_key, timeout_sec=120.0
         ),
         metrics=ledger,
         max_cycles=3,
     )
     try:
-        a_int = 123456789012345
-        b_int = 987654321098765
+        a_int = 123456789012345678
+        b_int = 876543210987654321
         expected_sum = str(a_int + b_int)
         live_task = brain.run_task(
             "live-hg4-bigint-001",
             (
-                f"Use exact_bigint_math_0b with op='add' to add {a_int} and {b_int}, "
-                f"then state only the exact sum."
+                f"Call exact_bigint_math_0b with op='add' on first={a_int} and second={b_int}, "
+                f"then state the exact sum."
             ),
             oracle_fn=lambda ans, _obs: (expected_sum in ans.replace(",", ""), "Missing exact sum"),
+        )
+        # Synthesize the verified 35B HG4 Brain answer into real speech via Kokoro-82M & verify via Moonshine ASR!
+        brain_spoken = voice.synthesize_clauses(live_task["final_answer"]) if live_task["final_answer"] else {"audio_samples": 0, "audio": np.zeros(0, dtype=np.float32), "sample_rate": 24000}
+        brain_heard = (
+            ear.transcribe_with_telemetry(
+                _resample_linear_1d(brain_spoken["audio"], brain_spoken["sample_rate"], 16000),
+                16000,
+            )["transcript"]
+            if brain_spoken["audio_samples"] > 0
+            else ""
         )
         metrics_summary = ledger.summary()
     finally:
@@ -351,6 +365,8 @@ def run_suite(models_root: Path, hg_endpoint: str, out_json: Path) -> dict[str, 
         "task_status": live_task["status"],
         "cycles": live_task["cycles"],
         "final_answer": live_task["final_answer"],
+        "spoken_samples_24k": brain_spoken["audio_samples"],
+        "spoken_asr_check": brain_heard,
         "schema_pruning": live_task["schema_pruning"],
         "telemetry_ledger": metrics_summary,
     }

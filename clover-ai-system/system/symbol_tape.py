@@ -56,7 +56,8 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 
-HANDLE_RE = re.compile(r"⟦(lit|box):(?:([0-9a-f]{6,16}):)?(\d+)⟧")
+HANDLE_RE = re.compile(r"⟦(lit|box):(?:([a-z0-9]{4,16}):)?(\d+)⟧")
+_ALPHA_NONCE_ALPHABET = "abcdefghijklmnopqrstuvwxyz"
 
 _SCALE_FACTORS: dict[str, Decimal] = {
     "thousand": Decimal("1000"),
@@ -123,7 +124,12 @@ class ExactSymbolTape:
     """Out-of-band deterministic symbol tape (`0B` parameters)."""
 
     def __init__(self, *, scoped_nonce: bool = False, nonce: str = "") -> None:
-        self._nonce: str = nonce or (secrets.token_hex(4) if scoped_nonce else "")
+        # Pure-alpha [a-z]{8} nonce (~41.6 bits entropy) avoids BPE digit-splitting in math prompts
+        self._nonce: str = nonce or (
+            "".join(secrets.choice(_ALPHA_NONCE_ALPHABET) for _ in range(8))
+            if scoped_nonce
+            else ""
+        )
         self._entries: dict[str, TapeEntry] = {}
         self._reverse_lit: dict[str, str] = {}
         self._next_lit: int = 0
