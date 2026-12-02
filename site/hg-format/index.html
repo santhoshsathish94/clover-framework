@@ -481,9 +481,9 @@
       <div class="wrap">
         <span id="myth-2-gpu"></span><span id="myth-2-capacity"></span><span id="myth-3-machines"></span>
         <h2>2. Memory &mdash; &ldquo;AI needs larger memory.&rdquo;</h2>
-        <p><strong>No &mdash; whether RAM or VRAM, more memory adds zero additional tokens once a model fits, and one large single-slot memory gives no speed gain compared to smaller individual ones.</strong></p>
-        <p>If your books already fit on one shelf, buying an empty warehouse next door does not help you read a single page faster. And putting everyone behind one wide shelf with a single narrow door still forces a single line.</p>
-        <p><strong>Open smaller individual shelves side by side &mdash; each with its own door &mdash; and everyone walks through in parallel.</strong> Expanding server RAM <code>2 &rarr; 128 GB</code> added <code>+0.0 tok/s</code> (and 4 small 32 GB nodes beat one 128 GB box <code>4.1&times;</code>), just as eight smaller 24 GB GPUs beat larger enterprise memory at lower cost.</p>
+        <p><strong>No &mdash; whether RAM or VRAM, more memory adds zero additional tokens once a model fits, and one large single-slot memory loses to smaller individual ones working together.</strong></p>
+        <p>Once your cargo already fits in the warehouse, building empty extra storage next door moves nothing faster. And buying the biggest, fastest single truck still carries only one load down one lane at a time.</p>
+        <p><strong>A fleet of smaller, slower trucks driving down their own lanes at the same time moves far more cargo than one giant truck ever can.</strong> Expanding server RAM <code>2 &rarr; 128 GB</code> added <code>+0.0 tok/s</code> (while 4 small 32 GB nodes beat one 128 GB box <code>4.1&times;</code>), and eight smaller 24 GB GPUs move far more tokens per second than larger enterprise memory at lower cost.</p>
 
         <div class="vs-grid">
           <div class="vs-old">
