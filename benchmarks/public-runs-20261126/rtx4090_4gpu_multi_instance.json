@@ -1,0 +1,35 @@
+{
+  "lfm3_omni_2b_1x_rtx4090_decode_tok_s": 201.32,
+  "qwen3_0_6b_4x_rtx4090_instances": {
+    "4x_solo_decode_tok_s": 1643.71,
+    "4x_64u_256users_decode_tok_s": 30841.59,
+    "per_gpu_solo": [
+      422.81,
+      400.71,
+      409.67,
+      410.52
+    ],
+    "per_gpu_64u": [
+      7656.49,
+      7650.42,
+      7798.76,
+      7735.92
+    ]
+  },
+  "qwen3_5_35b_4x_rtx4090_instances": {
+    "4x_solo_decode_tok_s": 620.79,
+    "4x_32u_128users_decode_tok_s": 5462.16,
+    "per_gpu_solo": [
+      153.39,
+      155.81,
+      154.02,
+      157.57
+    ],
+    "per_gpu_32u": [
+      1360.48,
+      1330.69,
+      1396.81,
+      1374.18
+    ]
+  }
+}

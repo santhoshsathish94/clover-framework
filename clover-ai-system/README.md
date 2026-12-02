@@ -26,32 +26,15 @@ Instead of forcing every request through heavyweight post-inference neural layer
 
 ---
 
-## 2. Flexible Model & Server Setup (`1` Model or Full System)
+## 2. Official `BF16` vs. Clover `HG` Speed & Server Requirements (`src/tools/hg.py`)
 
-In **Settings → Model → Clover System Setup** (or on first launch via *Choose models / Use server*), users can deploy **1 model**, a **custom subset**, or the **complete Clover AI System** across their own device and any GPU servers they provide (`GET /api/clover/setup/catalog`, `POST /api/clover/setup/plan`, `POST /api/clover/setup/apply`):
+Deploy **1 model**, a **custom subset**, or the **complete Clover AI System** via `python src/tools/hg.py serve <model> --port 8000` (`100.0%` exact multi-user isolation `clubbed[u] == solo[u]`):
 
-| Model / Specialist | `HG4` Footprint | Minimum Required Hardware / Servers | Measured Single-User Speed (`batch = 1`, Provenance) |
-| :--- | :--- | :--- | :--- |
-| **`0B` Computed Pack** | `0 MiB` | Any phone, laptop, or CPU machine (`0` GPUs) | **`0.02–105 ms`** exact on CPU (`0` GPUs) |
-| **`LFM3-Omni-2B`** (`HG4-16R`, `87/87` exact) | `0.83 GiB` (`853.9 MiB`) | Any phone, laptop, CPU, or `1×` GPU | **`240.2 decode tok/s`** (`1× 4090`) · `35.7` e2e `3090` · `50.3` CPU |
-| **`Chronos-Bolt 0.2B`** (`HG4-16R`) | `0.10 GiB` (`102 MiB`) | Any phone, laptop, CPU, or `1×` GPU | **`187.1–191.5 steps/s`** `p50–max` (`151.9` mean, `0.80 s` on `1× 3090`) · `<110 ms` `0B` CPU |
-| **`V-JEPA 2.1`** (`HG4-16R`) | `0.51 GiB` | Any laptop, CPU, or `1×` GPU | `64-frame` ViT-g `1408-d` rollout verified on `1× 3090` |
-| **`Boltz-2`** (`HG4-16R` 3D folding) | `0.52 GiB` (`529.6 MiB`; `~14 GiB` resident) | `1×` GPU server `>= 16 GB` VRAM (`1× RTX 3090`) | **`39.6–40.6 s`/complex** on `1× 3090` (`pLDDT 0.908 & 0.926`; *skipped on CPU*) |
-| **`Goedel-Prover-V2-32B`** (`HG4-16R`) | `15.8 GiB` (`21.6 GiB` @ 16k KV) | `1×` GPU server `>= 24 GB` VRAM (`1× RTX 3090`) | Fits `1× 24 GB 3090` in VRAM *(skipped on CPU: `0.93 tok/s` on `k3`)* |
-| **`Clover-35B-A3B` Coordinator** (`HG4-16R-OP`) | `17.2 GiB` (`17.4 GiB` w/ LoRA) | `1×` GPU server `>= 24 GB` VRAM (`1× RTX 3090`) | **`168.4 tok/s`** (`1× 4090` JSON) · `20.8–22.9` e2e `3090` JSON (`58.5` CLI*) |
-| **`Nemotron 3.5 Super VL`** (`120B-A12B` `HG4-16R-OP`) | `58.2 GiB` (`4 × 14.6 GiB`) | `4× 24 GB RTX 3090` server or `1× 80 GB` GPU (`>= 72 GB` VRAM) | **`71.3 T=1 / 172.2 MTP`** (`4× 4090` JSON) · `13.4–14.5` e2e `3090` JSON (`38.4` CLI*) |
-| **`Kimi K3.1 Pro`** (`2.8T MoE` `K31H` two-tier `HG4+HG2`) | `741 GB` (`~780 GB` resident) | Same-rack GPU cluster `>= 780 GB` VRAM (`5× 8-GPU 3090` or `2× 8×80 GB`) | **`7.89 tok/s`** (`8× 4090` 3-tier + `288.4 tok/s DSpark` JSON; `~6` `3090` CLI*) |
-
-### Model-Independent `HG` Engine (`src/tools/hg.py`) — Verified Datacenter Rungs & Pending Tests
-
-Run any Hugging Face `safetensors` model or pre-converted `.hg4` checkpoint through the unified **`HG`** engine (`python src/tools/hg.py serve <model> --port 8000` or `python src/tools/hg.py port <model>`):
-
-- **Verified Live (`100.0%` exact multi-user isolation `clubbed[u] == solo[u]`, 100% pure 4-bit `HG4`):**
-  - **`Qwen3-0.6B` (`1× L40S`):** `351.26 tok/s` solo (`CUDA Graph`) → **`8,420.37 tok/s`** (`64` users) + **`21,460.6 tok/s`** (`2K`) / **`21,112.2 tok/s`** (`32K`) clubbed prefill (`320/320` exact; [`modal_l40s_rung0_uhg_clubbing.json`](../benchmarks/public-runs-20261126/modal_l40s_rung0_uhg_clubbing.json)).
-  - **`Qwen3.5-35B-A3B` (`1× L40S 48GB`, `20.67 GiB` VRAM — 2× fewer GPUs than `BF16`):** **`126.90 tok/s`** solo → **`1,041.51 tok/s`** (`32` users) + **`2,117.21 tok/s`** clubbed prefill (`128/128` exact; [`modal_l40s_rung1_hg_35b.json`](../benchmarks/public-runs-20261126/modal_l40s_rung1_hg_35b.json)).
-  - **`Nemotron-3-Super-120B` (`1× H100 80GB`, `62.49 GiB` VRAM — 4× fewer GPUs than `BF16`):** **`53.14 tok/s`** solo (`2.71×` faster than NVIDIA's `4× A100` `19.6 tok/s` = `10.8×` b=1 tok/s/GPU) → **`279.10 tok/s`** (`16` users = `5.25×` vs `HG` b=1, `128/128` exact; [`modal_h100_rung2_hg_120b.json`](../benchmarks/public-runs-20261126/modal_h100_rung2_hg_120b.json)).
-- **Code-Complete & Staged, Pending Live Execution:**
-  - **`Kimi K3.1 Pro 2.8T` (`100%` Pure 4-Bit `HG4`, `1,356.8 GiB` disk weights, zero 2-bit):** All `92/92` pure-`HG4` expert layers (`896/896` experts/layer) are packed & preflight-verified, with `EP=8` all-8-GPU sharding, GPU-resident `KDA`/router, and 8-thread parallel loading ready for **`8× B200` (`1,432.5 GiB` total VRAM, `~48–55 GiB` net free after runtime state)**, alongside **AMD Instinct `MI300X` ROCm** (`1× MI300X 192 GB` → `8× MI300X 1,536 GB`) cross-vendor verification ([`gpu-roofline-and-multiuser-clubbing-2026-12-02.md`](../docs/runtime-context/gpu-roofline-and-multiuser-clubbing-2026-12-02.md)).
+- **`Qwen3-0.6B` (`1.5 GB BF16 → 0.39 GB HG`):** Official `BF16` on `1× L40S` (`$1.95/hr`) → `~110 tok/s`. Clover `HG`: `1× L40S` → **`351 tok/s`** (`8,420` clubbed) · **`8× RTX 3090` (`$2.82/hr`) → `2,499 tok/s` (`8` streams · `27,598` clubbed)** · **`2× 4×4090` (`$3.84/hr`) → `3,252 tok/s` (`8` streams · `60,939` clubbed)**.
+- **`Qwen3.5-35B` (`70.4 GiB BF16 → 17.5 GiB HG`, fits `1× 24 GB` GPU):** Official `BF16` needs `2× L40S` (`$3.90/hr`) → `~100 tok/s`. Clover `HG`: `1× L40S` (`-50%` cost) → **`127 tok/s`** (`1,042` clubbed) · **`8× RTX 3090` (`$2.82/hr`, `-28%` cost) → `895 tok/s` (`8` streams · `4,366` clubbed)** · **`2× 4×4090` (`$3.84/hr`) → `1,226 tok/s` (`8` streams · `10,288` clubbed)**.
+- **`Nemotron-120B` (`240.8 GiB BF16 → 60.5 GiB HG`, fits `1× H100` or `4× 24 GB` GPUs):** Official `BF16` needs `4× A100-80GB` (`~$10/hr`) → `19.6 tok/s`. Clover `HG`: `1× H100` (`-60%` cost) → **`53.1 tok/s`** (`279` clubbed) · **`8× RTX 3090` (`$2.82/hr`, `-72%` cost) → `82 tok/s` (`2` streams · `269` clubbed)** · **`2× 4×4090` (`$3.84/hr`, `-62%` cost) → `130 tok/s` (`2` streams · `623` clubbed)**.
+- **`Kimi K3.1 2.8T` (`1,393 GiB` Upstream → `1,357 GiB` Pure 4-Bit `HG` / `753 GiB K31H`):** Official upstream requires `16× H200` (2 servers). All 92 layers of pure 4-bit `HG` are packed and byte-verified — *live `HG` engine speed numbers are pending server availability on `8× B200` and `8× MI300X`* ([`gpu-roofline-and-multiuser-clubbing-2026-12-02.md`](../docs/runtime-context/gpu-roofline-and-multiuser-clubbing-2026-12-02.md)).
+- **Specialized Petals & `0B` Libraries:** `Goedel-Prover-32B` (`15.8 GiB` on `1× 3090`, `66.7%` Lean 4 MiniF2F), `Boltz-2` (`0.52 GiB`), `Chronos-Bolt` (`0.10 GiB`), `LFM3-2B` (`0.83 GiB`, `159–201 tok/s`), and `0B` libraries (`10/10` exact math in `<1 ms`).
 
 ---
 

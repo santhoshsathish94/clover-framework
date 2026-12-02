@@ -1,0 +1,150 @@
+{
+  "cluster": "2x (4x NVIDIA GeForce RTX 4090) = 8x RTX 4090 across 2 Vast.ai Servers (191.9 GiB VRAM, 8.06 TB/s aggregate)",
+  "simultaneous_wall_seconds": 196.65,
+  "nodes": {
+    "boxA_106.185.159.136": {
+      "elapsed_s": 22.64,
+      "qwen3_0_6b_4gpu": {
+        "solo_sum": 1629.68,
+        "club64_sum": 30829.64,
+        "per_gpu": [
+          [
+            0,
+            408.92,
+            7654.64,
+            true
+          ],
+          [
+            1,
+            401.02,
+            7613.02,
+            true
+          ],
+          [
+            2,
+            409.68,
+            7859.52,
+            true
+          ],
+          [
+            3,
+            410.06,
+            7702.46,
+            true
+          ]
+        ]
+      },
+      "qwen3_5_35b_4gpu": {
+        "solo_sum": 622.82,
+        "club32_sum": 5474.1,
+        "per_gpu": [
+          [
+            0,
+            155.82,
+            1364.1,
+            true
+          ],
+          [
+            1,
+            153.48,
+            1337.1,
+            true
+          ],
+          [
+            2,
+            157.88,
+            1396.92,
+            true
+          ],
+          [
+            3,
+            155.64,
+            1375.98,
+            true
+          ]
+        ]
+      },
+      "nemotron_120b_4gpu": {
+        "solo": 66.78,
+        "club16": 320.22,
+        "gpu_resident": true
+      }
+    },
+    "boxB_114.16.196.0": {
+      "elapsed_s": 196.65,
+      "qwen3_0_6b_4gpu": {
+        "solo_sum": 1622.65,
+        "club64_sum": 30109.78,
+        "per_gpu": [
+          [
+            0,
+            403.36,
+            7587.19,
+            true
+          ],
+          [
+            1,
+            414.75,
+            7658.75,
+            true
+          ],
+          [
+            2,
+            400.75,
+            7392.44,
+            true
+          ],
+          [
+            3,
+            403.79,
+            7471.4,
+            true
+          ]
+        ]
+      },
+      "qwen3_5_35b_4gpu": {
+        "solo_sum": 603.67,
+        "club32_sum": 4813.79,
+        "per_gpu": [
+          [
+            0,
+            147.56,
+            1216.41,
+            true
+          ],
+          [
+            1,
+            155.35,
+            1196.02,
+            true
+          ],
+          [
+            2,
+            147.21,
+            1223.6,
+            true
+          ],
+          [
+            3,
+            153.55,
+            1177.76,
+            true
+          ]
+        ]
+      },
+      "nemotron_120b_4gpu": {
+        "solo": 63.37,
+        "club16": 303.11,
+        "gpu_resident": true
+      }
+    }
+  },
+  "combined_8x_rtx4090_totals": {
+    "qwen3_0_6b_8_solo_streams_tok_s": 3252.33,
+    "qwen3_0_6b_512_clubbed_users_tok_s": 60939.42,
+    "qwen3_5_35b_8_solo_streams_tok_s": 1226.49,
+    "qwen3_5_35b_256_clubbed_users_tok_s": 10287.89,
+    "nemotron_120b_2_solo_streams_tok_s": 130.15,
+    "nemotron_120b_32_clubbed_users_tok_s": 623.33
+  }
+}
