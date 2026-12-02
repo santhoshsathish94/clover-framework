@@ -5195,16 +5195,14 @@ extern "C" int hg_engine_gpu_step_slotted(
                 cudaStream_t st = g_st[dev];
                 memcpy(C->h_step_pin, sub_rows, (size_t)cnt * sizeof(int));
                 cudaMemcpyAsync(C->d_step_meta, C->h_step_pin, (size_t)cnt * sizeof(int), cudaMemcpyHostToDevice, st);
-                k_uhg_gather_rmsnorm<<<cnt, 256, 0, st>>>(C->d_x, C->d_step_meta, C->d_final_norm, C->d_u, (int)C->d_model, C->rms_eps, 0);
-                if (C->bf16_round) {
-                    int tot_h = cnt * (int)C->d_model;
-                    k_hg_bf16_round_f32<<<(tot_h + 255) / 256, 256, 0, st>>>(C->d_u, tot_h);
-                }
+                k_hg_gather_rmsnorm_generic<<<cnt, 256, 0, st>>>(
+                    C->d_x, C->d_step_meta, C->d_norm_w, C->d_u, (int)C->d_model, C->rms_eps, C->bf16_round
+                );
                 if (sub_hd) {
                     cudaMemcpyAsync(sub_hd, C->d_u, (size_t)cnt * C->d_model * sizeof(float), cudaMemcpyDeviceToHost, st);
                 }
                 if (sub_arg || sub_lg) {
-                    hg_dev_linear(C, &C->lm_head, C->d_u, C->d_logits, cnt, 0, st);
+                    hg_dev_matmul(C, &C->lm_mat, C->d_u, C->d_logits, cnt, C->bf16_round ? 4 : 0, st);
                     if (sub_arg) {
                         k_argmax_f32_batched<<<cnt, 256, 0, st>>>(C->d_logits, (int)C->vocab_size, C->d_argmax);
                         cudaMemcpyAsync(C->h_argmax_pin, C->d_argmax, (size_t)cnt * sizeof(int), cudaMemcpyDeviceToHost, st);
