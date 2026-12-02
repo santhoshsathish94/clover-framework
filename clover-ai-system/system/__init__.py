@@ -20,6 +20,19 @@ from .fail_closed_loader import (
     validate_converter_gate,
     verify_non_degenerate_weights,
 )
+from .sense_hear_speak import (
+    BargeInTurnController,
+    EarConverterAdapter,
+    SpeechSpan,
+    VoiceConverterAdapter,
+    build_hear_speak_tool_specs,
+    compute_log_mel_spectrogram_0b,
+    extract_neutral_prosody_telemetry_0b,
+    normalize_tts_text_0b,
+    read_wav_pcm_0b,
+    segment_vad_speech_0b,
+    write_wav_pcm16_0b,
+)
 from .sense_see import (
     PageTextQuality,
     VisionConverterAdapter,
