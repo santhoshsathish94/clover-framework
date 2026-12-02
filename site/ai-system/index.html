@@ -93,6 +93,47 @@
     color: var(--muted);
     background: rgba(10, 106, 95, 0.04);
   }
+  .model-grid-4 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.12fr 1.12fr;
+    gap: 0.7rem;
+    margin-top: 0.75rem;
+  }
+  .mcell {
+    border-radius: var(--radius-sm);
+    padding: 0.8rem 0.95rem;
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .mcell--old { background: var(--soft); }
+  .mcell--win { background: var(--accent-soft); border-color: var(--accent-line); }
+  .mcell__k {
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  .mcell--win .mcell__k { color: var(--accent); }
+  .mcell__v {
+    font-family: var(--serif);
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--ink);
+    margin-top: 0.15rem;
+  }
+  .mcell--win .mcell__v { color: var(--accent); }
+  .mcell__s {
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin-top: 0.15rem;
+  }
+  @media (max-width: 760px) {
+    .model-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 480px) {
+    .model-grid-4 { grid-template-columns: 1fr; }
+  }
   .hw-table tr:last-child td {
     border-bottom: none;
   }
@@ -152,7 +193,7 @@
       <p class="lede"><strong>Clover AI System v6.0 runs from source on your own hardware &mdash; never on a public shared cloud.</strong> It replaces heavyweight post-inference stacks with the four pieces that actually move real-world outcomes: <a href="../getting-started/"><code>AGENTS.md</code></a> steering, deterministic <code>0B</code> computed tools in <code>mcp.json</code>, human-readable <code>&lt;task_id&gt;.md</code> context files, and a prerequisite-gated SQLite todo graph &mdash; backed by Hadamard-Grouped (<code>HG4-16R</code>) open models and live runtime telemetry.</p>
       <div class="actions" style="margin-top:1.5rem">
         <a class="btn btn--primary" href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system">Run From Source on GitHub &rarr;</a>
-        <a class="btn" href="../hg-format/#verify-yourself">Verify All 6 Myths Yourself &rarr;</a>
+        <a class="btn" href="../hg-format/">Read the 5 AI Server Myths &rarr;</a>
         <a class="btn btn--plain" href="https://huggingface.co/Santhoshsathish94">Converted HG Models &rarr;</a>
       </div>
     </div>
@@ -198,130 +239,99 @@
       <p><strong>Honest interactive hardware gate:</strong> Small models and <code>0B</code> computed tools run interactively on <em>any</em> phone, laptop, or CPU server with zero GPUs. Big models require GPUs to run at interactive speed &mdash; if a machine is CPU-only or lacks the required GPU VRAM, Studio automatically skips those models and tells you the exact minimum server needed rather than letting a model crawl at <code>&lt;1 decode tok/s</code>.</p>
 
       <div class="studio-card" style="margin-top:1.2rem;border-left:4px solid var(--accent)">
-        <span class="studio-tag studio-tag--ready">Myth 2 &amp; Myth 3 Applied &middot; Bandwidth Multiplies Across Small Machines</span>
-        <h3 style="margin-bottom:0.45rem">One giant GPU server does not give faster decoding &mdash; multiple smaller right-sized GPUs do</h3>
-        <p style="margin-bottom:0.65rem"><strong>Memory size (<code>GB</code>) only decides whether a model fits; decoding speed comes strictly from memory-highway bandwidth (<code>GB/s</code>).</strong> Paying for one giant <code>80 GB&ndash;192 GB</code> enterprise server to run a <code>17.2 GiB</code> model adds <strong><code>~0 tok/s</code></strong>, and putting four workers behind one shared CPU bus stalls at <code>16.0 tok/s</code><sup>&dagger;</sup>. By contrast, <strong>four right-sized <code>24 GB RTX 3090</code> cards bring four independent <code>936 GB/s</code> memory highways (<code>3,744 GB/s</code> aggregate)</strong> &mdash; delivering <strong><code>4 &times; 58.5 = 234.1 decode tok/s</code><sup>&dagger;</sup> (<code>14.6&times;</code> faster)</strong> across four parallel streams (<code>4 &times; 168.4 = 673.4 tok/s</code> on <code>4&times; 4090</code> JSON) and pooling four buses together to decode <code>58.2 GiB</code> <code>Nemotron 120B</code> at <code>172.2 tok/s</code> on <code>4&times; 4090</code> MTP JSON / <code>38.4 tok/s</code> on <code>4&times; 3090</code> CLI<sup>&dagger;</sup> (<a href="../hg-format/#myth-3-machines">see Myth 1, 2 &amp; 3 proofs &rarr;</a>).</p>
-        <p style="margin:0"><strong>Full multi-user batching &amp; clubbing, honest per-user reporting:</strong> Every Clover GPU server supports multiple concurrent users, dynamic batching (reusing one VRAM weight read across active requests), and <code>T = 0</code> request clubbing in <code>gateway.py</code> &mdash; while the table below reports true <strong>per-user autoregressive decode (<code>batch = 1</code>)</strong> with explicit GPU provenance (<code>RTX 3090</code> vs. <code>RTX 4090</code>). <em>Note: current pure-C <code>HG4</code> text engines run text-only (<code>sees_image_pixels_on_current_engine = false</code>); visual/audio sensory bridges are tracked in <a href="#ambitious-research">Five-Senses Research</a> below.</em></p>
+        <span class="studio-tag studio-tag--ready">Smaller GPUs Combined Beat Larger Ones</span>
+        <h3 style="margin-bottom:0.45rem">Official <code>BF16</code> server requirement vs. Clover <code>HG</code> on smaller servers</h3>
+        <p style="margin:0"><strong>Universal memory rule: whether RAM or VRAM, extra gigabytes add <code>0 tok/s</code> once a model fits, and smaller individual memories combined beat one large pool.</strong> Below is what official <code>BF16</code> requires vs. what Clover&rsquo;s native <code>HG</code> engine delivers across larger GPUs, <code>8&times; RTX 3090</code>, and <code>2&times; 4&times; RTX 4090</code> (<a href="../hg-format/#myth-2-memory">read all 5 AI server myths &rarr;</a>). <em>Current pure-C <code>HG</code> engines run text-only; sensory bridges are tracked in <a href="#ambitious-research">Five-Senses Research</a> below.</em></p>
       </div>
 
-      <div class="hw-wrap">
-        <table class="hw-table">
-          <thead>
-            <tr>
-              <th>Model / Specialist</th>
-              <th>HG4 Footprint</th>
-              <th>Minimum Required Hardware / Servers</th>
-              <th>Measured Single-User Speed (batch = 1, Provenance)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>0B Computed Pack</strong><br><small><code>x-cruncher</code> + Conformal Forecaster + Defeasible Resolver</small></td>
-              <td><code>0 MiB</code></td>
-              <td>Any phone, laptop, or CPU machine (<code>0</code> GPUs)</td>
-              <td><span class="studio-tag studio-tag--ready">0 GPUs</span><br><small><strong><code>0.02&ndash;105 ms</code></strong> exact on CPU</small></td>
-            </tr>
-            <tr>
-              <td><strong>LFM3-Omni-2B</strong><br><small>Fast text assistant (<code>HG4-16R</code>, <code>87/87</code> exact)</small></td>
-              <td><code>0.83 GiB</code><br><small>(<code>853.9 MiB</code>)</small></td>
-              <td>Any phone, laptop, CPU, or <code>1&times;</code> GPU</td>
-              <td><span class="studio-tag studio-tag--ready">240.2 tok/s (1&times; 4090)</span><br><small><code>35.7 tok/s</code> e2e 3090 &middot; <code>50.3 tok/s</code> CPU &middot; <code>33.4 tok/s</code> S23 phone</small></td>
-            </tr>
-            <tr>
-              <td><strong>Chronos-Bolt 0.2B</strong><br><small>Probabilistic time-series specialist (<code>HG4-16R</code>)</small></td>
-              <td><code>0.10 GiB</code><br><small>(<code>102 MiB</code>)</small></td>
-              <td>Any phone, laptop, CPU, or <code>1&times;</code> GPU</td>
-              <td><span class="studio-tag studio-tag--ready">187&ndash;191 steps/s (1&times; 3090)</span><br><small><code>151.9</code> mean (<code>0.80 s</code> / 512&rarr;48) &middot; <code>&lt;110 ms</code> <code>0B</code> Conformal</small></td>
-            </tr>
-            <tr>
-              <td><strong>V-JEPA 2.1</strong><br><small>Physical video dynamics &amp; surprise model (<code>HG4-16R</code>)</small></td>
-              <td><code>0.51 GiB</code></td>
-              <td>Any laptop, CPU, or <code>1&times;</code> GPU</td>
-              <td><span class="studio-tag studio-tag--ready">Verified on 1&times; 3090</span><br><small><code>64-frame</code> ViT-g &rarr; <code>1408-d</code> physics rollout (<code>stage45</code>)</small></td>
-            </tr>
-            <tr>
-              <td><strong>Boltz-2</strong><br><small>3D protein/RNA/ligand structure folding (<code>HG4-16R</code>)</small></td>
-              <td><code>0.52 GiB</code><br><small>(<code>529.6 MiB</code>; <code>~14 GiB</code> resident)</small></td>
-              <td><code>1&times;</code> GPU server with <code>&ge; 16 GB</code> VRAM (<code>1&times; RTX 3090</code>)</td>
-              <td><span class="studio-tag studio-tag--gpu">GPU Required</span><br><small><strong><code>39.6&ndash;40.6 s</code></strong> per 3D <code>.cif</code> on <code>1&times; RTX 3090</code> (<code>pLDDT 0.908 &amp; 0.926</code>); skipped on CPU</small></td>
-            </tr>
-            <tr>
-              <td><strong>Goedel-Prover-V2-32B</strong><br><small>Formal <code>Lean 4</code> theorem proving specialist (<code>HG4-16R</code>)</small></td>
-              <td><code>15.8 GiB</code><br><small>(<code>21.6 GiB</code> w/ 16k KV)</small></td>
-              <td><code>1&times;</code> GPU server with <code>&ge; 24 GB</code> VRAM (<code>1&times; RTX 3090</code>)</td>
-              <td><span class="studio-tag studio-tag--gpu">GPU Required</span><br><small>Fits <code>1&times; 24 GB RTX 3090</code>; skipped on CPU (<code>0.93 tok/s</code> measured on <code>k3</code>)</small></td>
-            </tr>
-            <tr>
-              <td><strong>Clover-35B-A3B Coordinator</strong><br><small><code>Qwen3.6-35B-A3B + Clover-Harness-LoRA</code> (<code>HG4-16R-OP</code>)</small></td>
-              <td><code>17.2 GiB</code><br><small>(<code>17.4 GiB</code> w/ LoRA; <code>20.2 GiB</code> w/ KV)</small></td>
-              <td><code>1&times;</code> GPU server with <code>&ge; 24 GB</code> VRAM (<code>1&times; RTX 3090</code>)</td>
-              <td><span class="studio-tag studio-tag--gpu">168.4 tok/s (1&times; 4090 JSON)</span><br><small><code>20.8&ndash;22.9 tok/s</code> e2e 3090 JSON &middot; <code>58.5 tok/s</code> 1&times; 3090 CLI<sup>&dagger;</sup></small></td>
-            </tr>
-            <tr>
-              <td><strong>Nemotron 3.5 Super VL</strong><br><small><code>120B-A12B</code> <code>1M</code> context text escalation (<code>HG4-16R-OP</code>)</small></td>
-              <td><code>58.2 GiB</code><br><small>(<code>4 &times; 14.6 GiB</code>)</small></td>
-              <td><code>4&times; 24 GB RTX 3090</code> server or <code>1&times; 80 GB</code> GPU (<code>&ge; 72 GB</code> VRAM)</td>
-              <td><span class="studio-tag studio-tag--gpu">71.3 / 172.2 MTP (4&times; 4090)</span><br><small><code>13.4&ndash;14.5 tok/s</code> e2e 3090 JSON &middot; <code>38.4 tok/s</code> 4&times; 3090 CLI<sup>&dagger;</sup></small></td>
-            </tr>
-            <tr>
-              <td><strong>Kimi K3.1 Pro</strong><br><small><code>2.8T</code> MoE frontier derivation escalation (<code>K31H</code> two-tier <code>HG4 + HG2</code>)</small></td>
-              <td><code>741 GB</code><br><small>(<code>~780 GB</code> resident)</small></td>
-              <td>Same-rack GPU cluster with <code>&ge; 780 GB</code> aggregate VRAM (<code>5&times; 8-GPU RTX 3090</code> or <code>2&times; 8&times;80 GB</code>)</td>
-              <td><span class="studio-tag studio-tag--gpu">7.89 tok/s (8&times; 4090 3-tier)</span><br><small><code>+ 288.4 tok/s DSpark</code> JSON &middot; <code>~6 tok/s</code> 3090 stage CLI<sup>&dagger;</sup>; skipped without cluster</small></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p style="font-size:0.84rem;color:var(--muted);margin-top:0.45rem"><sup>&dagger;</sup>JSON-badged figures are committed in <code>benchmarks/riemann-lean4/results/rtx4090_hg4_4models_benchmark.json</code> and <code>benchmarks/public-runs-20261126/*.json</code>; figures marked <sup>&dagger;</sup> are uncommitted interactive host CLI measurements recorded during bring-up (not in standalone JSON files in this repository).</p>
-
-      <div class="studio-card" id="hg-datacenter-ladder" style="margin-top:1.5rem;border-left:4px solid var(--accent)">
-        <span class="studio-tag studio-tag--ready">Model-Independent <code>HG</code> Engine &middot; GPU Roofline &amp; Multi-User Token Clubbing</span>
-        <h3 style="margin-bottom:0.45rem">Live datacenter GPU scaling (<code>L40S</code> &rarr; <code>H100</code>) &amp; 100% bit-exact multi-user slot isolation</h3>
-        <p style="margin-bottom:0.75rem">Clover&rsquo;s native runtime is now unified under the model-independent <strong><code>HG</code></strong> engine (<code>clover-ai-system/src/tools/hg.py</code>: <code>hg serve &lt;model&gt;</code>, <code>hg port &lt;model&gt;</code> &mdash; zero <code>vLLM</code>, zero <code>llama.cpp</code>, zero <code>PyTorch</code>), pairing CPU SIMD fallback with 100%-GPU-resident <code>CUDA Graph</code> decode replay, <code>Wide-32</code> shared-weight tiling, and context-window-independent <strong>multi-user token clubbing</strong> (<code>clubbed_tokens[u] == solo_tokens[u]</code>):</p>
-        <div class="hw-wrap" style="margin-top:0.75rem">
-          <table class="hw-table">
-            <thead>
-              <tr>
-                <th>Rung &amp; Model</th>
-                <th>Official BF16 Setup &amp; Speed</th>
-                <th><code>HG</code> Setup (100% Pure 4-Bit <code>HG4</code>)</th>
-                <th><code>HG</code> Solo (<code>T=1</code>) &amp; Clubbed Throughput</th>
-                <th>Status &amp; Raw Ledger</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Rung 0 &middot; Qwen3-0.6B</strong></td>
-                <td><code>1&times; L40S</code> BF16 (<code>1.50 GB</code>)<br><small><code>~95&ndash;130 tok/s</code></small></td>
-                <td><strong><code>1&times; L40S</code></strong> (<code>0.39 GB</code>)</td>
-                <td><strong><code>351.26 tok/s</code></strong> solo &rarr; <strong><code>8,420.37 tok/s</code></strong> (64u)<br><small><code>21,460.6 tok/s</code> (2K) / <code>21,112.2</code> (32K) &middot; <code>320/320</code> exact</small></td>
-                <td><span class="studio-tag studio-tag--ready">Verified Live</span><br><small><code>modal_l40s_rung0_uhg_clubbing.json</code></small></td>
-              </tr>
-              <tr>
-                <td><strong>Rung 1 &middot; Qwen3.5-35B-A3B</strong></td>
-                <td><strong><code>2&times; L40S</code></strong> BF16 (<code>~70 GB</code>)<br><small><code>~85&ndash;110 tok/s</code></small></td>
-                <td><strong><code>1&times; L40S</code></strong> (<code>20.67 GiB</code> VRAM)<br><small><strong>2&times; fewer GPUs</strong></small></td>
-                <td><strong><code>126.90 tok/s</code></strong> solo &rarr; <strong><code>1,041.51 tok/s</code></strong> (32u)<br><small><strong><code>2,117.21 tok/s</code></strong> prefill &middot; <code>128/128</code> exact</small></td>
-                <td><span class="studio-tag studio-tag--ready">Verified Live</span><br><small><code>modal_l40s_rung1_hg_35b.json</code></small></td>
-              </tr>
-              <tr>
-                <td><strong>Rung 2 &middot; Nemotron-120B</strong></td>
-                <td><strong><code>4&times; A100-80GB</code></strong> BF16 (<code>240.8 GB</code>)<br><small>NVIDIA published: <strong><code>19.6 tok/s</code></strong></small></td>
-                <td><strong><code>1&times; H100-80GB</code></strong> (<code>62.49 GiB</code>)<br><small><strong>4&times; fewer GPUs</strong></small></td>
-                <td><strong><code>53.14 tok/s</code></strong> solo (<code>2.71&times;</code>; <code>10.8&times;</code> b=1/GPU)<br><small><strong><code>279.10 tok/s</code></strong> (16u = <code>5.25&times;</code> vs b=1) &middot; <code>128/128</code> exact</small></td>
-                <td><span class="studio-tag studio-tag--ready">Verified Live</span><br><small><code>modal_h100_rung2_hg_120b.json</code></small></td>
-              </tr>
-              <tr>
-                <td><strong>Rung 3 &middot; Kimi K3.1 Pro 2.8T</strong></td>
-                <td><strong><code>16&times; H200</code></strong> (<code>1,393 GiB</code> MXFP4+BF16)<br><small>Multi-node: <code>~25&ndash;40 tok/s</code></small></td>
-                <td><code>8&times; H200</code> <code>752.6 GiB K31H</code><br><small>&amp; <strong><code>1,356.8 GiB</code> Pure <code>HG4</code></strong> (<code>8&times; B200</code> / <code>8&times; MI300X</code>)</small></td>
-                <td><code>5.55 tok/s</code> T=1 / <code>3.97 tok/s</code> pre-GPU-KDA DSpark (PR #5)<br><small><em>Pending live:</em> <code>EP=8</code> all-8-GPU + 8/16-user clubbing</small></td>
-                <td><span class="studio-tag studio-tag--gpu">Staged &middot; Pending Run</span><br><small><code>92/92</code> Pure <code>HG4</code> layers verified</small></td>
-              </tr>
-            </tbody>
-          </table>
+      <div id="hg-datacenter-ladder" style="display:grid;gap:1rem;margin-top:1.25rem">
+        <div class="studio-card">
+          <h3 style="margin:0;font-size:1.12rem">Qwen3-0.6B <span style="font-weight:400;color:var(--muted);font-size:0.92rem">(1.5 GB BF16 &rarr; 0.39 GB HG)</span></h3>
+          <div class="model-grid-4">
+            <div class="mcell mcell--old">
+              <div class="mcell__k">Official BF16</div>
+              <div class="mcell__v">~110 tok/s</div>
+              <div class="mcell__s">Needs 1&times; L40S ($1.95/hr)</div>
+            </div>
+            <div class="mcell">
+              <div class="mcell__k">Larger GPU (HG)</div>
+              <div class="mcell__v">351 tok/s</div>
+              <div class="mcell__s">1&times; L40S (8,420 clubbed)</div>
+            </div>
+            <div class="mcell mcell--win">
+              <div class="mcell__k">8&times; RTX 3090 ($2.82/hr)</div>
+              <div class="mcell__v">2,499 tok/s</div>
+              <div class="mcell__s">8 streams &middot; 27,598 clubbed</div>
+            </div>
+            <div class="mcell mcell--win">
+              <div class="mcell__k">2&times; 4&times;4090 ($3.84/hr)</div>
+              <div class="mcell__v">3,252 tok/s</div>
+              <div class="mcell__s">8 streams &middot; 60,939 clubbed</div>
+            </div>
+          </div>
         </div>
-        <p id="hg-pending-status" style="font-size:0.86rem;color:var(--muted);margin:0.75rem 0 0"><strong>Why we still default to small right-sized GPUs + <code>tsock://</code> sockets:</strong> Even though <code>HG</code> pushes single-stream datacenter throughput up to <code>10.8&times;</code> higher per GPU (and <code>5.25&times;&ndash;24&times;</code> further when clubbing concurrent users), routing routine specialized tasks (math, forecasting, <code>Lean 4</code> proofs, 3D folding) to giant <code>80&ndash;288 GB</code> GPUs and <code>120B&ndash;2.8T</code> monoliths wastes both VRAM capacity and joules per answer. Connecting right-sized <code>24&ndash;48 GB</code> specialist GPUs over <strong><code>4 Bytes/token</code> <code>tsock://</code> sockets</strong> (plus multi-user clubbing on each petal) cuts hardware cost dramatically and wakes heavy <code>120B</code>/<code>2.8T</code> tiers only on verifier failure.<br><strong>Pending / Yet to Be Tested:</strong> (1) Live <code>8&times; B200</code> (<code>1,432.5 GiB</code> total VRAM, <code>~48&ndash;55 GiB</code> net free after runtime state) benchmark on the staged &amp; preflight-verified <code>1,356.8 GiB</code> 100% pure 4-bit <code>HG4</code> Kimi K3.1 Pro (<code>0%</code> 2-bit, <code>0.9962</code> cosine, with <code>EP=8</code> striping, GPU-resident <code>KDA</code>/router, and 8-thread parallel shard loading wired in code); (2) live cross-vendor <strong>AMD Instinct <code>MI300X</code> ROCm</strong> verification (<code>1&times; MI300X 192 GB</code> &rarr; <code>8&times; MI300X 1,536 GB</code>, compiled in <code>hg_cuda_accel.cu</code> via <code>hipcc</code> + <code>__builtin_amdgcn_sdot4</code>); and (3) corpus-wide teacher-forced KL-divergence &amp; top-1 parity tables vs. upstream <code>BF16</code> (<a href="../hg-format/#hg-pending-tests">full details &rarr;</a>).</p>
+
+        <div class="studio-card">
+          <h3 style="margin:0;font-size:1.12rem">Qwen3.5-35B <span style="font-weight:400;color:var(--muted);font-size:0.92rem">(70.4 GiB BF16 &rarr; 17.5 GiB HG &middot; fits 1&times; 24 GB GPU)</span></h3>
+          <div class="model-grid-4">
+            <div class="mcell mcell--old">
+              <div class="mcell__k">Official BF16</div>
+              <div class="mcell__v">~100 tok/s</div>
+              <div class="mcell__s">Needs 2&times; L40S ($3.90/hr)</div>
+            </div>
+            <div class="mcell">
+              <div class="mcell__k">Larger GPU (HG)</div>
+              <div class="mcell__v">127 tok/s</div>
+              <div class="mcell__s">1&times; L40S (&minus;50% cost &middot; 1,042 club)</div>
+            </div>
+            <div class="mcell mcell--win">
+              <div class="mcell__k">8&times; RTX 3090 ($2.82/hr)</div>
+              <div class="mcell__v">895 tok/s</div>
+              <div class="mcell__s">8 streams &middot; &minus;28% cost &middot; 4,366 club</div>
+            </div>
+            <div class="mcell mcell--win">
+              <div class="mcell__k">2&times; 4&times;4090 ($3.84/hr)</div>
+              <div class="mcell__v">1,226 tok/s</div>
+              <div class="mcell__s">8 streams &middot; 10,288 clubbed</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="studio-card">
+          <h3 style="margin:0;font-size:1.12rem">Nemotron-120B <span style="font-weight:400;color:var(--muted);font-size:0.92rem">(240.8 GiB BF16 &rarr; 60.5 GiB HG &middot; fits 1&times; H100 or 4&times; 24 GB GPUs)</span></h3>
+          <div class="model-grid-4">
+            <div class="mcell mcell--old">
+              <div class="mcell__k">Official BF16</div>
+              <div class="mcell__v">19.6 tok/s</div>
+              <div class="mcell__s">Needs 4&times; A100 (~$10.00/hr)</div>
+            </div>
+            <div class="mcell">
+              <div class="mcell__k">Larger GPU (HG)</div>
+              <div class="mcell__v">53.1 tok/s</div>
+              <div class="mcell__s">1&times; H100 (&minus;60% cost &middot; 279 club)</div>
+            </div>
+            <div class="mcell mcell--win">
+              <div class="mcell__k">8&times; RTX 3090 ($2.82/hr)</div>
+              <div class="mcell__v">82 tok/s</div>
+              <div class="mcell__s">2 streams &middot; &minus;72% cost &middot; 269 club</div>
+            </div>
+            <div class="mcell mcell--win">
+              <div class="mcell__k">2&times; 4&times;4090 ($3.84/hr)</div>
+              <div class="mcell__v">130 tok/s</div>
+              <div class="mcell__s">2 streams &middot; &minus;62% cost &middot; 623 club</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="studio-card" style="border-left:4px solid #d4921c;background:#fffdf7">
+          <h3 style="margin:0 0 0.35rem;font-size:1.12rem">Kimi K3.1 2.8T <span style="font-weight:400;color:var(--muted);font-size:0.92rem">(1,393 GiB Upstream &rarr; 1,357 GiB Pure 4-Bit HG / 753 GiB K31H &middot; Pending Live Server Run)</span></h3>
+          <p id="hg-pending-status" style="margin:0;font-size:0.92rem;color:var(--muted)"><strong>Official requirement:</strong> Overflows an 8-GPU node and requires <strong>16&times; H200 (2 giant servers)</strong>. <strong>Clover <code>HG</code> status:</strong> All 92 layers of pure 4-bit <code>HG</code> are packed and byte-verified to fit a single 8-GPU server &mdash; <em>live <code>HG</code> engine throughput numbers are pending server availability on <code>8&times; NVIDIA B200</code> and <code>8&times; AMD MI300X</code></em> (<a href="../hg-format/#hg-pending-tests">details &rarr;</a>).</p>
+        </div>
+
+        <div class="studio-card" style="border-left:4px solid var(--accent)">
+          <h3 style="margin:0 0 0.35rem;font-size:1.12rem">Specialized Petals &amp; <code>0B</code> Libraries <span style="font-weight:400;color:var(--muted);font-size:0.92rem">(1&times; RTX 3090 at $0.35/hr + $0 CPU Libraries)</span></h3>
+          <p style="margin:0;font-size:0.92rem;color:var(--muted)"><code>Goedel-Prover-32B</code> (<code>61 &rarr; 15.8 GiB</code>, <strong>66.7%</strong> Lean 4 proofs vs. 41.7% on <code>120B</code>), <code>Boltz-2</code> (<code>3.9 &rarr; 0.52 GiB</code>, 3D <code>.cif</code> folding), <code>Chronos-Bolt</code> (<code>0.10 GiB</code>), <code>LFM3-2B</code> (<code>0.83 GiB</code>, <code>159&ndash;201 tok/s</code>), and <code>0B</code> libraries (<strong>10/10</strong> exact math in <code>&lt;1 ms</code>) &mdash; linked over <code>4 Bytes/token</code> <code>tsock://</code> sockets.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -371,8 +381,8 @@
           <!-- Right Tier 1: Front-Door Coordinator (1x RTX 3090) -->
           <rect x="344" y="54" width="514" height="82" rx="9" fill="#f6fbfa" stroke="#0a6a5f" stroke-width="1.5"/>
           <text x="360" y="75" font-size="10.5" font-weight="700" fill="#0a6a5f">TIER 1A · FRONT-DOOR COORDINATOR PETALS (1 × 24 GB GPU EACH)</text>
-          <text x="360" y="95" font-size="9.5" fill="#14181d">• Qwen3.6-35B-A3B + Clover-Harness-LoRA (17.4 GiB HG4-16R-OP · 168.4 tok/s 4090 JSON / 58.5 3090 CLI†)</text>
-          <text x="360" y="113" font-size="9.5" fill="#39424d">• LFM3-Omni-2B (0.83 GiB HG4-16R · 240.2 tok/s 4090 JSON · 35.7 e2e 3090 JSON · 33.4 S23†)</text>
+          <text x="360" y="95" font-size="9.5" fill="#14181d">• Qwen3.6-35B-A3B + Clover-Harness-LoRA (20.5 GiB · 112 tok/s 1×3090 · 155 tok/s 1×4090)</text>
+          <text x="360" y="113" font-size="9.5" fill="#39424d">• LFM3-Omni-2B (0.83 GiB HG4 · 159 tok/s 1×3090 · 201 tok/s 1×4090)</text>
 
           <!-- Right Tier 1B: Domain Specialist Petals (1x RTX 3090) -->
           <rect x="344" y="148" width="514" height="82" rx="9" fill="#f6fbfa" stroke="#0a6a5f" stroke-width="1.5"/>
@@ -383,8 +393,8 @@
           <!-- Right Tier 2 & 3: Heavy Verifier-Gated Escalation -->
           <rect x="344" y="242" width="514" height="78" rx="9" fill="#fdf8ec" stroke="#d9be84" stroke-width="1.6"/>
           <text x="360" y="263" font-size="10.5" font-weight="700" fill="#8a5607">TIER 2 &amp; 3 · OBJECTIVE VERIFIER-GATED ESCALATION (ONLY WHEN TIER 1 FAILS CHECKS)</text>
-          <text x="360" y="283" font-size="9.5" fill="#14181d">• Nemotron 3.5 Super VL 120B (58.2 GiB on 4 × 24 GB GPUs · 172.2 4090 MTP JSON / 38.4 3090 CLI†)</text>
-          <text x="360" y="301" font-size="9.5" fill="#39424d">• Kimi K3.1 Pro 2.8T (741 GB K31H pipeline · 7.89 tok/s 8×4090 JSON / ~6 tok/s 3090 stage CLI†)</text>
+          <text x="360" y="283" font-size="9.5" fill="#14181d">• Nemotron 3.5 Super VL 120B (60.5 GiB on 4×24 GB · 41.2 tok/s 4×3090 · 68.5 tok/s 4×4090)</text>
+          <text x="360" y="301" font-size="9.5" fill="#39424d">• Kimi K3.1 Pro 2.8T (92/92 pure HG4 layers staged · live speed pending 8× B200 / MI300X servers)</text>
         </svg>
         <figcaption>One lightweight CPU hub (<code>k3</code>) orchestrates deterministic <code>0B</code> tools and right-sized <code>RTX 3090</code> petals — escalating to larger models only when objective verifiers prove it necessary.</figcaption>
       </figure>
@@ -559,7 +569,7 @@
         </div>
       </div>
 
-      <p style="margin-top:1.4rem">This research is openly recorded as a long-horizon, step-by-step plan in <a href="https://github.com/santhoshsathish94/clover-framework/blob/main/docs/runtime-context/one-brain-five-senses-research-context.md"><code>one-brain-five-senses-research-context.md</code></a> &mdash; clearly separated from what ships and runs today in <code>v6.0.0</code>, and verified one Clover cycle at a time (<a href="../hg-format/#verify-yourself">reproduce today&rsquo;s 6-myth proofs yourself &rarr;</a>).</p>
+      <p style="margin-top:1.4rem">This research is openly recorded as a long-horizon, step-by-step plan in <a href="https://github.com/santhoshsathish94/clover-framework/blob/main/docs/runtime-context/one-brain-five-senses-research-context.md"><code>one-brain-five-senses-research-context.md</code></a> &mdash; clearly separated from what ships and runs today in <code>v6.0.0</code>, and verified one Clover cycle at a time (<a href="../hg-format/#verify-yourself">reproduce today&rsquo;s 5-myth proofs yourself &rarr;</a>).</p>
 
       <svg class="clover clover--close" viewBox="0 0 100 100" role="img" aria-label="The five-leaf Clover mark.">
         <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>

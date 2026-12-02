@@ -1,0 +1,249 @@
+{
+  "only": "full-c35",
+  "hardware": {
+    "provider": "Vast.ai",
+    "gpu_count": 4,
+    "total_vram_gib": 95.95,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 4090",
+        "total_mib": 24564,
+        "used_mib": 1,
+        "free_mib": 24163,
+        "compute_cap": "8.9"
+      },
+      {
+        "index": 1,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 4090",
+        "total_mib": 24564,
+        "used_mib": 1,
+        "free_mib": 24163,
+        "compute_cap": "8.9"
+      },
+      {
+        "index": 2,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 4090",
+        "total_mib": 24564,
+        "used_mib": 1,
+        "free_mib": 24163,
+        "compute_cap": "8.9"
+      },
+      {
+        "index": 3,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 4090",
+        "total_mib": 24564,
+        "used_mib": 1,
+        "free_mib": 24163,
+        "compute_cap": "8.9"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "full_model_benchmark": {
+    "engine": "HG",
+    "model": "clover-35b-a3b",
+    "gpu_resident": true,
+    "bf16_equivalent_gib": 70.4,
+    "hg_disk_gib": 17.5,
+    "compression_vs_bf16_x": 4.02,
+    "fits_single_gpu_in_bf16": false,
+    "fits_single_gpu_in_hg4": true,
+    "init_wall_s": 2.74,
+    "vram_upload_warmup_s": 0.11,
+    "vram_pinned_gib": 20.64,
+    "vram_after_warmup": {
+      "provider": "Vast.ai",
+      "gpu_count": 4,
+      "total_vram_gib": 95.95,
+      "gpus": [
+        {
+          "index": 0,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 4090",
+          "total_mib": 24564,
+          "used_mib": 21130,
+          "free_mib": 3034,
+          "compute_cap": "8.9"
+        },
+        {
+          "index": 1,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 4090",
+          "total_mib": 24564,
+          "used_mib": 1,
+          "free_mib": 24163,
+          "compute_cap": "8.9"
+        },
+        {
+          "index": 2,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 4090",
+          "total_mib": 24564,
+          "used_mib": 1,
+          "free_mib": 24163,
+          "compute_cap": "8.9"
+        },
+        {
+          "index": 3,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 4090",
+          "total_mib": 24564,
+          "used_mib": 1,
+          "free_mib": 24163,
+          "compute_cap": "8.9"
+        }
+      ],
+      "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+    },
+    "warm_pod_benchmark": {
+      "model": "clover-35b-a3b",
+      "gpu_resident": true,
+      "engine_mode": null,
+      "prompt_tokens": 137,
+      "completion_tokens": 48,
+      "prefill_ms": 66.47,
+      "decode_ms": 356.23,
+      "single_stream_decode_tok_s": 134.74,
+      "end_to_end_tok_s": 113.13,
+      "clubbed_4way_coalesced": 3,
+      "clubbed_4way_aggregate_tok_s": 412.77,
+      "sample_output": "Memory bandwidth limits LLM decoding because the process is memory-bound, meaning the GPU spends most of its time waiting for weights to be fetched from VRAM rather than performing compute. 4-bit Hadamard quantization helps by reducing the data"
+    },
+    "hg_multi_slot_clubbing": {
+      "engine": "HG (100% Model-Independent GPU Engine)",
+      "gpu_resident": true,
+      "isolation_proof_8_distinct_users": {
+        "exact_sequence_matches": "8/8",
+        "token_matches": "128/128",
+        "solo_8_wall_ms": 907.78,
+        "clubbed_8_wall_ms": 323.2,
+        "wall_speedup_x": 2.81,
+        "samples": [
+          {
+            "slot": 0,
+            "question": "What is 19 * 21? Reply with only the integer.",
+            "exact_match": true,
+            "output": "399<|im_end|> <|endoftext|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_star"
+          },
+          {
+            "slot": 1,
+            "question": "Write a one-line Python function `cube(x)`.",
+            "exact_match": true,
+            "output": "```python cube = lambda x: x ** 3 ```<|im_end|> "
+          },
+          {
+            "slot": 2,
+            "question": "Name the capital city of France.",
+            "exact_match": true,
+            "output": "The capital city of France is **Paris**.<|im_end|> <|endoftext|><|im_start|><|im_start|><|im_start|><|im_start|>"
+          },
+          {
+            "slot": 3,
+            "question": "Write Euclid's `gcd(a, b)` in Python.",
+            "exact_match": true,
+            "output": "```python def gcd(a, b):     \"\"\"Compute the greatest common"
+          }
+        ]
+      },
+      "multi_user_decode_scaling": {
+        "users_1": {
+          "n_users": 1,
+          "slot_stride": 32768,
+          "prefill_tokens_total": 28,
+          "prefill_ms": 18.86,
+          "prefill_tok_s": 1484.63,
+          "decode_steps": 31,
+          "decode_step_tokens": 31,
+          "completion_tokens_total": 32,
+          "decode_ms": 199.928,
+          "decode_agg_tok_s": 155.06,
+          "e2e_gen_agg_tok_s": 146.26
+        },
+        "users_4": {
+          "n_users": 4,
+          "slot_stride": 8192,
+          "prefill_tokens_total": 95,
+          "prefill_ms": 44.602,
+          "prefill_tok_s": 2129.97,
+          "decode_steps": 31,
+          "decode_step_tokens": 124,
+          "completion_tokens_total": 128,
+          "decode_ms": 332.612,
+          "decode_agg_tok_s": 372.81,
+          "e2e_gen_agg_tok_s": 339.33
+        },
+        "users_8": {
+          "n_users": 8,
+          "slot_stride": 4096,
+          "prefill_tokens_total": 182,
+          "prefill_ms": 78.379,
+          "prefill_tok_s": 2322.04,
+          "decode_steps": 31,
+          "decode_step_tokens": 248,
+          "completion_tokens_total": 256,
+          "decode_ms": 508.388,
+          "decode_agg_tok_s": 487.82,
+          "e2e_gen_agg_tok_s": 436.29
+        },
+        "users_16": {
+          "n_users": 16,
+          "slot_stride": 2048,
+          "prefill_tokens_total": 364,
+          "prefill_ms": 149.342,
+          "prefill_tok_s": 2437.36,
+          "decode_steps": 31,
+          "decode_step_tokens": 496,
+          "completion_tokens_total": 512,
+          "decode_ms": 510.992,
+          "decode_agg_tok_s": 970.66,
+          "e2e_gen_agg_tok_s": 775.37
+        },
+        "users_32": {
+          "n_users": 32,
+          "slot_stride": 1024,
+          "prefill_tokens_total": 728,
+          "prefill_ms": 301.129,
+          "prefill_tok_s": 2417.57,
+          "decode_steps": 31,
+          "decode_step_tokens": 992,
+          "completion_tokens_total": 1024,
+          "decode_ms": 801.736,
+          "decode_agg_tok_s": 1237.32,
+          "e2e_gen_agg_tok_s": 928.49
+        }
+      },
+      "clubbed_input_scaling": {
+        "clubbed_input_64": {
+          "tokens": 64,
+          "users": 1,
+          "latency_ms": 32.95,
+          "throughput_tok_s": 1942.05
+        },
+        "clubbed_input_256": {
+          "tokens": 256,
+          "users": 4,
+          "latency_ms": 106.27,
+          "throughput_tok_s": 2409.04
+        },
+        "clubbed_input_512": {
+          "tokens": 512,
+          "users": 8,
+          "latency_ms": 207.43,
+          "throughput_tok_s": 2468.26
+        },
+        "clubbed_input_2048": {
+          "tokens": 2048,
+          "users": 32,
+          "latency_ms": 829.16,
+          "throughput_tok_s": 2469.96
+        }
+      }
+    },
+    "nemotron_2l_mtp_speculative": null
+  }
+}

@@ -1,0 +1,263 @@
+{
+  "only": "rung0-uhg-clubbing",
+  "hardware": {
+    "provider": "Vast.ai",
+    "gpu_count": 4,
+    "total_vram_gib": 95.95,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 4090",
+        "total_mib": 24564,
+        "used_mib": 1,
+        "free_mib": 24163,
+        "compute_cap": "8.9"
+      },
+      {
+        "index": 1,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 4090",
+        "total_mib": 24564,
+        "used_mib": 1,
+        "free_mib": 24163,
+        "compute_cap": "8.9"
+      },
+      {
+        "index": 2,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 4090",
+        "total_mib": 24564,
+        "used_mib": 1,
+        "free_mib": 24163,
+        "compute_cap": "8.9"
+      },
+      {
+        "index": 3,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 4090",
+        "total_mib": 24564,
+        "used_mib": 1,
+        "free_mib": 24163,
+        "compute_cap": "8.9"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "rung0_universal_clubbing": {
+    "model": "Qwen/Qwen3-0.6B",
+    "gpu_resident": true,
+    "port_wall_s": 4.79,
+    "single_user_b1_decode": {
+      "before_pr6_baseline_tok_s": 307.01,
+      "eager_wide_t1_tok_s": 327.83,
+      "cuda_graph_t1_tok_s": 354.67,
+      "speedup_vs_pr5_x": 1.16,
+      "speedup_graph_vs_eager_x": 1.08,
+      "prefill_b1_ms": 4.911
+    },
+    "isolation_proof_16_distinct_users": {
+      "exact_sequence_matches": "16/16",
+      "token_matches": "320/320",
+      "all_16_users_bit_exact_or_identical": true,
+      "solo_16_serial_wall_ms": 749.39,
+      "clubbed_16_parallel_wall_ms": 100.42,
+      "wall_clock_speedup_x": 7.46,
+      "clubbed_16_metrics": {
+        "n_users": 16,
+        "slot_stride": 2048,
+        "prefill_tokens_total": 350,
+        "prefill_ms": 22.087,
+        "prefill_tok_s": 15846.41,
+        "decode_steps": 19,
+        "decode_step_tokens": 304,
+        "completion_tokens_total": 320,
+        "decode_ms": 78.277,
+        "decode_agg_tok_s": 3883.63,
+        "e2e_gen_agg_tok_s": 3188.38
+      },
+      "sample_verifications": [
+        {
+          "slot": 0,
+          "question": "What is 17 * 23? Reply with just the number.",
+          "prompt_len": 28,
+          "exact_match": true,
+          "output_preview": "17 * 23 = 391<|im_end|> <|endoftext|>Human: What is 1"
+        },
+        {
+          "slot": 1,
+          "question": "Write a one-line Python function `square(x)`.",
+          "prompt_len": 23,
+          "exact_match": true,
+          "output_preview": "```python def square(x):     return x * x ```<|im_end|> <|endoftext|>**Note:**"
+        },
+        {
+          "slot": 2,
+          "question": "Name the capital city of Japan.",
+          "prompt_len": 19,
+          "exact_match": true,
+          "output_preview": "The capital city of Japan is **Hiroshima**.<|im_end|> <|endoftext|>**Hiroshima**"
+        },
+        {
+          "slot": 3,
+          "question": "State Newton's second law as an equation.",
+          "prompt_len": 21,
+          "exact_match": true,
+          "output_preview": "Newton's second law of motion states that the net force acting on an object is equal to the mass"
+        }
+      ]
+    },
+    "multi_user_decode_scaling": {
+      "users_1": {
+        "n_users": 1,
+        "slot_stride": 32768,
+        "prefill_tokens_total": 29,
+        "prefill_ms": 5.453,
+        "prefill_tok_s": 5318.63,
+        "decode_steps": 47,
+        "decode_step_tokens": 47,
+        "completion_tokens_total": 48,
+        "decode_ms": 119.149,
+        "decode_agg_tok_s": 394.46,
+        "e2e_gen_agg_tok_s": 385.23
+      },
+      "users_4": {
+        "n_users": 4,
+        "slot_stride": 8192,
+        "prefill_tokens_total": 95,
+        "prefill_ms": 8.536,
+        "prefill_tok_s": 11129.54,
+        "decode_steps": 47,
+        "decode_step_tokens": 188,
+        "completion_tokens_total": 192,
+        "decode_ms": 140.073,
+        "decode_agg_tok_s": 1342.15,
+        "e2e_gen_agg_tok_s": 1291.98
+      },
+      "users_16": {
+        "n_users": 16,
+        "slot_stride": 2048,
+        "prefill_tokens_total": 366,
+        "prefill_ms": 22.545,
+        "prefill_tok_s": 16234.37,
+        "decode_steps": 47,
+        "decode_step_tokens": 752,
+        "completion_tokens_total": 768,
+        "decode_ms": 203.796,
+        "decode_agg_tok_s": 3689.96,
+        "e2e_gen_agg_tok_s": 3393.11
+      },
+      "users_32": {
+        "n_users": 32,
+        "slot_stride": 1024,
+        "prefill_tokens_total": 732,
+        "prefill_ms": 42.484,
+        "prefill_tok_s": 17230.0,
+        "decode_steps": 47,
+        "decode_step_tokens": 1504,
+        "completion_tokens_total": 1536,
+        "decode_ms": 311.131,
+        "decode_agg_tok_s": 4833.97,
+        "e2e_gen_agg_tok_s": 4343.7
+      },
+      "users_64": {
+        "n_users": 64,
+        "slot_stride": 512,
+        "prefill_tokens_total": 1464,
+        "prefill_ms": 85.868,
+        "prefill_tok_s": 17049.37,
+        "decode_steps": 47,
+        "decode_step_tokens": 3008,
+        "completion_tokens_total": 3072,
+        "decode_ms": 395.445,
+        "decode_agg_tok_s": 7606.62,
+        "e2e_gen_agg_tok_s": 6382.54
+      }
+    },
+    "massive_input_token_clubbing": {
+      "clubbed_input_tokens_64": {
+        "total_input_tokens": 64,
+        "clubbed_users": 1,
+        "tokens_per_user": 64,
+        "latency_ms": 7.25,
+        "throughput_tok_s": 8833.65
+      },
+      "clubbed_input_tokens_512": {
+        "total_input_tokens": 512,
+        "clubbed_users": 8,
+        "tokens_per_user": 64,
+        "latency_ms": 31.68,
+        "throughput_tok_s": 16163.79
+      },
+      "clubbed_input_tokens_2048": {
+        "total_input_tokens": 2048,
+        "clubbed_users": 32,
+        "tokens_per_user": 64,
+        "latency_ms": 119.77,
+        "throughput_tok_s": 17099.02
+      },
+      "clubbed_input_tokens_8192": {
+        "total_input_tokens": 8192,
+        "clubbed_users": 128,
+        "tokens_per_user": 64,
+        "latency_ms": 479.92,
+        "throughput_tok_s": 17069.63
+      },
+      "clubbed_input_tokens_32768": {
+        "total_input_tokens": 32768,
+        "clubbed_users": 512,
+        "tokens_per_user": 64,
+        "latency_ms": 1919.77,
+        "throughput_tok_s": 17068.75
+      }
+    },
+    "http_gateway_8user_batch": {
+      "count": 8,
+      "wall_ms": 3501.61,
+      "multi_slot_clubbed_all": true,
+      "telemetry_summary": {
+        "object": "clover.telemetry",
+        "uptime_s": 3.5,
+        "totals": {
+          "requests": 8,
+          "escalations": 0,
+          "tool_call_repairs": 0,
+          "tool_call_retries": 0,
+          "audits": 0,
+          "audit_flaws": 0,
+          "wall_ms": 1399.92,
+          "prompt_tokens": 936,
+          "cached_tokens": 0,
+          "prefill_tokens": 936,
+          "completion_tokens": 123,
+          "prefill_ms": 60.16,
+          "decode_ms": 114.0,
+          "prefill_cache_hit_pct": 0.0,
+          "decode_tokens_per_sec": 1078.95,
+          "prefill_tokens_per_sec": 15558.51,
+          "escalation_rate_pct": 0.0
+        },
+        "cascade": {
+          "escalations": 0,
+          "reasons": {}
+        },
+        "models": {
+          "Qwen/Qwen3-0.6B": {
+            "requests": 8,
+            "escalations": 0,
+            "prompt_tokens": 936,
+            "cached_tokens": 0,
+            "prefill_tokens": 936,
+            "completion_tokens": 123,
+            "prefill_ms": 60.16,
+            "decode_ms": 114.0,
+            "calls": 8,
+            "prefill_cache_hit_pct": 0.0,
+            "decode_tokens_per_sec": 1078.95,
+            "prefill_tokens_per_sec": 15558.51
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,321 @@
+{
+  "only": "full-c35",
+  "hardware": {
+    "provider": "Vast.ai",
+    "gpu_count": 8,
+    "total_vram_gib": 192.0,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 1,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 2,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 3,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 4,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 5,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 6,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 7,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "full_model_benchmark": {
+    "engine": "HG",
+    "model": "clover-35b-a3b",
+    "gpu_resident": true,
+    "bf16_equivalent_gib": 70.4,
+    "hg_disk_gib": 17.5,
+    "compression_vs_bf16_x": 4.02,
+    "fits_single_gpu_in_bf16": false,
+    "fits_single_gpu_in_hg4": true,
+    "init_wall_s": 4.48,
+    "vram_upload_warmup_s": 0.23,
+    "vram_pinned_gib": 20.51,
+    "vram_after_warmup": {
+      "provider": "Vast.ai",
+      "gpu_count": 8,
+      "total_vram_gib": 192.0,
+      "gpus": [
+        {
+          "index": 0,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 3090",
+          "total_mib": 24576,
+          "used_mib": 20997,
+          "free_mib": 3377,
+          "compute_cap": "8.6"
+        },
+        {
+          "index": 1,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 3090",
+          "total_mib": 24576,
+          "used_mib": 1,
+          "free_mib": 24373,
+          "compute_cap": "8.6"
+        },
+        {
+          "index": 2,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 3090",
+          "total_mib": 24576,
+          "used_mib": 1,
+          "free_mib": 24373,
+          "compute_cap": "8.6"
+        },
+        {
+          "index": 3,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 3090",
+          "total_mib": 24576,
+          "used_mib": 1,
+          "free_mib": 24373,
+          "compute_cap": "8.6"
+        },
+        {
+          "index": 4,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 3090",
+          "total_mib": 24576,
+          "used_mib": 1,
+          "free_mib": 24373,
+          "compute_cap": "8.6"
+        },
+        {
+          "index": 5,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 3090",
+          "total_mib": 24576,
+          "used_mib": 1,
+          "free_mib": 24373,
+          "compute_cap": "8.6"
+        },
+        {
+          "index": 6,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 3090",
+          "total_mib": 24576,
+          "used_mib": 1,
+          "free_mib": 24373,
+          "compute_cap": "8.6"
+        },
+        {
+          "index": 7,
+          "vendor": "NVIDIA",
+          "name": "NVIDIA GeForce RTX 3090",
+          "total_mib": 24576,
+          "used_mib": 1,
+          "free_mib": 24373,
+          "compute_cap": "8.6"
+        }
+      ],
+      "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+    },
+    "warm_pod_benchmark": {
+      "model": "clover-35b-a3b",
+      "gpu_resident": true,
+      "engine_mode": null,
+      "prompt_tokens": 137,
+      "completion_tokens": 48,
+      "prefill_ms": 190.8,
+      "decode_ms": 482.75,
+      "single_stream_decode_tok_s": 99.43,
+      "end_to_end_tok_s": 71.08,
+      "clubbed_4way_coalesced": 3,
+      "clubbed_4way_aggregate_tok_s": 242.66,
+      "sample_output": "Memory bandwidth limits LLM decoding because the process is memory-bound, meaning the GPU spends most of its time waiting for weights to be fetched from VRAM rather than performing compute. 4-bit Hadamard quantization helps by reducing the data"
+    },
+    "hg_multi_slot_clubbing": {
+      "engine": "HG (100% Model-Independent GPU Engine)",
+      "gpu_resident": true,
+      "isolation_proof_8_distinct_users": {
+        "exact_sequence_matches": "8/8",
+        "token_matches": "128/128",
+        "solo_8_wall_ms": 1356.79,
+        "clubbed_8_wall_ms": 556.46,
+        "wall_speedup_x": 2.44,
+        "samples": [
+          {
+            "slot": 0,
+            "question": "What is 19 * 21? Reply with only the integer.",
+            "exact_match": true,
+            "output": "399<|im_end|> <|endoftext|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_star"
+          },
+          {
+            "slot": 1,
+            "question": "Write a one-line Python function `cube(x)`.",
+            "exact_match": true,
+            "output": "```python cube = lambda x: x ** 3 ```<|im_end|> "
+          },
+          {
+            "slot": 2,
+            "question": "Name the capital city of France.",
+            "exact_match": true,
+            "output": "The capital city of France is **Paris**.<|im_end|> <|endoftext|><|im_start|><|im_start|><|im_start|><|im_start|>"
+          },
+          {
+            "slot": 3,
+            "question": "Write Euclid's `gcd(a, b)` in Python.",
+            "exact_match": true,
+            "output": "```python def gcd(a, b):     \"\"\"Compute the greatest common"
+          }
+        ]
+      },
+      "multi_user_decode_scaling": {
+        "users_1": {
+          "n_users": 1,
+          "slot_stride": 32768,
+          "prefill_tokens_total": 28,
+          "prefill_ms": 44.092,
+          "prefill_tok_s": 635.03,
+          "decode_steps": 31,
+          "decode_step_tokens": 31,
+          "completion_tokens_total": 32,
+          "decode_ms": 276.213,
+          "decode_agg_tok_s": 112.23,
+          "e2e_gen_agg_tok_s": 99.9
+        },
+        "users_4": {
+          "n_users": 4,
+          "slot_stride": 8192,
+          "prefill_tokens_total": 95,
+          "prefill_ms": 133.126,
+          "prefill_tok_s": 713.61,
+          "decode_steps": 31,
+          "decode_step_tokens": 124,
+          "completion_tokens_total": 128,
+          "decode_ms": 404.983,
+          "decode_agg_tok_s": 306.19,
+          "e2e_gen_agg_tok_s": 237.87
+        },
+        "users_8": {
+          "n_users": 8,
+          "slot_stride": 4096,
+          "prefill_tokens_total": 182,
+          "prefill_ms": 243.679,
+          "prefill_tok_s": 746.88,
+          "decode_steps": 31,
+          "decode_step_tokens": 248,
+          "completion_tokens_total": 256,
+          "decode_ms": 652.505,
+          "decode_agg_tok_s": 380.07,
+          "e2e_gen_agg_tok_s": 285.66
+        },
+        "users_16": {
+          "n_users": 16,
+          "slot_stride": 2048,
+          "prefill_tokens_total": 364,
+          "prefill_ms": 488.487,
+          "prefill_tok_s": 745.16,
+          "decode_steps": 31,
+          "decode_step_tokens": 496,
+          "completion_tokens_total": 512,
+          "decode_ms": 1003.946,
+          "decode_agg_tok_s": 494.05,
+          "e2e_gen_agg_tok_s": 343.06
+        },
+        "users_32": {
+          "n_users": 32,
+          "slot_stride": 1024,
+          "prefill_tokens_total": 728,
+          "prefill_ms": 978.727,
+          "prefill_tok_s": 743.82,
+          "decode_steps": 31,
+          "decode_step_tokens": 992,
+          "completion_tokens_total": 1024,
+          "decode_ms": 1954.568,
+          "decode_agg_tok_s": 507.53,
+          "e2e_gen_agg_tok_s": 349.1
+        }
+      },
+      "clubbed_input_scaling": {
+        "clubbed_input_64": {
+          "tokens": 64,
+          "users": 1,
+          "latency_ms": 93.48,
+          "throughput_tok_s": 684.66
+        },
+        "clubbed_input_256": {
+          "tokens": 256,
+          "users": 4,
+          "latency_ms": 346.65,
+          "throughput_tok_s": 738.5
+        },
+        "clubbed_input_512": {
+          "tokens": 512,
+          "users": 8,
+          "latency_ms": 686.41,
+          "throughput_tok_s": 745.91
+        },
+        "clubbed_input_2048": {
+          "tokens": 2048,
+          "users": 32,
+          "latency_ms": 2747.32,
+          "throughput_tok_s": 745.45
+        }
+      }
+    },
+    "nemotron_2l_mtp_speculative": null
+  }
+}

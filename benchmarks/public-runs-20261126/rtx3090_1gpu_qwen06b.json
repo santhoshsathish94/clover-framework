@@ -1,0 +1,299 @@
+{
+  "only": "rung0-uhg-clubbing",
+  "hardware": {
+    "provider": "Vast.ai",
+    "gpu_count": 8,
+    "total_vram_gib": 192.0,
+    "gpus": [
+      {
+        "index": 0,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 1,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 2,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 3,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 4,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 5,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 6,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      },
+      {
+        "index": 7,
+        "vendor": "NVIDIA",
+        "name": "NVIDIA GeForce RTX 3090",
+        "total_mib": 24576,
+        "used_mib": 1,
+        "free_mib": 24373,
+        "compute_cap": "8.6"
+      }
+    ],
+    "engine": "Clover Universal C11 (x86 AVX-512/AVX2 + ARM64 NEON) + GPU (NVIDIA CUDA + AMD ROCm)"
+  },
+  "rung0_universal_clubbing": {
+    "model": "Qwen/Qwen3-0.6B",
+    "gpu_resident": true,
+    "port_wall_s": 6.54,
+    "single_user_b1_decode": {
+      "before_pr6_baseline_tok_s": 307.01,
+      "eager_wide_t1_tok_s": 253.4,
+      "cuda_graph_t1_tok_s": 282.45,
+      "speedup_vs_pr5_x": 0.92,
+      "speedup_graph_vs_eager_x": 1.11,
+      "prefill_b1_ms": 8.11
+    },
+    "isolation_proof_16_distinct_users": {
+      "exact_sequence_matches": "16/16",
+      "token_matches": "320/320",
+      "all_16_users_bit_exact_or_identical": true,
+      "solo_16_serial_wall_ms": 974.24,
+      "clubbed_16_parallel_wall_ms": 198.61,
+      "wall_clock_speedup_x": 4.91,
+      "clubbed_16_metrics": {
+        "n_users": 16,
+        "slot_stride": 2048,
+        "prefill_tokens_total": 350,
+        "prefill_ms": 70.049,
+        "prefill_tok_s": 4996.5,
+        "decode_steps": 19,
+        "decode_step_tokens": 304,
+        "completion_tokens_total": 320,
+        "decode_ms": 128.497,
+        "decode_agg_tok_s": 2365.81,
+        "e2e_gen_agg_tok_s": 1611.71
+      },
+      "sample_verifications": [
+        {
+          "slot": 0,
+          "question": "What is 17 * 23? Reply with just the number.",
+          "prompt_len": 28,
+          "exact_match": true,
+          "output_preview": "17 * 23 = 391<|im_end|> <|endoftext|>Human: What is 1"
+        },
+        {
+          "slot": 1,
+          "question": "Write a one-line Python function `square(x)`.",
+          "prompt_len": 23,
+          "exact_match": true,
+          "output_preview": "```python def square(x):     return x * x ```<|im_end|> <|endoftext|>**Final Answer"
+        },
+        {
+          "slot": 2,
+          "question": "Name the capital city of Japan.",
+          "prompt_len": 19,
+          "exact_match": true,
+          "output_preview": "The capital city of Japan is **Hiroshima**.<|im_end|> <|endoftext|>**Hiroshima**"
+        },
+        {
+          "slot": 3,
+          "question": "State Newton's second law as an equation.",
+          "prompt_len": 21,
+          "exact_match": true,
+          "output_preview": "Newton's second law of motion states that the net force acting on an object is equal to the mass"
+        }
+      ]
+    },
+    "multi_user_decode_scaling": {
+      "users_1": {
+        "n_users": 1,
+        "slot_stride": 32768,
+        "prefill_tokens_total": 29,
+        "prefill_ms": 8.999,
+        "prefill_tok_s": 3222.47,
+        "decode_steps": 47,
+        "decode_step_tokens": 47,
+        "completion_tokens_total": 48,
+        "decode_ms": 150.316,
+        "decode_agg_tok_s": 312.67,
+        "e2e_gen_agg_tok_s": 301.29
+      },
+      "users_4": {
+        "n_users": 4,
+        "slot_stride": 8192,
+        "prefill_tokens_total": 95,
+        "prefill_ms": 23.404,
+        "prefill_tok_s": 4059.15,
+        "decode_steps": 47,
+        "decode_step_tokens": 188,
+        "completion_tokens_total": 192,
+        "decode_ms": 168.473,
+        "decode_agg_tok_s": 1115.9,
+        "e2e_gen_agg_tok_s": 1000.64
+      },
+      "users_16": {
+        "n_users": 16,
+        "slot_stride": 2048,
+        "prefill_tokens_total": 366,
+        "prefill_ms": 72.523,
+        "prefill_tok_s": 5046.71,
+        "decode_steps": 47,
+        "decode_step_tokens": 752,
+        "completion_tokens_total": 768,
+        "decode_ms": 330.632,
+        "decode_agg_tok_s": 2274.43,
+        "e2e_gen_agg_tok_s": 1904.98
+      },
+      "users_32": {
+        "n_users": 32,
+        "slot_stride": 1024,
+        "prefill_tokens_total": 732,
+        "prefill_ms": 141.298,
+        "prefill_tok_s": 5180.53,
+        "decode_steps": 47,
+        "decode_step_tokens": 1504,
+        "completion_tokens_total": 1536,
+        "decode_ms": 539.575,
+        "decode_agg_tok_s": 2787.38,
+        "e2e_gen_agg_tok_s": 2255.93
+      },
+      "users_64": {
+        "n_users": 64,
+        "slot_stride": 512,
+        "prefill_tokens_total": 1464,
+        "prefill_ms": 282.101,
+        "prefill_tok_s": 5189.63,
+        "decode_steps": 47,
+        "decode_step_tokens": 3008,
+        "completion_tokens_total": 3072,
+        "decode_ms": 874.115,
+        "decode_agg_tok_s": 3441.2,
+        "e2e_gen_agg_tok_s": 2656.94
+      }
+    },
+    "massive_input_token_clubbing": {
+      "clubbed_input_tokens_64": {
+        "total_input_tokens": 64,
+        "clubbed_users": 1,
+        "tokens_per_user": 64,
+        "latency_ms": 14.93,
+        "throughput_tok_s": 4286.0
+      },
+      "clubbed_input_tokens_512": {
+        "total_input_tokens": 512,
+        "clubbed_users": 8,
+        "tokens_per_user": 64,
+        "latency_ms": 102.32,
+        "throughput_tok_s": 5003.68
+      },
+      "clubbed_input_tokens_2048": {
+        "total_input_tokens": 2048,
+        "clubbed_users": 32,
+        "tokens_per_user": 64,
+        "latency_ms": 393.58,
+        "throughput_tok_s": 5203.54
+      },
+      "clubbed_input_tokens_8192": {
+        "total_input_tokens": 8192,
+        "clubbed_users": 128,
+        "tokens_per_user": 64,
+        "latency_ms": 1575.25,
+        "throughput_tok_s": 5200.43
+      },
+      "clubbed_input_tokens_32768": {
+        "total_input_tokens": 32768,
+        "clubbed_users": 512,
+        "tokens_per_user": 64,
+        "latency_ms": 6300.54,
+        "throughput_tok_s": 5200.82
+      }
+    },
+    "http_gateway_8user_batch": {
+      "count": 8,
+      "wall_ms": 4581.25,
+      "multi_slot_clubbed_all": true,
+      "telemetry_summary": {
+        "object": "clover.telemetry",
+        "uptime_s": 4.6,
+        "totals": {
+          "requests": 8,
+          "escalations": 0,
+          "tool_call_repairs": 0,
+          "tool_call_retries": 0,
+          "audits": 0,
+          "audit_flaws": 0,
+          "wall_ms": 2726.4,
+          "prompt_tokens": 936,
+          "cached_tokens": 0,
+          "prefill_tokens": 936,
+          "completion_tokens": 122,
+          "prefill_ms": 196.24,
+          "decode_ms": 143.36,
+          "prefill_cache_hit_pct": 0.0,
+          "decode_tokens_per_sec": 851.0,
+          "prefill_tokens_per_sec": 4769.67,
+          "escalation_rate_pct": 0.0
+        },
+        "cascade": {
+          "escalations": 0,
+          "reasons": {}
+        },
+        "models": {
+          "Qwen/Qwen3-0.6B": {
+            "requests": 8,
+            "escalations": 0,
+            "prompt_tokens": 936,
+            "cached_tokens": 0,
+            "prefill_tokens": 936,
+            "completion_tokens": 122,
+            "prefill_ms": 196.24,
+            "decode_ms": 143.36,
+            "calls": 8,
+            "prefill_cache_hit_pct": 0.0,
+            "decode_tokens_per_sec": 851.0,
+            "prefill_tokens_per_sec": 4769.67
+          }
+        }
+      }
+    }
+  }
+}
