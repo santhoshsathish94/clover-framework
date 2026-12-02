@@ -20,6 +20,16 @@ from .fail_closed_loader import (
     validate_converter_gate,
     verify_non_degenerate_weights,
 )
+from .sense_see import (
+    PageTextQuality,
+    VisionConverterAdapter,
+    build_see_tool_specs,
+    detect_visual_regions_0b,
+    extract_pdf_with_mojibake_gate_0b,
+    inspect_text_layer_quality_0b,
+    list_windows_desktop_rects_0b,
+    parse_html_interactive_tree_0b,
+)
 from .symbol_tape import ExactSymbolTape, TapeEntry, verify_verbatim_quotes_and_numbers
 from .tool_router import ToolSpec, TopKToolRouter, validate_json_schema_0b
 
