@@ -1,4 +1,15 @@
 """Clover AI System — Piece 1 Foundation Spine (`clover-ai-system/system/`)."""
+from .act_components import (
+    bbp_pi_hex_digits,
+    bigint_to_str_safe,
+    build_act_tool_specs,
+    conformal_forecast_0b,
+    exact_bigint_math_0b,
+    inspect_code_ast_0b,
+    solve_exact_rational_linear_system_0b,
+    solve_finite_csp_0b,
+    str_to_bigint_safe,
+)
 from .canary_ratchet import CanaryCheck, SealedCanaryRatchet, SystemMetricsLedger, TaskRunMetric
 from .defeasible_rules import DefeasibleRule, DefeasibleRuleBook, evaluate_boundary_gate
 from .fail_closed_loader import (
