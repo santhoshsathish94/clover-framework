@@ -748,20 +748,16 @@ main section.band > .wrap > p.verse__line {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 50%;
-  background: var(--accent-tint);
-  border: 1px solid rgba(27, 94, 70, 0.18);
+  width: 1.85rem;
+  height: 1.85rem;
+  background: transparent;
+  border: 0;
   text-decoration: none;
-  margin-right: -0.25rem;
-  transition: transform 0.35s var(--ease-nature), background-color 0.2s var(--ease-nature), border-color 0.2s var(--ease-nature);
+  margin-right: -0.35rem;
 }
 
 .brand-icon:hover {
-  transform: rotate(36deg) scale(1.05);
-  background: var(--accent-soft);
-  border-color: var(--accent-line);
+  opacity: 0.85;
 }
 
 .brand {
