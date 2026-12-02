@@ -80,6 +80,7 @@ ALLOWED_COMMERCIAL_LICENSES = frozenset({
     "bsd-2-clause",
     "bsd-3-clause",
     "cc0-1.0",
+    "cc-by-4.0",
     "isc",
 })
 

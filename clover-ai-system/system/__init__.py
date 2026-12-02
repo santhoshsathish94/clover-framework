@@ -40,6 +40,12 @@ from .foveated_jepa_ncm import (
     TrajectoryAttempt,
     benchmark_ncm_vs_bm25_0b,
 )
+from .live_converters import (
+    load_live_kokoro_voice_converter,
+    load_live_model2vec_embedder,
+    load_live_rapidocr_vision_converter,
+    load_live_sherpa_ear_converter,
+)
 from .sense_hear_speak import (
     BargeInTurnController,
     EarConverterAdapter,

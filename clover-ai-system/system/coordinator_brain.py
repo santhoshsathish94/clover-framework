@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import json
+import os
 from pathlib import Path
 import re
 import time
@@ -168,19 +169,27 @@ class BrainStepResponse:
     parse_errors: tuple[str, ...] = ()
 
 
+_INLINE_TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
+
+
 def make_http_hg_brain_callable(
     endpoint_url: str,
     *,
     model_id: str = "qwen3.8-27b-hg4",
-    timeout_sec: float = 30.0,
+    api_key: str | None = None,
+    timeout_sec: float = 60.0,
 ) -> Callable[[BrainStepRequest], BrainStepResponse]:
-    """Build an OpenAI-compatible HTTP client hook for a live `hg_cuda_accel` / `tsock` server."""
+    """Build an OpenAI-compatible HTTP client hook for a live `hg_cuda_accel` / `gateway.py` server."""
 
     def _call(req: BrainStepRequest) -> BrainStepResponse:
+        tool_list_hint = ", ".join(t["name"] for t in req.exposed_tools)
         sys_prompt = (
             "You are the Clover Coordinator Brain. Use exposed 0B deterministic tools instead of "
-            "mental math or guessing. Preserve all ⟦lit:...⟧ and ⟦box:...⟧ handles verbatim."
+            "mental math or guessing. Preserve all ⟦lit:...⟧ and ⟦box:...⟧ handles verbatim. "
+            "When calling a tool without native tool_calls, emit <tool_call>{\"name\": \"...\", \"arguments\": {...}}</tool_call>."
         )
+        if tool_list_hint:
+            sys_prompt += f"\nExposed Tools: {tool_list_hint}"
         if req.active_rule_conclusion:
             sys_prompt += f"\nActive Domain Rule: {req.active_rule_conclusion}"
         if req.prior_verification_errors:
@@ -220,12 +229,16 @@ def make_http_hg_brain_callable(
             payload_dict["tools"] = openai_tools
 
         body = json.dumps(payload_dict, ensure_ascii=False).encode("utf-8")
+        headers = {"Content-Type": "application/json; charset=utf-8"}
+        resolved_key = api_key if api_key is not None else os.environ.get("CLOVER_GATEWAY_API_KEY", "")
+        if resolved_key:
+            headers["Authorization"] = f"Bearer {resolved_key}"
 
         t0 = time.perf_counter()
         http_req = urllib.request.Request(
             endpoint_url,
             data=body,
-            headers={"Content-Type": "application/json; charset=utf-8"},
+            headers=headers,
             method="POST",
         )
         with urllib.request.urlopen(http_req, timeout=timeout_sec) as resp:
@@ -234,9 +247,10 @@ def make_http_hg_brain_callable(
         msg = data["choices"][0]["message"]
         content = msg.get("content") or ""
         comp_toks = int(data.get("usage", {}).get("completion_tokens", max(1, len(content) // 4)))
-        raw_calls = msg.get("tool_calls") or []
+        raw_calls = list(msg.get("tool_calls") or [])
         parsed_calls: list[BrainToolCall] = []
         parse_errors: list[str] = []
+
         for tc in raw_calls:
             fn_block = tc.get("function") or {}
             fn_name = str(fn_block.get("name") or "")
@@ -253,6 +267,22 @@ def make_http_hg_brain_callable(
                     parsed_calls.append(BrainToolCall(name=fn_name, arguments=arg_dict))
             except Exception as exc:
                 parse_errors.append(f"Malformed JSON arguments for tool {fn_name!r}: {exc}")
+
+        # Also support native C11 `<tool_call>{...}</tool_call>` blocks inside `content`
+        if not parsed_calls and "<tool_call>" in content:
+            for m_tc in _INLINE_TOOL_CALL_RE.finditer(content):
+                try:
+                    inline_obj = json.loads(m_tc.group(1))
+                    fn_name = str(inline_obj.get("name") or "")
+                    arg_dict = inline_obj.get("arguments") or {}
+                    if fn_name and isinstance(arg_dict, dict):
+                        parsed_calls.append(BrainToolCall(name=fn_name, arguments=arg_dict))
+                    else:
+                        parse_errors.append("Inline <tool_call> missing name or object arguments")
+                except Exception as exc:
+                    parse_errors.append(f"Malformed inline <tool_call> JSON: {exc}")
+            if parsed_calls:
+                content = _INLINE_TOOL_CALL_RE.sub("", content).strip()
 
         return BrainStepResponse(
             model_id=model_id,

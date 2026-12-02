@@ -21,7 +21,7 @@ import hashlib
 import json
 import math
 import re
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 import numpy as np
 
@@ -216,7 +216,7 @@ def _featurize_dual_channel(
 
 
 class DualChannelToolNCM:
-    """Truncated-SVD + Ridge-Projected Dual-Channel Nearest-Class-Mean router (`<2M` params)."""
+    """Truncated-SVD + Ridge-Projected Dual-Channel (+ Optional Pretrained Embedding) NCM router."""
 
     def __init__(
         self,
@@ -225,16 +225,28 @@ class DualChannelToolNCM:
         hash_dim: int = 512,
         proj_dim: int = 48,
         ridge_lambda: float = 0.25,
+        embed_fn: Callable[[str], np.ndarray] | None = None,
     ) -> None:
         self._tools = {t.name: t for t in tools}
         self._tool_order = [t.name for t in tools]
         self.hash_dim = int(hash_dim)
         self.proj_dim = int(proj_dim)
         self.ridge_lambda = float(ridge_lambda)
+        self._embed_fn = embed_fn
         self._v_svd: np.ndarray | None = None
         self._w_proj: np.ndarray | None = None
         self._centroids: np.ndarray | None = None
         self.trained = False
+
+    def _encode_row(self, text: str, *, tape: ExactSymbolTape | None = None) -> np.ndarray:
+        lex, st = _featurize_dual_channel(text, tape=tape, hash_dim=self.hash_dim)
+        if self._embed_fn is None:
+            return np.concatenate([lex, 0.35 * st])
+        sem = np.asarray(self._embed_fn(text), dtype=np.float64).reshape(-1)
+        s_norm = float(np.linalg.norm(sem))
+        if s_norm > 1e-12:
+            sem = sem / s_norm
+        return np.concatenate([1.5 * sem, 0.45 * lex, 0.35 * st])
 
     def fit(self, labeled_queries: Sequence[tuple[str, str]]) -> dict[str, float]:
         """Train SVD bottleneck `V_r` + Ridge `W` + NCM centroids with multi-seed LOO negative control."""
@@ -247,11 +259,9 @@ class DualChannelToolNCM:
         targets: list[int] = []
 
         for spec in self._tools.values():
-            lex, st = _featurize_dual_channel(
-                f"{spec.name} {' '.join(spec.tags)} {spec.description}",
-                hash_dim=self.hash_dim,
+            feats.append(
+                self._encode_row(f"{spec.name} {' '.join(spec.tags)} {spec.description}")
             )
-            feats.append(np.concatenate([lex, 0.35 * st]))
             targets.append(name_to_idx[spec.name])
 
         for q_text, tool_name in labeled_queries:
@@ -259,8 +269,7 @@ class DualChannelToolNCM:
                 raise ValueError(
                     f"Unknown tool label in DualChannelToolNCM training set: {tool_name!r}"
                 )
-            lex, st = _featurize_dual_channel(q_text, hash_dim=self.hash_dim)
-            feats.append(np.concatenate([lex, 0.35 * st]))
+            feats.append(self._encode_row(q_text))
             targets.append(name_to_idx[tool_name])
 
         x_raw = np.vstack(feats)  # (N, D)
@@ -324,8 +333,7 @@ class DualChannelToolNCM:
         if not self.trained or self._v_svd is None or self._w_proj is None or self._centroids is None:
             raise RuntimeError("DualChannelToolNCM is fail-closed: call .fit() with verified data first")
 
-        lex, st = _featurize_dual_channel(query, tape=tape, hash_dim=self.hash_dim)
-        vec = np.concatenate([lex, 0.35 * st])
+        vec = self._encode_row(query, tape=tape)
         z = (vec @ self._v_svd) @ self._w_proj
         z_norm = float(np.linalg.norm(z))
         if z_norm > 1e-12:
@@ -351,6 +359,7 @@ def benchmark_ncm_vs_bm25_0b(
     eval_pairs: Sequence[tuple[str, str]],
     *,
     alpha: float = 0.05,
+    embed_fn: Callable[[str], np.ndarray] | None = None,
 ) -> dict[str, Any]:
     """3-Way Honest Benchmark (`0B` BM25 vs `DualChannelToolNCM` vs Reciprocal-Rank-Fusion `RRF`).
 
@@ -363,7 +372,7 @@ def benchmark_ncm_vs_bm25_0b(
             raise ValueError(f"Unknown tool label in benchmark eval_pairs: {gold_tool!r}")
 
     bm25_router = TopKToolRouter(tools)
-    ncm_router = DualChannelToolNCM(tools)
+    ncm_router = DualChannelToolNCM(tools, embed_fn=embed_fn)
     fit_stats = ncm_router.fit(train_pairs)
 
     bm25_top1 = 0
