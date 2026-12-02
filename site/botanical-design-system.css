@@ -1144,20 +1144,31 @@ main section.band > .wrap > p.verse__line {
 
 @media (max-width: 860px) {
   .pinned .wrap { padding-right: var(--pad); }
-  .pinned { --mark-w: clamp(115px, 30vw, 160px); }
+  .pinned { --mark-w: clamp(96px, 24vw, 132px); }
   .pinned__mark {
     height: auto;
     top: 3.5rem;
     z-index: 5;
     justify-content: center;
-    padding-block: 0.85rem 0.65rem;
+    padding-block: 0.45rem 0.35rem;
     background: var(--glass);
     backdrop-filter: saturate(150%) blur(12px);
     -webkit-backdrop-filter: saturate(150%) blur(12px);
     border-bottom: 1px solid var(--line);
   }
   .pinned__mark > svg { transform: none; }
-  section.responsibility-band { scroll-margin-top: 12rem; }
+  .stage { scroll-margin-top: 12.5rem; }
+  section.responsibility-band { scroll-margin-top: 12.5rem; }
+}
+
+@media (max-width: 860px) and (max-height: 560px) {
+  .pinned__mark {
+    position: static;
+  }
+  .stage,
+  section.responsibility-band {
+    scroll-margin-top: 4.5rem;
+  }
 }
 
 .no-js .pinned__mark { position: static; height: auto; justify-content: center; }
