@@ -31,6 +31,14 @@ from .fail_closed_loader import (
     validate_converter_gate,
     verify_non_degenerate_weights,
 )
+from .foveated_jepa_ncm import (
+    CloverSeedDistiller,
+    DualChannelToolNCM,
+    FoveatedJEPAFilter,
+    PatchChunk,
+    TrajectoryAttempt,
+    benchmark_ncm_vs_bm25_0b,
+)
 from .sense_hear_speak import (
     BargeInTurnController,
     EarConverterAdapter,
