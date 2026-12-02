@@ -544,9 +544,47 @@
       var variable_toggle_button = this.variable_toggle_button_element;
       var variable_navigation_bar = this.variable_navigation_element;
 
+      var variable_submenu_items = Array.prototype.slice.call(
+        variable_navigation_bar.querySelectorAll('.nav-item.has-sub')
+      );
+
+      var function_close_all_submenus = function () {
+        variable_submenu_items.forEach(function (variable_item) {
+          variable_item.classList.remove('is-open');
+          var variable_trigger = variable_item.querySelector('.nav-trigger');
+          if (variable_trigger) {
+            variable_trigger.setAttribute('aria-expanded', 'false');
+          }
+        });
+      };
+
+      variable_submenu_items.forEach(function (variable_item) {
+        var variable_trigger = variable_item.querySelector('.nav-trigger');
+        if (!variable_trigger) {
+          return;
+        }
+        variable_trigger.addEventListener('click', function (variable_click_event) {
+          if (window.innerWidth <= constant_desktop_navigation_breakpoint_pixels + 24) {
+            return;
+          }
+          variable_click_event.stopPropagation();
+          var flag_was_open = variable_item.classList.contains('is-open');
+          function_close_all_submenus();
+          if (!flag_was_open) {
+            variable_item.classList.add('is-open');
+            variable_trigger.setAttribute('aria-expanded', 'true');
+          } else {
+            variable_trigger.blur();
+          }
+        });
+      });
+
       var function_set_navigation_open_state = function (flag_should_open_menu) {
         variable_toggle_button.setAttribute('aria-expanded', flag_should_open_menu ? 'true' : 'false');
         variable_navigation_bar.classList.toggle('is-open', flag_should_open_menu);
+        if (!flag_should_open_menu) {
+          function_close_all_submenus();
+        }
       };
 
       variable_toggle_button.addEventListener('click', function () {
@@ -556,12 +594,27 @@
       });
 
       variable_navigation_bar.addEventListener('click', function (variable_click_event) {
-        if (variable_click_event.target.closest('a')) {
+        var variable_clicked_link = variable_click_event.target.closest('a');
+        if (variable_clicked_link) {
+          function_close_all_submenus();
+          variable_clicked_link.blur();
           function_set_navigation_open_state(false);
         }
       });
 
+      document.addEventListener('click', function (variable_click_event) {
+        if (!variable_click_event.target.closest('.nav-item.has-sub')) {
+          function_close_all_submenus();
+        }
+      });
+
       document.addEventListener('keydown', function (variable_key_event) {
+        if (variable_key_event.key === 'Escape') {
+          function_close_all_submenus();
+          if (document.activeElement && document.activeElement.closest('.nav-item.has-sub')) {
+            document.activeElement.blur();
+          }
+        }
         var flag_is_escape_while_open =
           variable_key_event.key === 'Escape' &&
           variable_toggle_button.getAttribute('aria-expanded') === 'true';
