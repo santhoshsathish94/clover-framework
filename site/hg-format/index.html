@@ -457,7 +457,7 @@
     <section class="band stage" id="myth-1-compute" data-myth-step="1">
       <div class="wrap">
         <span id="myth-1-wire"></span>
-        <h2>1. Compute &mdash; &ldquo;AI needs more compute.&rdquo;</h2>
+        <h2>1. Compute &mdash; &ldquo;AI needs larger compute.&rdquo;</h2>
         <p><strong>No &mdash; AI needs faster data transfer. Commercially, GPU VRAM is the fastest transfer highway we have today, and not for long.</strong></p>
         <p>Imagine building a hyper-fast factory production line, while small trucks inside the warehouse haul cargo from the racks one load at a time. Installing faster machines changes nothing &mdash; the production line spends almost the entire shift idling, waiting for the next truckload to arrive.</p>
         <p><strong>AI works the exact same way.</strong> Model weights are the cargo and memory wires are the trucks. Clover&rsquo;s <code>HG</code> format shrinks <code>BF16</code> weights fourfold, sending four times more tokens across the exact same memory wire.</p>
@@ -481,7 +481,7 @@
       <div class="wrap">
         <span id="myth-2-gpu"></span><span id="myth-2-capacity"></span><span id="myth-3-machines"></span>
         <h2>2. Memory &mdash; &ldquo;AI needs larger memory.&rdquo;</h2>
-        <p><strong>No &mdash; whether RAM or VRAM, more memory adds zero additional tokens once a model fits, and one large single-slot memory loses to smaller individual ones working together.</strong></p>
+        <p><strong>No &mdash; whether RAM or VRAM, a larger memory adds zero additional tokens once a model fits, and one large single-slot memory loses to smaller individual ones working together.</strong></p>
         <p>Once your cargo already fits in the warehouse, building empty extra storage next door moves nothing faster. And buying the biggest, fastest single truck still carries only one load down one lane at a time.</p>
         <p><strong>A fleet of smaller, slower trucks driving down their own lanes at the same time moves far more cargo than one giant truck ever can.</strong> Expanding server RAM <code>2 &rarr; 128 GB</code> added <code>+0.0 tok/s</code> (while 4 small 32 GB nodes beat one 128 GB box <code>4.1&times;</code>), and eight smaller 24 GB GPUs move far more tokens per second than larger enterprise memory at lower cost.</p>
 
@@ -526,7 +526,7 @@
     <section class="band stage" id="myth-4-models" data-myth-step="4">
       <div class="wrap">
         <span id="myth-5-specialists"></span>
-        <h2>4. Models &mdash; &ldquo;We need larger models.&rdquo;</h2>
+        <h2>4. Models &mdash; &ldquo;AI needs larger models.&rdquo;</h2>
         <p><strong>No &mdash; smaller specialized models and deterministic libraries outperform larger ones on specific expertise.</strong></p>
         <p>Put the world&rsquo;s best mathematician, best chef, and best Formula 1 driver in one room, and ask them to trade jobs. Even brilliant minds master what they actually practiced &mdash; and never guess arithmetic in their head when a calculator sits on the desk.</p>
         <p><strong>A language model predicts likely words; it is not a formal proof compiler, a protein folder, or an exact calculator.</strong> Focused specialists on a single 24 GB GPU and deterministic <code>0B</code> libraries beat giant monoliths on accuracy at a fraction of the cost.</p>
