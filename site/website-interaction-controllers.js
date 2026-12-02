@@ -39,9 +39,16 @@
       );
       this.flag_can_animate_scroll =
         !this.flag_prefers_reduced_motion && typeof window.requestAnimationFrame === 'function';
+      this.variable_scroll_animation_token = 0;
 
       if (this.flag_can_animate_scroll) {
         document.documentElement.style.scrollBehavior = 'auto';
+        var variable_self_for_cancel = this;
+        var function_cancel_programmatic_scroll = function () {
+          variable_self_for_cancel.variable_scroll_animation_token += 1;
+        };
+        window.addEventListener('wheel', function_cancel_programmatic_scroll, { passive: true });
+        window.addEventListener('touchstart', function_cancel_programmatic_scroll, { passive: true });
       }
     }
 
@@ -51,14 +58,45 @@
         : 1 - Math.pow(-2 * variable_normalized_time + 2, 3) / 2;
     }
 
+    function_get_sticky_top_obstruction_pixels() {
+      var variable_obstruction_pixels = 0;
+      var variable_header_element = document.querySelector('.site-head');
+      if (variable_header_element && getComputedStyle(variable_header_element).position === 'sticky') {
+        variable_obstruction_pixels = Math.max(
+          variable_obstruction_pixels,
+          variable_header_element.getBoundingClientRect().height
+        );
+      }
+      var variable_mark_element = document.querySelector('.pinned__mark');
+      if (
+        variable_mark_element &&
+        window.innerWidth <= 860 &&
+        getComputedStyle(variable_mark_element).position === 'sticky' &&
+        getComputedStyle(variable_mark_element).visibility !== 'hidden'
+      ) {
+        variable_obstruction_pixels += variable_mark_element.getBoundingClientRect().height;
+      }
+      return variable_obstruction_pixels;
+    }
+
     function_calculate_target_scroll_offset(variable_target_element, variable_alignment_mode) {
       var variable_bounding_rectangle = variable_target_element.getBoundingClientRect();
       var variable_absolute_top_pixels = variable_bounding_rectangle.top + window.scrollY;
+      var variable_sticky_top_pixels = this.function_get_sticky_top_obstruction_pixels();
+      var variable_safe_top_offset = variable_absolute_top_pixels - variable_sticky_top_pixels - 12;
+
       if (variable_alignment_mode === 'center') {
-        return variable_absolute_top_pixels - (window.innerHeight - variable_bounding_rectangle.height) / 2;
+        var variable_available_height = Math.max(120, window.innerHeight - variable_sticky_top_pixels);
+        var variable_centered_offset =
+          variable_absolute_top_pixels -
+          variable_sticky_top_pixels -
+          (variable_available_height - variable_bounding_rectangle.height) / 2;
+        return Math.min(variable_safe_top_offset, variable_centered_offset);
       }
-      var variable_scroll_margin_top_pixels =
-        parseFloat(getComputedStyle(variable_target_element).scrollMarginTop) || 0;
+      var variable_scroll_margin_top_pixels = Math.max(
+        parseFloat(getComputedStyle(variable_target_element).scrollMarginTop) || 0,
+        variable_sticky_top_pixels + 12
+      );
       return variable_absolute_top_pixels - variable_scroll_margin_top_pixels;
     }
 
@@ -83,8 +121,12 @@
       );
       var variable_animation_start_timestamp = null;
       var variable_self_navigator = this;
+      var variable_my_token = (this.variable_scroll_animation_token += 1);
 
       (function function_step_scroll_animation_frame(variable_current_timestamp) {
+        if (variable_self_navigator.variable_scroll_animation_token !== variable_my_token) {
+          return;
+        }
         if (variable_animation_start_timestamp === null) {
           variable_animation_start_timestamp = variable_current_timestamp;
         }
@@ -270,7 +312,8 @@
       this.variable_spinning_wheel_element = document.querySelector('.pinned__mark .clover__spin');
       this.variable_pinned_mark_container = document.querySelector('.pinned__mark');
       this.variable_first_real_world_section = document.getElementById('evidence-preview');
-      this.variable_closing_answer_section = document.getElementById('what-now');
+      this.variable_closing_answer_section =
+        document.getElementById('what-now') || document.getElementById('ambitious-research');
     }
 
     function_initialize_stage_highlighting_and_wheel_rotation() {

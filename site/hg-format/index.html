@@ -335,6 +335,9 @@
     color: var(--muted);
     margin-top: 0.15rem;
   }
+  @media (max-width: 1040px) {
+    .pinned .vs-grid { grid-template-columns: 1fr; }
+  }
   @media (max-width: 760px) {
     .vs-grid { grid-template-columns: 1fr; }
     .model-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
