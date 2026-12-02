@@ -318,7 +318,9 @@ static struct {
     int isa_tier;
     int n_layers;
     int cache_len;
+    int max_slots;
     int madvise_active;
+    void *gpu_ctx;
     char loaded_dir[512];
 
     uint8_t lut16_u8[16];
@@ -1813,9 +1815,126 @@ NEMO_API void nemo_cache_reset(void) {
     g_nhg4.cache_len = 0;
     g_nhg4.mtp_cache_len = 0;
     g_nhg4.spec_save_snaps = 0;
+    if (g_nhg4.gpu_ctx) {
+        hg_cuda_dispatch_engine_reset(g_nhg4.gpu_ctx);
+        return;
+    }
     for (int l = 0; l < g_nhg4.n_layers; l++) {
         if (g_nhg4.layers[l].ssm_state) memset(g_nhg4.layers[l].ssm_state, 0, (size_t)NEMO_MAMBA_HEADS * NEMO_MAMBA_HDIM * NEMO_MAMBA_DSTATE * sizeof(float));
         if (g_nhg4.layers[l].conv_hist) memset(g_nhg4.layers[l].conv_hist, 0, 3 * NEMO_MAMBA_CONV * sizeof(float));
+    }
+}
+
+NEMO_API int nemo_is_gpu_resident(void) {
+    return g_nhg4.gpu_ctx != NULL ? 1 : 0;
+}
+
+static hg_mat_desc_t nhg_to_hg_mat(const nhg4_mat_t *m) {
+    hg_mat_desc_t d;
+    d.R = m->R; d.K = m->K; d.bits = m->bits;
+    d.pre_diag = m->pre_diag; d.scales_fp16 = m->scales_fp16; d.tiles = m->tiles;
+    return d;
+}
+
+static void try_init_nemo_gpu_mode(void) {
+    if (!g_nhg4.is_16r || g_nhg4.n_layers <= 0) return;
+    hg_model_desc_t desc;
+    memset(&desc, 0, sizeof(desc));
+    desc.n_layers     = g_nhg4.n_layers;
+    desc.max_seq      = NEMO_MAX_SEQ;
+    desc.max_slots    = 16;
+    desc.d_model      = NEMO_D;
+    desc.vocab_size   = NEMO_VOCAB;
+    desc.rms_eps      = 1e-5f;
+    desc.bf16_round   = 1;
+    desc.lut16_u8     = g_nhg4.lut16_u8;
+    desc.norm_w       = g_nhg4.norm_f;
+    desc.inv_freq     = NULL;
+    desc.inv_freq_len = 0;
+    desc.emb_mat      = nhg_to_hg_mat(&g_nhg4.emb_mat);
+    desc.lm_mat       = nhg_to_hg_mat(&g_nhg4.lm_mat);
+    desc.layers       = (hg_layer_desc_t *)calloc((size_t)g_nhg4.n_layers, sizeof(hg_layer_desc_t));
+    if (!desc.layers) return;
+
+    for (int l = 0; l < g_nhg4.n_layers; l++) {
+        const nhg4_layer_t *SL = &g_nhg4.layers[l];
+        hg_layer_desc_t *DL = &desc.layers[l];
+        if (SL->kind == 0) {
+            DL->seq_kind      = HG_SEQ_MAMBA2;
+            DL->ffn_kind      = HG_FFN_NONE;
+            DL->in_ln         = SL->mamba.norm_w;
+            DL->qkv_dim       = SL->mamba.zxbc_proj.R;
+            DL->inner_dim     = NEMO_MAMBA_INNER;
+            DL->conv_channels = NEMO_MAMBA_CONV;
+            DL->conv_taps     = 4u;
+            DL->n_v_heads     = NEMO_MAMBA_HEADS;
+            DL->ssm_d_state   = NEMO_MAMBA_DSTATE;
+            DL->ssm_n_groups  = 8u;
+            DL->norm_groups   = 8u;
+            DL->conv_w        = SL->mamba.cw;
+            DL->conv_b        = SL->mamba.cb;
+            DL->dt_bias       = SL->mamba.dtb;
+            DL->neg_exp_A     = SL->mamba.A;
+            DL->D_skip        = SL->mamba.D;
+            DL->sub_norm      = SL->mamba.mix_norm;
+            DL->qkv           = nhg_to_hg_mat(&SL->mamba.zxbc_proj);
+            DL->dt_proj       = nhg_to_hg_mat(&SL->mamba.dt_proj);
+            DL->seq_out       = nhg_to_hg_mat(&SL->mamba.out_proj);
+        } else if (SL->kind == 1) {
+            DL->seq_kind         = HG_SEQ_NONE;
+            DL->ffn_kind         = HG_FFN_MOE;
+            DL->in_ln            = SL->moe.norm_w;
+            DL->n_experts_routed = NEMO_EXPERTS;
+            DL->n_experts_stored = SL->experts.n_exp;
+            DL->top_k            = NEMO_TOP_K;
+            DL->moe_in_dim       = NEMO_LATENT;
+            DL->moe_ffn_dim      = NEMO_MOE_INTER;
+            DL->shared_ffn_dim   = NEMO_SH_INTER;
+            DL->exp_stride       = SL->experts.exp_stride;
+            DL->up_tiles_off     = 43008u;
+            DL->dn_blob_off      = 1419264u;
+            DL->router_mode      = 1;
+            DL->up_act_mode      = 3;
+            DL->sh_act_mode      = 3;
+            DL->bf16_round       = 1;
+            DL->has_latent_proj  = 1;
+            DL->routed_scale     = 5.0f;
+            DL->gate_w           = SL->moe.gate_w;
+            DL->gate_b           = SL->moe.gate_b;
+            DL->pre_diag_up      = SL->experts.pre_diag_up;
+            DL->exp_base         = SL->experts.exp_base;
+            DL->fc1              = nhg_to_hg_mat(&SL->moe.fc1);
+            DL->fc2              = nhg_to_hg_mat(&SL->moe.fc2);
+            DL->sh_up            = nhg_to_hg_mat(&SL->moe.sh_up);
+            DL->sh_dn            = nhg_to_hg_mat(&SL->moe.sh_dn);
+        } else {
+            DL->seq_kind      = HG_SEQ_GQA;
+            DL->ffn_kind      = HG_FFN_NONE;
+            DL->in_ln         = SL->gqa.norm_w;
+            DL->n_heads       = NEMO_GQA_HEADS;
+            DL->n_kv_heads    = NEMO_GQA_KV / NEMO_GQA_HDIM;
+            DL->head_dim      = NEMO_GQA_HDIM;
+            DL->rot_dim       = 0u;
+            DL->has_attn_gate = 0;
+            DL->attn_scale    = 1.0f / sqrtf((float)NEMO_GQA_HDIM);
+            DL->q             = nhg_to_hg_mat(&SL->gqa.q_proj);
+            DL->k             = nhg_to_hg_mat(&SL->gqa.k_proj);
+            DL->v             = nhg_to_hg_mat(&SL->gqa.v_proj);
+            DL->o             = nhg_to_hg_mat(&SL->gqa.o_proj);
+        }
+    }
+
+    void *ctx = hg_cuda_dispatch_engine_init(&desc);
+    free(desc.layers);
+    if (ctx != NULL) {
+        g_nhg4.gpu_ctx   = ctx;
+        g_nhg4.max_slots = 16;
+        for (int l = 0; l < g_nhg4.n_layers; l++) {
+            free(g_nhg4.layers[l].ssm_state);    g_nhg4.layers[l].ssm_state = NULL;
+            free(g_nhg4.layers[l].conv_hist);    g_nhg4.layers[l].conv_hist = NULL;
+            free(g_nhg4.layers[l].k_cache_bf16); g_nhg4.layers[l].k_cache_bf16 = NULL;
+            free(g_nhg4.layers[l].v_cache_bf16); g_nhg4.layers[l].v_cache_bf16 = NULL;
+        }
     }
 }
 
@@ -1856,6 +1975,10 @@ static void nhg4_pin_hot_experts_from_constants(const char *hg4_dir) {
 NEMO_API int nemo_engine_init(const char *hg4_dir) {
     if (g_nhg4.initialized && strcmp(g_nhg4.loaded_dir, hg4_dir) == 0) return 0;
     if (g_nhg4.initialized) {
+        if (g_nhg4.gpu_ctx) {
+            hg_cuda_dispatch_engine_free(g_nhg4.gpu_ctx);
+            g_nhg4.gpu_ctx = NULL;
+        }
         nhg4_mmap_close(&g_nhg4.emb_mf);
         nhg4_mmap_close(&g_nhg4.lm_mf);
         nhg4_mmap_close(&g_nhg4.mtp_mf);
@@ -1994,6 +2117,7 @@ NEMO_API int nemo_engine_init(const char *hg4_dir) {
 #ifndef _WIN32
     if (g_nhg4.is_16r) nhg4_pin_hot_experts_from_constants(hg4_dir);
 #endif
+    try_init_nemo_gpu_mode();
     snprintf(g_nhg4.loaded_dir, sizeof(g_nhg4.loaded_dir), "%s", hg4_dir);
     g_nhg4.cache_len = 0;
     nemo_dm_reset();
@@ -2048,6 +2172,31 @@ NEMO_API float nemo_forward_embeddings(const float *in_embeds, int T, float *out
 
 NEMO_API int nemo_cache_feed(const int *token_ids, int n_tokens, float *out_last_hidden, float *out_last_logits) {
     if (!g_nhg4.initialized || n_tokens <= 0 || g_nhg4.cache_len + n_tokens > NEMO_MAX_SEQ) return -1;
+    if (g_nhg4.gpu_ctx != NULL) {
+        int s_slots[256], s_pos[256];
+        int *slots = (n_tokens <= 256) ? s_slots : (int *)malloc((size_t)n_tokens * sizeof(int));
+        int *pos   = (n_tokens <= 256) ? s_pos   : (int *)malloc((size_t)n_tokens * sizeof(int));
+        if (!slots || !pos) {
+            if (slots != s_slots) free(slots);
+            if (pos != s_pos) free(pos);
+            return -1;
+        }
+        for (int t = 0; t < n_tokens; t++) {
+            slots[t] = 0;
+            pos[t]   = g_nhg4.cache_len + t;
+        }
+        int out_r = n_tokens - 1;
+        int n_out = (out_last_hidden || out_last_logits) ? 1 : 0;
+        int ok = hg_cuda_dispatch_engine_step_slotted(
+            g_nhg4.gpu_ctx, token_ids, slots, pos, n_tokens, NEMO_MAX_SEQ,
+            n_out ? &out_r : NULL, n_out, NULL, out_last_hidden, out_last_logits
+        );
+        if (slots != s_slots) free(slots);
+        if (pos != s_pos) free(pos);
+        if (!ok) return -2;
+        g_nhg4.cache_len += n_tokens;
+        return g_nhg4.cache_len;
+    }
     float h_last[NEMO_D];
     int done = 0;
     while (done < n_tokens) {
@@ -2077,7 +2226,42 @@ NEMO_API int nemo_cache_feed(const int *token_ids, int n_tokens, float *out_last
 }
 
 NEMO_API int nemo_cache_feed_argmax(const int *token_ids, int n_tokens, int *out_best_tok) {
-    if (!out_best_tok) return -1;
+    if (!g_nhg4.initialized || !token_ids || n_tokens <= 0 || !out_best_tok) return -1;
+    if (g_nhg4.cache_len + n_tokens > NEMO_MAX_SEQ) return -1;
+    if (g_nhg4.gpu_ctx != NULL) {
+        if (n_tokens == 1) {
+            int s0 = 0, p0 = g_nhg4.cache_len, r0 = 0, best = 0;
+            if (!hg_cuda_dispatch_engine_step_slotted(
+                    g_nhg4.gpu_ctx, token_ids, &s0, &p0, 1, NEMO_MAX_SEQ, &r0, 1, &best, NULL, NULL)) {
+                return -2;
+            }
+            *out_best_tok = best;
+            g_nhg4.cache_len += 1;
+            return g_nhg4.cache_len;
+        }
+        int s_slots[256], s_pos[256];
+        int *slots = (n_tokens <= 256) ? s_slots : (int *)malloc((size_t)n_tokens * sizeof(int));
+        int *pos   = (n_tokens <= 256) ? s_pos   : (int *)malloc((size_t)n_tokens * sizeof(int));
+        if (!slots || !pos) {
+            if (slots != s_slots) free(slots);
+            if (pos != s_pos) free(pos);
+            return -1;
+        }
+        for (int t = 0; t < n_tokens; t++) {
+            slots[t] = 0;
+            pos[t]   = g_nhg4.cache_len + t;
+        }
+        int out_r = n_tokens - 1, best = 0;
+        int ok = hg_cuda_dispatch_engine_step_slotted(
+            g_nhg4.gpu_ctx, token_ids, slots, pos, n_tokens, NEMO_MAX_SEQ, &out_r, 1, &best, NULL, NULL
+        );
+        if (slots != s_slots) free(slots);
+        if (pos != s_pos) free(pos);
+        if (!ok) return -2;
+        *out_best_tok = best;
+        g_nhg4.cache_len += n_tokens;
+        return g_nhg4.cache_len;
+    }
     float h_last[NEMO_D];
     int rc = nemo_cache_feed(token_ids, n_tokens, h_last, NULL);
     if (rc < 0) return rc;
@@ -2099,6 +2283,31 @@ NEMO_API int nemo_cache_feed_argmax(const int *token_ids, int n_tokens, int *out
     free(lg);
     *out_best_tok = best_id;
     return rc;
+}
+
+NEMO_API int nemo_multi_slot_step(
+    const int *h_ids, const int *h_slots, const int *h_pos, int T, int slot_stride,
+    const int *h_out_rows, int n_out, int *h_out_argmax, float *h_out_logits
+) {
+    if (!g_nhg4.initialized || !h_ids || !h_slots || !h_pos || T <= 0 || slot_stride <= 0) return -1;
+    if (n_out < 0 || (n_out > 0 && !h_out_rows)) return -1;
+    if (!g_nhg4.gpu_ctx) return -4;
+
+    for (int t = 0; t < T; t++) {
+        if (h_slots[t] < 0 || h_slots[t] >= g_nhg4.max_slots || h_pos[t] < 0 || h_pos[t] >= slot_stride) return -3;
+        int64_t kv_row = (int64_t)h_slots[t] * (int64_t)slot_stride + (int64_t)h_pos[t];
+        if (kv_row < 0 || kv_row >= (int64_t)NEMO_MAX_SEQ) return -3;
+    }
+    for (int u = 0; u < n_out; u++) {
+        if (h_out_rows[u] < 0 || h_out_rows[u] >= T) return -3;
+    }
+    g_nhg4.cache_len = 0;
+    if (!hg_cuda_dispatch_engine_step_slotted(
+            g_nhg4.gpu_ctx, h_ids, h_slots, h_pos, T, slot_stride,
+            h_out_rows, n_out, h_out_argmax, NULL, h_out_logits)) {
+        return -2;
+    }
+    return n_out;
 }
 
 NEMO_API int nemo_generate_speculative(
@@ -2257,7 +2466,7 @@ NEMO_API int nemo_generate_speculative(
     int *out_gen_ids, double *out_prefill_ms, double *out_decode_ms,
     int *out_accepted_drafts, int *out_total_drafts
 ) {
-    if (!g_nhg4.initialized || !g_nhg4.has_mtp || draft_k <= 0) {
+    if (!g_nhg4.initialized || !g_nhg4.has_mtp || draft_k <= 0 || g_nhg4.gpu_ctx != NULL) {
         if (out_accepted_drafts) *out_accepted_drafts = 0;
         if (out_total_drafts) *out_total_drafts = 0;
         return nemo_generate(prompt_ids, prompt_len, max_new_tokens, eos_id, out_gen_ids, out_prefill_ms, out_decode_ms);

@@ -516,7 +516,12 @@ def create_server(router: FusionRouter, host: str = "127.0.0.1", port: int = DEF
             f"Refusing to bind non-loopback host {host!r} without --api-key or CLOVER_GATEWAY_API_KEY "
             "(set CLOVER_ALLOW_UNAUTH_PUBLIC_GATEWAY=1 only on an isolated private VLAN, or CLOVER_POD_MODE=1 on RunPod/Vast)."
         )
-    bqueue = ClusterBatchQueue(router.complete, batch_window_ms=batch_window_ms)
+    bqueue = ClusterBatchQueue(
+        router.complete,
+        batch_window_ms=batch_window_ms,
+        max_batch_size=int(os.environ.get("CLOVER_MAX_BATCH_SIZE", "32")),
+        execute_batch_fn=router.complete_multi_slot,
+    )
     mcp2 = Mcp2MeshServer(router, bqueue)
     preg = PetalRegistry(router, mcp2)
     mledger = CloverMetricsLedger()

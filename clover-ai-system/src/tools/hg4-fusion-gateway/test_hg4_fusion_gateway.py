@@ -2007,6 +2007,155 @@ class TestStudioCapabilitiesSuite(unittest.TestCase):
         finally:
             shutil.rmtree(td, ignore_errors=True)
 
+    def test_multi_slot_distinct_user_clubbing_exact_isolation_and_gateway(self):
+        """
+        Verify strict per-user token isolation (`batched_tokens[u] == solo_tokens[u]`) across `B = 8`
+        completely distinct prompts of varying lengths on a 2-layer non-zero GQA attention HG4 model,
+        including shuffled slot order invariance, bounds error checking, and live HTTP Gateway clubbing.
+        """
+        import cluster_scheduler_mcp2 as CSM
+        import convert_to_hg as cth
+        import hg_universal_backend as hub
+        import numpy as np
+        import shutil
+        import tempfile
+
+        td = Path(tempfile.mkdtemp(prefix="clover_multislot_iso_"))
+        try:
+            raw_dir = td / "raw_gqa"
+            raw_dir.mkdir(parents=True)
+            rng = np.random.default_rng(20261202)
+            d_m, ffn_d, voc, hq, hkv, hd = 128, 256, 256, 4, 2, 32
+            (raw_dir / "config.json").write_text(
+                json.dumps({
+                    "model_type": "qwen3",
+                    "num_hidden_layers": 2,
+                    "hidden_size": d_m,
+                    "intermediate_size": ffn_d,
+                    "vocab_size": voc,
+                    "num_attention_heads": hq,
+                    "num_key_value_heads": hkv,
+                    "head_dim": hd,
+                    "rms_norm_eps": 1e-6,
+                    "rope_theta": 10000.0,
+                    "tie_word_embeddings": True,
+                }),
+                encoding="utf-8",
+            )
+            tensors: dict[str, np.ndarray] = {
+                "model.embed_tokens.weight": (rng.standard_normal((voc, d_m)) * 0.12).astype(np.float32),
+                "model.norm.weight": (1.0 + rng.standard_normal((d_m,)) * 0.05).astype(np.float32),
+            }
+            for l_idx in range(2):
+                pfx = f"model.layers.{l_idx}"
+                tensors[f"{pfx}.input_layernorm.weight"] = (1.0 + rng.standard_normal((d_m,)) * 0.05).astype(np.float32)
+                tensors[f"{pfx}.post_attention_layernorm.weight"] = (1.0 + rng.standard_normal((d_m,)) * 0.05).astype(np.float32)
+                tensors[f"{pfx}.self_attn.q_proj.weight"] = (rng.standard_normal((hq * hd, d_m)) * 0.15).astype(np.float32)
+                tensors[f"{pfx}.self_attn.k_proj.weight"] = (rng.standard_normal((hkv * hd, d_m)) * 0.15).astype(np.float32)
+                tensors[f"{pfx}.self_attn.v_proj.weight"] = (rng.standard_normal((hkv * hd, d_m)) * 0.15).astype(np.float32)
+                tensors[f"{pfx}.self_attn.o_proj.weight"] = (rng.standard_normal((d_m, hq * hd)) * 0.15).astype(np.float32)
+                tensors[f"{pfx}.mlp.gate_proj.weight"] = (rng.standard_normal((ffn_d, d_m)) * 0.10).astype(np.float32)
+                tensors[f"{pfx}.mlp.up_proj.weight"] = (rng.standard_normal((ffn_d, d_m)) * 0.10).astype(np.float32)
+                tensors[f"{pfx}.mlp.down_proj.weight"] = (rng.standard_normal((d_m, ffn_d)) * 0.10).astype(np.float32)
+            cth.write_safetensor_file(raw_dir / "model.safetensors", tensors)
+
+            hg_dir, meta = hub.ensure_any_model_hg(str(raw_dir), td / "cache", bits=4, verify=False)
+            so_path = hub.compile_universal_engine(td / "bin", force=True)
+            eng = hub.UniversalHGEngine(so_path, hg_dir, meta["arch"], max_seq=512)
+
+            distinct_prompts = [
+                [11, 42, 87],
+                [5, 19, 33, 104, 211, 7, 99],
+                [88, 12, 64, 150, 3, 77, 180, 222, 41, 9, 131, 56],
+                [201, 14, 73, 199, 62],
+                [31, 60, 91, 120, 145, 17, 82, 240, 13, 55, 108, 174, 29, 68, 193, 210, 4, 97, 166],
+                [70, 80, 90, 100, 110, 120, 130, 140],
+                [250, 249, 248, 15, 16, 17, 18, 19, 20, 21, 22],
+                [37, 74, 111, 148, 185, 222, 19, 56, 93, 130, 167, 204, 241, 28],
+            ]
+            max_new = 6
+
+            solo_outputs: list[list[int]] = []
+            for p_ids in distinct_prompts:
+                eng.reset()
+                tok = eng.feed_argmax(p_ids)
+                gen_u = [tok]
+                for _ in range(max_new - 1):
+                    tok = eng.feed_argmax([tok])
+                    gen_u.append(tok)
+                solo_outputs.append(gen_u)
+
+            self.assertEqual(len({tuple(g) for g in solo_outputs}), len(distinct_prompts))
+
+            clubbed_outputs, club_meta = eng.generate_multi_slot(distinct_prompts, max_new, eos_ids=set())
+            self.assertEqual(club_meta["n_users"], 8)
+            self.assertEqual(clubbed_outputs, solo_outputs)
+
+            rev_outputs, _ = eng.generate_multi_slot(list(reversed(distinct_prompts)), max_new, eos_ids=set())
+            self.assertEqual(list(reversed(rev_outputs)), solo_outputs)
+
+            with self.assertRaises(RuntimeError):
+                eng.multi_slot_step([10], [99], [0], 64, [0])
+
+            tok = B.MockTokenizer()
+            be = B.StatefulBackend(
+                "qwen3-synth-hg4",
+                eng,
+                tok,
+                B.TEMPLATES["qwen-chatml"],
+                eos_ids={255},
+                family="qwen3",
+                kind="hg-native-c11-cuda",
+            )
+            router = FR.FusionRouter({"qwen3-synth-hg4": be})
+            user_questions = [
+                "Alpha question one?",
+                "Beta completely different prompt with extra words!",
+                "Gamma short?",
+                "Delta code request def foo(x): return x + 1",
+                "Epsilon theorem proof sketch",
+                "Zeta sixth concurrent user message!",
+            ]
+            solo_texts = [
+                router.complete({
+                    "model": "qwen3-synth-hg4",
+                    "temperature": 0.0,
+                    "max_tokens": 5,
+                    "messages": [{"role": "user", "content": q}],
+                }).content
+                for q in user_questions
+            ]
+
+            bqueue = CSM.ClusterBatchQueue(
+                router.complete,
+                batch_window_ms=25.0,
+                max_batch_size=16,
+                execute_batch_fn=router.complete_multi_slot,
+            )
+            try:
+                batch_resp = bqueue.submit_batch(
+                    [
+                        {
+                            "model": "qwen3-synth-hg4",
+                            "temperature": 0.0,
+                            "max_tokens": 5,
+                            "messages": [{"role": "user", "content": q}],
+                        }
+                        for q in user_questions
+                    ]
+                )
+                self.assertEqual(batch_resp["count"], 6)
+                self.assertEqual(batch_resp["clubbed_duplicates"], 0)
+                snap = bqueue.snapshot()["stats"]
+                self.assertGreaterEqual(snap.get("multi_slot_batches", 0), 1)
+                self.assertEqual(snap.get("multi_slot_items", 0), 6)
+                batched_texts = [r["completion"].content for r in batch_resp["results"]]
+                self.assertEqual(batched_texts, solo_texts)
+            finally:
+                bqueue.close()
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+
 
 # ====================================================================================================================
 _OMNI = B.discover_paths()["lfm3-omni-2b"]

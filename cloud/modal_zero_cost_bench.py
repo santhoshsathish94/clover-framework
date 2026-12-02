@@ -33,9 +33,12 @@ import modal
 
 APP_NAME = "clover-hg-zero-cost-bench"
 VOL_NAME = "clover-hg-bench-cache"
+PURE_HG4_VOL_NAME = "clover-hg-kimi-pure-hg4"
+PURE_HG4_LAYER_BYTES = 32 + 896 * 2 + 3584 * 4 + 896 * 17043464  # 15,270,959,904 B (14.222 GiB/layer)
 
 app = modal.App(APP_NAME)
 vol = modal.Volume.from_name(VOL_NAME, create_if_missing=True)
+pure_vol = modal.Volume.from_name(PURE_HG4_VOL_NAME, create_if_missing=True, version=2)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,6 +61,8 @@ gpu_bench_image = (
     .run_commands(
         "mkdir -p /opt/clover-prebuilt/bin",
         "python /app/clover-ai-system/src/tools/clover_hg_serve.py --model lfm3-omni-2b,qwen3.6-35b-a3b,nemotron-3.5-super-vl,kimi-k3 --cache-dir /opt/clover-prebuilt --gpus none --rebuild --build-only",
+        "gcc -O3 -mavx2 -mfma -fopenmp -D_FILE_OFFSET_BITS=64 -fPIC -shared /app/clover-ai-system/src/models/clover-35b-a3b/hg4_fast_packer.c -o /opt/clover-prebuilt/bin/libhg4_fast_packer.so -lm",
+        "python -c \"import pathlib, sys; sys.path.insert(0, '/app/clover-ai-system/src/tools/hg4-fusion-gateway'); import hg_universal_backend as hub; hub.compile_universal_engine(pathlib.Path('/opt/clover-prebuilt/bin'), force=True)\"",
         "nvcc -O3 --use_fast_math "
         "-gencode arch=compute_80,code=sm_80 "
         "-gencode arch=compute_86,code=sm_86 "
@@ -199,7 +204,7 @@ def _run_gpu_suite_impl(kimi_layers: int, port_hf_model: str, only: str = "kimi-
     os.environ["CLOVER_NATIVE_LIB_DIR"] = str(bin_dir)
 
     report: dict[str, Any] = {"only": only}
-    if only in ("all", "sol", "full-c35", "full-nemotron", "full-kimi"):
+    if only in ("all", "sol"):
         sol_out = subprocess.check_output(
             [sys.executable, "/app/research/benchmarks/gpumode_hg4_submission.py"],
             text=True,
@@ -252,6 +257,267 @@ def bench_on_l40s(kimi_layers: int = 4, port_hf_model: str = "Qwen/Qwen3-0.6B", 
 @app.function(image=gpu_bench_image, gpu="H200:8", volumes={"/models": vol}, cpu=32.0, memory=262144, timeout=1200)
 def bench_on_8x_h200(kimi_layers: int = 4, port_hf_model: str = "Qwen/Qwen3-0.6B", only: str = "kimi-slice") -> dict[str, Any]:
     return _run_gpu_suite_impl(kimi_layers, port_hf_model, only)
+
+
+@app.function(
+    image=gpu_bench_image,
+    gpu="B200:8",
+    volumes={"/models": vol, "/pure_hg4": pure_vol},
+    cpu=32.0,
+    memory=262144,
+    timeout=1800,
+)
+def bench_on_8x_b200(kimi_layers: int = 4, port_hf_model: str = "Qwen/Qwen3-0.6B", only: str = "full-kimi") -> dict[str, Any]:
+    return _run_gpu_suite_impl(kimi_layers, port_hf_model, only)
+
+
+@app.function(
+    image=gpu_bench_image,
+    volumes={"/pure_hg4": pure_vol},
+    secrets=_STAGE_SECRETS,
+    cpu=16.0,
+    memory=49152,
+    max_containers=64,
+    retries=2,
+    timeout=3600,
+)
+def pack_kimi_pure_hg4_layer_on_cpu(layer_id: int) -> dict[str, Any]:
+    """Convert one Kimi K3.1 MoE layer (`896/896` experts) into 100% pure 4-bit `HG4-16R` (`n_hot=896, n_cold=0`) on $0-GPU CPU!"""
+    from concurrent.futures import ThreadPoolExecutor
+    import ctypes
+    import mmap
+    import shutil
+    import socket
+    import struct
+    import urllib.request
+    import numpy as np
+    from huggingface_hub import hf_hub_download, hf_hub_url
+
+    t0 = time.perf_counter()
+    out_final = Path(f"/pure_hg4/experts_hot_{layer_id:02d}.hg4")
+    if out_final.is_file() and out_final.stat().st_size == PURE_HG4_LAYER_BYTES:
+        return {"layer": layer_id, "status": "already_packed", "bytes": PURE_HG4_LAYER_BYTES, "elapsed_s": 0.0}
+
+    # Force IPv4 for fast Hugging Face CDN range pulls
+    orig_gai = socket.getaddrinfo
+    socket.getaddrinfo = lambda h, p, f=0, t=0, pr=0, fl=0: orig_gai(h, p, socket.AF_INET, t, pr, fl)  # type: ignore[assignment]
+
+    os.environ["OMP_NUM_THREADS"] = "16"
+    repo_id = os.environ.get("CLOVER_KIMI_UPSTREAM_REPO", "moonshotai/Kimi-K3.1-Pro")
+    tok = os.environ.get("HF_TOKEN")
+    auth_hdr = {"Authorization": f"Bearer {tok}"} if tok else {}
+
+    idx_path = hf_hub_download(repo_id, "model.safetensors.index.json", token=tok)
+    weight_map: dict[str, str] = json.loads(Path(idx_path).read_text(encoding="utf-8"))["weight_map"]
+
+    pfx = f"language_model.model.layers.{layer_id}.block_sparse_moe.experts."
+    suffixes = (
+        "w1.weight_packed", "w1.weight_scale",
+        "w3.weight_packed", "w3.weight_scale",
+        "w2.weight_packed", "w2.weight_scale",
+    )
+    shard_names = sorted({weight_map[f"{pfx}{e}.{sf}"] for e in range(896) for sf in suffixes})
+
+    def _download_shard_parallel(sname: str, dst_path: Path) -> tuple[dict[str, Any], int]:
+        url = hf_hub_url(repo_id, sname)
+        req = urllib.request.Request(url, headers={**auth_hdr, "Range": "bytes=0-7"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            cdn_url = resp.geturl()
+            cr = resp.headers.get("Content-Range") or ""
+            total_sz = int(cr.split("/")[-1])
+            hlen = struct.unpack("<Q", resp.read(8))[0]
+        req2 = urllib.request.Request(cdn_url, headers={"Range": f"bytes=8-{8 + hlen - 1}"})
+        with urllib.request.urlopen(req2, timeout=45) as resp2:
+            hdr = json.loads(resp2.read().decode("utf-8"))
+
+        fd = os.open(str(dst_path), os.O_CREAT | os.O_RDWR | os.O_TRUNC, 0o600)
+        os.ftruncate(fd, total_sz)
+        part = (total_sz + 15) // 16
+
+        def _pull(i: int) -> None:
+            bs = i * part
+            be = min(total_sz - 1, bs + part - 1)
+            if bs > be:
+                return
+            for att in range(6):
+                try:
+                    rq = urllib.request.Request(cdn_url, headers={"Range": f"bytes={bs}-{be}"})
+                    with urllib.request.urlopen(rq, timeout=180) as rp:
+                        pos = bs
+                        while True:
+                            chunk = rp.read(4 * 1024 * 1024)
+                            if not chunk:
+                                break
+                            os.pwrite(fd, chunk, pos)
+                            pos += len(chunk)
+                        if pos == be + 1:
+                            return
+                except Exception:
+                    if att == 5:
+                        raise
+                    time.sleep(1.5 * (att + 1))
+
+        try:
+            with ThreadPoolExecutor(max_workers=16) as pool:
+                for fut in [pool.submit(_pull, i) for i in range(16)]:
+                    fut.result()
+        finally:
+            os.close(fd)
+        return hdr, 8 + hlen
+
+    work_dir = Path(f"/tmp/k31_pure_{layer_id:02d}")
+    work_dir.mkdir(parents=True, exist_ok=True)
+    t_dl0 = time.perf_counter()
+
+    offs = np.empty((896, 6), dtype=np.uint64)
+    if len(shard_names) == 1:
+        raw_bin = work_dir / "shard.safetensors"
+        hdr, dbase = _download_shard_parallel(shard_names[0], raw_bin)
+        for e in range(896):
+            for si, sf in enumerate(suffixes):
+                offs[e, si] = dbase + int(hdr[f"{pfx}{e}.{sf}"]["data_offsets"][0])
+    else:
+        # Assemble multi-shard layer tensors contiguously into one local mmap file
+        raw_bin = work_dir / "merged_layer.bin"
+        mfd = os.open(str(raw_bin), os.O_CREAT | os.O_RDWR | os.O_TRUNC, 0o600)
+        cur_off = 0
+        try:
+            for sname in shard_names:
+                sp = work_dir / sname
+                hdr, dbase = _download_shard_parallel(sname, sp)
+                sfd = os.open(str(sp), os.O_RDONLY)
+                try:
+                    for e in range(896):
+                        for si, sf in enumerate(suffixes):
+                            k = f"{pfx}{e}.{sf}"
+                            if k in hdr:
+                                o0, o1 = int(hdr[k]["data_offsets"][0]), int(hdr[k]["data_offsets"][1])
+                                ln = o1 - o0
+                                data = os.pread(sfd, ln, dbase + o0)
+                                os.pwrite(mfd, data, cur_off)
+                                offs[e, si] = cur_off
+                                cur_off += ln
+                finally:
+                    os.close(sfd)
+                    sp.unlink(missing_ok=True)
+        finally:
+            os.close(mfd)
+    dl_s = round(time.perf_counter() - t_dl0, 2)
+
+    # Deterministic Rademacher +/-1 signs per layer & expert
+    seed_base = 50000 + layer_id * 2000
+    rng_up = np.random.default_rng(seed_base)
+    signs_up = np.where(rng_up.integers(0, 2, size=3584) == 0, -1.0, 1.0).astype(np.float32)
+    signs_dn = np.empty((896, 3072), dtype=np.float32)
+    for e in range(896):
+        re_g = np.random.default_rng(seed_base + 1 + e)
+        signs_dn[e] = np.where(re_g.integers(0, 2, size=3072) == 0, -1.0, 1.0).astype(np.float32)
+    slot_map = np.arange(896, dtype=np.int16)
+
+    lib = ctypes.CDLL("/opt/clover-prebuilt/bin/libhg4_fast_packer.so")
+    u8p = ctypes.POINTER(ctypes.c_uint8)
+    fp = ctypes.POINTER(ctypes.c_float)
+    lib.k31_pack_layer_from_safetensor_mmap.argtypes = [
+        u8p, ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_int16),
+        ctypes.c_int, ctypes.c_int, fp, fp, ctypes.c_int, ctypes.c_int,
+    ]
+    lib.k31_pack_layer_from_safetensor_mmap.restype = ctypes.c_int
+
+    local_hot = work_dir / f"experts_hot_{layer_id:02d}.hg4"
+    local_cold = work_dir / "empty_cold.tmp"
+    t_pk0 = time.perf_counter()
+    sfd = os.open(str(raw_bin), os.O_RDWR)
+    ssz = os.fstat(sfd).st_size
+    mm = mmap.mmap(sfd, ssz, access=mmap.ACCESS_WRITE)
+    hfd = os.open(str(local_hot), os.O_CREAT | os.O_RDWR | os.O_TRUNC, 0o644)
+    cfd = os.open(str(local_cold), os.O_CREAT | os.O_RDWR | os.O_TRUNC, 0o644)
+    try:
+        os.ftruncate(hfd, PURE_HG4_LAYER_BYTES)
+        buf_ptr = ctypes.cast(ctypes.c_void_p(ctypes.addressof(ctypes.c_char.from_buffer(mm))), u8p)
+        rc = int(lib.k31_pack_layer_from_safetensor_mmap(
+            buf_ptr,
+            offs.ctypes.data_as(ctypes.POINTER(ctypes.c_uint64)),
+            slot_map.ctypes.data_as(ctypes.POINTER(ctypes.c_int16)),
+            896, 0,
+            signs_up.ctypes.data_as(fp),
+            signs_dn.ctypes.data_as(fp),
+            hfd, cfd,
+        ))
+        if rc != 0:
+            raise RuntimeError(f"k31_pack_layer_from_safetensor_mmap layer={layer_id} rc={rc}")
+    finally:
+        os.close(hfd)
+        os.close(cfd)
+        mm.close()
+        os.close(sfd)
+        raw_bin.unlink(missing_ok=True)
+        local_cold.unlink(missing_ok=True)
+    pk_s = round(time.perf_counter() - t_pk0, 2)
+
+    if local_hot.stat().st_size != PURE_HG4_LAYER_BYTES:
+        raise RuntimeError(f"Unexpected packed size {local_hot.stat().st_size} != {PURE_HG4_LAYER_BYTES}")
+
+    # Stream onto persistent Modal Volume v2 and commit
+    t_cp0 = time.perf_counter()
+    out_final.parent.mkdir(parents=True, exist_ok=True)
+    out_tmp = Path(f"/pure_hg4/.tmp_experts_hot_{layer_id:02d}.hg4")
+    with local_hot.open("rb") as rf, out_tmp.open("wb") as wf:
+        shutil.copyfileobj(rf, wf, length=16 * 1024 * 1024)
+    os.replace(out_tmp, out_final)
+    local_hot.unlink(missing_ok=True)
+    shutil.rmtree(work_dir, ignore_errors=True)
+    pure_vol.commit()
+    cp_s = round(time.perf_counter() - t_cp0, 2)
+
+    return {
+        "layer": layer_id,
+        "status": "packed_pure_hg4_896_experts",
+        "shards": shard_names,
+        "bytes": out_final.stat().st_size,
+        "download_s": dl_s,
+        "pack_s": pk_s,
+        "commit_s": cp_s,
+        "total_s": round(time.perf_counter() - t0, 2),
+    }
+
+
+@app.function(image=gpu_bench_image, volumes={"/models": vol, "/pure_hg4": pure_vol}, cpu=4.0, memory=16384, timeout=300)
+def preflight_kimi_pure_hg4_on_cpu() -> dict[str, Any]:
+    """Verify all 93 trunks + all 92 pure-4bit 896-expert HG4 files (`n_hot=896, n_cold=0`) on $0 CPU BEFORE B200:8!"""
+    import struct
+    mdir = Path("/models/kimi-full")
+    pdir = Path("/pure_hg4")
+    missing = []
+    for req in ["meta.bin", "tiktoken.model", "embed_tokens.hg4", "lm_head.hg4", "dspark.hg4"]:
+        if not (mdir / req).is_file():
+            missing.append(req)
+    for l in range(93):
+        if not (mdir / f"layer_{l:02d}.hg4").is_file():
+            missing.append(f"layer_{l:02d}.hg4")
+    bad_pure = []
+    for l in range(1, 93):
+        fp = pdir / f"experts_hot_{l:02d}.hg4"
+        if not fp.is_file():
+            missing.append(f"pure_hg4/experts_hot_{l:02d}.hg4")
+            continue
+        if fp.stat().st_size != PURE_HG4_LAYER_BYTES:
+            bad_pure.append((l, fp.stat().st_size))
+            continue
+        with fp.open("rb") as f:
+            hdr = f.read(32)
+        magic, n_cached, n_hot, n_cold, h_str, c_str, _, _ = struct.unpack("<4s7I", hdr)
+        if magic != b"K31H" or n_cached != 896 or n_hot != 896 or n_cold != 0 or h_str != 17043464:
+            bad_pure.append((l, magic, n_hot, n_cold, h_str))
+    if missing or bad_pure:
+        raise RuntimeError(f"Pure-HG4 preflight failed: missing={missing[:10]}, bad={bad_pure[:5]}")
+    total_exp_gib = round(92 * PURE_HG4_LAYER_BYTES / (1024 ** 3), 2)
+    return {
+        "preflight_pure_hg4_ok": True,
+        "layers_verified": 92,
+        "experts_per_layer_hg4": 896,
+        "cold_2bit_experts": 0,
+        "pure_hg4_experts_gib": total_exp_gib,
+    }
 
 
 @app.function(image=gpu_bench_image, volumes={"/models": vol}, cpu=4.0, memory=16384, timeout=300)
@@ -310,6 +576,18 @@ def main(
     port_hf_model: str = "Qwen/Qwen3-0.6B",
     out: str = "benchmarks/modal_hg_hardware_report.json",
 ) -> None:
+    if action == "stage-kimi-pure-hg4":
+        # `kimi_layers == 1` tests Layer 1 alone first ($0.01 CPU sanity gate); otherwise packs all 92 layers in parallel!
+        target_layers = [1] if kimi_layers == 1 else list(range(1, 93))
+        print(f"[modal-0cost] Packing {len(target_layers)} Kimi K3.1 MoE layers into 100% pure 4-bit HG4 on $0-GPU CPU workers ...")
+        results = list(pack_kimi_pure_hg4_layer_on_cpu.map(target_layers))
+        print(json.dumps({"layers_completed": len(results), "sample": results[:3] + results[-2:]}, indent=2))
+        return
+    if action == "preflight-kimi-pure-hg4":
+        print("[modal-0cost] Running $0 CPU preflight check on all 92 pure-4bit HG4 Kimi layers ...")
+        pf = preflight_kimi_pure_hg4_on_cpu.remote()
+        print(json.dumps(pf, indent=2))
+        return
     if action == "preflight-kimi":
         print("[modal-0cost] Running $0 CPU preflight verification of Kimi files + tiktoken + encoding_k3 ...")
         pf = preflight_kimi_on_cpu.remote()
@@ -331,6 +609,7 @@ def main(
         "A100-80GB": bench_on_a100_80gb,
         "L40S": bench_on_l40s,
         "H200:8": bench_on_8x_h200,
+        "B200:8": bench_on_8x_b200,
     }
     fn = dispatch.get(g_norm, bench_on_h200)
     print(f"[modal-0cost] Running single benchmark `--only {only}` on `{g_norm}` ...")

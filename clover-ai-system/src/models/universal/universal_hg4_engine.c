@@ -954,8 +954,8 @@ UHG_API int uhg_init(const char *hg_dir, int max_seq) {
     g_uhg.final_softcap         = f_hdr[4];
     g_uhg.attn_scale            = f_hdr[5];
 
-    g_uhg.max_seq = (max_seq > 0) ? max_seq : (idx_max_seq > 0 ? idx_max_seq : 8192);
-    if (g_uhg.max_seq > 32768) g_uhg.max_seq = 32768;
+    g_uhg.max_seq = (max_seq > 0) ? max_seq : (idx_max_seq > 0 ? idx_max_seq : 16384);
+    if (g_uhg.max_seq > 65536) g_uhg.max_seq = 65536;
 
     if (g_uhg.n_layers == 0 || g_uhg.d_model == 0 || g_uhg.vocab_size == 0 ||
         g_uhg.n_heads == 0 || g_uhg.n_kv_heads == 0 || g_uhg.head_dim == 0 ||
@@ -1342,3 +1342,299 @@ UHG_API int uhg_cache_feed(const int32_t *ids, int n_ids, float *out_logits) {
     g_uhg.cache_len += T;
     return g_uhg.cache_len;
 }
+
+static void apply_rope_and_qknorm_slotted(
+    float *vec, int T, const int32_t *h_pos, int n_h, int hd, int rot_dim,
+    const float *norm_w, int norm_per_head, float eps, int norm_add_one
+) {
+    int half = rot_dim / 2;
+    for (int t = 0; t < T; t++) {
+        float *vt = vec + (size_t)t * n_h * hd;
+        if (norm_w) {
+            if (norm_per_head) {
+                for (int h = 0; h < n_h; h++) {
+                    rmsnorm_rows(vt + h * hd, norm_w, vt + h * hd, 1, hd, eps, norm_add_one);
+                }
+            } else {
+                rmsnorm_rows(vt, norm_w, vt, 1, n_h * hd, eps, norm_add_one);
+            }
+        }
+        float pos = (float)h_pos[t];
+        for (int h = 0; h < n_h; h++) {
+            float *vh = vt + h * hd;
+            if (g_uhg.rope_style == 0) {
+                for (int i = 0; i < half; i++) {
+                    float ang = pos * g_uhg.inv_freq[i];
+                    float cs = cosf(ang), sn = sinf(ang);
+                    float x0 = vh[i], x1 = vh[i + half];
+                    vh[i]        = x0 * cs - x1 * sn;
+                    vh[i + half] = x1 * cs + x0 * sn;
+                }
+            } else {
+                for (int i = 0; i < half; i++) {
+                    float ang = pos * g_uhg.inv_freq[i];
+                    float cs = cosf(ang), sn = sinf(ang);
+                    float x0 = vh[2 * i], x1 = vh[2 * i + 1];
+                    vh[2 * i]     = x0 * cs - x1 * sn;
+                    vh[2 * i + 1] = x1 * cs + x0 * sn;
+                }
+            }
+        }
+    }
+}
+
+/*
+ * Slot-Isolated Multi-User Token Clubbing Step (`uhg_multi_slot_step`):
+ *   Executes `T` stacked tokens across arbitrary independent user slots in ONE shared-weight pass
+ *   (both 100%-GPU-resident CUDA/ROCm AND pure C11 CPU SIMD!), while guaranteeing strict per-slot
+ *   KV isolation (`slot_a` never reads or writes `slot_b`) and routing `out_argmax[u]` / `out_logits[u]`
+ *   strictly to user output `u` (`0 <= u < n_out`).
+ */
+UHG_API int uhg_multi_slot_step(
+    const int32_t *h_ids,
+    const int32_t *h_slots,
+    const int32_t *h_pos,
+    int T,
+    int slot_stride,
+    const int32_t *h_out_rows,
+    int n_out,
+    int32_t *h_out_argmax,
+    float *h_out_logits
+) {
+    if (!g_uhg.ready || T <= 0 || slot_stride <= 0 || !h_ids || !h_slots || !h_pos) return -1;
+    if (n_out < 0 || (n_out > 0 && !h_out_rows)) return -1;
+    if (n_out > 0 && !h_out_argmax && !h_out_logits) return -1;
+
+    for (int t = 0; t < T; t++) {
+        if (h_slots[t] < 0 || h_pos[t] < 0 || h_pos[t] >= slot_stride) return -3;
+        int64_t kv_row = (int64_t)h_slots[t] * (int64_t)slot_stride + (int64_t)h_pos[t];
+        if (kv_row < 0 || kv_row >= (int64_t)g_uhg.max_seq) return -3;
+    }
+    for (int u = 0; u < n_out; u++) {
+        if (h_out_rows[u] < 0 || h_out_rows[u] >= T) return -3;
+    }
+
+    /* Reset single-stream LCP cursor because multi-slot mode partitions the KV pool */
+    g_uhg.cache_len = 0;
+
+    if (g_uhg.gpu_ctx != NULL) {
+        if (!hg_cuda_dispatch_uhg_step_slotted(
+                g_uhg.gpu_ctx, h_ids, h_slots, h_pos, T, slot_stride,
+                h_out_rows, n_out, h_out_argmax, h_out_logits)) {
+            return -2;
+        }
+        return n_out;
+    }
+
+    const int D = (int)g_uhg.d_model;
+    const int Hq = (int)g_uhg.n_heads;
+    const int Hkv = (int)g_uhg.n_kv_heads;
+    const int hd = (int)g_uhg.head_dim;
+    const int q_dim = Hq * hd;
+    const int kv_dim = Hkv * hd;
+    const int kv_mul = Hq / Hkv;
+
+    float *x      = (float *)malloc((size_t)T * D * sizeof(float));
+    float *xn     = (float *)malloc((size_t)T * D * sizeof(float));
+    float *q_buf  = (float *)malloc((size_t)T * q_dim * sizeof(float));
+    float *k_buf  = (float *)malloc((size_t)T * kv_dim * sizeof(float));
+    float *v_buf  = (float *)malloc((size_t)T * kv_dim * sizeof(float));
+    float *att_o  = (float *)malloc((size_t)T * q_dim * sizeof(float));
+    float *proj_o = (float *)malloc((size_t)T * D * sizeof(float));
+    if (!x || !xn || !q_buf || !k_buf || !v_buf || !att_o || !proj_o) {
+        free(x); free(xn); free(q_buf); free(k_buf); free(v_buf); free(att_o); free(proj_o);
+        return -1;
+    }
+
+    uhg_embed_lookup(h_ids, T, x);
+
+    for (uint32_t l = 0; l < g_uhg.n_layers; l++) {
+        uhg_layer_t *L = &g_uhg.layers[l];
+        rmsnorm_rows(x, L->in_norm, xn, T, D, g_uhg.rms_eps, (int)g_uhg.norm_add_one);
+
+        if (L->qkv_proj.present) {
+            int qkv_d = q_dim + 2 * kv_dim;
+            float *qkv = (float *)malloc((size_t)T * qkv_d * sizeof(float));
+            uhg_linear(&L->qkv_proj, xn, NULL, qkv, T, 1);
+            for (int t = 0; t < T; t++) {
+                const float *st = qkv + (size_t)t * qkv_d;
+                memcpy(q_buf + (size_t)t * q_dim,  st,                    q_dim * sizeof(float));
+                memcpy(k_buf + (size_t)t * kv_dim, st + q_dim,            kv_dim * sizeof(float));
+                memcpy(v_buf + (size_t)t * kv_dim, st + q_dim + kv_dim,   kv_dim * sizeof(float));
+            }
+            free(qkv);
+        } else {
+            uhg_linear(&L->q_proj, xn, L->q_bias, q_buf, T, 1);
+            uhg_linear(&L->k_proj, xn, L->k_bias, k_buf, T, 1);
+            uhg_linear(&L->v_proj, xn, L->v_bias, v_buf, T, 1);
+        }
+
+        apply_rope_and_qknorm_slotted(q_buf, T, h_pos, Hq,  hd, (int)g_uhg.rot_dim, L->q_norm, L->q_norm_per_head, g_uhg.rms_eps, (int)g_uhg.norm_add_one);
+        apply_rope_and_qknorm_slotted(k_buf, T, h_pos, Hkv, hd, (int)g_uhg.rot_dim, L->k_norm, L->q_norm_per_head, g_uhg.rms_eps, (int)g_uhg.norm_add_one);
+
+        for (int t = 0; t < T; t++) {
+            size_t kv_row = (size_t)h_slots[t] * (size_t)slot_stride + (size_t)h_pos[t];
+            uint16_t *kc = L->k_cache + kv_row * (size_t)kv_dim;
+            uint16_t *vc = L->v_cache + kv_row * (size_t)kv_dim;
+            const float *ks = k_buf + (size_t)t * kv_dim;
+            const float *vs = v_buf + (size_t)t * kv_dim;
+            for (int i = 0; i < kv_dim; i++) {
+                kc[i] = f32_to_bf16(ks[i]);
+                vc[i] = f32_to_bf16(vs[i]);
+            }
+        }
+
+        const float sc = g_uhg.attn_scale;
+        const float acap = g_uhg.attn_softcap;
+        #pragma omp parallel for collapse(2) schedule(dynamic, 1)
+        for (int t = 0; t < T; t++) {
+            for (int h = 0; h < Hq; h++) {
+                int slot_i  = h_slots[t];
+                int seq_len = h_pos[t] + 1;
+                int kvh = h / kv_mul;
+                const uint16_t *slot_k = L->k_cache + (size_t)slot_i * (size_t)slot_stride * (size_t)kv_dim;
+                const uint16_t *slot_v = L->v_cache + (size_t)slot_i * (size_t)slot_stride * (size_t)kv_dim;
+                const float *qh = q_buf + ((size_t)t * Hq + h) * hd;
+                float *oh = att_o + ((size_t)t * Hq + h) * hd;
+                float *scores = (float *)malloc((size_t)seq_len * sizeof(float));
+                float max_s = -1e30f;
+
+                for (int pos = 0; pos < seq_len; pos++) {
+                    const uint16_t *kh = slot_k + (size_t)pos * kv_dim + kvh * hd;
+                    float dot = 0.0f;
+                    for (int i = 0; i < hd; i++) dot += qh[i] * bf16_to_f32(kh[i]);
+                    float s = dot * sc;
+                    if (acap > 0.0f) s = acap * tanhf(s / acap);
+                    scores[pos] = s;
+                    if (s > max_s) max_s = s;
+                }
+                float sum_e = 0.0f;
+                for (int pos = 0; pos < seq_len; pos++) {
+                    float e = expf(scores[pos] - max_s);
+                    scores[pos] = e;
+                    sum_e += e;
+                }
+                float inv_e = 1.0f / (sum_e + 1e-20f);
+                for (int i = 0; i < hd; i++) oh[i] = 0.0f;
+                for (int pos = 0; pos < seq_len; pos++) {
+                    float w = scores[pos] * inv_e;
+                    const uint16_t *vh = slot_v + (size_t)pos * kv_dim + kvh * hd;
+                    for (int i = 0; i < hd; i++) oh[i] += w * bf16_to_f32(vh[i]);
+                }
+                free(scores);
+            }
+        }
+
+        uhg_linear(&L->o_proj, att_o, L->o_bias, proj_o, T, 1);
+        if (g_uhg.has_gemma2_4norms && L->post_attn_norm) {
+            rmsnorm_rows(proj_o, L->post_attn_norm, proj_o, T, D, g_uhg.rms_eps, (int)g_uhg.norm_add_one);
+        }
+        for (size_t i = 0; i < (size_t)T * D; i++) x[i] += proj_o[i];
+
+        const float *ffn_ln = (g_uhg.has_gemma2_4norms && L->pre_ffn_norm) ? L->pre_ffn_norm : L->post_attn_norm;
+        if (ffn_ln) {
+            rmsnorm_rows(x, ffn_ln, xn, T, D, g_uhg.rms_eps, (int)g_uhg.norm_add_one);
+        } else {
+            memcpy(xn, x, (size_t)T * D * sizeof(float));
+        }
+
+        if (g_uhg.n_experts == 0) {
+            uhg_expert_t dense_ex = {L->gate_proj, L->up_proj, L->down_proj, L->gate_up_proj};
+            run_expert_mlp(&dense_ex, xn, proj_o, T, g_uhg.ffn_dim, 1);
+        } else {
+            memset(proj_o, 0, (size_t)T * D * sizeof(float));
+            int E_cnt = (int)g_uhg.n_experts;
+            int top_k = (int)g_uhg.moe_top_k;
+            float *r_logits = (float *)malloc((size_t)E_cnt * sizeof(float));
+            float *e_out = (float *)malloc((size_t)D * sizeof(float));
+            for (int t = 0; t < T; t++) {
+                const float *xt = xn + (size_t)t * D;
+                float max_rl = -1e30f;
+                for (int e = 0; e < E_cnt; e++) {
+                    const float *rw = L->router_w + (size_t)e * D;
+                    float dot = L->router_bias ? L->router_bias[e] : 0.0f;
+                    for (int i = 0; i < D; i++) dot += xt[i] * rw[i];
+                    r_logits[e] = dot;
+                    if (dot > max_rl) max_rl = dot;
+                }
+                float sum_p = 0.0f;
+                for (int e = 0; e < E_cnt; e++) { r_logits[e] = expf(r_logits[e] - max_rl); sum_p += r_logits[e]; }
+                for (int e = 0; e < E_cnt; e++) r_logits[e] /= (sum_p + 1e-20f);
+                int sel_e[32]; float sel_w[32];
+                int k_lim = top_k <= 32 ? top_k : 32;
+                float top_sum = 0.0f;
+                for (int ki = 0; ki < k_lim; ki++) {
+                    int best_i = 0; float best_v = -1.0f;
+                    for (int e = 0; e < E_cnt; e++) if (r_logits[e] > best_v) { best_v = r_logits[e]; best_i = e; }
+                    sel_e[ki] = best_i; sel_w[ki] = best_v; top_sum += best_v; r_logits[best_i] = -2.0f;
+                }
+                for (int ki = 0; ki < k_lim; ki++) {
+                    float w = (g_uhg.norm_topk_prob ? (sel_w[ki] / (top_sum + 1e-20f)) : sel_w[ki]) * g_uhg.routed_scaling_factor;
+                    run_expert_mlp(&L->experts[sel_e[ki]], xt, e_out, 1, g_uhg.moe_ffn_dim, 0);
+                    float *dst = proj_o + (size_t)t * D;
+                    for (int i = 0; i < D; i++) dst[i] += w * e_out[i];
+                }
+            }
+            free(r_logits); free(e_out);
+
+            if (g_uhg.has_shared_expert) {
+                float *sh_o = (float *)malloc((size_t)T * D * sizeof(float));
+                run_expert_mlp(&L->shared_exp, xn, sh_o, T, g_uhg.shared_ffn_dim, 1);
+                for (int t = 0; t < T; t++) {
+                    float sg = 1.0f;
+                    if (L->shared_gate_w) {
+                        const float *xt = xn + (size_t)t * D;
+                        float dot = 0.0f;
+                        for (int i = 0; i < D; i++) dot += xt[i] * L->shared_gate_w[i];
+                        sg = 1.0f / (1.0f + expf(-dot));
+                    }
+                    for (int i = 0; i < D; i++) proj_o[(size_t)t * D + i] += sg * sh_o[(size_t)t * D + i];
+                }
+                free(sh_o);
+            }
+        }
+
+        if (g_uhg.has_gemma2_4norms && L->post_ffn_norm) {
+            rmsnorm_rows(proj_o, L->post_ffn_norm, proj_o, T, D, g_uhg.rms_eps, (int)g_uhg.norm_add_one);
+        }
+        for (size_t i = 0; i < (size_t)T * D; i++) x[i] += proj_o[i];
+    }
+
+    if (n_out > 0) {
+        size_t V = (size_t)g_uhg.vocab_size;
+        float *ln_out = (float *)malloc((size_t)n_out * D * sizeof(float));
+        float *lg_buf = h_out_logits ? h_out_logits : (float *)malloc((size_t)n_out * V * sizeof(float));
+        if (!ln_out || !lg_buf) {
+            free(ln_out);
+            if (!h_out_logits) free(lg_buf);
+            free(x); free(xn); free(q_buf); free(k_buf); free(v_buf); free(att_o); free(proj_o);
+            return -1;
+        }
+        for (int u = 0; u < n_out; u++) {
+            rmsnorm_rows(x + (size_t)h_out_rows[u] * D, g_uhg.final_norm, ln_out + (size_t)u * D, 1, D, g_uhg.rms_eps, (int)g_uhg.norm_add_one);
+        }
+        uhg_linear(&g_uhg.lm_head, ln_out, g_uhg.lm_head_bias, lg_buf, n_out, 1);
+        if (g_uhg.final_softcap > 0.0f) {
+            float fc = g_uhg.final_softcap;
+            for (size_t idx = 0; idx < (size_t)n_out * V; idx++) {
+                lg_buf[idx] = fc * tanhf(lg_buf[idx] / fc);
+            }
+        }
+        if (h_out_argmax) {
+            for (int u = 0; u < n_out; u++) {
+                const float *row_lg = lg_buf + (size_t)u * V;
+                int bi = 0; float bv = row_lg[0];
+                for (size_t v = 1; v < V; v++) {
+                    if (row_lg[v] > bv) { bv = row_lg[v]; bi = (int)v; }
+                }
+                h_out_argmax[u] = bi;
+            }
+        }
+        free(ln_out);
+        if (!h_out_logits) free(lg_buf);
+    }
+
+    free(x); free(xn); free(q_buf); free(k_buf); free(v_buf); free(att_o); free(proj_o);
+    return n_out;
+}
+

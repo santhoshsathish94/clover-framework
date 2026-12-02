@@ -380,6 +380,22 @@ class UniversalHGEngine(B.EngineAdapter):
             self._has_argmax = True
         else:
             self._has_argmax = False
+        if hasattr(lib, "uhg_multi_slot_step"):
+            lib.uhg_multi_slot_step.argtypes = [
+                ctypes.POINTER(ctypes.c_int),  # h_ids
+                ctypes.POINTER(ctypes.c_int),  # h_slots
+                ctypes.POINTER(ctypes.c_int),  # h_pos
+                ctypes.c_int,                  # T
+                ctypes.c_int,                  # slot_stride
+                ctypes.POINTER(ctypes.c_int),  # h_out_rows
+                ctypes.c_int,                  # n_out
+                ctypes.POINTER(ctypes.c_int),  # h_out_argmax
+                ctypes.POINTER(ctypes.c_float),  # h_out_logits
+            ]
+            lib.uhg_multi_slot_step.restype = ctypes.c_int
+            self._has_multi_slot = True
+        else:
+            self._has_multi_slot = False
         if hasattr(lib, "uhg_is_gpu_resident"):
             lib.uhg_is_gpu_resident.argtypes = []
             lib.uhg_is_gpu_resident.restype = ctypes.c_int
@@ -418,6 +434,142 @@ class UniversalHGEngine(B.EngineAdapter):
                 raise RuntimeError(f"uhg_cache_feed_argmax failed rc={rc}")
             return int(best.value)
         return int(np.argmax(self.feed(ids)))
+
+    def multi_slot_step(
+        self,
+        ids: list[int],
+        slots: list[int],
+        pos: list[int],
+        slot_stride: int,
+        out_rows: list[int],
+        want_logits: bool = False,
+    ) -> tuple[list[int], np.ndarray | None]:
+        """Run one shared-weight, wall-isolated multi-user forward step across `len(ids)` stacked tokens."""
+        if not self._has_multi_slot:
+            raise RuntimeError("libuniversal_hg4_engine was compiled without uhg_multi_slot_step")
+        T = len(ids)
+        n_out = len(out_rows)
+        c_ids = (ctypes.c_int * T)(*ids)
+        c_slots = (ctypes.c_int * T)(*slots)
+        c_pos = (ctypes.c_int * T)(*pos)
+        c_rows = (ctypes.c_int * max(1, n_out))(*out_rows) if n_out > 0 else ctypes.POINTER(ctypes.c_int)()
+        c_arg = (ctypes.c_int * max(1, n_out))()
+        lg_arr = np.zeros((n_out, self.vocab), dtype=np.float32) if (want_logits and n_out > 0) else None
+        c_lg = (
+            lg_arr.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+            if lg_arr is not None
+            else ctypes.POINTER(ctypes.c_float)()
+        )
+        rc = self.lib.uhg_multi_slot_step(
+            c_ids, c_slots, c_pos, int(T), int(slot_stride),
+            c_rows, int(n_out), c_arg if n_out > 0 else ctypes.POINTER(ctypes.c_int)(), c_lg,
+        )
+        if rc < 0:
+            raise RuntimeError(f"uhg_multi_slot_step failed rc={rc} (T={T}, n_out={n_out}, stride={slot_stride})")
+        return [int(c_arg[i]) for i in range(n_out)], lg_arr
+
+    def generate_multi_slot(
+        self,
+        prompt_ids_list: list[list[int]],
+        max_new_list: int | list[int],
+        eos_ids: set[int] | None = None,
+    ) -> tuple[list[list[int]], dict[str, Any]]:
+        """
+        Slot-Isolated Multi-User Token Clubbing Generator:
+        Stacks `B` completely distinct user prompts into ONE weight-shared prefill matrix `[M_prefill, D]`
+        and steps all active users in lockstep multi-slot decode (`[B_active, D]`), guaranteeing that
+        User `u`'s output tokens depend strictly on User `u`'s own prompt (`batched[u] == solo[u]`).
+        """
+        B_users = len(prompt_ids_list)
+        if B_users == 0:
+            return [], {"n_users": 0}
+        eos = set(eos_ids or ())
+        if isinstance(max_new_list, int):
+            budgets = [max(1, int(max_new_list))] * B_users
+        else:
+            budgets = [max(1, int(m)) for m in max_new_list]
+
+        slot_stride = self.max_seq // max(1, B_users)
+        if slot_stride < 4:
+            raise ValueError(f"Too many concurrent slots ({B_users}) for max_seq={self.max_seq}")
+
+        clipped_prompts: list[list[int]] = []
+        for u, p_ids in enumerate(prompt_ids_list):
+            if not p_ids:
+                raise ValueError(f"User slot {u} prompt_ids must be non-empty")
+            max_p = max(1, slot_stride - budgets[u] - 1)
+            clipped_prompts.append(list(p_ids[-max_p:]) if len(p_ids) > max_p else list(p_ids))
+
+        # 1. Clubbed Prefill across all `B_users` independent prompts in ONE pass
+        flat_ids: list[int] = []
+        flat_slots: list[int] = []
+        flat_pos: list[int] = []
+        out_rows: list[int] = []
+        for u, p_ids in enumerate(clipped_prompts):
+            flat_ids.extend(p_ids)
+            flat_slots.extend([u] * len(p_ids))
+            flat_pos.extend(range(len(p_ids)))
+            out_rows.append(len(flat_ids) - 1)
+
+        t0 = time.perf_counter()
+        first_toks, _ = self.multi_slot_step(flat_ids, flat_slots, flat_pos, slot_stride, out_rows)
+        prefill_ms = (time.perf_counter() - t0) * 1000.0
+
+        gen_out: list[list[int]] = [[] for _ in range(B_users)]
+        cur_pos = [len(p) for p in clipped_prompts]
+        cur_tok = [0] * B_users
+        done = [False] * B_users
+
+        for u, tok in enumerate(first_toks):
+            if tok in eos:
+                done[u] = True
+            else:
+                gen_out[u].append(tok)
+                cur_tok[u] = tok
+                if len(gen_out[u]) >= budgets[u] or cur_pos[u] >= slot_stride:
+                    done[u] = True
+
+        # 2. Continuous Multi-User Lockstep Decode (`weights read ONCE across all active users!`)
+        t1 = time.perf_counter()
+        decode_steps = 0
+        decode_fwd_toks = 0
+        while not all(done):
+            act = [u for u in range(B_users) if not done[u]]
+            step_ids = [cur_tok[u] for u in act]
+            step_pos = [cur_pos[u] for u in act]
+            step_rows = list(range(len(act)))
+            nxt_toks, _ = self.multi_slot_step(step_ids, act, step_pos, slot_stride, step_rows)
+            decode_steps += 1
+            decode_fwd_toks += len(act)
+            for idx, u in enumerate(act):
+                cur_pos[u] += 1
+                nt = nxt_toks[idx]
+                if nt in eos:
+                    done[u] = True
+                else:
+                    gen_out[u].append(nt)
+                    cur_tok[u] = nt
+                    if len(gen_out[u]) >= budgets[u] or cur_pos[u] >= slot_stride:
+                        done[u] = True
+        decode_ms = (time.perf_counter() - t1) * 1000.0
+
+        total_gen = sum(len(g) for g in gen_out)
+        total_pf = len(flat_ids)
+        total_ms = prefill_ms + decode_ms
+        meta = {
+            "n_users": B_users,
+            "slot_stride": slot_stride,
+            "prefill_tokens_total": total_pf,
+            "prefill_ms": round(prefill_ms, 3),
+            "prefill_tok_s": round(total_pf / max(prefill_ms / 1000.0, 1e-9), 2),
+            "decode_steps": decode_steps,
+            "decode_step_tokens": decode_fwd_toks,
+            "completion_tokens_total": total_gen,
+            "decode_ms": round(decode_ms, 3),
+            "decode_agg_tok_s": round(decode_fwd_toks / max(decode_ms / 1000.0, 1e-9), 2) if decode_fwd_toks > 0 else 0.0,
+            "e2e_gen_agg_tok_s": round(total_gen / max(total_ms / 1000.0, 1e-9), 2),
+        }
+        return gen_out, meta
 
 
 def detect_universal_template_and_eos(hg_dir: Path, mtype: str, tok: B.HFTokenizer) -> tuple[B.ChatTemplate, set[int]]:
@@ -527,7 +679,7 @@ def make_universal_hg_backend(
     hg_dir = Path(hg_dir).resolve()
     arch_info = build_uhg_binary_index(hg_dir)
     so_path = compile_universal_engine(lib_dir=lib_dir)
-    ctx_len = int(max_seq or os.environ.get("CLOVER_UNIVERSAL_CTX") or min(int(arch_info.get("max_seq", 8192)), 8192))
+    ctx_len = int(max_seq or os.environ.get("CLOVER_UNIVERSAL_CTX") or min(int(arch_info.get("max_seq", 16384)), 16384))
     eng = UniversalHGEngine(so_path, hg_dir, arch_info, max_seq=ctx_len)
     tok = B.HFTokenizer(hg_dir / "tokenizer.json", vocab_size=eng.vocab)
     tpl, eos_ids = detect_universal_template_and_eos(hg_dir, str(arch_info.get("model_type", "")), tok)
@@ -543,6 +695,10 @@ def make_universal_hg_backend(
     be.hg_dir = hg_dir  # type: ignore[attr-defined]
     be.arch_info = arch_info  # type: ignore[attr-defined]
     return be
+
+
+HGEngine = UniversalHGEngine
+make_hg_backend = make_universal_hg_backend
 
 
 def slugify_model_id(model_spec: str) -> str:

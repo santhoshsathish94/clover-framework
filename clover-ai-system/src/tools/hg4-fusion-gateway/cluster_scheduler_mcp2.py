@@ -259,8 +259,10 @@ class ClusterBatchQueue:
         batch_window_ms: float | None = None,
         max_batch_size: int | None = None,
         max_queue_depth: int = 1024,
+        execute_batch_fn: Callable[[list[dict[str, Any]]], list[Any] | None] | None = None,
     ) -> None:
         self._execute_fn = execute_fn
+        self._execute_batch_fn = execute_batch_fn
         self.max_workers = int(max_workers or os.environ.get("CLOVER_QUEUE_WORKERS", "16"))
         self.batch_window_ms = float(
             batch_window_ms if batch_window_ms is not None else os.environ.get("CLOVER_BATCH_WINDOW_MS", "6.0")
@@ -422,8 +424,49 @@ class ClusterBatchQueue:
                     self._stats["microbatches_clubbed"] += 1
                     self._stats["microbatch_items_total"] += batch_sz
 
+            if batch_sz >= 2 and self._execute_batch_fn is not None:
+                self._pool.submit(self._run_multi_slot_batch, batch)
+            else:
+                for rank, item in enumerate(batch):
+                    self._pool.submit(self._run_item, item, batch_sz, rank)
+
+    def _run_multi_slot_batch(self, batch: list[_QueuedItem]) -> None:
+        batch_sz = len(batch)
+        clean_bodies = [{k: v for k, v in it.body.items() if k != "_x_local_only_hop"} for it in batch]
+        try:
+            outs = self._execute_batch_fn(clean_bodies) if self._execute_batch_fn is not None else None
+        except Exception:
+            outs = None
+
+        if outs is None or len(outs) != batch_sz:
+            # Fan out concurrently across the worker pool so non-clubbable requests never serialize!
             for rank, item in enumerate(batch):
                 self._pool.submit(self._run_item, item, batch_sz, rank)
+            return
+
+        t_done = time.perf_counter()
+        with self._cv:
+            self._stats["multi_slot_batches"] += 1
+            self._stats["multi_slot_items"] += batch_sz
+            self._stats["completed"] += batch_sz
+            fanouts = []
+            for it in batch:
+                fan = 1
+                if it.club_key is not None and it.club_key in self._inflight_clubs:
+                    _, fan = self._inflight_clubs.pop(it.club_key)
+                fanouts.append(fan)
+
+        for rank, (it, res_u, fan) in enumerate(zip(batch, outs, fanouts)):
+            meta = {
+                "priority": it.priority,
+                "queue_wait_ms": round((t_done - it.enqueued_t) * 1000.0, 2),
+                "microbatch_size": batch_sz,
+                "microbatch_rank": rank,
+                "clubbed_fanout": fan,
+                "multi_slot_clubbed": True,
+                "prefix_bucket": it.prefix_bucket,
+            }
+            it.future.set_result((res_u, meta))
 
     def _run_item(self, item: _QueuedItem, microbatch_size: int, rank: int) -> None:
         q_wait_ms = round((time.perf_counter() - item.enqueued_t) * 1000.0, 2)

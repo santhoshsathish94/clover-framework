@@ -405,7 +405,7 @@ CONSOLE_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Clover HG Engine — GPU Pod Console &amp; Model Porter</title>
+<title>HG — Model-Independent GPU/CPU Engine &amp; Pod Console</title>
 <style>
   :root {
     --bg: #0c1412;
@@ -507,8 +507,8 @@ CONSOLE_HTML = """<!DOCTYPE html>
     <div class="brand">
       <div class="logo">&#9752;</div>
       <div>
-        <h1>Clover HG Engine &mdash; GPU Pod Console &amp; Model Porter</h1>
-        <div class="sub">100% Clover Native C11 + CUDA <code>HG4-16R</code> / <code>K31H</code> Engine &middot; OpenAI <code>/v1</code> Compatible &middot; Zero <code>llama.cpp</code> / Zero <code>vLLM</code></div>
+        <h1>HG &mdash; Model-Independent GPU/CPU Engine &amp; Pod Console</h1>
+        <div class="sub">100% Native C11 + CUDA <code>HG</code> Engine (<code>HG4-16R</code> / <code>K31H</code>) &middot; OpenAI <code>/v1</code> Compatible &middot; Zero <code>llama.cpp</code> / Zero <code>vLLM</code></div>
       </div>
     </div>
     <div class="hw-pill" id="hw-pill">Detecting GPU &amp; Engine...</div>

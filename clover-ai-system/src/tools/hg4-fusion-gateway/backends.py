@@ -443,6 +443,9 @@ class _FeedEngine(EngineAdapter):
         self.hidden = hidden
         self._logits = np.zeros(vocab, dtype=np.float32)
         self._hidden = np.zeros(hidden, dtype=np.float32)
+        self._slotted_fn: Any = None
+        self.gpu_resident: bool = False
+        self.max_slots: int = 32
 
     def _call_feed(self, fn: Any, ids: list[int]) -> np.ndarray:
         arr = (ctypes.c_int * len(ids))(*ids)
@@ -450,6 +453,175 @@ class _FeedEngine(EngineAdapter):
         if rc < 0:
             raise RuntimeError(f"{self.name} cache_feed failed rc={rc}")
         return self._logits.copy()
+
+    def _bind_multi_slot(self, lib: Any, step_sym: str, gpu_sym: str, max_slots: int = 32) -> None:
+        self.max_slots = max_slots
+        if hasattr(lib, gpu_sym):
+            fn_g = getattr(lib, gpu_sym)
+            fn_g.argtypes = []
+            fn_g.restype = ctypes.c_int
+            self.gpu_resident = bool(fn_g())
+        if hasattr(lib, step_sym) and self.gpu_resident:
+            fn_s = getattr(lib, step_sym)
+            fn_s.argtypes = [
+                _c_int_p, _c_int_p, _c_int_p, ctypes.c_int, ctypes.c_int,
+                _c_int_p, ctypes.c_int, _c_int_p, _c_flt_p,
+            ]
+            fn_s.restype = ctypes.c_int
+            self._slotted_fn = fn_s
+
+    def multi_slot_step(
+        self,
+        ids: list[int],
+        slots: list[int],
+        pos: list[int],
+        slot_stride: int,
+        out_rows: list[int],
+    ) -> list[int]:
+        if self._slotted_fn is None:
+            raise RuntimeError(f"{self.name} multi_slot_step requires GPU-resident HG engine")
+        T = len(ids)
+        n_out = len(out_rows)
+        c_ids = (ctypes.c_int * T)(*ids)
+        c_slots = (ctypes.c_int * T)(*slots)
+        c_pos = (ctypes.c_int * T)(*pos)
+        c_rows = (ctypes.c_int * max(1, n_out))(*out_rows) if n_out > 0 else _c_int_p()
+        c_arg = (ctypes.c_int * max(1, n_out))()
+        rc = self._slotted_fn(
+            c_ids, c_slots, c_pos, int(T), int(slot_stride),
+            c_rows, int(n_out), c_arg if n_out > 0 else _c_int_p(), _c_flt_p(),
+        )
+        if rc < 0:
+            raise RuntimeError(f"{self.name} multi_slot_step failed rc={rc}")
+        return [int(c_arg[i]) for i in range(n_out)]
+
+    def generate_multi_slot(
+        self,
+        prompt_ids_list: list[list[int]],
+        max_new_list: int | list[int],
+        eos_ids: set[int] | None = None,
+    ) -> tuple[list[list[int]], dict[str, Any]]:
+        if self._slotted_fn is None:
+            # CPU fallback: sequential solo execution preserving exact per-user semantics
+            eos = set(eos_ids or ())
+            budgets = [max_new_list] * len(prompt_ids_list) if isinstance(max_new_list, int) else list(max_new_list)
+            outs: list[list[int]] = []
+            t0 = time.perf_counter()
+            for p_ids, b_max in zip(prompt_ids_list, budgets):
+                self.reset()
+                tk = self.feed_argmax(p_ids)  # type: ignore[attr-defined]
+                seq: list[int] = []
+                for _ in range(max(1, int(b_max))):
+                    if tk in eos:
+                        break
+                    seq.append(tk)
+                    if len(seq) >= int(b_max):
+                        break
+                    tk = self.feed_argmax([tk])  # type: ignore[attr-defined]
+                outs.append(seq)
+            ms = (time.perf_counter() - t0) * 1000.0
+            tot_g = sum(len(g) for g in outs)
+            return outs, {"n_users": len(prompt_ids_list), "prefill_ms": 0.0, "decode_ms": round(ms, 2), "decode_agg_tok_s": round(tot_g / max(ms / 1000.0, 1e-9), 2)}
+
+        B_users = len(prompt_ids_list)
+        if B_users == 0:
+            return [], {"n_users": 0}
+        if B_users > self.max_slots:
+            # Sub-batch cleanly across `self.max_slots`
+            all_outs: list[list[int]] = []
+            tot_pf = tot_dc = 0.0
+            tot_p_tok = tot_d_tok = tot_g_tok = 0
+            b_arr = [max_new_list] * B_users if isinstance(max_new_list, int) else list(max_new_list)
+            for off in range(0, B_users, self.max_slots):
+                so, sm = self.generate_multi_slot(prompt_ids_list[off : off + self.max_slots], b_arr[off : off + self.max_slots], eos_ids)
+                all_outs.extend(so)
+                tot_pf += float(sm.get("prefill_ms", 0.0))
+                tot_dc += float(sm.get("decode_ms", 0.0))
+                tot_p_tok += int(sm.get("prefill_tokens_total", 0))
+                tot_d_tok += int(sm.get("decode_step_tokens", 0))
+                tot_g_tok += int(sm.get("completion_tokens_total", 0))
+            return all_outs, {
+                "n_users": B_users,
+                "prefill_tokens_total": tot_p_tok,
+                "prefill_ms": round(tot_pf, 3),
+                "prefill_tok_s": round(tot_p_tok / max(tot_pf / 1000.0, 1e-9), 2),
+                "decode_step_tokens": tot_d_tok,
+                "completion_tokens_total": tot_g_tok,
+                "decode_ms": round(tot_dc, 3),
+                "decode_agg_tok_s": round(tot_d_tok / max(tot_dc / 1000.0, 1e-9), 2),
+                "e2e_gen_agg_tok_s": round(tot_g_tok / max((tot_pf + tot_dc) / 1000.0, 1e-9), 2),
+            }
+
+        eos = set(eos_ids or ())
+        budgets = [max(1, int(max_new_list))] * B_users if isinstance(max_new_list, int) else [max(1, int(m)) for m in max_new_list]
+        eff_max_seq = min(int(getattr(self, "max_seq", 32768)), 32768)
+        slot_stride = max(4, eff_max_seq // max(1, B_users))
+        clipped: list[list[int]] = []
+        for p, b in zip(prompt_ids_list, budgets):
+            src = list(p) if p else [1]
+            max_p = max(1, slot_stride - b - 1)
+            clipped.append(src[-max_p:] if len(src) > max_p else src)
+
+        flat_ids: list[int] = []
+        flat_slots: list[int] = []
+        flat_pos: list[int] = []
+        out_rows: list[int] = []
+        for u, p_ids in enumerate(clipped):
+            flat_ids.extend(p_ids)
+            flat_slots.extend([u] * len(p_ids))
+            flat_pos.extend(range(len(p_ids)))
+            out_rows.append(len(flat_ids) - 1)
+
+        t0 = time.perf_counter()
+        first_toks = self.multi_slot_step(flat_ids, flat_slots, flat_pos, slot_stride, out_rows)
+        prefill_ms = (time.perf_counter() - t0) * 1000.0
+
+        gen_out: list[list[int]] = [[] for _ in range(B_users)]
+        cur_pos = [len(p) for p in clipped]
+        cur_tok = [0] * B_users
+        done = [False] * B_users
+        for u, tok in enumerate(first_toks):
+            if tok in eos:
+                done[u] = True
+            else:
+                gen_out[u].append(tok)
+                cur_tok[u] = tok
+                if len(gen_out[u]) >= budgets[u] or cur_pos[u] >= slot_stride:
+                    done[u] = True
+
+        t1 = time.perf_counter()
+        decode_steps = 0
+        decode_fwd_toks = 0
+        while not all(done):
+            act = [u for u in range(B_users) if not done[u]]
+            nxt_toks = self.multi_slot_step([cur_tok[u] for u in act], act, [cur_pos[u] for u in act], slot_stride, list(range(len(act))))
+            decode_steps += 1
+            decode_fwd_toks += len(act)
+            for idx, u in enumerate(act):
+                cur_pos[u] += 1
+                nt = nxt_toks[idx]
+                if nt in eos:
+                    done[u] = True
+                else:
+                    gen_out[u].append(nt)
+                    cur_tok[u] = nt
+                    if len(gen_out[u]) >= budgets[u] or cur_pos[u] >= slot_stride:
+                        done[u] = True
+        decode_ms = (time.perf_counter() - t1) * 1000.0
+        tot_gen = sum(len(g) for g in gen_out)
+        return gen_out, {
+            "n_users": B_users,
+            "slot_stride": slot_stride,
+            "prefill_tokens_total": len(flat_ids),
+            "prefill_ms": round(prefill_ms, 3),
+            "prefill_tok_s": round(len(flat_ids) / max(prefill_ms / 1000.0, 1e-9), 2),
+            "decode_steps": decode_steps,
+            "decode_step_tokens": decode_fwd_toks,
+            "completion_tokens_total": tot_gen,
+            "decode_ms": round(decode_ms, 3),
+            "decode_agg_tok_s": round(decode_fwd_toks / max(decode_ms / 1000.0, 1e-9), 2) if decode_fwd_toks > 0 else 0.0,
+            "e2e_gen_agg_tok_s": round(tot_gen / max((prefill_ms + decode_ms) / 1000.0, 1e-9), 2),
+        }
 
 
 class Lfm3Engine(_FeedEngine):
@@ -521,6 +693,7 @@ class Clover35bEngine(_FeedEngine):
             raise RuntimeError(f"clover35b_hg4_init({hg4_dir}) rc={rc}")
         self.lib = lib
         self.max_seq = int(max_seq)
+        self._bind_multi_slot(lib, "clover35b_hg4_multi_slot_step", "clover35b_hg4_is_gpu_resident", max_slots=32)
 
     def reset(self) -> None:
         self.lib.clover35b_hg4_cache_reset()
@@ -567,6 +740,7 @@ class NemotronEngine(_FeedEngine):
             raise RuntimeError(f"nemo_engine_init({hg4_dir}) rc={rc}")
         self.lib = lib
         self.max_seq = int(max_seq)
+        self._bind_multi_slot(lib, "nemo_multi_slot_step", "nemo_is_gpu_resident", max_slots=16)
 
     def reset(self) -> None:
         self.lib.nemo_cache_reset()
@@ -971,6 +1145,91 @@ class StatefulBackend(BackendBase):
             self._account(res)
             yield "done", res
 
+    def supports_multi_slot(self) -> bool:
+        if getattr(self.engine, "_slotted_fn", "unset") is None:
+            return False
+        if not getattr(self.engine, "_has_multi_slot", True):
+            return False
+        return hasattr(self.engine, "generate_multi_slot")
+
+    def generate_batch(
+        self,
+        items: list[tuple[list[dict[str, Any]], list[dict[str, Any]] | None, Any, GenParams]],
+    ) -> list[GenResult]:
+        """Club `B` independent user requests into ONE slot-isolated shared-weight forward batch."""
+        if not items:
+            return []
+        if len(items) == 1 or not self.supports_multi_slot():
+            return [self.generate(m, t, tc, p) for m, t, tc, p in items]
+
+        B_users = len(items)
+        with self._lock:
+            prompt_ids_list: list[list[int]] = []
+            max_new_list: list[int] = []
+            for msgs, tools, tc, params in items:
+                p_ids = self._fit_context(msgs, tools, tc, params.max_tokens)
+                m_new = max(1, min(int(params.max_tokens), self.engine.max_seq - len(p_ids) - 1))
+                prompt_ids_list.append(p_ids)
+                max_new_list.append(m_new)
+
+            need_stride = max(len(p) + m + 1 for p, m in zip(prompt_ids_list, max_new_list))
+            max_slots_fit = self.engine.max_seq // max(1, need_stride)
+            if max_slots_fit < 2:
+                return [self.generate(m, t, tc, p) for m, t, tc, p in items]
+
+            gen_lists: list[list[int]] = []
+            batch_metas: list[dict[str, Any]] = []
+            for s_off in range(0, B_users, max_slots_fit):
+                sub_p = prompt_ids_list[s_off : s_off + max_slots_fit]
+                sub_m = max_new_list[s_off : s_off + max_slots_fit]
+                sub_gen, sub_meta = self.engine.generate_multi_slot(  # type: ignore[attr-defined]
+                    sub_p, sub_m, self.eos_ids
+                )
+                gen_lists.extend(sub_gen)
+                batch_metas.extend([sub_meta] * len(sub_gen))
+
+            self.last_cached_ids = []
+            self._last_logits = None
+
+            markers = list(self.template.stop_markers)
+            out_results: list[GenResult] = []
+            for u, ((_, _, _, params), p_ids, gen, m_new, bmeta) in enumerate(
+                zip(items, prompt_ids_list, gen_lists, max_new_list, batch_metas)
+            ):
+                n_in_sub = max(1, int(bmeta.get("n_users", 1)))
+                pf_share = float(bmeta.get("prefill_ms", 0.0)) / n_in_sub
+                dc_share = float(bmeta.get("decode_ms", 0.0)) / n_in_sub
+                stops = [s for s in (params.stop or []) if s]
+                text = self.tok.decode(gen).replace("\ufffd", "")
+                finish = "length" if len(gen) >= m_new else "stop"
+                splice_ok = True
+                cut = -1
+                for s in markers + stops:
+                    k = text.find(s)
+                    if k >= 0 and (cut < 0 or k < cut):
+                        cut = k
+                if cut >= 0:
+                    text = text[:cut]
+                    finish = "stop"
+                    splice_ok = False
+                r = GenResult(
+                    model=self.model_id,
+                    text=text,
+                    finish_reason=finish,
+                    prompt_tokens=len(p_ids),
+                    cached_tokens=0,
+                    prefill_tokens=len(p_ids),
+                    completion_tokens=len(gen),
+                    prefill_ms=pf_share,
+                    decode_ms=dc_share,
+                    gen_ids=list(gen) if splice_ok else [],
+                    backend_kind=self.kind,
+                    extra={"multi_slot_batch": bmeta, "slot_id": u},
+                )
+                self._account(r)
+                out_results.append(r)
+            return out_results
+
 
 class NemotronBackend(StatefulBackend):
     """Nemotron with optional stateless 2L-MTP speculative path (`CLOVER_NEMO_SPECULATIVE=1`, greedy, no stops)."""
@@ -1216,6 +1475,16 @@ class KimiBackend(BackendBase):
         if hasattr(lib, "kimi_k31_last_lcp_tokens"):
             lib.kimi_k31_last_lcp_tokens.argtypes = []
             lib.kimi_k31_last_lcp_tokens.restype = ctypes.c_int
+        if hasattr(lib, "kimi_k31_multi_slot_reset"):
+            lib.kimi_k31_multi_slot_reset.argtypes = [ctypes.c_int]
+            lib.kimi_k31_multi_slot_reset.restype = None
+        if hasattr(lib, "kimi_k31_multi_slot_step"):
+            lib.kimi_k31_multi_slot_step.argtypes = [
+                _c_int_p, _c_int_p, _c_int_p, ctypes.c_int,
+                _c_int_p, ctypes.c_int,
+                _c_int_p, ctypes.c_int, _c_int_p, _c_dbl_p,
+            ]
+            lib.kimi_k31_multi_slot_step.restype = ctypes.c_int
         rc = lib.kimi_k31_hg4_init(str(self.hg4_dir).encode("utf-8"))
         if rc != 0:
             raise RuntimeError(f"kimi_k31_hg4_init rc={rc}")
@@ -1472,6 +1741,177 @@ class KimiBackend(BackendBase):
                 yield "delta", text
             self._account(res)
             yield "done", res
+
+    def supports_multi_slot(self) -> bool:
+        if os.environ.get("CLOVER_KIMI_PREFER_NATIVE") != "1" and self.reachable(self.url):
+            return False
+        if not self.native_available():
+            return False
+        self._ensure_native()
+        return hasattr(self._lib, "kimi_k31_multi_slot_step")
+
+    def generate_multi_slot_ids(
+        self,
+        prompt_ids_list: list[list[int]],
+        max_new_list: list[int],
+        eos_ids: set[int] | None = None,
+    ) -> tuple[list[list[int]], dict[str, Any]]:
+        """Club up to 8 independent Kimi K3.1 Pro user slots into one shared-weight `EP=8` pass."""
+        self._ensure_native()
+        assert self._lib is not None
+        if not prompt_ids_list:
+            return [], {"n_users": 0, "prefill_ms": 0.0, "decode_ms": 0.0, "clubbed_decode_tok_s": 0.0}
+
+        eos_set = set(eos_ids or set())
+        if not eos_set:
+            eos_tok = self._tok.token_to_id("<|end_of_msg|>") or self._tok.token_to_id("<|im_end|>") or 163586
+            eos_set = {int(eos_tok)}
+
+        max_slots = 16
+        all_gen: list[list[int]] = []
+        pf_ms_tot = 0.0
+        dc_ms_tot = 0.0
+        pf_tok_tot = 0
+        layers = (ctypes.c_int * self._n_layers)(*range(self._n_layers))
+
+        for s_off in range(0, len(prompt_ids_list), max_slots):
+            sub_p = prompt_ids_list[s_off : s_off + max_slots]
+            sub_m = max_new_list[s_off : s_off + max_slots]
+            B = len(sub_p)
+            self._lib.kimi_k31_multi_slot_reset(-1)
+
+            flat_ids: list[int] = []
+            flat_slots: list[int] = []
+            flat_pos: list[int] = []
+            out_rows: list[int] = []
+            cur_pos: list[int] = []
+            for u, p_ids in enumerate(sub_p):
+                if not p_ids:
+                    p_ids = [1]
+                start = len(flat_ids)
+                flat_ids.extend(p_ids)
+                flat_slots.extend([u] * len(p_ids))
+                flat_pos.extend(range(len(p_ids)))
+                out_rows.append(start + len(p_ids) - 1)
+                cur_pos.append(len(p_ids))
+            T_pf = len(flat_ids)
+            pf_tok_tot += T_pf
+
+            c_ids = (ctypes.c_int * T_pf)(*flat_ids)
+            c_sl = (ctypes.c_int * T_pf)(*flat_slots)
+            c_ps = (ctypes.c_int * T_pf)(*flat_pos)
+            c_or = (ctypes.c_int * B)(*out_rows)
+            c_oa = (ctypes.c_int * B)()
+            c_ms = ctypes.c_double(0.0)
+            rc = int(self._lib.kimi_k31_multi_slot_step(
+                c_ids, c_sl, c_ps, T_pf, layers, self._n_layers, c_or, B, c_oa, ctypes.byref(c_ms)
+            ))
+            if rc != 0:
+                raise RuntimeError(f"kimi_k31_multi_slot_step prefill rc={rc}")
+            pf_ms_tot += float(c_ms.value)
+
+            sub_gen: list[list[int]] = [[] for _ in range(B)]
+            active: list[int] = []
+            cur_tok = [0] * B
+            for u in range(B):
+                tk = int(c_oa[u])
+                sub_gen[u].append(tk)
+                cur_tok[u] = tk
+                if tk not in eos_set and len(sub_gen[u]) < sub_m[u]:
+                    active.append(u)
+
+            while active:
+                act_n = len(active)
+                s_ids = (ctypes.c_int * act_n)(*[cur_tok[u] for u in active])
+                s_sl = (ctypes.c_int * act_n)(*active)
+                s_ps = (ctypes.c_int * act_n)(*[cur_pos[u] for u in active])
+                s_or = (ctypes.c_int * act_n)(*range(act_n))
+                s_oa = (ctypes.c_int * act_n)()
+                s_ms = ctypes.c_double(0.0)
+                rc = int(self._lib.kimi_k31_multi_slot_step(
+                    s_ids, s_sl, s_ps, act_n, layers, self._n_layers, s_or, act_n, s_oa, ctypes.byref(s_ms)
+                ))
+                if rc != 0:
+                    raise RuntimeError(f"kimi_k31_multi_slot_step decode rc={rc}")
+                dc_ms_tot += float(s_ms.value)
+
+                nxt_active: list[int] = []
+                for j, u in enumerate(active):
+                    cur_pos[u] += 1
+                    tk = int(s_oa[j])
+                    sub_gen[u].append(tk)
+                    cur_tok[u] = tk
+                    if tk not in eos_set and len(sub_gen[u]) < sub_m[u]:
+                        nxt_active.append(u)
+                active = nxt_active
+
+            all_gen.extend(sub_gen)
+
+        tot_gen = sum(len(g) for g in all_gen)
+        dec_only = sum(max(0, len(g) - 1) for g in all_gen)
+        return all_gen, {
+            "n_users": len(prompt_ids_list),
+            "prefill_tokens_total": pf_tok_tot,
+            "generated_tokens_total": tot_gen,
+            "prefill_ms": pf_ms_tot,
+            "decode_ms": dc_ms_tot,
+            "clubbed_prefill_tok_s": round(pf_tok_tot / max(pf_ms_tot / 1000.0, 1e-6), 2),
+            "clubbed_decode_tok_s": round(dec_only / max(dc_ms_tot / 1000.0, 1e-6), 2),
+        }
+
+    def generate_batch(
+        self,
+        items: list[tuple[list[dict[str, Any]], list[dict[str, Any]] | None, Any, GenParams]],
+    ) -> list[GenResult]:
+        if not items:
+            return []
+        if len(items) == 1 or not self.supports_multi_slot():
+            return [self.generate(m, t, tc, p) for m, t, tc, p in items]
+
+        with ENGINE_LOCK:
+            self._ensure_native()
+            eos = self._tok.token_to_id("<|end_of_msg|>") or self._tok.token_to_id("<|im_end|>") or 163586
+            close_tok = self._tok.token_to_id("<|close|>") or 163588
+            eos_set = {int(eos), int(close_tok)}
+            prompt_ids_list: list[list[int]] = []
+            max_new_list: list[int] = []
+            for msgs, tools, tc, params in items:
+                p_ids = self._build_k31_prompt_ids(msgs, tools, tc, "off")
+                prompt_ids_list.append(p_ids)
+                max_new_list.append(max(1, int(params.max_tokens)))
+
+            gen_lists, bmeta = self.generate_multi_slot_ids(prompt_ids_list, max_new_list, eos_set)
+            n_u = max(1, len(items))
+            pf_share = float(bmeta["prefill_ms"]) / n_u
+            dc_share = float(bmeta["decode_ms"]) / n_u
+
+            out_results: list[GenResult] = []
+            for u, ((_, _, _, params), p_ids, raw_gen, m_new) in enumerate(
+                zip(items, prompt_ids_list, gen_lists, max_new_list)
+            ):
+                clean = [g for g in raw_gen if g not in eos_set]
+                raw_text = self._tok.decode(clean)
+                text = parse_kimi_xtml_output(raw_text) if self._enc_k3 is not None else raw_text
+                for s in params.stop or []:
+                    if s and s in text:
+                        text = text.split(s)[0]
+                hit_stop = bool(raw_gen and raw_gen[-1] in eos_set)
+                r = GenResult(
+                    model=self.model_id,
+                    text=text,
+                    finish_reason="stop" if hit_stop else "length",
+                    prompt_tokens=len(p_ids),
+                    cached_tokens=0,
+                    prefill_tokens=len(p_ids),
+                    completion_tokens=len(clean),
+                    prefill_ms=pf_share,
+                    decode_ms=dc_share,
+                    backend_kind="native",
+                    extra={"multi_slot_batch": bmeta, "slot_id": u},
+                )
+                self._account(r)
+                out_results.append(r)
+            return out_results
 
 
 # --------------------------------------------------------------------------------------------------------------------

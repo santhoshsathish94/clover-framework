@@ -776,15 +776,71 @@ python3 reproduce_hg_myths.py --verify-all --out ./repro_hg_myths_report.json</c
       </div>
       <p style="font-size:0.84rem;color:var(--muted);margin-top:0.5rem"><sup>&dagger;</sup>JSON-badged speeds are recorded in committed benchmark files under <code>benchmarks/riemann-lean4/results/rtx4090_hg4_4models_benchmark.json</code> and <code>benchmarks/public-runs-20261126/*.json</code>; items marked <sup>&dagger;</sup> (<code>58.5</code>/<code>200.5</code> on 1&times; 3090, <code>38.4</code>/<code>80.8</code> on 4&times; 3090 <code>hg_cuda_accel</code>, <code>k3</code> DDR5 bus scaling, and Galaxy S23) are uncommitted interactive host CLI measurements recorded during bring-up (not reproducible from standalone JSON files in this repository).</p>
 
-      <h3 id="universal-hg-engine" style="margin-top:2rem">Run the Universal Clover <code>HG</code> Engine Anywhere &mdash; or Port Any Model</h3>
-      <p style="font-size:0.95rem;color:var(--muted);margin-top:0.35rem"><strong>100% Clover Native C11 + GPU Engine (zero <code>llama.cpp</code>, zero <code>vLLM</code>, zero <code>PyTorch</code>):</strong> one canonical <code>.hg4</code> / <code>.hg2</code> checkpoint runs unchanged across <strong>Phone / Apple Silicon <code>ARM64 NEON</code></strong> (<code>vqtbl1q_s8</code>), <strong>Laptop / Server <code>x86_64 AVX-512 &amp; AVX2</code></strong>, <strong>NVIDIA <code>CUDA</code></strong> (<code>sm_80/86/89/90</code>), and <strong>AMD <code>ROCm / HIP</code></strong> (<code>hipcc</code>) &mdash; locally, on Hugging Face, or on any GPU cloud (RunPod, Vast.ai, Lambda, Hetzner, Kubernetes). Includes a built-in <code>:8000</code> Web Console to port <strong>any Hugging Face <code>safetensors</code> model</strong> on your own hardware.</p>
+      <h3 id="universal-hg-engine" style="margin-top:2rem">The Model-Independent <code>HG</code> Engine &mdash; GPU Roofline &amp; Multi-User Token Clubbing</h3>
+      <p style="font-size:0.95rem;color:var(--muted);margin-top:0.35rem"><strong>One simple engine named <code>HG</code> (<code>clover-ai-system/src/tools/hg.py</code> &mdash; zero <code>llama.cpp</code>, zero <code>vLLM</code>, zero <code>PyTorch</code>, zero hardcoded model dimensions):</strong> parameterized purely by operator descriptors (<code>GQA</code> / <code>GDN</code> / <code>Mamba-2</code> / <code>KDA</code> / <code>DSA</code> / <code>Dense</code> / <code>MoE</code>), one canonical <code>.hg4</code> checkpoint runs in dual mode across <strong>CPU SIMD</strong> (<code>ARM64 NEON</code>, <code>AVX-512</code>, <code>AVX2</code>) for small models and <strong>100%-GPU-resident <code>CUDA</code> &amp; <code>ROCm / HIP</code></strong> with <strong>CUDA Graph decode replay</strong>, <strong><code>Wide-32</code> shared-weight tiling</strong>, and <strong>slot-isolated multi-user token clubbing</strong> (<code>clubbed_tokens[u] == solo_tokens[u]</code>).</p>
 
-      <div class="hg-table-wrap" style="margin-top:0.85rem">
+      <div class="hg-table-wrap" style="margin-top:1rem">
+        <table class="hg-table">
+          <thead>
+            <tr>
+              <th>Model &amp; Architecture</th>
+              <th>Official Baseline<br><small>(Min GPUs &amp; Official tok/s)</small></th>
+              <th><code>HG</code> Hardware &amp;<br><small>Pure 4-Bit VRAM</small></th>
+              <th><code>HG</code> Single-User<br><small>(<code>T=1</code> Decode)</small></th>
+              <th><code>HG</code> Multi-User Clubbing<br><small>(Decode + Input Prefill)</small></th>
+              <th>Isolation Proof &amp;<br><small>Quantization Fidelity</small></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Qwen3-0.6B</strong><br><small>28L Dense <code>GQA + SwiGLU</code></small></td>
+              <td><code>1&times; L40S</code> BF16 (<code>1.50 GB</code>)<br><small>HF BF16: <code>~95&ndash;130 tok/s</code></small></td>
+              <td><strong><code>1&times; L40S</code></strong><br><small><code>0.39 GB</code> 100% <code>HG4</code> (<code>3.87&times;</code>)</small></td>
+              <td><strong><code>351.26 tok/s</code></strong><br><small>CUDA Graph (<code>2.7&times;&ndash;3.7&times;</code>)</small></td>
+              <td><strong><code>8,420.37 tok/s</code></strong> <small>(64 users)</small><br><small><strong><code>21,460.6 tok/s</code></strong> (2K) / <strong><code>21,112.2</code></strong> (32K)</small></td>
+              <td><strong><code>320/320</code> exact</strong> <small>(16u)</small><br><small>Cosine vs BF16: <code>0.9960</code> (<code>pr5_gate</code>)</small></td>
+            </tr>
+            <tr>
+              <td><strong>Qwen3.5-35B-A3B</strong><br><small>30 <code>GDN</code> + 10 <code>GQA</code> + 256E MoE</small></td>
+              <td><strong><code>2&times; L40S</code></strong> BF16 (<code>~70 GB</code>)<br><small>vLLM BF16: <code>~85&ndash;110 tok/s</code></small></td>
+              <td><strong><code>1&times; L40S (48 GB)</code></strong><br><small><code>20.67 GiB</code> 100% <code>HG4</code> (<strong>2&times; fewer GPUs</strong>)</small></td>
+              <td><strong><code>126.90 tok/s</code></strong><br><small>1 GPU beats 2&times;L40S BF16 (<code>2.6&times;</code>/GPU)</small></td>
+              <td><strong><code>1,041.51 tok/s</code></strong> <small>(32 users)</small><br><small><strong><code>2,117.21 tok/s</code></strong> clubbed prefill</small></td>
+              <td><strong><code>128/128</code> exact</strong> <small>(8u)</small><br><small>100% Pure 4-bit <code>HG4</code> (<code>0%</code> 2-bit)</small></td>
+            </tr>
+            <tr>
+              <td><strong>Nemotron-3-Super-120B</strong><br><small>88L <code>Mamba-2 + GQA + 512E MoE</code></small></td>
+              <td><strong><code>4&times; A100-80GB</code></strong> BF16 (<code>240.8 GB</code>)<br><small>NVIDIA BF16: <strong><code>19.6 tok/s</code></strong></small></td>
+              <td><strong><code>1&times; H100 (80 GB)</code></strong><br><small><code>62.49 GiB</code> 100% <code>HG4</code> (<strong>4&times; fewer GPUs</strong>)</small></td>
+              <td><strong><code>53.14 tok/s</code></strong><br><small><strong><code>2.71&times;</code> faster</strong> (<strong><code>10.8&times;</code> b=1 tok/s/GPU</strong>)</small></td>
+              <td><strong><code>279.10 tok/s</code></strong> <small>(16 users = <code>5.25&times;</code> vs <code>HG</code> b=1)</small></td>
+              <td><strong><code>128/128</code> exact</strong> <small>(8u)</small><br><small>100% Pure 4-bit <code>HG4</code> (<code>0%</code> 2-bit)</small></td>
+            </tr>
+            <tr>
+              <td><strong>Kimi K3.1 Pro 2.8T</strong><br><small>93L <code>69 KDA + 24 DSA + 896E MoE</code></small></td>
+              <td><strong><code>16&times; H200</code></strong> (<code>1,393 GiB</code> MXFP4+BF16)<br><small>Multi-node: <code>~25&ndash;40 tok/s</code></small></td>
+              <td><strong>Verified:</strong> <code>8&times; H200</code> <code>752.6 GiB K31H</code><br><small><strong>Staged:</strong> <code>1,356.8 GiB</code> Pure <code>HG4</code> (fits <code>8&times; B200</code> / <code>8&times; MI300X</code>)</small></td>
+              <td><code>5.55 tok/s</code> <small>(PR #5 8&times;H200)</small><br><small><em>Pending:</em> <code>EP=8</code> <code>8&times;B200</code> / <code>MI300X</code></small></td>
+              <td><code>3.97 tok/s</code> <small>(PR #5 pre-GPU-KDA)</small><br><small><em>Pending:</em> 8 &amp; 16-user <code>EP=8</code> run</small></td>
+              <td><code>dk0 == dk4</code> exact<br><small>Pure <code>HG4</code>: <strong><code>0.9962</code> cos</strong> (<code>K31H</code>: <code>0.9567</code>)</small></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="inline-proof" id="hg-pending-tests" style="margin-top:1.15rem;border-left-color:#d4921c;border-color:#e2c178;background:#fffdf7">
+        <div class="inline-proof__eyebrow" style="color:#8a5607">Scientific Transparency &middot; Verified Today vs. Pending / Yet to Be Tested</div>
+        <p style="font-size:0.9rem;margin-bottom:0.55rem"><strong>1. Two Distinct Token-Identity Facts:</strong> Within <code>HG</code>, <strong>multi-user slot clubbing vs. single-user solo</strong> (<code>320/320</code> on <code>0.6B</code>, <code>128/128</code> on <code>35B</code>, <code>128/128</code> on <code>120B</code>) and <strong>greedy speculative decoding vs. <code>T=1</code></strong> (<code>dk0 == dk4</code>) are <strong><code>100.000%</code> bit-identical</strong>. Against upstream unquantized <code>16-bit BF16</code> / <code>MXFP4</code>, 4-bit <code>HG4</code> is a high-fidelity approximation (<code>0.9960&ndash;0.9989</code> output cosine, <code>~85&ndash;94%</code> teacher-forced step top-1 match &mdash; ~2&times; lower quantization noise than naive <code>INT4</code>, not 100% bit-identical on every long generation), while single-node <code>752.6 GiB K31H</code> trades cold-tail precision (<code>2-bit HG2</code>, <code>0.9567</code> cosine) to fit <code>8&times; H200</code>.</p>
+        <p style="font-size:0.9rem;margin-bottom:0.55rem"><strong>2. Staged &amp; Code-Complete, Pending Live Hardware Execution:</strong> (a) All <code>92/92</code> layers of <strong>100% pure 4-bit <code>HG4-16R</code> Kimi K3.1 Pro</strong> (<code>896/896</code> experts/layer = <code>1,308.44 GiB</code> + <code>48.4 GiB</code> trunks = <code>1,356.8 GiB</code>, zero 2-bit) are packed &amp; preflight-verified, with <code>EP=8</code> all-8-GPU sharding, GPU-resident <code>KDA</code>/router, and 8-thread parallel loading ready to run on <strong><code>8&times; NVIDIA B200</code> (<code>1,427 GiB</code>)</strong>; (b) <strong>AMD Instinct <code>MI300X</code> ROCm</strong> (<code>1&times; MI300X 192 GB</code> &rarr; <code>8&times; MI300X 1,536 GB</code> using hardware <code>v_dot4_i32_i8</code>) is compiled in code and pending live <code>MI300X</code> execution; (c) full corpus-wide teacher-forced KL-divergence &amp; top-1 parity tables vs. upstream <code>BF16</code> on <code>35B</code>/<code>120B</code>/<code>2.8T</code> are queued alongside those runs.</p>
+        <p id="energy-and-waste-proof" style="font-size:0.9rem;margin:0"><strong>3. Why Giant GPUs &amp; Giant LLMs Waste Energy on Specialized Work (and How Right-Sized GPUs + <code>4 B/tok</code> Sockets Cut Cost):</strong> Hosting a <code>15.8&ndash;17.4 GiB</code> specialist on an <code>80&ndash;288 GB</code> enterprise GPU leaves <strong><code>50%&ndash;90%</code> of paid VRAM completely idle</strong> (<code>+0.0 tok/s</code>), and asking a <code>120B&ndash;2.8T</code> generalist to guess exact math, forecasting, or formal proofs burns orders of magnitude more memory-read energy per answer while scoring <em>lower</em> than <code>0B</code> C11 tools (<code>10/10</code> in <code>&lt;1 ms</code>) and right-sized <code>24&ndash;48 GB</code> specialist GPUs (<code>32B Goedel-HG4</code> <code>66.7%</code> MiniF2F vs. <code>120B</code> <code>41.7%</code>). Instead of buying one oversized box, Clover connects multiple small, right-sized GPUs over <strong><code>4 Bytes/token</code> binary sockets (<code>tsock://</code>, <code>49.4&times;</code> smaller than HTTP SSE, zero weight movement across the wire)</strong>, clubs concurrent users onto one shared weight read (<code>16&ndash;64</code> users/pass), and escalates to a large GPU server <strong>only when an objective verifier proves a small specialist failed</strong>.</p>
+      </div>
+
+      <div class="hg-table-wrap" style="margin-top:1.1rem">
         <table class="hg-table">
           <thead>
             <tr>
               <th>Target Device / Cloud</th>
-              <th>Native Clover Backend</th>
+              <th>Native <code>HG</code> Backend</th>
               <th>One-Command Launch / Template</th>
             </tr>
           </thead>
@@ -792,7 +848,7 @@ python3 reproduce_hg_myths.py --verify-all --out ./repro_hg_myths_report.json</c
             <tr>
               <td><strong>Any Laptop, Server, or Phone</strong><br><small><code>x86_64</code>, <code>ARM64</code>, <code>NVIDIA</code>, or <code>AMD</code></small></td>
               <td><code>C11 AVX-512 / AVX2 / NEON</code> + auto <code>nvcc</code> / <code>hipcc</code></td>
-              <td><code>python3 clover-ai-system/src/tools/clover_hg_serve.py --model Qwen/Qwen3-8B --port 8000</code></td>
+              <td><code>python3 clover-ai-system/src/tools/hg.py serve Qwen/Qwen3-8B --port 8000</code></td>
             </tr>
             <tr>
               <td><strong>Universal Docker Container</strong><br><small>GHCR &amp; Docker Hub</small></td>

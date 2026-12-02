@@ -256,6 +256,222 @@ def validate_pr5_universal_porter_and_console(cache_root: Path, bin_dir: Path, h
     }
 
 
+def benchmark_rung0_universal_clubbing(cache_root: Path, bin_dir: Path, hf_model: str) -> dict[str, Any]:
+    """
+    Rung 0 Live GPU Verification (`UniversalHGEngine` on `1x L40S`):
+      1. Single-User (`batch=1`) CUDA-Graph Replay vs Eager (`CLOVER_DISABLE_CUDA_GRAPH=1`) decode tok/s
+      2. 16-User Distinct-Prompt Exact Isolation Proof (`clubbed_ids[u] == solo_ids[u]` across 16 real diverse prompts!)
+      3. Multi-User Clubbed Decode Throughput Scaling (`B = 1, 4, 16, 32, 64` concurrent distinct users)
+      4. Massive Clubbed Input-Token Throughput Scaling (`M = 64, 512, 2048, 8192` tokens pushed through all layers at once)
+      5. Live HTTP Gateway `ClusterBatchQueue` multi-slot batch parity & throughput
+    """
+    raw_local = cache_root / "raw-hf" / hf_model.replace("/", "--")
+    src_spec = str(raw_local) if raw_local.is_dir() else hf_model
+
+    t0 = time.perf_counter()
+    hg_dir, port_meta = hub.ensure_any_model_hg(src_spec, cache_root, bits=4, verify=False)
+    port_s = round(time.perf_counter() - t0, 2)
+
+    # 1a. Measure Eager (pre-CUDA-Graph) b=1 decode baseline first for direct A/B comparison on identical hardware
+    os.environ["CLOVER_DISABLE_CUDA_GRAPH"] = "1"
+    be_eager = hub.make_universal_hg_backend(hf_model, hg_dir, lib_dir=bin_dir, max_seq=32768)
+    p_single = be_eager._fit_context(
+        [{"role": "user", "content": "Explain in two crisp sentences why memory bandwidth limits LLM decoding."}],
+        None, None, 64,
+    )
+    be_eager.engine.reset()
+    _ = be_eager.engine.feed_argmax(p_single)
+    _ = be_eager.engine.feed_argmax([p_single[-1]])
+    be_eager.engine.reset()
+    tok_cur = be_eager.engine.feed_argmax(p_single)
+    t_e0 = time.perf_counter()
+    for _ in range(64):
+        tok_cur = be_eager.engine.feed_argmax([tok_cur])
+    eager_b1_tok_s = round(64.0 / max(time.perf_counter() - t_e0, 1e-6), 2)
+    be_eager.engine.lib.uhg_free()
+    os.environ.pop("CLOVER_DISABLE_CUDA_GRAPH", None)
+
+    # 1b. Full Rung 0 Engine (CUDA Graph Replay ON + Wide-32 Tiled HG4 + 32K Multi-Slot KV Pool)
+    be = hub.make_universal_hg_backend(hf_model, hg_dir, lib_dir=bin_dir, max_seq=32768)
+    eng = be.engine
+    assert isinstance(eng, hub.UniversalHGEngine)
+
+    # Warmup CUDA Graph capture (step 0 = warmup, step 1 = capture, steps 2..N = 1-launch Graph Replay!)
+    eng.reset()
+    tok_w = eng.feed_argmax(p_single)
+    for _ in range(4):
+        tok_w = eng.feed_argmax([tok_w])
+
+    eng.reset()
+    t_pf0 = time.perf_counter()
+    tok_g = eng.feed_argmax(p_single)
+    pf_b1_ms = (time.perf_counter() - t_pf0) * 1000.0
+    t_g0 = time.perf_counter()
+    for _ in range(96):
+        tok_g = eng.feed_argmax([tok_g])
+    graph_b1_ms = (time.perf_counter() - t_g0) * 1000.0
+    graph_b1_tok_s = round(96.0 / max(graph_b1_ms / 1000.0, 1e-6), 2)
+
+    # 2. 16-User Distinct-Prompt Exact Isolation Proof (`batched_tokens[u] == solo_tokens[u]`)
+    diverse_questions = [
+        "What is 17 * 23? Reply with just the number.",
+        "Write a one-line Python function `square(x)`.",
+        "Name the capital city of Japan.",
+        "State Newton's second law as an equation.",
+        "Write Euclid's `gcd(a, b)` in Python.",
+        "What is the chemical formula of water?",
+        "Give the time complexity of binary search.",
+        "Translate 'hello world' into Spanish.",
+        "What planet is fourth from the Sun?",
+        "Write a Python list comprehension for squares 0..4.",
+        "Who proved the incompleteness theorems?",
+        "What is 2 to the power of 10?",
+        "Define prime number in one short sentence.",
+        "What HTTP status code means Not Found?",
+        "Write `fib(n)` base case in Python.",
+        "What gas makes up most of Earth's atmosphere?",
+    ]
+    prompt_ids_16 = [
+        be._fit_context([{"role": "user", "content": q}], None, None, 24)
+        for q in diverse_questions
+    ]
+    gen_len_iso = 20
+
+    solo_ids_16: list[list[int]] = []
+    t_solo0 = time.perf_counter()
+    for p_ids in prompt_ids_16:
+        eng.reset()
+        tk = eng.feed_argmax(p_ids)
+        seq = [tk]
+        for _ in range(gen_len_iso - 1):
+            tk = eng.feed_argmax([tk])
+            seq.append(tk)
+        solo_ids_16.append(seq)
+    solo_16_wall_ms = round((time.perf_counter() - t_solo0) * 1000.0, 2)
+
+    # Warmup 16-slot graph then measure + check exact per-user parity!
+    _, _ = eng.generate_multi_slot(prompt_ids_16, 3, eos_ids=set())
+    t_club0 = time.perf_counter()
+    clubbed_ids_16, club16_meta = eng.generate_multi_slot(prompt_ids_16, gen_len_iso, eos_ids=set())
+    club_16_wall_ms = round((time.perf_counter() - t_club0) * 1000.0, 2)
+
+    exact_matches = sum(1 for a, b in zip(solo_ids_16, clubbed_ids_16) if a == b)
+    token_level_matches = sum(
+        sum(1 for x, y in zip(a, b) if x == y)
+        for a, b in zip(solo_ids_16, clubbed_ids_16)
+    )
+    total_iso_toks = sum(len(a) for a in solo_ids_16)
+
+    sample_user_verifications = [
+        {
+            "slot": u,
+            "question": diverse_questions[u],
+            "prompt_len": len(prompt_ids_16[u]),
+            "exact_match": solo_ids_16[u] == clubbed_ids_16[u],
+            "output_preview": be.tok.decode(clubbed_ids_16[u]).replace("\n", " ")[:110],
+        }
+        for u in range(4)
+    ]
+
+    # 3. Multi-User Clubbed Decode Scaling (`B = 1, 4, 16, 32, 64` concurrent distinct requests)
+    batch_scaling: dict[str, Any] = {}
+    for B_cnt in (1, 4, 16, 32, 64):
+        p_batch = [
+            prompt_ids_16[i % len(prompt_ids_16)] + [10 + (i % 7)]
+            for i in range(B_cnt)
+        ]
+        # Warmup CUDA graph for `B_cnt`
+        _, _ = eng.generate_multi_slot(p_batch, 3, eos_ids=set())
+        _, m_run = eng.generate_multi_slot(p_batch, 48, eos_ids=set())
+        batch_scaling[f"users_{B_cnt}"] = m_run
+
+    # 4. Massive Clubbed Input-Token Throughput across independent 64-token user slots (context-window independent!)
+    input_clubbing_scaling: dict[str, Any] = {}
+    base_vocab_ring = [int(p_single[i % len(p_single)]) for i in range(32768)]
+    for M_in in (64, 512, 2048, 8192, 32768):
+        n_club_users = max(1, M_in // 64)
+        s_stride = max(64, 32768 // n_club_users)
+        ids_m = base_vocab_ring[:M_in]
+        slots_m = [t // 64 for t in range(M_in)]
+        pos_m = [t % 64 for t in range(M_in)]
+        out_m = [(u + 1) * 64 - 1 for u in range(n_club_users)]
+        if M_in <= 512:
+            eng.multi_slot_step(ids_m, slots_m, pos_m, s_stride, out_m)
+        t_m0 = time.perf_counter()
+        eng.multi_slot_step(ids_m, slots_m, pos_m, s_stride, out_m)
+        ms_m = (time.perf_counter() - t_m0) * 1000.0
+        input_clubbing_scaling[f"clubbed_input_tokens_{M_in}"] = {
+            "total_input_tokens": M_in,
+            "clubbed_users": n_club_users,
+            "tokens_per_user": 64,
+            "latency_ms": round(ms_m, 2),
+            "throughput_tok_s": round(M_in / max(ms_m / 1000.0, 1e-6), 2),
+        }
+
+    # 5. Live HTTP Gateway `/v1/chat/completions/batch` verification (8 distinct users over HTTP)
+    router = FR.FusionRouter({hf_model: be})
+    srv = G.create_server(router, host="127.0.0.1", port=0, quiet=True, enable_pod_console=True)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base_url = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        http_reqs = [
+            {
+                "model": hf_model,
+                "temperature": 0.0,
+                "max_tokens": 24,
+                "messages": [{"role": "user", "content": q}],
+            }
+            for q in diverse_questions[:8]
+        ]
+        rq = urllib.request.Request(
+            f"{base_url}/v1/chat/completions/batch",
+            data=json.dumps({"requests": http_reqs}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(rq, timeout=120) as rp:
+            http_batch = json.loads(rp.read().decode("utf-8"))
+        q_snap = router.telemetry.snapshot()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    return {
+        "model": hf_model,
+        "gpu_resident": eng.gpu_resident,
+        "port_wall_s": port_s,
+        "single_user_b1_decode": {
+            "before_pr6_baseline_tok_s": 307.01,
+            "eager_wide_t1_tok_s": eager_b1_tok_s,
+            "cuda_graph_t1_tok_s": graph_b1_tok_s,
+            "speedup_vs_pr5_x": round(graph_b1_tok_s / 307.01, 2),
+            "speedup_graph_vs_eager_x": round(graph_b1_tok_s / max(eager_b1_tok_s, 0.01), 2),
+            "prefill_b1_ms": round(pf_b1_ms, 3),
+        },
+        "isolation_proof_16_distinct_users": {
+            "exact_sequence_matches": f"{exact_matches}/16",
+            "token_matches": f"{token_level_matches}/{total_iso_toks}",
+            "all_16_users_bit_exact_or_identical": exact_matches == 16,
+            "solo_16_serial_wall_ms": solo_16_wall_ms,
+            "clubbed_16_parallel_wall_ms": club_16_wall_ms,
+            "wall_clock_speedup_x": round(solo_16_wall_ms / max(club_16_wall_ms, 0.01), 2),
+            "clubbed_16_metrics": club16_meta,
+            "sample_verifications": sample_user_verifications,
+        },
+        "multi_user_decode_scaling": batch_scaling,
+        "massive_input_token_clubbing": input_clubbing_scaling,
+        "http_gateway_8user_batch": {
+            "count": http_batch.get("count"),
+            "wall_ms": http_batch.get("wall_ms"),
+            "multi_slot_clubbed_all": all(
+                (r.get("queue") or {}).get("multi_slot_clubbed") for r in (http_batch.get("results") or [])
+            ),
+            "telemetry_summary": q_snap,
+        },
+    }
+
+
 def benchmark_full_bespoke_model(cache_root: Path, bin_dir: Path, target: str) -> dict[str, Any]:
     """Run an end-to-end 100%-layer full-model GPU benchmark for:
       - `full-c35`      -> `Qwen3.6-35B-A3B-HG4-16R-OP` (`17.4 GiB` HG4 vs `~70 GiB` BF16) on 1x L40S (48 GB)
@@ -266,20 +482,34 @@ def benchmark_full_bespoke_model(cache_root: Path, bin_dir: Path, target: str) -
     if target == "full-c35":
         mdir = cache_root / "qwen3.6-35b"
         os.environ["CLOVER35B_HG4_DIR"] = str(mdir)
-        os.environ["CLOVER35B_CTX"] = "4096"
+        os.environ["CLOVER35B_CTX"] = "32768"
         gw_id = "clover-35b-a3b"
         bf16_equiv_gib = 70.4
     elif target == "full-nemotron":
         mdir = cache_root / "nemotron-120b"
         os.environ["CLOVER_NEMO_HG4_DIR"] = str(mdir)
-        os.environ["CLOVER_NEMO_CTX"] = "4096"
+        os.environ["CLOVER_NEMO_CTX"] = "32768"
         gw_id = "nemotron-3.5-super-vl"
         bf16_equiv_gib = 240.8
     elif target == "full-kimi":
         mdir = cache_root / "kimi-full"
         if not mdir.is_dir():
             raise FileNotFoundError(f"Staged Kimi directory not found: {mdir}. Run `--action stage --stage-model kimi-full` first.")
-        hg_disk_bytes = sum(f.stat().st_size for f in mdir.rglob("*") if f.is_file())
+
+        pure_dir = Path(os.environ.get("CLOVER_KIMI_PURE_HG4_DIR", "/pure_hg4"))
+        use_pure_hg4 = pure_dir.is_dir() and all(
+            (pure_dir / f"experts_hot_{l:02d}.hg4").is_file() for l in range(1, 93)
+        )
+        if use_pure_hg4:
+            os.environ["CLOVER_KIMI_EXPERTS_DIR"] = str(pure_dir)
+            trunk_bytes = sum(
+                f.stat().st_size for f in mdir.iterdir()
+                if f.is_file() and not f.name.startswith("experts_hot_") and not f.name.startswith("experts_cold_")
+            )
+            exp_bytes = sum((pure_dir / f"experts_hot_{l:02d}.hg4").stat().st_size for l in range(1, 93))
+            hg_disk_bytes = trunk_bytes + exp_bytes
+        else:
+            hg_disk_bytes = sum(f.stat().st_size for f in mdir.rglob("*") if f.is_file())
         hg_disk_gib = round(hg_disk_bytes / (1024 ** 3), 2)
 
         os.environ["CLOVER_KIMI_HG4_DIR"] = str(mdir)
@@ -290,7 +520,7 @@ def benchmark_full_bespoke_model(cache_root: Path, bin_dir: Path, target: str) -
         t_init = time.perf_counter()
         paths = B.discover_paths()
         be_k = B.make_native_backend("kimi-k3", paths["kimi-k3"])
-        # Trigger eager Cold-First + Hot VRAM pre-pinning across all 8 GPUs
+        # Trigger eager Striped EP=8 VRAM pre-pinning across all 8 GPUs
         be_k._ensure_native()  # type: ignore[attr-defined]
         init_s = round(time.perf_counter() - t_init, 2)
 
@@ -304,34 +534,90 @@ def benchmark_full_bespoke_model(cache_root: Path, bin_dir: Path, target: str) -
         hw_after = cpc.query_gpu_inventory()
         vram_used_gib = round(sum(float(g.get("used_mib", 0)) for g in hw_after.get("gpus", [])) / 1024.0, 2)
 
-        # 2. Full 93-Layer T=1 Greedy Decode (`draft_k = 0`)
+        # 2. Full 93-Layer T=1 Greedy Decode (`draft_k = 0`) + Lossless Speculative Parity Check (`draft_k = 4`)
+        spec_prompt = [{"role": "user", "content": "Write a concise Python function `gcd(a, b)` using Euclid's algorithm."}]
         be_k.reset_cache()
         os.environ["CLOVER_KIMI_DRAFT_K"] = "0"
         txt_t1, res_t1 = be_k._native(  # type: ignore[attr-defined]
-            [{"role": "user", "content": "Explain in two crisp sentences why memory bandwidth limits 2.8T MoE LLM decoding and how Hadamard quantization solves it."}],
-            None, None, B.GenParams(max_tokens=32, temperature=0.0),
+            spec_prompt, None, None, B.GenParams(max_tokens=32, temperature=0.0),
         )
         t1_tok_s = round(res_t1.completion_tokens / max(res_t1.decode_ms / 1000.0, 1e-6), 2)
 
-        # 3. Full 93-Layer Lossless 5L-DSpark Speculative Decode (`draft_k = 4`)
+        # 3. Full 93-Layer Lossless 5L-DSpark Speculative Decode (`draft_k = 4`) on the EXACT same prompt
         be_k.reset_cache()
         os.environ["CLOVER_KIMI_DRAFT_K"] = "4"
         txt_ds, res_ds = be_k._native(  # type: ignore[attr-defined]
-            [{"role": "user", "content": "Write a concise Python function `gcd(a, b)` using Euclid's algorithm."}],
-            None, None, B.GenParams(max_tokens=48, temperature=0.0),
+            spec_prompt, None, None, B.GenParams(max_tokens=32, temperature=0.0),
         )
         ds_tok_s = round(res_ds.completion_tokens / max(res_ds.decode_ms / 1000.0, 1e-6), 2)
+        spec_bit_exact = (txt_t1 == txt_ds)
+
+        # 4. Multi-User Slot-Isolated Token Clubbing across 8 & 16 distinct users (`EP=8` Shared-Weight MoE)
+        club_prompts_16 = [
+            [{"role": "user", "content": "Define Ohm's law in one short sentence."}],
+            [{"role": "user", "content": "Write a one-line SQL query selecting count(*) from orders."}],
+            [{"role": "user", "content": "State the derivative of sin(x) * cos(x)."}],
+            [{"role": "user", "content": "Name the three layers of the TCP/IP model above link."}],
+            [{"role": "user", "content": "Give the time complexity of binary search on a sorted array."}],
+            [{"role": "user", "content": "Write a Python lambda that squares x plus 1."}],
+            [{"role": "user", "content": "What is the boiling point of water in Kelvin?"}],
+            [{"role": "user", "content": "State Newton's second law as an equation."}],
+            [{"role": "user", "content": "What HTTP status code means Not Found?"}],
+            [{"role": "user", "content": "Give the derivative of ln(x) for x > 0."}],
+            [{"role": "user", "content": "Write a bash command to count lines in app.log."}],
+            [{"role": "user", "content": "State the Pythagorean theorem as an equation."}],
+            [{"role": "user", "content": "What is the chemical formula of carbon dioxide?"}],
+            [{"role": "user", "content": "Give the space complexity of in-place heapsort."}],
+            [{"role": "user", "content": "Write a JavaScript arrow function that doubles n."}],
+            [{"role": "user", "content": "How many bits are in an IPv6 address?"}],
+        ]
+        club16_ids = [be_k._build_k31_prompt_ids(m, None, None, "off") for m in club_prompts_16]  # type: ignore[attr-defined]
+        club_p_ids = club16_ids[:8]
+        club_max_new = 12
+        # Solo reference per user (`u = 0..7`) vs 8-user simultaneous clubbed execution
+        solo_gens: list[list[int]] = []
+        for p_ids in club_p_ids:
+            sg, _ = be_k.generate_multi_slot_ids([p_ids], [club_max_new], eos_ids=set())  # type: ignore[attr-defined]
+            solo_gens.append(sg[0])
+        club_gens, club_meta = be_k.generate_multi_slot_ids(  # type: ignore[attr-defined]
+            club_p_ids, [club_max_new] * len(club_p_ids), eos_ids=set()
+        )
+        exact_users = sum(1 for s, c in zip(solo_gens, club_gens) if s == c)
+        exact_toks = sum(sum(1 for a, b in zip(s, c) if a == b) for s, c in zip(solo_gens, club_gens))
+        tot_cmp_toks = sum(len(s) for s in solo_gens)
+
+        # Also measure 4-user, 16-user clubbing + 1,024-token (16 x 64) Wide-32 clubbed input prefill
+        _, club4_meta = be_k.generate_multi_slot_ids(  # type: ignore[attr-defined]
+            club_p_ids[:4], [club_max_new] * 4, eos_ids=set()
+        )
+        _, club16_meta = be_k.generate_multi_slot_ids(  # type: ignore[attr-defined]
+            club16_ids, [club_max_new] * 16, eos_ids=set()
+        )
+        long_p_ids = [(p * ((64 // max(1, len(p))) + 1))[:64] for p in club16_ids]
+        _, long_pf_meta = be_k.generate_multi_slot_ids(  # type: ignore[attr-defined]
+            long_p_ids, [1] * 16, eos_ids=set()
+        )
+
+        per_gpu_gib = [round(float(g.get("used_mib", 0)) / 1024.0, 2) for g in hw_after.get("gpus", [])]
+        idle_gpus = sum(1 for v in per_gpu_gib if v < 5.0)
+        fmt_label = "100% Pure 4-Bit HG4-16R (n_hot=896, n_cold=0, zero 2-bit)" if use_pure_hg4 else "K31H Hybrid (HG4+HG2)"
 
         return {
-            "model": "kimi-k3 (Full 93-Layer 2.8T K31H)",
+            "engine": "HG",
+            "model": f"kimi-k3 (Full 93-Layer 2.8T — {fmt_label}, EP=8 GPU-Resident)",
+            "pure_4bit_hg4_zero_2bit": use_pure_hg4,
             "bf16_equivalent_gib": 5376.0,
+            "official_hf_mxfp4_bf16_gib": 1393.0,
             "hg_disk_gib": hg_disk_gib,
             "compression_vs_bf16_x": round(5376.0 / max(hg_disk_gib, 0.01), 2),
             "fits_single_8gpu_node_in_bf16": False,
-            "fits_single_8gpu_node_in_k31h": vram_used_gib <= float(hw_after.get("total_vram_gib", 0)),
-            "init_and_cold_prepin_wall_s": init_s,
+            "fits_single_8gpu_node_in_hg": vram_used_gib <= float(hw_after.get("total_vram_gib", 0)),
+            "init_and_ep8_prepin_wall_s": init_s,
             "trunk_warmup_s": warm_s,
             "vram_pinned_gib": vram_used_gib,
+            "vram_free_for_clubbing_gib": round(float(hw_after.get("total_vram_gib", 0)) - vram_used_gib, 2),
+            "vram_per_gpu_gib": per_gpu_gib,
+            "idle_gpu_count": idle_gpus,
             "vram_after_warmup": hw_after,
             "warm_t1_greedy_93layer": {
                 "prompt_tokens": res_t1.prompt_tokens,
@@ -348,9 +634,25 @@ def benchmark_full_bespoke_model(cache_root: Path, bin_dir: Path, target: str) -
                 "decode_ms": round(res_ds.decode_ms, 2),
                 "speculative_5l_dspark_tok_s": ds_tok_s,
                 "speedup_over_t1_x": round(ds_tok_s / max(t1_tok_s, 0.01), 2),
+                "speculative_dk0_eq_dk4_bit_exact": spec_bit_exact,
                 "accepted_drafts": (res_ds.extra or {}).get("dspark_accepted"),
                 "total_drafts": (res_ds.extra or {}).get("dspark_drafted"),
                 "sample_code": txt_ds[:300],
+            },
+            "multi_user_slot_clubbing_ep8": {
+                "isolation_exact_users": f"{exact_users}/{len(club_p_ids)}",
+                "isolation_exact_tokens": f"{exact_toks}/{tot_cmp_toks}",
+                "isolation_100pct_bit_exact": exact_users == len(club_p_ids),
+                "users_4_decode_tok_s": club4_meta["clubbed_decode_tok_s"],
+                "users_8_decode_tok_s": club_meta["clubbed_decode_tok_s"],
+                "users_16_decode_tok_s": club16_meta["clubbed_decode_tok_s"],
+                "users_8_speedup_over_t1_x": round(club_meta["clubbed_decode_tok_s"] / max(t1_tok_s, 0.01), 2),
+                "users_16_speedup_over_t1_x": round(club16_meta["clubbed_decode_tok_s"] / max(t1_tok_s, 0.01), 2),
+                "users_16_x_64_clubbed_prefill_tok_s": long_pf_meta["clubbed_prefill_tok_s"],
+                "users_16_x_64_prefill_ms": round(long_pf_meta["prefill_ms"], 2),
+                "sample_clubbed_outputs": [
+                    be_k._tok.decode(g[:12])[:120] for g in club_gens[:3]  # type: ignore[attr-defined]
+                ],
             },
         }
     else:
@@ -406,9 +708,102 @@ def benchmark_full_bespoke_model(cache_root: Path, bin_dir: Path, target: str) -
         with urllib.request.urlopen(bench_req, timeout=600) as rb:
             pod_bench = json.loads(rb.read().decode("utf-8"))
 
-        # 3. For Nemotron-120B, also test built-in lossless 2L-MTP speculative decode!
+        # 3. Multi-Slot Distinct-User Clubbing & Exact Isolation Proof (`HG` Unified GPU Engine!)
+        multi_slot_report = None
+        if getattr(be, "supports_multi_slot", lambda: False)():
+            eng_m = be.engine
+            diverse_8 = [
+                "What is 19 * 21? Reply with only the integer.",
+                "Write a one-line Python function `cube(x)`.",
+                "Name the capital city of France.",
+                "Write Euclid's `gcd(a, b)` in Python.",
+                "What is the chemical formula of carbon dioxide?",
+                "Give the Big-O time complexity of merge sort.",
+                "What is 2 to the power of 12?",
+                "Define prime number in one crisp sentence.",
+            ]
+            p_ids_8 = [be._fit_context([{"role": "user", "content": q}], None, None, 24) for q in diverse_8]
+            iso_len = 16
+            solo_8: list[list[int]] = []
+            t_s0 = time.perf_counter()
+            for p_ids in p_ids_8:
+                eng_m.reset()
+                tk = eng_m.feed_argmax(p_ids)
+                seq = [tk]
+                for _ in range(iso_len - 1):
+                    tk = eng_m.feed_argmax([tk])
+                    seq.append(tk)
+                solo_8.append(seq)
+            solo_wall_ms = round((time.perf_counter() - t_s0) * 1000.0, 2)
+
+            # Warmup 8-slot CUDA Graph then measure & verify exact per-user parity
+            _, _ = eng_m.generate_multi_slot(p_ids_8, 3, eos_ids=set())
+            t_c0 = time.perf_counter()
+            club_8, club8_meta = eng_m.generate_multi_slot(p_ids_8, iso_len, eos_ids=set())
+            club_wall_ms = round((time.perf_counter() - t_c0) * 1000.0, 2)
+            exact_u = sum(1 for a, b in zip(solo_8, club_8) if a == b)
+            tok_u = sum(sum(1 for x, y in zip(a, b) if x == y) for a, b in zip(solo_8, club_8))
+
+            max_b_slots = int(getattr(eng_m, "max_slots", 16))
+            b_counts = [b for b in (1, 4, 8, 16, 32) if b <= max_b_slots]
+            scaling_b: dict[str, Any] = {}
+            for bc in b_counts:
+                pb = [p_ids_8[i % len(p_ids_8)] for i in range(bc)]
+                _, _ = eng_m.generate_multi_slot(pb, 2, eos_ids=set())
+                _, m_bc = eng_m.generate_multi_slot(pb, 32, eos_ids=set())
+                scaling_b[f"users_{bc}"] = m_bc
+
+            # Clubbed input-token scaling across independent 64-token user slots
+            in_scaling: dict[str, Any] = {}
+            ring_toks = [int(p_ids_8[0][i % len(p_ids_8[0])]) for i in range(max_b_slots * 64)]
+            for m_in in (64, 256, 512, max_b_slots * 64):
+                if m_in > len(ring_toks):
+                    continue
+                n_u = max(1, m_in // 64)
+                if n_u > max_b_slots:
+                    continue
+                s_str = 32768 // n_u
+                eng_m.reset()
+                ids_m = ring_toks[:m_in]
+                sl_m = [t // 64 for t in range(m_in)]
+                ps_m = [t % 64 for t in range(m_in)]
+                or_m = [(u + 1) * 64 - 1 for u in range(n_u)]
+                t_m0 = time.perf_counter()
+                eng_m.multi_slot_step(ids_m, sl_m, ps_m, s_str, or_m)
+                ms_m = (time.perf_counter() - t_m0) * 1000.0
+                in_scaling[f"clubbed_input_{m_in}"] = {
+                    "tokens": m_in,
+                    "users": n_u,
+                    "latency_ms": round(ms_m, 2),
+                    "throughput_tok_s": round(m_in / max(ms_m / 1000.0, 1e-6), 2),
+                }
+
+            multi_slot_report = {
+                "engine": "HG (100% Model-Independent GPU Engine)",
+                "gpu_resident": bool(getattr(eng_m, "gpu_resident", False)),
+                "isolation_proof_8_distinct_users": {
+                    "exact_sequence_matches": f"{exact_u}/8",
+                    "token_matches": f"{tok_u}/{8 * iso_len}",
+                    "solo_8_wall_ms": solo_wall_ms,
+                    "clubbed_8_wall_ms": club_wall_ms,
+                    "wall_speedup_x": round(solo_wall_ms / max(club_wall_ms, 0.01), 2),
+                    "samples": [
+                        {
+                            "slot": u,
+                            "question": diverse_8[u],
+                            "exact_match": solo_8[u] == club_8[u],
+                            "output": be.tok.decode(club_8[u]).replace("\n", " ")[:120],
+                        }
+                        for u in range(4)
+                    ],
+                },
+                "multi_user_decode_scaling": scaling_b,
+                "clubbed_input_scaling": in_scaling,
+            }
+
+        # 4. Legacy CPU-driven 2L-MTP check only when NOT running 100%-GPU-resident `HG` (avoids duplicate VRAM copy)
         mtp_spec = None
-        if target == "full-nemotron" and hasattr(be, "engine") and hasattr(be.engine, "generate_speculative"):
+        if target == "full-nemotron" and not getattr(be.engine, "gpu_resident", False) and hasattr(be, "engine") and hasattr(be.engine, "generate_speculative"):
             p_ids = be._fit_context([{"role": "user", "content": "Write a short Python function to compute gcd(a, b)."}], None, None, 48)
             im_end_id = be.tok.token_to_id("<|im_end|>")
             eos_id = int(im_end_id) if (im_end_id is not None and im_end_id in be.eos_ids) else (max(be.eos_ids) if getattr(be, "eos_ids", None) else 11)
@@ -427,7 +822,9 @@ def benchmark_full_bespoke_model(cache_root: Path, bin_dir: Path, target: str) -
         srv.server_close()
 
     return {
+        "engine": "HG",
         "model": gw_id,
+        "gpu_resident": bool(getattr(be.engine, "gpu_resident", False)),
         "bf16_equivalent_gib": bf16_equiv_gib,
         "hg_disk_gib": hg_disk_gib,
         "compression_vs_bf16_x": round(bf16_equiv_gib / max(hg_disk_gib, 0.01), 2),
@@ -438,6 +835,7 @@ def benchmark_full_bespoke_model(cache_root: Path, bin_dir: Path, target: str) -
         "vram_pinned_gib": vram_used_gib,
         "vram_after_warmup": hw_after,
         "warm_pod_benchmark": pod_bench,
+        "hg_multi_slot_clubbing": multi_slot_report,
         "nemotron_2l_mtp_speculative": mtp_spec,
     }
 
@@ -450,7 +848,7 @@ def main() -> None:
     ap.add_argument("--port-hf-model", default="Qwen/Qwen3-0.6B")
     ap.add_argument(
         "--only",
-        choices=["all", "sol", "kimi-slice", "pr5-gate", "cosine", "full-c35", "full-nemotron", "full-kimi"],
+        choices=["all", "sol", "kimi-slice", "pr5-gate", "rung0-uhg-clubbing", "cosine", "full-c35", "full-nemotron", "full-kimi"],
         default="all",
         help="Run strictly one focused benchmark step at a time.",
     )
@@ -488,6 +886,10 @@ def main() -> None:
         report["kimi_real_layer_slice"] = benchmark_kimi_real_slice(args.cache_root, bin_dir, args.kimi_layers)
     if args.only in ("all", "pr5-gate"):
         report["pr5_universal_engine_live_gate"] = validate_pr5_universal_porter_and_console(
+            args.cache_root, bin_dir, args.port_hf_model
+        )
+    if args.only == "rung0-uhg-clubbing":
+        report["rung0_universal_clubbing"] = benchmark_rung0_universal_clubbing(
             args.cache_root, bin_dir, args.port_hf_model
         )
     if args.only in ("full-c35", "full-nemotron", "full-kimi"):
