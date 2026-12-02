@@ -11,6 +11,17 @@ from .act_components import (
     str_to_bigint_safe,
 )
 from .canary_ratchet import CanaryCheck, SealedCanaryRatchet, SystemMetricsLedger, TaskRunMetric
+from .coordinator_brain import (
+    HG_BRAIN_PROFILES,
+    HG_CU_SUPPORTED_OPERATORS,
+    BrainStepRequest,
+    BrainStepResponse,
+    BrainToolCall,
+    CloverCoordinatorBrain,
+    HGBrainModelSpec,
+    make_http_hg_brain_callable,
+    select_hg_brain_profile_0b,
+)
 from .defeasible_rules import DefeasibleRule, DefeasibleRuleBook, evaluate_boundary_gate
 from .fail_closed_loader import (
     ALLOWED_COMMERCIAL_LICENSES,

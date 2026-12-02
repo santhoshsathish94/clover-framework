@@ -501,7 +501,7 @@ def build_hear_speak_tool_specs(tape: ExactSymbolTape | None = None) -> list[Too
         ToolSpec(
             name="hear_wav_telemetry_0b",
             description="Analyze WAV audio at 0B cost for VAD speech spans, silence ratio, and neutral F0/dBFS prosody telemetry.",
-            parameters={
+            input_schema={
                 "type": "object",
                 "properties": {"wav_path": {"type": "string"}},
                 "required": ["wav_path"],
@@ -515,7 +515,7 @@ def build_hear_speak_tool_specs(tape: ExactSymbolTape | None = None) -> list[Too
         ToolSpec(
             name="speak_normalize_clauses_0b",
             description="Normalize currencies, percentages, dates, and Symbol Tape handles into streaming TTS clauses.",
-            parameters={
+            input_schema={
                 "type": "object",
                 "properties": {"text": {"type": "string"}},
                 "required": ["text"],

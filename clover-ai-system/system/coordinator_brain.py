@@ -1,0 +1,455 @@
+"""Piece 5 — Single-GPU `HG` Coordinator Brain (`Qwen3.8-27B` / `Qwen3.6-35B`) & `AGENTS.md` Loop.
+
+Unifies all five Clover leaves (`See · Hear · Speak · Act · Judge`) around ONE 24 GB single-GPU
+`HG` Coordinator Brain with:
+  1. Late-2026 `HG4` Brain profile registry (`Qwen3.8-27B` native-vision 3:1 Gated-DeltaNet,
+     `Qwen3.6-35B-A3B` high-tok/s MoE, and `Goedel-Prover-V2-32B` formal-proof specialist)
+     with `0B` VRAM + operator-compatibility selector (`select_hg_brain_profile_0b`).
+  2. Deterministic 5-Gate `AGENTS.md` execution loop:
+       Gate A: `evaluate_boundary_gate` (`STOP_AND_ASK` before destructive actions)
+       Gate B: `DefeasibleRuleBook.resolve` (`unless` + specificity, staging quarantined)
+       Gate C: `ExactSymbolTape.encode_text` + `TopKToolRouter.select_top_k` (`>90%` schema savings)
+       Gate D: Propose -> Execute `0B` components -> Expand handles
+       Gate E: `verify_verbatim_quotes_and_numbers` + domain `oracle_fn` with Cycle 2+ repair
+               escalation, persistent `<task_id>.md` context ledger, and `SystemMetricsLedger`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import json
+from pathlib import Path
+import time
+from typing import Any, Callable, Iterable
+import urllib.request
+
+from .act_components import build_act_tool_specs
+from .canary_ratchet import SystemMetricsLedger, TaskRunMetric
+from .defeasible_rules import DefeasibleRuleBook, evaluate_boundary_gate
+from .sense_hear_speak import build_hear_speak_tool_specs
+from .sense_see import build_see_tool_specs
+from .symbol_tape import ExactSymbolTape, verify_verbatim_quotes_and_numbers
+from .tool_router import ToolSpec, TopKToolRouter
+
+
+@dataclass(frozen=True)
+class HGBrainModelSpec:
+    model_id: str
+    license_spdx: str
+    architecture: str
+    layers: int
+    total_params_b: float
+    active_params_b: float
+    hg4_weights_gib: float
+    min_kv_reserve_gib: float
+    supports_native_vision: bool
+    hg_cuda_operators: tuple[str, ...]
+    solo_tok_s_24gb_ref: float
+
+
+HG_CU_SUPPORTED_OPERATORS = frozenset(
+    {
+        "gated_deltanet",
+        "gated_attention",
+        "mamba2_ssm",
+        "moe_grouped_gemm",
+        "dense_swiglu_gemm",
+        "rmsnorm_rope",
+        "vit_patch_merger",
+    }
+)
+
+
+HG_BRAIN_PROFILES: dict[str, HGBrainModelSpec] = {
+    "qwen3.8-27b-hg4": HGBrainModelSpec(
+        model_id="qwen3.8-27b-hg4",
+        license_spdx="Apache-2.0",
+        architecture="3:1 Gated-DeltaNet + Gated-Attention + Native ViT",
+        layers=64,
+        total_params_b=27.0,
+        active_params_b=27.0,
+        hg4_weights_gib=14.2,
+        min_kv_reserve_gib=3.0,
+        supports_native_vision=True,
+        hg_cuda_operators=("gated_deltanet", "gated_attention", "dense_swiglu_gemm", "rmsnorm_rope", "vit_patch_merger"),
+        solo_tok_s_24gb_ref=74.0,
+    ),
+    "qwen3.6-35b-a3b-hg4": HGBrainModelSpec(
+        model_id="qwen3.6-35b-a3b-hg4",
+        license_spdx="Apache-2.0",
+        architecture="3:1 Gated-DeltaNet + Gated-Attention Sparse MoE",
+        layers=40,
+        total_params_b=35.0,
+        active_params_b=3.0,
+        hg4_weights_gib=18.4,
+        min_kv_reserve_gib=2.5,
+        supports_native_vision=False,
+        hg_cuda_operators=("gated_deltanet", "gated_attention", "moe_grouped_gemm", "rmsnorm_rope"),
+        solo_tok_s_24gb_ref=153.2,
+    ),
+    "goedel-prover-v2-32b-hg4": HGBrainModelSpec(
+        model_id="goedel-prover-v2-32b-hg4",
+        license_spdx="Apache-2.0",
+        architecture="Dense Transformer Formal Theorem Prover",
+        layers=64,
+        total_params_b=32.0,
+        active_params_b=32.0,
+        hg4_weights_gib=16.8,
+        min_kv_reserve_gib=2.8,
+        supports_native_vision=False,
+        hg_cuda_operators=("gated_attention", "dense_swiglu_gemm", "rmsnorm_rope"),
+        solo_tok_s_24gb_ref=61.5,
+    ),
+}
+
+
+def select_hg_brain_profile_0b(
+    *,
+    vram_gib: float = 24.0,
+    needs_native_vision: bool = False,
+    formal_proof_task: bool = False,
+) -> HGBrainModelSpec:
+    """Select the optimal single-GPU `HG4` Coordinator Brain under exact VRAM & modality constraints."""
+    candidates: list[HGBrainModelSpec] = []
+    for spec in HG_BRAIN_PROFILES.values():
+        if (spec.hg4_weights_gib + spec.min_kv_reserve_gib) > vram_gib:
+            continue
+        if not set(spec.hg_cuda_operators).issubset(HG_CU_SUPPORTED_OPERATORS):
+            continue
+        if needs_native_vision and not spec.supports_native_vision:
+            continue
+        candidates.append(spec)
+
+    if not candidates:
+        raise ValueError(
+            f"No registered HG4 Brain fits vram_gib={vram_gib} (needs_native_vision={needs_native_vision})"
+        )
+
+    if formal_proof_task:
+        for spec in candidates:
+            if "goedel" in spec.model_id:
+                return spec
+
+    if needs_native_vision:
+        for spec in candidates:
+            if spec.supports_native_vision:
+                return spec
+
+    # Default to highest-throughput single-GPU coordinator (`Qwen3.6-35B-A3B` at 153 tok/s solo)
+    candidates.sort(key=lambda s: -s.solo_tok_s_24gb_ref)
+    return candidates[0]
+
+
+@dataclass(frozen=True)
+class BrainToolCall:
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class BrainStepRequest:
+    task_id: str
+    cycle: int
+    encoded_goal: str
+    active_rule_conclusion: str | None
+    exposed_tools: tuple[dict[str, Any], ...]
+    tool_observations: tuple[dict[str, Any], ...]
+    prior_verification_errors: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BrainStepResponse:
+    model_id: str
+    tool_calls: tuple[BrainToolCall, ...] = ()
+    final_answer: str = ""
+    decode_tok_s: float = 0.0
+    parallel_instances: int = 1
+
+
+def make_http_hg_brain_callable(
+    endpoint_url: str,
+    *,
+    model_id: str = "qwen3.8-27b-hg4",
+    timeout_sec: float = 30.0,
+) -> Callable[[BrainStepRequest], BrainStepResponse]:
+    """Build an OpenAI-compatible HTTP client hook for a live `hg_cuda_accel` / `tsock` server."""
+
+    def _call(req: BrainStepRequest) -> BrainStepResponse:
+        sys_prompt = (
+            "You are the Clover Coordinator Brain. Use exposed 0B deterministic tools instead of "
+            "mental math or guessing. Preserve all ⟦lit:k⟧ and ⟦box:k⟧ handles verbatim."
+        )
+        if req.active_rule_conclusion:
+            sys_prompt += f"\nActive Domain Rule: {req.active_rule_conclusion}"
+        if req.prior_verification_errors:
+            sys_prompt += "\nFix prior verification failure(s): " + "; ".join(req.prior_verification_errors)
+
+        user_payload = {
+            "goal": req.encoded_goal,
+            "observations": list(req.tool_observations),
+            "tools": list(req.exposed_tools),
+        }
+        body = json.dumps(
+            {
+                "model": model_id,
+                "messages": [
+                    {"role": "system", "content": sys_prompt},
+                    {"role": "user", "content": json.dumps(user_payload)},
+                ],
+                "temperature": 0.0,
+            }
+        ).encode("utf-8")
+
+        t0 = time.perf_counter()
+        http_req = urllib.request.Request(
+            endpoint_url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(http_req, timeout=timeout_sec) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        dt = max(1e-6, time.perf_counter() - t0)
+        msg = data["choices"][0]["message"]
+        content = msg.get("content") or ""
+        comp_toks = int(data.get("usage", {}).get("completion_tokens", max(1, len(content) // 4)))
+        raw_calls = msg.get("tool_calls") or []
+        parsed_calls = tuple(
+            BrainToolCall(
+                name=tc["function"]["name"],
+                arguments=json.loads(tc["function"]["arguments"])
+                if isinstance(tc["function"]["arguments"], str)
+                else dict(tc["function"]["arguments"]),
+            )
+            for tc in raw_calls
+        )
+        return BrainStepResponse(
+            model_id=model_id,
+            tool_calls=parsed_calls,
+            final_answer=content,
+            decode_tok_s=round(comp_toks / dt, 2),
+            parallel_instances=1,
+        )
+
+    return _call
+
+
+@dataclass
+class CloverCoordinatorBrain:
+    """Unified 5-sense Clover AI System runtime (`0B` Truth Spine + `0B` Components + 1 `HG` Brain)."""
+
+    brain_fn: Callable[[BrainStepRequest], BrainStepResponse]
+    metrics: SystemMetricsLedger = field(default_factory=SystemMetricsLedger)
+    rule_book: DefeasibleRuleBook = field(default_factory=DefeasibleRuleBook)
+    tape: ExactSymbolTape = field(default_factory=ExactSymbolTape)
+    top_k_tools: int = 5
+    max_cycles: int = 3
+    context_dir: Path | None = None
+
+    def __post_init__(self) -> None:
+        all_specs: list[ToolSpec] = [
+            *build_act_tool_specs(),
+            *build_see_tool_specs(tape=self.tape),
+            *build_hear_speak_tool_specs(tape=self.tape),
+        ]
+        self.router = TopKToolRouter(all_specs)
+        self.metrics.register_inventory(
+            components=[
+                "boundary_gate_0b",
+                "defeasible_rules_0b",
+                "symbol_tape_0b",
+                "topk_router_0b",
+                "verbatim_quote_gate_0b",
+                *[s.name for s in all_specs],
+            ],
+            models=list(HG_BRAIN_PROFILES.keys()),
+        )
+
+    def register_tool(self, spec: ToolSpec) -> None:
+        self.router.register(spec)
+        if spec.is_0b_component:
+            self.metrics.register_inventory(components=[spec.name])
+        else:
+            self.metrics.register_inventory(models=[spec.name])
+
+    def run_task(
+        self,
+        task_id: str,
+        goal: str,
+        *,
+        domain_facts: Iterable[str] = (),
+        scope: str = "*",
+        human_approved: bool = False,
+        oracle_fn: Callable[[str, list[dict[str, Any]]], tuple[bool, str]] | None = None,
+    ) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        components_used: set[str] = {"boundary_gate_0b"}
+        models_used: set[str] = set()
+
+        # Gate A: Hard 0B Boundary Gate outside the model
+        boundary = evaluate_boundary_gate(goal, human_approved=human_approved)
+        if not boundary["allowed"]:
+            wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            self.metrics.record(
+                TaskRunMetric(
+                    task_id=task_id,
+                    components_used=tuple(sorted(components_used)),
+                    models_used=(),
+                    decode_tok_s=0.0,
+                    parallel_instances=1,
+                    cycles=0,
+                    repaired_in_cycle2_plus=False,
+                    verified_outcome=False,
+                    wall_ms=wall_ms,
+                )
+            )
+            return {
+                "task_id": task_id,
+                "status": "STOP_AND_ASK",
+                "boundary": boundary,
+                "final_answer": "",
+                "cycles": 0,
+            }
+
+        # Gate B: 0B Defeasible Epistemic Rule Resolution
+        components_used.add("defeasible_rules_0b")
+        rule_res = self.rule_book.resolve(domain_facts, scope=scope)
+        active_conclusion = rule_res.get("conclusion")
+
+        # Gate C: 0B Exact Symbol Tape + Top-K mcp.json Tool Pruning
+        components_used.update({"symbol_tape_0b", "topk_router_0b"})
+        encoded_goal = self.tape.encode_text(goal)
+        selected_specs = self.router.select_top_k(encoded_goal, k=self.top_k_tools, tape=self.tape)
+        pruning_stats = self.router.prompt_token_savings(selected_specs)
+        exposed_schemas = tuple(
+            {
+                "name": s.name,
+                "description": s.description,
+                "input_schema": s.input_schema,
+            }
+            for s in selected_specs
+        )
+
+        observations: list[dict[str, Any]] = []
+        tool_output_texts: list[str] = []
+        prior_errors: list[str] = []
+        had_verification_error = False
+        tok_rates: list[float] = []
+        max_instances = 1
+        verified = False
+        final_expanded = ""
+        cycles_run = 0
+
+        # Gates D & E: Multi-cycle Propose -> Execute 0B Component -> Verify Outcome
+        for cycle in range(1, self.max_cycles + 1):
+            cycles_run = cycle
+            step_req = BrainStepRequest(
+                task_id=task_id,
+                cycle=cycle,
+                encoded_goal=encoded_goal,
+                active_rule_conclusion=active_conclusion,
+                exposed_tools=exposed_schemas,
+                tool_observations=tuple(observations),
+                prior_verification_errors=tuple(prior_errors),
+            )
+            resp = self.brain_fn(step_req)
+            models_used.add(resp.model_id)
+            if resp.decode_tok_s > 0:
+                tok_rates.append(resp.decode_tok_s)
+            max_instances = max(max_instances, resp.parallel_instances)
+
+            cycle_errors: list[str] = []
+            for tc in resp.tool_calls:
+                inv = self.router.validate_and_invoke(tc.name, tc.arguments, tape=self.tape)
+                if not inv["ok"]:
+                    cycle_errors.append(f"Tool {tc.name} validation error: {inv['error']}")
+                else:
+                    components_used.add(tc.name)
+                    out_str = json.dumps(inv["output"], default=str)
+                    observations.append({"tool": tc.name, "output": inv["output"]})
+                    tool_output_texts.append(out_str)
+
+            if cycle_errors:
+                prior_errors = cycle_errors
+                had_verification_error = True
+                continue
+
+            if not resp.final_answer.strip():
+                # Brain requested tool execution first and wants to observe outputs on next step
+                prior_errors = []
+                continue
+
+            try:
+                candidate = self.tape.resolve_text(resp.final_answer, strict=True)
+            except KeyError as exc:
+                prior_errors = [str(exc)]
+                had_verification_error = True
+                continue
+
+            components_used.add("verbatim_quote_gate_0b")
+            quote_gate = verify_verbatim_quotes_and_numbers(
+                sources=[goal],
+                tool_outputs=tool_output_texts,
+                candidate_reply=candidate,
+            )
+            if not quote_gate["verified"]:
+                prior_errors = [
+                    f"Ungrounded numbers={quote_gate['ungrounded_numbers']} quotes={quote_gate['ungrounded_quotes']}"
+                ]
+                had_verification_error = True
+                continue
+
+            if oracle_fn is not None:
+                oracle_ok, oracle_msg = oracle_fn(candidate, observations)
+                if not oracle_ok:
+                    prior_errors = [f"Oracle rejected answer: {oracle_msg}"]
+                    had_verification_error = True
+                    continue
+
+            final_expanded = candidate
+            verified = True
+            break
+
+        wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        mean_tok_s = round(sum(tok_rates) / len(tok_rates), 2) if tok_rates else 0.0
+        repaired = bool(verified and cycles_run >= 2 and had_verification_error)
+        # Note: also mark repaired if any earlier cycle recorded a verification/schema error
+        self.metrics.record(
+            TaskRunMetric(
+                task_id=task_id,
+                components_used=tuple(sorted(components_used)),
+                models_used=tuple(sorted(models_used)),
+                decode_tok_s=mean_tok_s,
+                parallel_instances=max_instances,
+                cycles=cycles_run,
+                repaired_in_cycle2_plus=repaired,
+                verified_outcome=verified,
+                wall_ms=wall_ms,
+            )
+        )
+
+        if self.context_dir is not None:
+            self.context_dir.mkdir(parents=True, exist_ok=True)
+            ctx_path = self.context_dir / f"{task_id}.md"
+            ctx_path.write_text(
+                f"# Task `{task_id}`\n"
+                f"- Status: `{'VERIFIED' if verified else 'FAILED'}`\n"
+                f"- Cycles: `{cycles_run}`\n"
+                f"- Active Rule: `{active_conclusion}`\n"
+                f"- Components Used: `{sorted(components_used)}`\n"
+                f"- Models Used: `{sorted(models_used)}`\n"
+                f"- Schema Token Savings: `{pruning_stats['reduction_ratio']:.1%}`\n\n"
+                f"## Verified Output\n{final_expanded}\n",
+                encoding="utf-8",
+            )
+
+        return {
+            "task_id": task_id,
+            "status": "VERIFIED" if verified else "UNVERIFIED_MAX_CYCLES",
+            "final_answer": final_expanded,
+            "cycles": cycles_run,
+            "active_rule": active_conclusion,
+            "schema_pruning": pruning_stats,
+            "observations": observations,
+            "errors": prior_errors if not verified else [],
+        }

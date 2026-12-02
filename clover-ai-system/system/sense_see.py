@@ -480,7 +480,7 @@ def build_see_tool_specs(tape: ExactSymbolTape | None = None) -> list[ToolSpec]:
         ToolSpec(
             name="see_pdf_document_0b",
             description="Extract digital PDF pages deterministically at 0B cost with ToUnicode mojibake and scanned-page detection.",
-            parameters={
+            input_schema={
                 "type": "object",
                 "properties": {"pdf_path": {"type": "string"}},
                 "required": ["pdf_path"],
@@ -492,7 +492,7 @@ def build_see_tool_specs(tape: ExactSymbolTape | None = None) -> list[ToolSpec]:
         ToolSpec(
             name="see_html_ui_boxes_0b",
             description="Parse HTML DOM interactive buttons, inputs, and links into exact bounding-box handles on the Symbol Tape.",
-            parameters={
+            input_schema={
                 "type": "object",
                 "properties": {"html": {"type": "string"}},
                 "required": ["html"],
@@ -504,7 +504,7 @@ def build_see_tool_specs(tape: ExactSymbolTape | None = None) -> list[ToolSpec]:
         ToolSpec(
             name="see_desktop_windows_0b",
             description="List visible desktop OS windows and exact screen bounding-box coordinates on Windows.",
-            parameters={
+            input_schema={
                 "type": "object",
                 "properties": {"max_windows": {"type": "integer"}},
                 "required": [],
