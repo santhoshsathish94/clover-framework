@@ -51,6 +51,9 @@ class TestPiece5CoordinatorBrain(unittest.TestCase):
         true_prod = str(a_val * b_val)
 
         def _simulated_qwen38_hg_brain(req: BrainStepRequest) -> BrainStepResponse:
+            import re
+
+            handles = re.findall(r"⟦lit:[^⟧]+⟧", req.encoded_goal)
             # Cycle 1: model foolishly guesses mental math without calling the 0B tool
             if req.cycle == 1:
                 return BrainStepResponse(
@@ -66,7 +69,7 @@ class TestPiece5CoordinatorBrain(unittest.TestCase):
                     tool_calls=(
                         BrainToolCall(
                             name="exact_bigint_math_0b",
-                            arguments={"op": "mul", "a": "⟦lit:0⟧", "b": "⟦lit:1⟧"},
+                            arguments={"op": "mul", "a": handles[0], "b": handles[1]},
                         ),
                     ),
                     final_answer="",

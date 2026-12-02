@@ -160,7 +160,7 @@ class SealedCanaryRatchet:
 
     @property
     def state(self) -> Any:
-        return self._state
+        return copy.deepcopy(self._state)
 
     def _failed_canaries(self, candidate: Any) -> list[str]:
         failed: list[str] = []
@@ -188,7 +188,7 @@ class SealedCanaryRatchet:
                 "failed_canaries": failed,
             }
 
-        self._state = candidate
+        self._state = copy.deepcopy(candidate)
         self.promotions += 1
         return {
             "promoted": True,

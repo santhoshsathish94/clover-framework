@@ -85,8 +85,8 @@ def _bbp_series(j: int, n: int) -> float:
 
 def bbp_pi_hex_digits(position: int, count: int = 8) -> str:
     """Compute `count` exact hexadecimal digits of pi after the radix point starting at 0-based `position` (BBP formula)."""
-    if position < 0 or count <= 0 or count > 64:
-        raise ValueError("position must be >= 0 and 1 <= count <= 64")
+    if position < 0 or position > 50_000 or count <= 0 or count > 64:
+        raise ValueError("0 <= position <= 50000 and 1 <= count <= 64 required")
     out: list[str] = []
     for offset in range(count):
         n = position + offset
@@ -212,27 +212,33 @@ def solve_finite_csp_0b(
     domains: dict[str, list[int]],
     constraints: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Deterministic `0B` finite-domain Constraint Satisfaction Solver (MRV + forward-checking).
+    """Deterministic `0B` finite-domain Constraint Satisfaction Solver (Dynamic MRV + Forward-Checking).
 
     Supports constraint dicts:
       - `{"kind": "all_different", "vars": ["a", "b", "c"]}`
       - `{"kind": "linear", "coeffs": {"a": 1, "b": 2}, "op": "<=", "rhs": 10}`
     """
     t0 = time.perf_counter()
-    dom: dict[str, list[int]] = {k: list(vals) for k, vals in domains.items()}
-    var_names = list(dom.keys())
+    cur_dom: dict[str, list[int]] = {str(k): list(vals) for k, vals in domains.items()}
+    var_names = list(cur_dom.keys())
+    declared_set = set(var_names)
 
-    # Expand all_different into pairwise != for instant partial-assignment pruning
     norm_constraints: list[tuple[frozenset[str], dict[str, int], str, int]] = []
     for c in constraints:
         kind = c["kind"]
         if kind == "all_different":
-            vs = list(c["vars"])
+            vs = [str(v) for v in c["vars"]]
+            missing = sorted(set(vs) - declared_set)
+            if missing:
+                raise ValueError(f"all_different constraint references undeclared variable(s): {missing}")
             for i in range(len(vs)):
                 for j in range(i + 1, len(vs)):
                     norm_constraints.append((frozenset({vs[i], vs[j]}), {vs[i]: 1, vs[j]: -1}, "!=", 0))
         elif kind == "linear":
             coeffs = {str(k): int(v) for k, v in c["coeffs"].items()}
+            missing = sorted(set(coeffs.keys()) - declared_set)
+            if missing:
+                raise ValueError(f"linear constraint references undeclared variable(s): {missing}")
             op_s = str(c["op"])
             if op_s not in _CMP_OPS:
                 raise ValueError(f"Unsupported operator {op_s!r}")
@@ -240,35 +246,75 @@ def solve_finite_csp_0b(
         else:
             raise ValueError(f"Unsupported constraint kind {kind!r}")
 
+    if any(len(vals) == 0 for vals in cur_dom.values()):
+        return {
+            "satisfiable": False,
+            "solution": None,
+            "nodes_explored": 0,
+            "wall_ms": round((time.perf_counter() - t0) * 1000, 3),
+        }
+
+    # Check unary constraints upfront
+    for scope, coeffs, op_s, rhs in norm_constraints:
+        if len(scope) == 1:
+            v0 = next(iter(scope))
+            c0 = coeffs[v0]
+            cur_dom[v0] = [val for val in cur_dom[v0] if _CMP_OPS[op_s](c0 * val, rhs)]
+            if not cur_dom[v0]:
+                return {
+                    "satisfiable": False,
+                    "solution": None,
+                    "nodes_explored": 0,
+                    "wall_ms": round((time.perf_counter() - t0) * 1000, 3),
+                }
+
     by_var: dict[str, list[tuple[frozenset[str], dict[str, int], str, int]]] = {v: [] for v in var_names}
     for item in norm_constraints:
         for v in item[0]:
-            if v in by_var:
-                by_var[v].append(item)
+            by_var[v].append(item)
 
     assignment: dict[str, int] = {}
     nodes_explored = 0
 
-    def _consistent_with_new(var: str) -> bool:
+    def _propagate_forward_check(var: str) -> tuple[bool, list[tuple[str, list[int]]]]:
+        undo: list[tuple[str, list[int]]] = []
+        pruned_vars: set[str] = set()
         for scope, coeffs, op_s, rhs in by_var[var]:
-            if scope.issubset(assignment.keys()):
+            unassigned_in_scope = [u for u in scope if u not in assignment]
+            if not unassigned_in_scope:
                 lhs = sum(c * assignment[k] for k, c in coeffs.items())
                 if not _CMP_OPS[op_s](lhs, rhs):
-                    return False
-        return True
+                    return False, undo
+            elif len(unassigned_in_scope) == 1:
+                u = unassigned_in_scope[0]
+                fixed_sum = sum(c * assignment[k] for k, c in coeffs.items() if k != u)
+                c_u = coeffs[u]
+                cmp_fn = _CMP_OPS[op_s]
+                old_vals = cur_dom[u]
+                new_vals = [uv for uv in old_vals if cmp_fn(fixed_sum + c_u * uv, rhs)]
+                if len(new_vals) != len(old_vals):
+                    if u not in pruned_vars:
+                        undo.append((u, old_vals))
+                        pruned_vars.add(u)
+                    cur_dom[u] = new_vals
+                    if not new_vals:
+                        return False, undo
+        return True, undo
 
     def _backtrack() -> bool:
         nonlocal nodes_explored
         if len(assignment) == len(var_names):
             return True
         unassigned = [v for v in var_names if v not in assignment]
-        # Minimum Remaining Values + Degree heuristic
-        nxt = min(unassigned, key=lambda v: (len(dom[v]), -len(by_var[v])))
-        for val in dom[nxt]:
+        nxt = min(unassigned, key=lambda v: (len(cur_dom[v]), -len(by_var[v])))
+        for val in list(cur_dom[nxt]):
             nodes_explored += 1
             assignment[nxt] = val
-            if _consistent_with_new(nxt) and _backtrack():
+            ok, undo = _propagate_forward_check(nxt)
+            if ok and _backtrack():
                 return True
+            for u_var, prev_list in undo:
+                cur_dom[u_var] = prev_list
             del assignment[nxt]
         return False
 
@@ -281,43 +327,86 @@ def solve_finite_csp_0b(
     }
 
 
-def conformal_forecast_0b(values: list[float], horizon: int = 12) -> dict[str, Any]:
-    """`0B` Periodogram + Joint Trend/Harmonic OLS + Split-Conformal P10/P50/P90 Forecaster."""
+def conformal_forecast_0b(
+    values: list[float],
+    horizon: int = 12,
+    *,
+    alpha: float = 0.20,
+) -> dict[str, Any]:
+    """Leakage-free `0B` Fisher-g Periodogram + OLS + Per-Horizon Finite-Sample Conformal Forecaster."""
     t0 = time.perf_counter()
     y = np.asarray(values, dtype=np.float64)
     n = y.size
-    if n < 8 or horizon <= 0:
-        raise ValueError("Need >= 8 historical points and horizon >= 1")
+    if n < 8 or horizon <= 0 or horizon > 2048 or not (0.0 < alpha < 1.0):
+        raise ValueError("Need >= 8 historical points, 1 <= horizon <= 2048, and 0 < alpha < 1")
 
     t_idx = np.arange(n, dtype=np.float64)
-    slope, intercept = np.polyfit(t_idx, y, 1)
-    detrended = y - (slope * t_idx + intercept)
 
-    # 16x zero-padded Hann-windowed periodogram + parabolic sub-bin peak refinement
-    pad_factor = 16
-    n_fft = n * pad_factor
-    windowed = detrended * np.hanning(n)
-    fft_mag = np.abs(np.fft.rfft(windowed, n=n_fft))
-    min_bin = max(1, pad_factor)  # at least 1 full cycle inside history
+    # 1. Split train vs calibration BEFORE frequency discovery (zero holdout leakage!)
+    cal_n = max(4, min(max(horizon + 5, n // 4), n - 6))
+    tr_n = n - cal_n
+    t_tr = t_idx[:tr_n]
+    y_tr = y[:tr_n]
 
-    peaks: list[tuple[float, float]] = []
-    for b in range(min_bin, fft_mag.size - 1):
-        if fft_mag[b] > fft_mag[b - 1] and fft_mag[b] >= fft_mag[b + 1]:
-            alpha, beta, gamma = float(fft_mag[b - 1]), float(fft_mag[b]), float(fft_mag[b + 1])
-            denom = alpha - 2.0 * beta + gamma
-            delta = 0.5 * (alpha - gamma) / denom if abs(denom) > 1e-12 else 0.0
-            peaks.append((beta, (b + delta) / n_fft))
+    slope_tr, intercept_tr = np.polyfit(t_tr, y_tr, 1)
+    rem_signal = y_tr - (slope_tr * t_tr + intercept_tr)
 
-    peaks.sort(key=lambda item: -item[0])
+    # Bound max harmonics so least-squares never overfits small series
+    max_harmonics = min(3, max(0, (tr_n - 4) // 3))
     freqs: list[float] = []
-    min_freq_sep = 0.75 / n
-    for mag_val, f_cand in peaks:
-        if mag_val <= 1e-9:
+    pad_factor = 16
+    n_fft_pad = tr_n * pad_factor
+    hann_tr = np.hanning(tr_n)
+    min_freq_sep = 0.75 / tr_n
+
+    # 2. Iterative Fisher's exact g-test on unpadded DFT power + 16x sub-bin refinement
+    initial_std = float(np.std(rem_signal))
+    for _ in range(max_harmonics):
+        sig_std = float(np.std(rem_signal))
+        if (
+            sig_std <= 0.0
+            or not math.isfinite(sig_std)
+            or initial_std <= 0.0
+            or sig_std <= 1e-3 * initial_std
+        ):
             break
-        if all(abs(f_cand - prev_f) >= min_freq_sep for prev_f in freqs):
-            freqs.append(f_cand)
-        if len(freqs) >= 3:
+        raw_fft = np.fft.rfft(rem_signal)
+        interior = np.abs(raw_fft[1 : (tr_n + 1) // 2]) ** 2
+        m_bins = int(interior.size)
+        total_power = float(np.sum(interior))
+        if m_bins < 2 or total_power <= 0.0:
             break
+
+        g_stat = float(np.max(interior)) / total_power
+        p_fisher = min(1.0, m_bins * ((1.0 - min(1.0, g_stat)) ** max(1, m_bins - 1)))
+        if p_fisher >= 0.01:
+            break
+
+        fft_mag = np.abs(np.fft.rfft(rem_signal * hann_tr, n=n_fft_pad))
+        min_bin = max(1, pad_factor)
+        best_mag = -1.0
+        best_freq = 0.0
+        for b in range(min_bin, fft_mag.size - 1):
+            if fft_mag[b] > fft_mag[b - 1] and fft_mag[b] >= fft_mag[b + 1]:
+                a_v, b_v, c_v = float(fft_mag[b - 1]), float(fft_mag[b]), float(fft_mag[b + 1])
+                denom = a_v - 2.0 * b_v + c_v
+                delta = 0.5 * (a_v - c_v) / denom if abs(denom) > 1e-18 else 0.0
+                f_cand = (b + delta) / n_fft_pad
+                if b_v > best_mag and all(abs(f_cand - pf) >= min_freq_sep for pf in freqs):
+                    best_mag = b_v
+                    best_freq = f_cand
+
+        if best_freq <= 0.0:
+            break
+        freqs.append(best_freq)
+        cols_so_far = [np.ones_like(t_tr), t_tr]
+        for f_known in freqs:
+            ang = 2.0 * math.pi * f_known * t_tr
+            cols_so_far.append(np.sin(ang))
+            cols_so_far.append(np.cos(ang))
+        x_cur = np.column_stack(cols_so_far)
+        coef_cur, _, _, _ = np.linalg.lstsq(x_cur, y_tr, rcond=None)
+        rem_signal = y_tr - (x_cur @ coef_cur)
 
     def _design(ts: np.ndarray) -> np.ndarray:
         cols = [np.ones_like(ts), ts]
@@ -327,26 +416,57 @@ def conformal_forecast_0b(values: list[float], horizon: int = 12) -> dict[str, A
             cols.append(np.cos(ang))
         return np.column_stack(cols)
 
-    # Split-conformal calibration on final 20% holdout slice (min 4 points) before full refit
-    cal_n = max(4, min(n // 5, n - 6))
-    tr_n = n - cal_n
-    x_tr = _design(t_idx[:tr_n])
-    beta_tr, _, _, _ = np.linalg.lstsq(x_tr, y[:tr_n], rcond=None)
-    cal_pred = _design(t_idx[tr_n:]) @ beta_tr
-    abs_res = np.abs(y[tr_n:] - cal_pred)
-    q80 = float(np.quantile(abs_res, 0.80))
+    # 3. Rolling-origin h-step-ahead out-of-sample residuals + finite-sample conformal quantile
+    min_fit_rows = max(6, 2 + 2 * len(freqs) + 2)
+    start_origin = max(min_fit_rows, tr_n)
+    # Ensure up to 24 origins reach horizon `H` when `n` is long enough, never leaking frequencies
+    if n - horizon - 24 >= min_fit_rows:
+        start_origin = min(start_origin, n - horizon - 24)
 
-    # Full-series refit for point forecast
+    resid_by_h: list[list[float]] = [[] for _ in range(horizon)]
+    for origin in range(start_origin, n):
+        x_o = _design(t_idx[:origin])
+        beta_o, _, _, _ = np.linalg.lstsq(x_o, y[:origin], rcond=None)
+        max_step = min(horizon, n - origin)
+        t_eval = t_idx[origin : origin + max_step]
+        preds_o = _design(t_eval) @ beta_o
+        errs_o = np.abs(y[origin : origin + max_step] - preds_o)
+        for h_idx in range(max_step):
+            resid_by_h[h_idx].append(float(errs_o[h_idx]))
+
+    halfwidths: list[float] = []
+    for h_idx in range(horizon):
+        samples = sorted(resid_by_h[h_idx])
+        n_h = len(samples)
+        rank_1based = math.ceil((n_h + 1) * (1.0 - alpha))
+        if n_h == 0 or rank_1based > n_h:
+            halfwidths.append(float("inf"))
+        else:
+            halfwidths.append(samples[rank_1based - 1])
+
+    # 4. Full-series refit (using train-selected frequencies) for point forecast
     x_full = _design(t_idx)
     beta_full, _, _, _ = np.linalg.lstsq(x_full, y, rcond=None)
     fut_t = np.arange(n, n + horizon, dtype=np.float64)
     p50 = _design(fut_t) @ beta_full
 
+    def _sig12(x: float) -> float:
+        return x if not math.isfinite(x) else float(f"{x:.12g}")
+
+    p10_out: list[float] = []
+    p90_out: list[float] = []
+    for val, hw in zip(p50, halfwidths):
+        p10_out.append(float("-inf") if math.isinf(hw) else _sig12(float(val - hw)))
+        p90_out.append(float("inf") if math.isinf(hw) else _sig12(float(val + hw)))
+
+    finite_hws = [hw for hw in halfwidths if math.isfinite(hw)]
+    summary_hw = _sig12(float(np.median(finite_hws))) if finite_hws else float("inf")
     return {
-        "p50": [round(float(v), 6) for v in p50],
-        "p10": [round(float(v - q80), 6) for v in p50],
-        "p90": [round(float(v + q80), 6) for v in p50],
-        "conformal_halfwidth_80": round(q80, 6),
+        "p50": [_sig12(float(v)) for v in p50],
+        "p10": p10_out,
+        "p90": p90_out,
+        "conformal_halfwidth_80": summary_hw,
+        "conformal_halfwidths_by_horizon": [_sig12(hw) for hw in halfwidths],
         "dominant_periods": [round(1.0 / f, 2) for f in freqs if f > 0],
         "wall_ms": round((time.perf_counter() - t0) * 1000, 3),
     }
@@ -410,32 +530,106 @@ def inspect_code_ast_0b(source: str, language: str = "python") -> dict[str, Any]
             "wall_ms": round((time.perf_counter() - t0) * 1000, 3),
         }
 
-    # Bracket/brace balance + C/Rust/JS function-header scan for non-Python languages
+    # Comment-, char-literal-, and Rust-lifetime-aware brace/bracket balance check
     pairs = {"(": ")", "[": "]", "{": "}"}
     closers = {v: k for k, v in pairs.items()}
     stack: list[tuple[str, int]] = []
-    in_str: str | None = None
-    escaped = False
+    n_chars = len(source)
+    i = 0
     line = 1
-    for ch in source:
+    while i < n_chars:
+        ch = source[i]
         if ch == "\n":
             line += 1
-        if in_str:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == in_str:
-                in_str = None
+            i += 1
             continue
-        if ch in ("'", '"'):
-            in_str = ch
-        elif ch in pairs:
+        # Line comments (`// ...`, `# ...` for shell/yaml/ruby)
+        if source.startswith("//", i):
+            nl = source.find("\n", i + 2)
+            if nl == -1:
+                break
+            line += 1
+            i = nl + 1
+            continue
+        # Block comments (`/* ... */`)
+        if source.startswith("/*", i):
+            start_line = line
+            end_blk = source.find("*/", i + 2)
+            if end_blk == -1:
+                return {
+                    "valid_syntax": False,
+                    "language": lang,
+                    "error": f"line {start_line}: unclosed block comment '/*'",
+                }
+            line += source.count("\n", i + 2, end_blk + 2)
+            i = end_blk + 2
+            continue
+        # Double-quoted strings (`"..."`)
+        if ch == '"':
+            start_line = line
+            i += 1
+            closed = False
+            while i < n_chars:
+                c2 = source[i]
+                if c2 == "\n":
+                    line += 1
+                if c2 == "\\":
+                    i += 2
+                    continue
+                if c2 == '"':
+                    closed = True
+                    i += 1
+                    break
+                i += 1
+            if not closed:
+                return {
+                    "valid_syntax": False,
+                    "language": lang,
+                    "error": f"line {start_line}: unterminated string literal",
+                }
+            continue
+        # Single-quoted char literals (`'x'`, `'\n'`) vs Rust lifetimes (`'a`, `&'static`)
+        if ch == "'":
+            if i + 2 < n_chars and source[i + 1] != "\\" and source[i + 2] == "'":
+                i += 3
+                continue
+            if i + 3 < n_chars and source[i + 1] == "\\" and source[i + 3] == "'":
+                i += 4
+                continue
+            if lang in ("js", "javascript", "ts", "typescript", "sql"):
+                start_line = line
+                i += 1
+                closed = False
+                while i < n_chars:
+                    c2 = source[i]
+                    if c2 == "\n":
+                        line += 1
+                    if c2 == "\\":
+                        i += 2
+                        continue
+                    if c2 == "'":
+                        closed = True
+                        i += 1
+                        break
+                    i += 1
+                if not closed:
+                    return {
+                        "valid_syntax": False,
+                        "language": lang,
+                        "error": f"line {start_line}: unterminated single-quoted string",
+                    }
+                continue
+            # Otherwise in Rust/C/C++ it's a lifetime `'a` or digit separator -> advance 1
+            i += 1
+            continue
+
+        if ch in pairs:
             stack.append((ch, line))
         elif ch in closers:
             if not stack or stack[-1][0] != closers[ch]:
                 return {"valid_syntax": False, "language": lang, "error": f"line {line}: unmatched {ch!r}"}
             stack.pop()
+        i += 1
 
     if stack:
         opener, open_line = stack[-1]
@@ -497,8 +691,8 @@ def build_act_tool_specs() -> list[ToolSpec]:
             input_schema={
                 "required": ["values"],
                 "properties": {
-                    "values": {"type": "array"},
-                    "horizon": {"type": "integer"},
+                    "values": {"type": "array", "minItems": 8, "maxItems": 65536},
+                    "horizon": {"type": "integer", "minimum": 1, "maximum": 2048},
                 },
             },
             tags=("forecast", "timeseries", "series", "conformal", "predict", "periodic"),

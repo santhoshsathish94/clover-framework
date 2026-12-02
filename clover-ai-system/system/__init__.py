@@ -32,6 +32,7 @@ from .fail_closed_loader import (
     verify_non_degenerate_weights,
 )
 from .foveated_jepa_ncm import (
+    ALLOWED_DPO_REJECT_KINDS,
     CloverSeedDistiller,
     DualChannelToolNCM,
     FoveatedJEPAFilter,
@@ -62,7 +63,13 @@ from .sense_see import (
     list_windows_desktop_rects_0b,
     parse_html_interactive_tree_0b,
 )
-from .symbol_tape import ExactSymbolTape, TapeEntry, verify_verbatim_quotes_and_numbers
+from .symbol_tape import (
+    HANDLE_RE,
+    ExactSymbolTape,
+    TapeEntry,
+    escape_untrusted_handles,
+    verify_verbatim_quotes_and_numbers,
+)
 from .tool_router import ToolSpec, TopKToolRouter, validate_json_schema_0b
 
 __all__ = [

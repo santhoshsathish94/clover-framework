@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+import re
 import time
 from typing import Any, Callable, Iterable
 import urllib.request
@@ -164,6 +165,7 @@ class BrainStepResponse:
     final_answer: str = ""
     decode_tok_s: float = 0.0
     parallel_instances: int = 1
+    parse_errors: tuple[str, ...] = ()
 
 
 def make_http_hg_brain_callable(
@@ -177,34 +179,53 @@ def make_http_hg_brain_callable(
     def _call(req: BrainStepRequest) -> BrainStepResponse:
         sys_prompt = (
             "You are the Clover Coordinator Brain. Use exposed 0B deterministic tools instead of "
-            "mental math or guessing. Preserve all ⟦lit:k⟧ and ⟦box:k⟧ handles verbatim."
+            "mental math or guessing. Preserve all ⟦lit:...⟧ and ⟦box:...⟧ handles verbatim."
         )
         if req.active_rule_conclusion:
             sys_prompt += f"\nActive Domain Rule: {req.active_rule_conclusion}"
         if req.prior_verification_errors:
             sys_prompt += "\nFix prior verification failure(s): " + "; ".join(req.prior_verification_errors)
 
-        user_payload = {
-            "goal": req.encoded_goal,
-            "observations": list(req.tool_observations),
-            "tools": list(req.exposed_tools),
-        }
-        body = json.dumps(
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": req.encoded_goal},
+        ]
+        for idx, obs in enumerate(req.tool_observations):
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": f"call_{idx}",
+                    "name": obs["tool"],
+                    "content": json.dumps(obs["output"], ensure_ascii=False, default=str),
+                }
+            )
+
+        openai_tools = [
             {
-                "model": model_id,
-                "messages": [
-                    {"role": "system", "content": sys_prompt},
-                    {"role": "user", "content": json.dumps(user_payload)},
-                ],
-                "temperature": 0.0,
+                "type": "function",
+                "function": {
+                    "name": t["name"],
+                    "description": t["description"],
+                    "parameters": t["input_schema"],
+                },
             }
-        ).encode("utf-8")
+            for t in req.exposed_tools
+        ]
+        payload_dict: dict[str, Any] = {
+            "model": model_id,
+            "messages": messages,
+            "temperature": 0.0,
+        }
+        if openai_tools:
+            payload_dict["tools"] = openai_tools
+
+        body = json.dumps(payload_dict, ensure_ascii=False).encode("utf-8")
 
         t0 = time.perf_counter()
         http_req = urllib.request.Request(
             endpoint_url,
             data=body,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json; charset=utf-8"},
             method="POST",
         )
         with urllib.request.urlopen(http_req, timeout=timeout_sec) as resp:
@@ -214,24 +235,63 @@ def make_http_hg_brain_callable(
         content = msg.get("content") or ""
         comp_toks = int(data.get("usage", {}).get("completion_tokens", max(1, len(content) // 4)))
         raw_calls = msg.get("tool_calls") or []
-        parsed_calls = tuple(
-            BrainToolCall(
-                name=tc["function"]["name"],
-                arguments=json.loads(tc["function"]["arguments"])
-                if isinstance(tc["function"]["arguments"], str)
-                else dict(tc["function"]["arguments"]),
-            )
-            for tc in raw_calls
-        )
+        parsed_calls: list[BrainToolCall] = []
+        parse_errors: list[str] = []
+        for tc in raw_calls:
+            fn_block = tc.get("function") or {}
+            fn_name = str(fn_block.get("name") or "")
+            raw_arg_val = fn_block.get("arguments", {})
+            try:
+                arg_dict = (
+                    json.loads(raw_arg_val)
+                    if isinstance(raw_arg_val, str)
+                    else dict(raw_arg_val)
+                )
+                if not isinstance(arg_dict, dict):
+                    parse_errors.append(f"Tool {fn_name!r} arguments must decode to JSON object")
+                else:
+                    parsed_calls.append(BrainToolCall(name=fn_name, arguments=arg_dict))
+            except Exception as exc:
+                parse_errors.append(f"Malformed JSON arguments for tool {fn_name!r}: {exc}")
+
         return BrainStepResponse(
             model_id=model_id,
-            tool_calls=parsed_calls,
+            tool_calls=tuple(parsed_calls),
             final_answer=content,
             decode_tok_s=round(comp_toks / dt, 2),
             parallel_instances=1,
+            parse_errors=tuple(parse_errors),
         )
 
     return _call
+
+
+class _ActiveTapeProxy:
+    """Forwards `ExactSymbolTape` operations to whichever task-scoped tape is currently active."""
+
+    def __init__(self, owner: "CloverCoordinatorBrain") -> None:
+        self._owner = owner
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._owner.tape, name)
+
+
+def _collect_raw_text_leaves(obj: Any, out: list[str]) -> None:
+    if isinstance(obj, str):
+        out.append(obj)
+    elif isinstance(obj, (int, float)) and not isinstance(obj, bool):
+        out.append(str(obj))
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            _collect_raw_text_leaves(v, out)
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            _collect_raw_text_leaves(item, out)
+
+
+def _safe_task_filename(task_id: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", task_id).strip("._")
+    return cleaned or "task"
 
 
 @dataclass
@@ -241,16 +301,18 @@ class CloverCoordinatorBrain:
     brain_fn: Callable[[BrainStepRequest], BrainStepResponse]
     metrics: SystemMetricsLedger = field(default_factory=SystemMetricsLedger)
     rule_book: DefeasibleRuleBook = field(default_factory=DefeasibleRuleBook)
-    tape: ExactSymbolTape = field(default_factory=ExactSymbolTape)
+    tape: ExactSymbolTape = field(default_factory=lambda: ExactSymbolTape(scoped_nonce=True))
     top_k_tools: int = 5
     max_cycles: int = 3
     context_dir: Path | None = None
+    scoped_tape_per_task: bool = True
 
     def __post_init__(self) -> None:
+        proxy = _ActiveTapeProxy(self)  # type: ignore[arg-type]
         all_specs: list[ToolSpec] = [
             *build_act_tool_specs(),
-            *build_see_tool_specs(tape=self.tape),
-            *build_hear_speak_tool_specs(tape=self.tape),
+            *build_see_tool_specs(tape=proxy),  # type: ignore[arg-type]
+            *build_hear_speak_tool_specs(tape=proxy),  # type: ignore[arg-type]
         ]
         self.router = TopKToolRouter(all_specs)
         self.metrics.register_inventory(
@@ -272,6 +334,32 @@ class CloverCoordinatorBrain:
         else:
             self.metrics.register_inventory(models=[spec.name])
 
+    def _reroute_tools_for_cycle(
+        self,
+        encoded_goal: str,
+        exposed_map: dict[str, ToolSpec],
+        invoked_tools: set[str],
+        prior_errors: list[str],
+        observations: list[dict[str, Any]],
+    ) -> None:
+        """Dynamically surface additional un-invoked tools across multi-step cycles."""
+        obs_tail = ""
+        if observations:
+            obs_tail = json.dumps(observations[-1]["output"], ensure_ascii=False, default=str)[:400]
+        query = " ".join([encoded_goal, *prior_errors, obs_tail]).strip()
+        candidates = self.router.select_top_k(
+            query,
+            k=max(self.top_k_tools, len(invoked_tools) + self.top_k_tools),
+            tape=self.tape,
+        )
+        added = 0
+        for spec in candidates:
+            if spec.name not in exposed_map:
+                exposed_map[spec.name] = spec
+                added += 1
+                if added >= self.top_k_tools:
+                    break
+
     def run_task(
         self,
         task_id: str,
@@ -283,10 +371,13 @@ class CloverCoordinatorBrain:
         oracle_fn: Callable[[str, list[dict[str, Any]]], tuple[bool, str]] | None = None,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
+        if self.scoped_tape_per_task:
+            self.tape = ExactSymbolTape(scoped_nonce=True)
+
         components_used: set[str] = {"boundary_gate_0b"}
         models_used: set[str] = set()
 
-        # Gate A: Hard 0B Boundary Gate outside the model
+        # Gate A: Hard 0B Boundary Gate on user prompt
         boundary = evaluate_boundary_gate(goal, human_approved=human_approved)
         if not boundary["allowed"]:
             wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -316,22 +407,16 @@ class CloverCoordinatorBrain:
         rule_res = self.rule_book.resolve(domain_facts, scope=scope)
         active_conclusion = rule_res.get("conclusion")
 
-        # Gate C: 0B Exact Symbol Tape + Top-K mcp.json Tool Pruning
+        # Gate C: Per-task Exact Symbol Tape + Dynamic Top-K mcp.json Tool Pruning
         components_used.update({"symbol_tape_0b", "topk_router_0b"})
         encoded_goal = self.tape.encode_text(goal)
-        selected_specs = self.router.select_top_k(encoded_goal, k=self.top_k_tools, tape=self.tape)
-        pruning_stats = self.router.prompt_token_savings(selected_specs)
-        exposed_schemas = tuple(
-            {
-                "name": s.name,
-                "description": s.description,
-                "input_schema": s.input_schema,
-            }
-            for s in selected_specs
-        )
+        initial_specs = self.router.select_top_k(encoded_goal, k=self.top_k_tools, tape=self.tape)
+        exposed_map: dict[str, ToolSpec] = {s.name: s for s in initial_specs}
+        pruning_stats = self.router.prompt_token_savings(list(exposed_map.values()))
 
         observations: list[dict[str, Any]] = []
         tool_output_texts: list[str] = []
+        invoked_tools: set[str] = set()
         prior_errors: list[str] = []
         had_verification_error = False
         tok_rates: list[float] = []
@@ -340,9 +425,23 @@ class CloverCoordinatorBrain:
         final_expanded = ""
         cycles_run = 0
 
-        # Gates D & E: Multi-cycle Propose -> Execute 0B Component -> Verify Outcome
+        # Gates D & E: Multi-cycle Propose -> Choke-Point Gate & 0B Component -> Verify Outcome
         for cycle in range(1, self.max_cycles + 1):
             cycles_run = cycle
+            if cycle >= 2:
+                self._reroute_tools_for_cycle(
+                    encoded_goal, exposed_map, invoked_tools, prior_errors, observations
+                )
+
+            exposed_schemas = tuple(
+                {
+                    "name": s.name,
+                    "description": s.description,
+                    "input_schema": s.input_schema,
+                }
+                for s in exposed_map.values()
+            )
+
             step_req = BrainStepRequest(
                 task_id=task_id,
                 cycle=cycle,
@@ -358,16 +457,71 @@ class CloverCoordinatorBrain:
                 tok_rates.append(resp.decode_tok_s)
             max_instances = max(max_instances, resp.parallel_instances)
 
-            cycle_errors: list[str] = []
+            cycle_errors: list[str] = list(resp.parse_errors)
             for tc in resp.tool_calls:
-                inv = self.router.validate_and_invoke(tc.name, tc.arguments, tape=self.tape)
+                inv = self.router.validate_and_invoke(
+                    tc.name,
+                    tc.arguments,
+                    tape=self.tape,
+                    allowed_tool_names=set(exposed_map.keys()),
+                    human_approved=human_approved,
+                )
+                if inv.get("decision") == "STOP_AND_ASK":
+                    wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                    self.metrics.record(
+                        TaskRunMetric(
+                            task_id=task_id,
+                            components_used=tuple(sorted(components_used)),
+                            models_used=tuple(sorted(models_used)),
+                            decode_tok_s=round(sum(tok_rates) / len(tok_rates), 2) if tok_rates else 0.0,
+                            parallel_instances=max_instances,
+                            cycles=cycles_run,
+                            repaired_in_cycle2_plus=False,
+                            verified_outcome=False,
+                            wall_ms=wall_ms,
+                        )
+                    )
+                    return {
+                        "task_id": task_id,
+                        "status": "STOP_AND_ASK",
+                        "boundary": {
+                            "decision": "STOP_AND_ASK",
+                            "allowed": False,
+                            "blocked_tool": tc.name,
+                            "triggers": inv.get("triggers", []),
+                            "reason": inv.get("error", "Blocked by execution choke-point gate"),
+                        },
+                        "final_answer": "",
+                        "cycles": cycles_run,
+                    }
+
                 if not inv["ok"]:
-                    cycle_errors.append(f"Tool {tc.name} validation error: {inv['error']}")
+                    cycle_errors.append(f"Tool {tc.name} error ({inv.get('error_kind')}): {inv['error']}")
+                    # If model requested a valid registered tool outside Top-K, expose it for next cycle
+                    if inv.get("error_kind") == "unexposed_tool" and tc.name in self.router.registered_names:
+                        for cand in self.router.select_top_k(tc.name, k=1):
+                            exposed_map[cand.name] = cand
                 else:
                     components_used.add(tc.name)
-                    out_str = json.dumps(inv["output"], default=str)
+                    invoked_tools.add(tc.name)
                     observations.append({"tool": tc.name, "output": inv["output"]})
-                    tool_output_texts.append(out_str)
+                    if inv.get("grounds_factual_claims", True):
+                        # Only admit output numbers/quotes that were NOT purely echoed from model-invented args
+                        arg_leaves: list[str] = []
+                        _collect_raw_text_leaves(inv["validated_args"], arg_leaves)
+                        arg_check = verify_verbatim_quotes_and_numbers(
+                            sources=[goal],
+                            tool_outputs=tool_output_texts,
+                            candidate_reply=" ".join(arg_leaves),
+                            tape=self.tape,
+                        )
+                        if arg_check["verified"]:
+                            raw_leaves: list[str] = []
+                            _collect_raw_text_leaves(inv["output"], raw_leaves)
+                            tool_output_texts.extend(raw_leaves)
+                            tool_output_texts.append(
+                                json.dumps(inv["output"], ensure_ascii=False, default=str)
+                            )
 
             if cycle_errors:
                 prior_errors = cycle_errors
@@ -375,7 +529,6 @@ class CloverCoordinatorBrain:
                 continue
 
             if not resp.final_answer.strip():
-                # Brain requested tool execution first and wants to observe outputs on next step
                 prior_errors = []
                 continue
 
@@ -391,6 +544,7 @@ class CloverCoordinatorBrain:
                 sources=[goal],
                 tool_outputs=tool_output_texts,
                 candidate_reply=candidate,
+                tape=self.tape,
             )
             if not quote_gate["verified"]:
                 prior_errors = [
@@ -413,7 +567,6 @@ class CloverCoordinatorBrain:
         wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         mean_tok_s = round(sum(tok_rates) / len(tok_rates), 2) if tok_rates else 0.0
         repaired = bool(verified and cycles_run >= 2 and had_verification_error)
-        # Note: also mark repaired if any earlier cycle recorded a verification/schema error
         self.metrics.record(
             TaskRunMetric(
                 task_id=task_id,
@@ -429,10 +582,14 @@ class CloverCoordinatorBrain:
         )
 
         if self.context_dir is not None:
-            self.context_dir.mkdir(parents=True, exist_ok=True)
-            ctx_path = self.context_dir / f"{task_id}.md"
+            base_dir = self.context_dir.resolve()
+            base_dir.mkdir(parents=True, exist_ok=True)
+            safe_name = _safe_task_filename(task_id)
+            ctx_path = (base_dir / f"{safe_name}.md").resolve()
+            if ctx_path.parent != base_dir:
+                raise ValueError(f"Refusing path traversal in task_id: {task_id!r}")
             ctx_path.write_text(
-                f"# Task `{task_id}`\n"
+                f"# Task `{safe_name}`\n"
                 f"- Status: `{'VERIFIED' if verified else 'FAILED'}`\n"
                 f"- Cycles: `{cycles_run}`\n"
                 f"- Active Rule: `{active_conclusion}`\n"

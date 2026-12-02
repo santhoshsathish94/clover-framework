@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 import sys
 from typing import Any, Callable, Sequence
+import unicodedata
 
 import numpy as np
 from PIL import Image
@@ -34,7 +35,21 @@ from .tool_router import ToolSpec
 
 
 _CID_PATTERN = re.compile(r"\(cid:\d+\)", re.IGNORECASE)
-_WORD_PATTERN = re.compile(r"[A-Za-z]{2,}|\d+(?:[.,]\d+)?")
+_UTF8_LATIN1_MOJIBAKE_RE = re.compile(
+    r"(?:Ã[\x80-\xbf©¨ª«¬®¯±²³´µ¶·¸¹º»¼½¾¿]|â€[™œ˜“”–—¦]|Â[\xa0-\xbf]|Ð[\x90-\xbf]|à[\xa4-\xa5])"
+)
+_ASCII_VOWELS = frozenset("aeiouyAEIOUY")
+
+
+def _token_has_word_or_number(tok: str) -> bool:
+    alnum_count = 0
+    for ch in tok:
+        cat0 = unicodedata.category(ch)[0]
+        if cat0 in ("L", "M", "N"):
+            alnum_count += 1
+            if cat0 == "L" and ord(ch) >= 0x2E80:
+                return True  # Single CJK character is a valid word
+    return alnum_count >= 2
 
 
 @dataclass(frozen=True)
@@ -68,16 +83,22 @@ def inspect_text_layer_quality_0b(
         )
 
     cid_hits = sum(len(m.group(0)) for m in _CID_PATTERN.finditer(stripped))
-    bad_chars = cid_hits
+    utf8_latin1_hits = sum(len(m.group(0)) for m in _UTF8_LATIN1_MOJIBAKE_RE.finditer(stripped))
+    bad_chars = cid_hits + utf8_latin1_hits
     non_space = 0
+    ascii_letters = 0
+    ascii_vowels = 0
     for ch in stripped:
         if ch.isspace():
             continue
         non_space += 1
         code = ord(ch)
-        # Replacement char, Private Use Area (broken font glyph map), or C0/C1 control chars
         if ch == "\ufffd" or (0xE000 <= code <= 0xF8FF) or code < 32 or (0x7F <= code <= 0x9F):
             bad_chars += 1
+        elif ("a" <= ch <= "z") or ("A" <= ch <= "Z"):
+            ascii_letters += 1
+            if ch in _ASCII_VOWELS:
+                ascii_vowels += 1
 
     mojibake_ratio = bad_chars / max(1, non_space)
     if mojibake_ratio > max_mojibake_ratio:
@@ -90,8 +111,19 @@ def inspect_text_layer_quality_0b(
             word_token_ratio=0.0,
         )
 
+    # Detect Caesar-shifted / scrambled Latin subset-font CMaps ("Wkh txlfn eurzq...")
+    if ascii_letters >= 24 and (ascii_vowels / ascii_letters) < 0.20:
+        return PageTextQuality(
+            page_index=page_index,
+            status="NEEDS_OCR_CONVERTER",
+            reason="shifted_or_scrambled_cmap",
+            char_count=len(stripped),
+            mojibake_ratio=round(mojibake_ratio, 4),
+            word_token_ratio=0.0,
+        )
+
     tokens = [tok for tok in stripped.split() if tok]
-    valid_words = sum(1 for tok in tokens if _WORD_PATTERN.search(tok))
+    valid_words = sum(1 for tok in tokens if _token_has_word_or_number(tok))
     word_ratio = valid_words / max(1, len(tokens))
     if len(tokens) >= 8 and word_ratio < min_word_token_ratio:
         return PageTextQuality(
@@ -168,6 +200,8 @@ def extract_pdf_with_mojibake_gate_0b(
                 engine_used = f"converter:{ocr_converter.manifest.converter_id}"
                 ocr_routed_count += 1
             else:
+                # Never feed garbled/corrupt PDF glyph streams to the Coordinator Brain
+                final_text = ""
                 unresolved_ocr_pages.append(idx)
                 engine_used = "blocked_needs_ocr_converter"
 
@@ -196,17 +230,42 @@ def extract_pdf_with_mojibake_gate_0b(
 
 class _InteractiveDOMParser(HTMLParser):
     _INTERACTIVE_TAGS = {"button", "a", "input", "select", "textarea", "summary"}
+    _VOID_TAGS = frozenset(
+        {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+    )
+    _HIDDEN_STYLE_RE = re.compile(r"(?:display\s*:\s*none|visibility\s*:\s*hidden)", re.IGNORECASE)
 
     def __init__(self) -> None:
         super().__init__()
         self.items: list[dict[str, Any]] = []
-        self._active: dict[str, Any] | None = None
+        self._stack: list[dict[str, Any]] = []
+        self._hidden_stack: list[str] = []
+
+    def _is_hidden_attrs(self, tag_l: str, attr_map: dict[str, str]) -> bool:
+        if "hidden" in attr_map or attr_map.get("aria-hidden", "").lower() == "true":
+            return True
+        if tag_l == "input" and attr_map.get("type", "").lower() == "hidden":
+            return True
+        style = attr_map.get("style", "")
+        if style and self._HIDDEN_STYLE_RE.search(style):
+            return True
+        return False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_l = tag.lower()
         attr_map = {k.lower(): (v or "") for k, v in attrs}
+        if self._hidden_stack:
+            if tag_l not in self._VOID_TAGS:
+                self._hidden_stack.append(tag_l)
+            return
+        if self._is_hidden_attrs(tag_l, attr_map):
+            if tag_l not in self._VOID_TAGS:
+                self._hidden_stack.append(tag_l)
+            return
+
         role = attr_map.get("role", "").lower()
         is_interactive = (
-            tag.lower() in self._INTERACTIVE_TAGS
+            tag_l in self._INTERACTIVE_TAGS
             or role in {"button", "link", "menuitem", "tab", "checkbox", "textbox"}
             or "onclick" in attr_map
             or "data-bbox" in attr_map
@@ -216,32 +275,54 @@ class _InteractiveDOMParser(HTMLParser):
 
         bbox = _parse_bbox_attr(attr_map.get("data-bbox", ""))
         item = {
-            "tag": tag.lower(),
+            "tag": tag_l,
             "id": attr_map.get("id", ""),
-            "role": role or tag.lower(),
+            "role": role or tag_l,
             "aria_label": attr_map.get("aria-label", "") or attr_map.get("placeholder", ""),
             "href": attr_map.get("href", ""),
             "bbox": bbox,
             "text_parts": [],
         }
-        if tag.lower() == "input":
-            label = item["aria_label"] or attr_map.get("value", "") or attr_map.get("name", "input")
+        if tag_l == "input":
+            inp_type = attr_map.get("type", "text").lower()
+            val_label = attr_map.get("value", "") if inp_type in ("button", "submit", "reset") else ""
+            label = item["aria_label"] or val_label or attr_map.get("name", "") or "input"
             item["label"] = label.strip()
             del item["text_parts"]
             self.items.append(item)
         else:
-            self._active = item
+            self._stack.append(item)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag_l = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        if self._hidden_stack or self._is_hidden_attrs(tag_l, attr_map):
+            return
+        if tag_l == "input":
+            self.handle_starttag(tag, attrs)
 
     def handle_data(self, data: str) -> None:
-        if self._active is not None:
-            self._active["text_parts"].append(data)
+        if self._hidden_stack:
+            return
+        if self._stack:
+            self._stack[-1]["text_parts"].append(data)
 
     def handle_endtag(self, tag: str) -> None:
-        if self._active is not None and tag.lower() == self._active["tag"]:
-            joined = " ".join("".join(self._active.pop("text_parts")).split())
-            self._active["label"] = joined or self._active["aria_label"] or self._active["id"] or tag.lower()
-            self.items.append(self._active)
-            self._active = None
+        tag_l = tag.lower()
+        if self._hidden_stack:
+            for pos in range(len(self._hidden_stack) - 1, -1, -1):
+                if self._hidden_stack[pos] == tag_l:
+                    del self._hidden_stack[pos:]
+                    break
+            return
+
+        for pos in range(len(self._stack) - 1, -1, -1):
+            if self._stack[pos]["tag"] == tag_l:
+                closed = self._stack.pop(pos)
+                joined = " ".join("".join(closed.pop("text_parts")).split())
+                closed["label"] = joined or closed["aria_label"] or closed["id"] or tag_l
+                self.items.append(closed)
+                break
 
 
 def _parse_bbox_attr(raw: str) -> tuple[int, int, int, int] | None:
@@ -299,11 +380,18 @@ def list_windows_desktop_rects_0b(
     tape: ExactSymbolTape | None = None,
     max_windows: int = 32,
 ) -> list[dict[str, Any]]:
-    """Enumerate visible top-level OS windows + exact screen rects on Windows (`0B` `user32`)."""
+    """Enumerate visible, non-minimized, non-cloaked OS windows in physical pixels (`0B` Win32/DWM)."""
     if sys.platform != "win32":
         return []
 
     user32 = ctypes.windll.user32
+    dwmapi = getattr(ctypes.windll, "dwmapi", None)
+
+    # Request Per-Monitor v2 DPI awareness (-4) so coordinates are unscaled physical screen pixels
+    try:
+        user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        pass
 
     class RECT(ctypes.Structure):
         _fields_ = [
@@ -313,14 +401,28 @@ def list_windows_desktop_rects_0b(
             ("bottom", ctypes.c_long),
         ]
 
+    DWMWA_EXTENDED_FRAME_BOUNDS = 9
+    DWMWA_CLOAKED = 14
+
     results: list[dict[str, Any]] = []
     WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
 
     def _callback(hwnd: int, _lparam: int) -> bool:
         if len(results) >= max_windows:
             return False
-        if not user32.IsWindowVisible(hwnd):
+        if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
             return True
+        if dwmapi is not None:
+            cloaked = ctypes.c_int(0)
+            hr_c = dwmapi.DwmGetWindowAttribute(
+                ctypes.c_void_p(hwnd),
+                DWMWA_CLOAKED,
+                ctypes.byref(cloaked),
+                ctypes.sizeof(cloaked),
+            )
+            if hr_c == 0 and cloaked.value != 0:
+                return True
+
         length = user32.GetWindowTextLengthW(hwnd)
         if length <= 0:
             return True
@@ -329,9 +431,24 @@ def list_windows_desktop_rects_0b(
         title = buf.value.strip()
         if not title:
             return True
+
         rect = RECT()
-        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        got_dwm = False
+        if dwmapi is not None:
+            hr_b = dwmapi.DwmGetWindowAttribute(
+                ctypes.c_void_p(hwnd),
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                ctypes.byref(rect),
+                ctypes.sizeof(rect),
+            )
+            got_dwm = hr_b == 0
+        if not got_dwm and not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
             return True
+
+        # Reject off-screen parked windows (e.g. <= -16000)
+        if rect.left <= -16000 or rect.top <= -16000:
+            return True
+
         width = int(rect.right - rect.left)
         height = int(rect.bottom - rect.top)
         if width <= 8 or height <= 8:
@@ -344,7 +461,8 @@ def list_windows_desktop_rects_0b(
                 width,
                 height,
                 label=title,
-                source="win32:user32",
+                is_full_window=True,
+                source="win32:dwm_physical",
             )
             if tape is not None
             else None
@@ -374,26 +492,38 @@ def detect_visual_regions_0b(
     diff_threshold: float = 12.0,
     tape: ExactSymbolTape | None = None,
 ) -> dict[str, Any]:
-    """`0B` patch-grid ink/edge or temporal frame-diff region finder (`PIL` + `numpy`).
-
-    Skips static background patches and merges active cells via 4-connected BFS into
-    bounding boxes (`⟦box:k⟧`) so neural vision only crops active regions.
-    """
+    """`0B` patch-grid ink/edge or temporal frame-diff region finder (`PIL` + `numpy`)."""
+    if patch_size < 1:
+        raise ValueError("patch_size must be >= 1")
     cur = _to_gray_float(current_image)
     h, w = cur.shape
-    gh = max(1, h // patch_size)
-    gw = max(1, w // patch_size)
-    cropped = cur[: gh * patch_size, : gw * patch_size]
-    blocks = cropped.reshape(gh, patch_size, gw, patch_size).transpose(0, 2, 1, 3)
+    if h == 0 or w == 0:
+        return {
+            "mode": "empty",
+            "image_size": (w, h),
+            "total_patches": 0,
+            "active_patches": 0,
+            "skipped_patch_ratio": 1.0,
+            "regions": [],
+        }
+
+    gh = (h + patch_size - 1) // patch_size
+    gw = (w + patch_size - 1) // patch_size
+    pad_h = gh * patch_size - h
+    pad_w = gw * patch_size - w
+    padded_cur = np.pad(cur, ((0, pad_h), (0, pad_w)), mode="edge")
+    blocks = padded_cur.reshape(gh, patch_size, gw, patch_size).transpose(0, 2, 1, 3)
 
     if previous_image is not None:
-        prev = _to_gray_float(previous_image)[: gh * patch_size, : gw * patch_size]
-        prev_blocks = prev.reshape(gh, patch_size, gw, patch_size).transpose(0, 2, 1, 3)
+        prev_raw = _to_gray_float(previous_image)
+        if prev_raw.shape != (h, w):
+            raise ValueError(f"Frame shape mismatch: current={(h, w)} vs previous={prev_raw.shape}")
+        padded_prev = np.pad(prev_raw, ((0, pad_h), (0, pad_w)), mode="edge")
+        prev_blocks = padded_prev.reshape(gh, patch_size, gw, patch_size).transpose(0, 2, 1, 3)
         scores = np.mean(np.abs(blocks - prev_blocks), axis=(2, 3))
         mode = "temporal_frame_diff"
     else:
-        # Spatial contrast / ink salience inside each patch relative to global median background
-        bg_level = float(np.median(cropped))
+        bg_level = float(np.median(cur))
         contrast = np.std(blocks, axis=(2, 3))
         deviation = np.mean(np.abs(blocks - bg_level), axis=(2, 3))
         scores = np.maximum(contrast, 0.5 * deviation)
