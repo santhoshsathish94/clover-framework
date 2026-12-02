@@ -983,6 +983,11 @@ main section.band > .wrap > p.verse__line {
   .nav-toggle {
     display: inline-flex;
     margin-right: -0.35rem;
+    transition: opacity 0.18s var(--ease-nature);
+  }
+  .nav-toggle[aria-expanded="true"] {
+    opacity: 0;
+    pointer-events: none;
   }
   .nav-backdrop {
     display: block;
@@ -1043,17 +1048,24 @@ main section.band > .wrap > p.verse__line {
     border-bottom: 1px solid var(--line);
   }
   .nav-drawer-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
     font-family: var(--serif);
     font-size: 1.08rem;
     font-weight: 600;
     color: var(--ink);
+  }
+  .nav-drawer-title .clover--brand {
+    width: 24px;
+    flex-shrink: 0;
   }
   .nav-drawer-title span {
     font-family: var(--font);
     font-size: 0.84rem;
     font-weight: 550;
     color: var(--accent);
-    margin-left: 0.3rem;
+    margin-left: 0.05rem;
   }
   .nav-drawer-close {
     display: inline-flex;
@@ -1088,17 +1100,20 @@ main section.band > .wrap > p.verse__line {
     padding-top: 0.55rem;
     border-top: 1px solid var(--line-soft);
   }
-  .nav-item > .nav-trigger {
+  .nav-item > .nav-trigger,
+  .nav-item > .nav-trigger:hover,
+  .nav-item > .nav-trigger[aria-current="true"] {
     display: block;
     width: 100%;
     text-align: left;
-    font-size: 0.73rem;
-    font-weight: 800;
+    font-size: 0.75rem;
+    font-weight: 750;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: var(--muted);
-    padding: 0.2rem 0.78rem 0.3rem;
+    color: var(--muted) !important;
+    padding: 0.2rem 0.78rem 0.32rem;
     cursor: default;
+    pointer-events: none;
     background: transparent !important;
   }
   .nav-item.has-sub > a::after,
@@ -1108,17 +1123,18 @@ main section.band > .wrap > p.verse__line {
     gap: 0.12rem;
     position: static;
     min-width: 0;
-    padding: 0;
-    margin: 0;
+    padding: 0 0 0 0.7rem;
+    margin: 0.1rem 0 0.2rem 0.85rem;
     border: 0;
+    border-left: 1.5px solid var(--line-2);
     border-radius: 0;
     box-shadow: none;
     background: none;
   }
   .subnav::before { display: none; }
   .subnav a {
-    padding: 0.54rem 0.78rem;
-    font-size: 0.95rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.94rem;
     font-weight: 550;
     border-radius: var(--radius-xs);
   }
