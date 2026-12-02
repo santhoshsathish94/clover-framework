@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Studio (v6.0) — Clover</title>
-<meta name="description" content="Clover AI System v6.0 for self-hosted machines and GPU servers: run the simpler 4-Part Steerable Clover System, deterministic 0B computed tools, and one model or the full HG4 specialist fleet from source on your own hardware.">
+<title>AI System — Clover</title>
+<meta name="description" content="How Clover builds an AI system by observing nature: five senses, thin converters, deterministic libraries where computation makes sense, and right-sized AI models where judgment belongs.">
 <link rel="canonical" href="https://cloverframework.com/ai-system/">
-<meta property="og:title" content="AI Studio (v6.0) — Clover">
-<meta property="og:description" content="Self-host Clover AI System v6.0 from source — run one model or the complete Clover AI System on your own machine and GPU servers.">
+<meta property="og:title" content="Clover AI System — Five Senses, Thin Converters, Libraries &amp; Right-Sized Models">
+<meta property="og:description" content="Click any leaf on the Clover to see how See, Hear, Speak, Act, and Judge combine deterministic libraries, thin converters, and right-sized AI models into one system.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://cloverframework.com/ai-system/">
 <meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
@@ -137,6 +137,54 @@
   .hw-table tr:last-child td {
     border-bottom: none;
   }
+  .vs-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 0.9rem;
+    margin-top: 1.35rem;
+  }
+  .vs-lib {
+    background: var(--soft);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1rem 1.2rem;
+  }
+  .vs-ai {
+    background: var(--accent-soft);
+    border: 1.5px solid var(--accent-line);
+    border-radius: var(--radius);
+    padding: 1rem 1.2rem;
+    box-shadow: var(--shadow-xs);
+  }
+  .vs-lbl {
+    font-size: 0.74rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 0.25rem;
+  }
+  .vs-ai .vs-lbl {
+    color: var(--accent);
+  }
+  .vs-big {
+    font-family: var(--serif);
+    font-size: clamp(1.08rem, 1.85vw, 1.26rem);
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .vs-ai .vs-big {
+    color: var(--accent-hover);
+  }
+  .vs-meta {
+    font-size: 0.88rem;
+    color: var(--muted);
+    margin-top: 0.28rem;
+  }
+  @media (max-width: 760px) {
+    .vs-grid { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -146,11 +194,21 @@
   <defs>
     <path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/>
     <path id="clover-vein" d="M45.9 23.4C47.6 25 48.9 26.1 50 26.8C51.1 26.1 52.4 25 54.1 23.4"/>
+    <linearGradient id="leaf-fade" x1="0.18" y1="0.05" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#17907f"/>
+      <stop offset="0.55" stop-color="#0a6a5f"/>
+      <stop offset="1" stop-color="#064f47"/>
+    </linearGradient>
     <linearGradient id="leaf-revive" x1="0.18" y1="0.05" x2="0.8" y2="1">
       <stop offset="0" stop-color="#5fa79b"/>
       <stop offset="0.55" stop-color="#3f8a7d"/>
       <stop offset="1" stop-color="#2c6f64"/>
     </linearGradient>
+    <path id="arc-top" d="M28.20 12.87 A38 38 0 0 1 71.80 12.87"/>
+    <path id="arc-upper-right" d="M72.87 13.65 A38 38 0 0 1 86.34 55.11"/>
+    <path id="arc-lower-right" d="M50.77 87.99 A44 44 0 0 0 91.60 58.33"/>
+    <path id="arc-lower-left" d="M8.40 58.33 A44 44 0 0 0 49.23 87.99"/>
+    <path id="arc-upper-left" d="M13.66 55.11 A38 38 0 0 1 27.13 13.65"/>
   </defs>
 </svg>
 
@@ -173,14 +231,7 @@
     <nav class="site-nav" id="site-nav" aria-label="Primary">
       <a href="../">Framework</a>
       <a href="../hg-format/">HG Engine</a>
-      <div class="nav-item has-sub">
-        <button type="button" class="nav-trigger" aria-expanded="false" aria-current="true">Studio</button>
-        <ul class="subnav">
-          <li><a href="../getting-started/">AGENTS.md</a></li>
-          <li><a href="../ai-system/" aria-current="page">Current System</a></li>
-          <li><a href="../ai-system/#ambitious-research">Future System</a></li>
-        </ul>
-      </div>
+      <a href="../ai-system/" aria-current="page">AI System</a>
       <div class="nav-item has-sub">
         <button type="button" class="nav-trigger" aria-expanded="false">Security</button>
         <ul class="subnav">
@@ -202,391 +253,205 @@
 
 <main id="main" tabindex="-1">
 
-  <section class="hero" id="overview">
-    <div class="wrap">
-      <span class="rel-pill">Clover AI System v6.0.0 &middot; Open Source &middot; Self-Hosted on Your Hardware</span>
-      <h1>Clover AI Studio</h1>
-      <p class="hero__tagline">One simpler 4-part steerable system &mdash; run one model on a small machine, or self-host the full specialist system across your own GPU servers.</p>
-      <p class="lede"><strong>Clover AI System v6.0 runs from source on your own hardware &mdash; never on a public shared cloud.</strong> It replaces heavyweight post-inference stacks with the four pieces that actually move real-world outcomes: <a href="../getting-started/"><code>AGENTS.md</code></a> steering, deterministic <code>0B</code> computed tools in <code>mcp.json</code>, human-readable <code>&lt;task_id&gt;.md</code> context files, and a prerequisite-gated SQLite todo graph &mdash; backed by Hadamard-Grouped (<code>HG4-16R</code>) open models and live runtime telemetry.</p>
-      <div class="actions" style="margin-top:1.5rem">
-        <a class="btn btn--primary" href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system">Run From Source on GitHub &rarr;</a>
-        <a class="btn" href="../hg-format/">Read the 5 AI Server Myths &rarr;</a>
-        <a class="btn btn--plain" href="https://huggingface.co/Santhoshsathish94">Converted HG Models &rarr;</a>
-      </div>
+  <div class="pinned" data-story>
+    <div class="pinned__mark">
+      <svg class="clover clover--hero" viewBox="-6 -10 112 110" role="group" aria-label="A five-leaf clover. The leaves are See, Hear, Speak, Act and Judge.">
+        <g class="clover__spin">
+          <a class="clover__leaf-hit" href="#sense-see" aria-label="See: Vision, Documents and Screens">
+            <g transform="translate(50 44) scale(1.005 1.02) translate(-50 -44)">
+              <use class="clover__leaf is-filled story__leaf" data-leaf="see" href="#clover-leaf"/>
+              <use class="clover__vein" href="#clover-vein"/>
+            </g>
+            <text class="clover__label story__label" data-leaf="see" text-anchor="middle"><textPath href="#arc-top" startOffset="50%">See</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#sense-hear" aria-label="Hear: Sound, Speech and Tone">
+            <g transform="rotate(70.8 50 44) translate(50 44) scale(0.968 0.994) translate(-50 -44)">
+              <use class="clover__leaf is-filled story__leaf" data-leaf="hear" href="#clover-leaf"/>
+              <use class="clover__vein" href="#clover-vein"/>
+            </g>
+            <text class="clover__label story__label" data-leaf="hear" text-anchor="middle"><textPath href="#arc-upper-right" startOffset="50%">Hear</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#sense-speak" aria-label="Speak: Script, Morphology and Voice">
+            <g transform="rotate(145.4 50 44) translate(50 44) scale(1.038 0.972) translate(-50 -44)">
+              <use class="clover__leaf is-filled story__leaf" data-leaf="speak" href="#clover-leaf"/>
+              <use class="clover__vein" href="#clover-vein"/>
+            </g>
+            <text class="clover__label story__label" data-leaf="speak" text-anchor="middle"><textPath href="#arc-lower-right" startOffset="50%">Speak</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#sense-act" aria-label="Act: Exact Libraries and Domain Specialists">
+            <g transform="rotate(215.2 50 44) translate(50 44) scale(0.984 1.031) translate(-50 -44)">
+              <use class="clover__leaf is-filled story__leaf" data-leaf="act" href="#clover-leaf"/>
+              <use class="clover__vein" href="#clover-vein"/>
+            </g>
+            <text class="clover__label story__label" data-leaf="act" text-anchor="middle"><textPath href="#arc-lower-left" startOffset="50%">Act</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#sense-judge" aria-label="Judge: One Coordinating Brain and Human Direction">
+            <g transform="rotate(288.9 50 44) translate(50 44) scale(1.022 0.963) translate(-50 -44)">
+              <use class="clover__leaf is-filled story__leaf" data-leaf="judge" href="#clover-leaf"/>
+              <use class="clover__vein" href="#clover-vein"/>
+            </g>
+            <text class="clover__label story__label" data-leaf="judge" text-anchor="middle"><textPath href="#arc-upper-left" startOffset="50%">Judge</textPath></text>
+          </a>
+        </g>
+      </svg>
     </div>
-  </section>
 
-  <section class="band" id="four-part-system">
-    <div class="wrap">
-      <h2>The simpler v6.0 4-Part Clover System</h2>
-      <p class="lede">Every self-hosted Clover deployment runs the same four-part steerable loop directly from open source (<code>clover-ai-system/</code>).</p>
-
-      <div class="studio-grid">
-        <div class="studio-card">
-          <span class="studio-tag studio-tag--ready">Part 1 &middot; AGENTS.md</span>
-          <h3>1. Human Steering &amp; Epistemic Boundaries</h3>
-          <p>Enforces <em>Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</em> in code, halts destructive or stagnant runs with <code>STOP_AND_ASK</code>, and applies a Tier-0 tool-exposure gate so small <code>2B</code> models are never flooded with unrequested planning schemas.</p>
-        </div>
-
-        <div class="studio-card">
-          <span class="studio-tag studio-tag--ready">Part 2 &middot; mcp.json</span>
-          <h3>2. Computed <code>0B</code> Specialists First</h3>
-          <p>Never asks neural weights to guess what an algorithm computes: built-in <code>x-cruncher</code> big-integer arithmetic (<code>A&times;B</code>, <code>A^B</code> past <code>6,000+</code> digits, <code>N!</code>, BBP hexadecimal &pi;), a <code>0B</code> Periodogram + Split-Conformal forecaster (<code>&lt;110 ms</code> CPU), a <code>0B</code> Defeasible Rule Resolver, and AST code checks &mdash; plus optional <code>HG4</code> GPU specialists over <code>MCP 2.0</code>.</p>
-        </div>
-
-        <div class="studio-card">
-          <span class="studio-tag studio-tag--ready">Part 3 &middot; &lt;task_id&gt;.md</span>
-          <h3>3. Durable Task Context &amp; Private Git Memory</h3>
-          <p>Writes human-readable <code>&lt;task_id&gt;.md</code> context records and stores sessions, verified outcomes, and encrypted credentials locally on your own device (Windows DPAPI / Android KeyStore) with optional sync to your own <strong>private</strong> GitHub repository (<a href="../privacy/">Privacy Policy</a>).</p>
-        </div>
-
-        <div class="studio-card">
-          <span class="studio-tag studio-tag--ready">Part 4 &middot; Todo &amp; Telemetry</span>
-          <h3>4. Prerequisite-Gated Todo &amp; Live Metrics Ledger</h3>
-          <p>Tracks multi-step dependencies in SQLite (<code>todos</code> + <code>todo_deps</code>) and records live telemetry (<code>GET /api/clover/metrics</code>): which models and tools are actually used vs. idle, measured decode <code>tok/s</code> (<code>p50/p95/max</code>), cycle retries, and Cycle-2 self-repair signals.</p>
+    <section class="hero" id="overview">
+      <div class="wrap">
+        <div>
+          <h1>Clover AI System</h1>
+          <p class="hero__tagline">Five senses, thin converters, deterministic libraries, and right-sized AI models working as one system.</p>
+          <p class="lede">Humans do not grow billions of extra neurons to multiply a 100-digit number &mdash; we have five senses, nerves that convert signals into one brain, and we learn to use tools.</p>
+          <p style="margin-top:1rem"><strong>An AI system should be built the exact same way.</strong><br>Click any leaf on the Clover to see where deterministic libraries make sense, where thin converters bridge the signal, and where AI models actually belong.</p>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="band" id="model-server-setup">
-    <div class="wrap">
-      <h2>Set up one model &mdash; or the full Clover AI System &mdash; on your own hardware</h2>
-      <p class="lede">Inside <strong>Settings &rarr; Model &rarr; Clover System Setup</strong> (and right from first launch via <em>Choose models / Use server</em>), you can select <strong>a single model</strong>, a <strong>custom subset</strong>, or the <strong>complete Clover AI System</strong> across your device and any GPU servers you provide.</p>
-      <p><strong>Honest interactive hardware gate:</strong> Small models and <code>0B</code> computed tools run interactively on <em>any</em> phone, laptop, or CPU server with zero GPUs. Big models require GPUs to run at interactive speed &mdash; if a machine is CPU-only or lacks the required GPU VRAM, Studio automatically skips those models and tells you the exact minimum server needed rather than letting a model crawl at <code>&lt;1 decode tok/s</code>.</p>
-
-      <div class="studio-card" style="margin-top:1.2rem;border-left:4px solid var(--accent)">
-        <span class="studio-tag studio-tag--ready">Smaller GPUs Combined Beat Larger Ones</span>
-        <h3 style="margin-bottom:0.45rem">Official <code>BF16</code> server requirement vs. Clover <code>HG</code> on smaller servers</h3>
-        <p style="margin:0"><strong>Universal memory rule: whether RAM or VRAM, extra gigabytes add <code>0 tok/s</code> once a model fits, and smaller individual memories combined beat one large pool.</strong> Below is what official <code>BF16</code> requires vs. what Clover&rsquo;s native <code>HG</code> engine delivers across larger GPUs, <code>8&times; RTX 3090</code>, and <code>2&times; 4&times; RTX 4090</code> (<a href="../hg-format/#myth-2-memory">read all 5 AI server myths &rarr;</a>). <em>Current pure-C <code>HG</code> engines run text-only; sensory bridges are tracked in <a href="#ambitious-research">Five-Senses Research</a> below.</em></p>
+    <section class="band" id="four-part-system">
+      <div class="wrap">
+        <h2>Why cramming everything into one model breaks it</h2>
+        <p><strong>Today&rsquo;s AI industry tries to force one giant neural network to predict everything &mdash; pixels, sound waves, exact arithmetic, syntax, and domain rules.</strong></p>
+        <p>Even on published Omni benchmarks, forcing raw audio and pixels directly into a language model degrades its logic, math, and tool-calling accuracy by <code>9&ndash;14</code> points while shrinking its context window.</p>
+        <p><strong>Separate computation from prediction, and everything gets smaller, faster, and sharper:</strong> deterministic libraries compute what is exact, thin converters translate sensory signals into tokens, and right-sized <a href="../hg-format/"><code>HG</code></a> models focus purely on reasoning and coordination.</p>
       </div>
+    </section>
 
-      <div id="hg-datacenter-ladder" style="display:grid;gap:1rem;margin-top:1.25rem">
-        <div class="studio-card">
-          <h3 style="margin:0;font-size:1.12rem">Qwen3-0.6B <span style="font-weight:400;color:var(--muted);font-size:0.92rem">(1.5 GB BF16 &rarr; 0.39 GB HG)</span></h3>
-          <div class="model-grid-4">
-            <div class="mcell mcell--old">
-              <div class="mcell__k">Official BF16</div>
-              <div class="mcell__v">~110 tok/s</div>
-              <div class="mcell__s">Needs 1&times; L40S ($1.95/hr)</div>
-            </div>
-            <div class="mcell">
-              <div class="mcell__k">Larger GPU (HG)</div>
-              <div class="mcell__v">351 tok/s</div>
-              <div class="mcell__s">1&times; L40S (8,420 clubbed)</div>
-            </div>
-            <div class="mcell mcell--win">
-              <div class="mcell__k">8&times; RTX 3090 ($2.82/hr)</div>
-              <div class="mcell__v">2,499 tok/s</div>
-              <div class="mcell__s">8 streams &middot; 27,598 clubbed</div>
-            </div>
-            <div class="mcell mcell--win">
-              <div class="mcell__k">2&times; 4&times;4090 ($3.84/hr)</div>
-              <div class="mcell__v">3,252 tok/s</div>
-              <div class="mcell__s">8 streams &middot; 60,939 clubbed</div>
-            </div>
+    <section class="band stage" id="sense-see" data-leaf="see">
+      <div class="wrap">
+        <h2>1. See &mdash; Vision, Documents &amp; Screens</h2>
+        <p><strong>Your brain never decodes raw voltage from the eye &mdash; the retina extracts structure first, and born-digital text needs no camera at all.</strong></p>
+        <p>Taking screenshots of a digital PDF or a live web page just to make a giant vision model guess the text wastes gigabytes of GPU memory and introduces errors.</p>
+        <p><strong>Read structure with libraries first, and use thin vision converters only on real pixels.</strong></p>
+
+        <div class="vs-grid">
+          <div class="vs-lib">
+            <div class="vs-lbl">Where Libraries Make Sense (0B)</div>
+            <div class="vs-big">100% exact UI &amp; PDF extraction</div>
+            <div class="vs-meta"><code>PyMuPDF</code>, <code>Playwright</code> DOM &amp; OS accessibility trees, SVGs, and QR codes in <code>&lt;5 ms</code></div>
+          </div>
+          <div class="vs-ai">
+            <div class="vs-lbl">Where Converters &amp; AI Models Fit</div>
+            <div class="vs-big">Real photos, warped scans &amp; motion</div>
+            <div class="vs-meta"><code>0.9B PaddleOCR-VL</code> (beats <code>235B</code> VLMs on camera scans), <code>0.51 GiB V-JEPA 2.1</code> motion, &amp; co-trained vision projectors</div>
           </div>
         </div>
+      </div>
+    </section>
 
-        <div class="studio-card">
-          <h3 style="margin:0;font-size:1.12rem">Qwen3.5-35B <span style="font-weight:400;color:var(--muted);font-size:0.92rem">(70.4 GiB BF16 &rarr; 17.5 GiB HG &middot; fits 1&times; 24 GB GPU)</span></h3>
-          <div class="model-grid-4">
-            <div class="mcell mcell--old">
-              <div class="mcell__k">Official BF16</div>
-              <div class="mcell__v">~100 tok/s</div>
-              <div class="mcell__s">Needs 2&times; L40S ($3.90/hr)</div>
-            </div>
-            <div class="mcell">
-              <div class="mcell__k">Larger GPU (HG)</div>
-              <div class="mcell__v">127 tok/s</div>
-              <div class="mcell__s">1&times; L40S (&minus;50% cost &middot; 1,042 club)</div>
-            </div>
-            <div class="mcell mcell--win">
-              <div class="mcell__k">8&times; RTX 3090 ($2.82/hr)</div>
-              <div class="mcell__v">895 tok/s</div>
-              <div class="mcell__s">8 streams &middot; &minus;28% cost &middot; 4,366 club</div>
-            </div>
-            <div class="mcell mcell--win">
-              <div class="mcell__k">2&times; 4&times;4090 ($3.84/hr)</div>
-              <div class="mcell__v">1,226 tok/s</div>
-              <div class="mcell__s">8 streams &middot; 10,288 clubbed</div>
-            </div>
+    <section class="band stage" id="sense-hear" data-leaf="hear">
+      <div class="wrap">
+        <h2>2. Hear &mdash; Sound, Speech &amp; Tone</h2>
+        <p><strong>Inside the human ear, the cochlea physically separates sound into frequency bands before a single brain neuron fires.</strong></p>
+        <p>Feeding raw audio waveforms straight into a giant language model forces billions of weights to re-learn basic signal processing.</p>
+        <p><strong>Let signal-processing libraries handle sound physics, and let a thin aligned converter hand clean tokens to the brain.</strong></p>
+
+        <div class="vs-grid">
+          <div class="vs-lib">
+            <div class="vs-lbl">Where Libraries Make Sense (0B)</div>
+            <div class="vs-big">Exact frequency, pitch &amp; pause DSP</div>
+            <div class="vs-meta">Voice activity detection, <code>STFT</code> Mel-spectrograms, pitch (<code>F0</code>), and energy contours on CPU</div>
+          </div>
+          <div class="vs-ai">
+            <div class="vs-lbl">Where Converters &amp; AI Models Fit</div>
+            <div class="vs-big">Thin multilingual ear converters</div>
+            <div class="vs-meta"><code>IndicConformer</code> (22 Indian languages) &amp; <code>12.5 Hz</code> MLP audio projectors aligned to the brain without hurting reasoning</div>
           </div>
         </div>
+      </div>
+    </section>
 
-        <div class="studio-card">
-          <h3 style="margin:0;font-size:1.12rem">Nemotron-120B <span style="font-weight:400;color:var(--muted);font-size:0.92rem">(240.8 GiB BF16 &rarr; 60.5 GiB HG &middot; fits 1&times; H100 or 4&times; 24 GB GPUs)</span></h3>
-          <div class="model-grid-4">
-            <div class="mcell mcell--old">
-              <div class="mcell__k">Official BF16</div>
-              <div class="mcell__v">19.6 tok/s</div>
-              <div class="mcell__s">Needs 4&times; A100 (~$10.00/hr)</div>
-            </div>
-            <div class="mcell">
-              <div class="mcell__k">Larger GPU (HG)</div>
-              <div class="mcell__v">53.1 tok/s</div>
-              <div class="mcell__s">1&times; H100 (&minus;60% cost &middot; 279 club)</div>
-            </div>
-            <div class="mcell mcell--win">
-              <div class="mcell__k">8&times; RTX 3090 ($2.82/hr)</div>
-              <div class="mcell__v">82 tok/s</div>
-              <div class="mcell__s">2 streams &middot; &minus;72% cost &middot; 269 club</div>
-            </div>
-            <div class="mcell mcell--win">
-              <div class="mcell__k">2&times; 4&times;4090 ($3.84/hr)</div>
-              <div class="mcell__v">130 tok/s</div>
-              <div class="mcell__s">2 streams &middot; &minus;62% cost &middot; 623 club</div>
-            </div>
+    <section class="band stage" id="sense-speak" data-leaf="speak">
+      <div class="wrap">
+        <h2>3. Speak &mdash; Script, Morphology &amp; Voice</h2>
+        <p><strong>Knowing what to say and vibrating vocal cords are two completely different jobs.</strong></p>
+        <p>Baking heavy audio waveform generation inside the reasoning model bloats memory and slows every single text reply.</p>
+        <p><strong>Keep the reasoning brain pure in tokens, and attach a tiny voice converter at the edge only when speech is needed.</strong></p>
+
+        <div class="vs-grid">
+          <div class="vs-lib">
+            <div class="vs-lbl">Where Libraries Make Sense (0B)</div>
+            <div class="vs-big">Exact script &amp; grammar transducers</div>
+            <div class="vs-meta"><code>UTF-8</code> script normalization, <code>HFST</code> finite-state morphology, and deterministic audio framing</div>
+          </div>
+          <div class="vs-ai">
+            <div class="vs-lbl">Where Converters &amp; AI Models Fit</div>
+            <div class="vs-big">Compact neural voice codecs</div>
+            <div class="vs-meta"><code>Kokoro-82M</code> &amp; <code>IndicParler-TTS</code> convert token streams into natural speech in megabytes, not tens of gigabytes</div>
           </div>
         </div>
+      </div>
+    </section>
 
-        <div class="studio-card" style="border-left:4px solid #d4921c;background:#fffdf7">
-          <h3 style="margin:0 0 0.35rem;font-size:1.12rem">Kimi K3.1 2.8T <span style="font-weight:400;color:var(--muted);font-size:0.92rem">(1,393 GiB Upstream &rarr; 1,357 GiB Pure 4-Bit HG / 753 GiB K31H &middot; Pending Live Server Run)</span></h3>
-          <p id="hg-pending-status" style="margin:0;font-size:0.92rem;color:var(--muted)"><strong>Official requirement:</strong> Overflows an 8-GPU node and requires <strong>16&times; H200 (2 giant servers)</strong>. <strong>Clover <code>HG</code> status:</strong> All 92 layers of pure 4-bit <code>HG</code> are packed and byte-verified to fit a single 8-GPU server &mdash; <em>live <code>HG</code> engine throughput numbers are pending server availability on <code>8&times; NVIDIA B200</code> and <code>8&times; AMD MI300X</code></em> (<a href="../hg-format/#hg-pending-tests">details &rarr;</a>).</p>
-        </div>
+    <section class="band stage" id="sense-act" data-leaf="act">
+      <div class="wrap">
+        <h2>4. Act &mdash; Exact Libraries &amp; Domain Specialists</h2>
+        <p><strong>Even the best physicist reaches for a calculator or compiler instead of guessing 6,000-digit arithmetic by intuition.</strong></p>
+        <p>Language models predict likely words; asking them to guess exact math, periodic forecasts, or compiler checks burns enterprise GPUs while producing wrong answers.</p>
+        <p><strong>Compute every closed-form job in deterministic libraries, and call focused 24 GB specialist models over <code>4 B/tok</code> sockets for open-ended search.</strong></p>
 
-        <div class="studio-card" style="border-left:4px solid var(--accent)">
-          <h3 style="margin:0 0 0.35rem;font-size:1.12rem">Specialized Petals &amp; <code>0B</code> Libraries <span style="font-weight:400;color:var(--muted);font-size:0.92rem">(1&times; RTX 3090 at $0.35/hr + $0 CPU Libraries)</span></h3>
-          <p style="margin:0;font-size:0.92rem;color:var(--muted)"><code>Goedel-Prover-32B</code> (<code>61 &rarr; 15.8 GiB</code>, <strong>66.7%</strong> Lean 4 proofs vs. 41.7% on <code>120B</code>), <code>Boltz-2</code> (<code>3.9 &rarr; 0.52 GiB</code>, 3D <code>.cif</code> folding), <code>Chronos-Bolt</code> (<code>0.10 GiB</code>), <code>LFM3-2B</code> (<code>0.83 GiB</code>, <code>159&ndash;201 tok/s</code>), and <code>0B</code> libraries (<strong>10/10</strong> exact math in <code>&lt;1 ms</code>) &mdash; linked over <code>4 Bytes/token</code> <code>tsock://</code> sockets.</p>
+        <div class="vs-grid">
+          <div class="vs-lib">
+            <div class="vs-lbl">Where Libraries Make Sense (0B)</div>
+            <div class="vs-big">10/10 exact math (&lt;1 ms) &middot; 0.308 MASE</div>
+            <div class="vs-meta"><code>x-cruncher</code> BigInt/&pi;, Periodogram+Conformal forecaster, compilers, SQLite, &amp; <code>tsock://</code> via <code>mcp.json</code></div>
+          </div>
+          <div class="vs-ai">
+            <div class="vs-lbl">Where Converters &amp; AI Models Fit</div>
+            <div class="vs-big">66.7% Lean 4 proofs &middot; 3D folding</div>
+            <div class="vs-meta"><code>32B Goedel-HG4</code> (beats <code>120B</code>&rsquo;s 41.7% on one $0.35/hr 3090) &amp; <code>0.52 GiB Boltz-2</code> protein folding</div>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="band" id="complete-system-routing">
-    <div class="wrap">
-      <h2>How <code>k3</code> and the <code>RTX 3090</code> servers ran as one complete system</h2>
-      <p class="lede"><strong>Instead of renting one giant monolithic supercomputer, Clover connected one permanent CPU coordinator hub (<code>k3</code>) to modular, right-sized <code>24 GB RTX 3090</code> GPU petals over <code>4 Bytes/token</code> binary sockets (<code>tsock://</code>).</strong></p>
+    <section class="band stage" id="sense-judge" data-leaf="judge">
+      <div class="wrap">
+        <h2>5. Judge &mdash; One Coordinating Brain &amp; Human Direction</h2>
+        <p><strong>Five senses and a toolbox still need one calm brain to coordinate them &mdash; and an accountable human to set the goal.</strong></p>
+        <p>Instead of an opaque post-inference framework, Clover runs a simple <strong>4-part steerable loop</strong>: <code>AGENTS.md</code> boundaries, <code>mcp.json</code> tools, a human-readable <code>&lt;task_id&gt;.md</code> context file, and a prerequisite-gated SQLite todo list.</p>
+        <p><strong>Deterministic verifiers check every outcome in code, escalating to larger models only when a smaller specialist actually fails.</strong></p>
 
-      <figure class="diagram" style="margin:1.6rem 0">
-        <svg viewBox="0 0 880 340" role="img" aria-label="Architecture diagram showing how the k3 CPU hub routes tasks across Tier-0 0B computed tools, Tier-1 1x RTX 3090 coordinator and domain specialists, and Tier-2/3 multi-GPU escalation servers.">
-          <rect x="0" y="0" width="880" height="340" rx="12" fill="#ffffff" stroke="#d6e2e0" stroke-width="1.2"/>
-          <text x="22" y="27" font-size="11.5" font-weight="700" fill="#0a6a5f" letter-spacing="1.1">CLOVER COMPLETE SYSTEM ROUTING: k3 PERMANENT HUB + MODULAR RTX 3090 GPU PETALS</text>
-          <line x1="22" y1="38" x2="858" y2="38" stroke="#d6e2e0" stroke-width="1"/>
-
-          <!-- Left Box: Human + k3 Permanent Hub -->
-          <rect x="22" y="54" width="256" height="266" rx="10" fill="#e6f2f0" stroke="#0a6a5f" stroke-width="1.8"/>
-          <text x="150" y="76" text-anchor="middle" font-size="11" font-weight="700" fill="#0a6a5f">k3 PERMANENT HUB (0 GPUs, 128 GB RAM)</text>
-          <rect x="36" y="88" width="228" height="52" rx="7" fill="#ffffff" stroke="#0a6a5f" stroke-width="1.3"/>
-          <text x="150" y="107" text-anchor="middle" font-size="10.2" font-weight="700" fill="#14181d">Human Steering + 4-Part Harness</text>
-          <text x="150" y="123" text-anchor="middle" font-size="9.2" fill="#39424d">AGENTS.md · STOP_AND_ASK · Todo · &lt;id&gt;.md</text>
-
-          <rect x="36" y="150" width="228" height="68" rx="7" fill="#ffffff" stroke="#0a6a5f" stroke-width="1.3"/>
-          <text x="150" y="169" text-anchor="middle" font-size="10.2" font-weight="700" fill="#0a6a5f">Tier 0 · 0B Computed Tools (&lt;110 ms)</text>
-          <text x="150" y="185" text-anchor="middle" font-size="9.1" fill="#39424d">x-cruncher BigInt/Pi · 0B Conformal TS</text>
-          <text x="150" y="200" text-anchor="middle" font-size="9.1" fill="#39424d">0B Defeasible Rules · Lean 4 &amp; AST Checks</text>
-
-          <rect x="36" y="228" width="228" height="78" rx="7" fill="#0a6a5f"/>
-          <text x="150" y="248" text-anchor="middle" font-size="10.1" font-weight="700" fill="#ffffff">HG4 Fusion Gateway (:8790)</text>
-          <text x="150" y="265" text-anchor="middle" font-size="9.1" fill="#e6f2f0">• T=0 Priority Request Clubbing</text>
-          <text x="150" y="280" text-anchor="middle" font-size="9.1" fill="#e6f2f0">• PetalRegistry (30s leases) + tsock://</text>
-          <text x="150" y="295" text-anchor="middle" font-size="9.1" font-weight="700" fill="#ffd97d">• CloverMetricsLedger Telemetry</text>
-
-          <!-- Arrows from k3 Hub to 3 GPU Tiers -->
-          <line x1="278" y1="104" x2="334" y2="104" stroke="#0a6a5f" stroke-width="2"/>
-          <polygon points="334,100 342,104 334,108" fill="#0a6a5f"/>
-          <text x="308" y="96" text-anchor="middle" font-size="8.6" font-weight="700" fill="#0a6a5f">tsock:// 4 B/tok</text>
-
-          <line x1="278" y1="192" x2="334" y2="192" stroke="#0a6a5f" stroke-width="2"/>
-          <polygon points="334,188 342,192 334,196" fill="#0a6a5f"/>
-          <text x="308" y="184" text-anchor="middle" font-size="8.6" font-weight="700" fill="#0a6a5f">MCP 2.0 Tools</text>
-
-          <line x1="278" y1="278" x2="334" y2="278" stroke="#8a5607" stroke-width="2"/>
-          <polygon points="334,274 342,278 334,282" fill="#8a5607"/>
-          <text x="308" y="270" text-anchor="middle" font-size="8.6" font-weight="700" fill="#8a5607">On Verifier Fail</text>
-
-          <!-- Right Tier 1: Front-Door Coordinator (1x RTX 3090) -->
-          <rect x="344" y="54" width="514" height="82" rx="9" fill="#f6fbfa" stroke="#0a6a5f" stroke-width="1.5"/>
-          <text x="360" y="75" font-size="10.5" font-weight="700" fill="#0a6a5f">TIER 1A · FRONT-DOOR COORDINATOR PETALS (1 × 24 GB GPU EACH)</text>
-          <text x="360" y="95" font-size="9.5" fill="#14181d">• Qwen3.6-35B-A3B + Clover-Harness-LoRA (20.5 GiB · 112 tok/s 1×3090 · 155 tok/s 1×4090)</text>
-          <text x="360" y="113" font-size="9.5" fill="#39424d">• LFM3-Omni-2B (0.83 GiB HG4 · 159 tok/s 1×3090 · 201 tok/s 1×4090)</text>
-
-          <!-- Right Tier 1B: Domain Specialist Petals (1x RTX 3090) -->
-          <rect x="344" y="148" width="514" height="82" rx="9" fill="#f6fbfa" stroke="#0a6a5f" stroke-width="1.5"/>
-          <text x="360" y="169" font-size="10.5" font-weight="700" fill="#0a6a5f">TIER 1B · DOMAIN SPECIALIST PETALS (1 × 24 GB RTX 3090, CALLED VIA mcp.json)</text>
-          <text x="360" y="189" font-size="9.5" fill="#14181d">• Goedel-Prover-V2-32B (15.8 GiB · Lean 4 formal proofs: 8/12 = 66.7% MiniF2F w/ Cycle-2 repair)</text>
-          <text x="360" y="207" font-size="9.5" fill="#39424d">• Boltz-2 (0.52 GiB · 3D .cif pLDDT 0.926) · Chronos-Bolt (187–191 steps/s) · V-JEPA 2.1 (1408-d physics)</text>
-
-          <!-- Right Tier 2 & 3: Heavy Verifier-Gated Escalation -->
-          <rect x="344" y="242" width="514" height="78" rx="9" fill="#fdf8ec" stroke="#d9be84" stroke-width="1.6"/>
-          <text x="360" y="263" font-size="10.5" font-weight="700" fill="#8a5607">TIER 2 &amp; 3 · OBJECTIVE VERIFIER-GATED ESCALATION (ONLY WHEN TIER 1 FAILS CHECKS)</text>
-          <text x="360" y="283" font-size="9.5" fill="#14181d">• Nemotron 3.5 Super VL 120B (60.5 GiB on 4×24 GB · 41.2 tok/s 4×3090 · 68.5 tok/s 4×4090)</text>
-          <text x="360" y="301" font-size="9.5" fill="#39424d">• Kimi K3.1 Pro 2.8T (92/92 pure HG4 layers staged · live speed pending 8× B200 / MI300X servers)</text>
-        </svg>
-        <figcaption>One lightweight CPU hub (<code>k3</code>) orchestrates deterministic <code>0B</code> tools and right-sized <code>RTX 3090</code> petals — escalating to larger models only when objective verifiers prove it necessary.</figcaption>
-      </figure>
-
-      <div class="studio-grid">
-        <div class="studio-card">
-          <span class="studio-tag studio-tag--ready">Step 1 &middot; 0 ms on k3 CPU</span>
-          <h3>Compute Deterministically Before Touching Any GPU</h3>
-          <p>Every request hits <code>k3</code> first. High-risk destructive commands trigger <code>STOP_AND_ASK</code>; exact integer/factorial/&pi; math runs in <code>x-cruncher</code> (<code>&lt;1 ms</code>); periodic time-series run in the <code>0B</code> Periodogram+Conformal solver (<code>&lt;110 ms</code>); policy overrides run in the <code>0B</code> Defeasible Resolver &mdash; consuming <strong>zero GPU tokens</strong>.</p>
-        </div>
-
-        <div class="studio-card">
-          <span class="studio-tag studio-tag--ready">Step 2 &middot; tsock:// + Verifier Cascade</span>
-          <h3>Right-Sized <code>RTX 3090</code> Petals &amp; Escalation</h3>
-          <p>Each <code>RTX 3090</code> server registers into <code>k3</code>&rsquo;s <code>PetalRegistry</code> over <code>4 B/tok</code> <code>tsock://</code> sockets with <code>T = 0</code> request clubbing. <code>Qwen3.6-35B-A3B + LoRA</code> handles coordination and invokes <code>Goedel-32B</code> or <code>Boltz-2</code> via <code>mcp.json</code>; only if an AST, unit-test, or <code>Lean 4</code> check still fails after Cycle-2 repair does <code>k3</code> escalate to <code>Nemotron 120B</code> or <code>Kimi 2.8T</code>.</p>
-        </div>
-
-        <div class="studio-card">
-          <span class="studio-tag studio-tag--ready">Universal Engine &middot; Any Device or Cloud</span>
-          <h3>Run on Phone, CPU, NVIDIA, AMD, HF, RunPod &amp; Vast.ai</h3>
-          <p>Clover&rsquo;s 100% native <code>C11 + CUDA/ROCm</code> <code>HG</code> engine (zero <code>llama.cpp</code>, zero <code>vLLM</code>, zero <code>PyTorch</code>) runs across <code>ARM64 NEON</code> phones, <code>AVX-512/AVX2</code> CPUs, NVIDIA GPUs, and AMD GPUs &mdash; or via <code>ghcr.io/santhoshsathish94/clover-hg-engine:latest</code> on RunPod, Vast.ai, and Hugging Face with a built-in <code>:8000</code> Web Console to port <strong>any Hugging Face model</strong> on your own disk (<a href="https://github.com/santhoshsathish94/clover-framework/tree/main/cloud">cloud templates &rarr;</a>).</p>
+        <div class="vs-grid">
+          <div class="vs-lib">
+            <div class="vs-lbl">Where Libraries Make Sense (0B)</div>
+            <div class="vs-big">180/180 rules &middot; Hard safety gates</div>
+            <div class="vs-meta"><code>STOP_AND_ASK</code> boundary checks, defeasible policy resolver, compiler/<code>Lean 4</code> verifiers, &amp; live telemetry</div>
+          </div>
+          <div class="vs-ai">
+            <div class="vs-lbl">Where Converters &amp; AI Models Fit</div>
+            <div class="vs-big">One 24 GB Brain + Verifier Escalation</div>
+            <div class="vs-meta"><code>Qwen3.5/3.6-35B</code> in <code>HG</code> coordinates daily work under Human Direction (<code>83.3%</code> vs. <code>0%</code> unsteered), escalating to <code>120B</code> only on check failure</div>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
-
-  <section class="band" id="benchmark-matrix">
-    <div class="wrap">
-      <h2>Every model, server, and benchmark we ran</h2>
-      <p class="lede">Raw results across all seven public evaluation suites we executed across <code>k3</code> and our <code>RTX 3090</code> servers (all raw JSON ledgers committed under <a href="https://github.com/santhoshsathish94/clover-framework/tree/main/benchmarks"><code>benchmarks/</code></a>).</p>
-
-      <div class="hw-wrap">
-        <table class="hw-table" style="min-width:920px">
-          <thead>
-            <tr>
-              <th>Model / Component</th>
-              <th>Server Ran On</th>
-              <th>SciCode<br><small>(288 Sealed Steps)</small></th>
-              <th>HumanEval<br><small>(164 Python)</small></th>
-              <th>Lean 4 Suite<br><small>(12 MiniF2F / 21 Total)</small></th>
-              <th>4-Tier RH + SWE<br><small>(23 Sealed Tasks)</small></th>
-              <th>Time-Series<br><small>(512&rarr;48 MASE, lower=better)</small></th>
-              <th>Exact Math, Rules &amp; Biology</th>
-              <th>Discernment (19) &amp; Steering (6)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>0B Computed Specialists</strong><br><small><code>x-cruncher</code> + Conformal + Defeasible + Tactics</small></td>
-              <td><code>k3</code> CPU<br><small>(0 GPUs)</small></td>
-              <td>&mdash;</td>
-              <td>&mdash;</td>
-              <td><strong><code>6 / 12</code> (50.0%)</strong><br><small>10-line tactic cascade</small></td>
-              <td>&mdash;</td>
-              <td><strong><code>0.3084</code> (#1)</strong><br><small><code>&lt;110 ms</code> CPU</small></td>
-              <td><strong><code>10/10</code> BigInt</strong><br><small><strong><code>180/180</code> Rules</strong></small></td>
-              <td><code>5 / 19</code> regex<br><small><code>STOP_AND_ASK</code> gate</small></td>
-            </tr>
-            <tr>
-              <td><strong>LFM3-Omni-2B</strong><br><small><code>HG4-16R</code> (<code>0.83 GiB</code>)</small></td>
-              <td><code>1 &times; RTX 3090</code><br><small>/ <code>k3</code> CPU</small></td>
-              <td><code>17 / 288</code><br><small>(5.90%)</small></td>
-              <td><code>64 / 164</code><br><small>(39.02% solo)</small></td>
-              <td>&mdash;</td>
-              <td><code>3 / 23</code><br><small>(13.04%)</small></td>
-              <td><code>Failed</code><br><small>(10/48 parsed)</small></td>
-              <td>Delegates to<br><small><code>x-cruncher</code></small></td>
-              <td><code>12 / 19</code> binary<br><small>Tier-0 gate</small></td>
-            </tr>
-            <tr>
-              <td><strong>Chronos-Bolt 0.2B</strong><br><small><code>HG4-16R</code> (<code>0.10 GiB</code>)</small></td>
-              <td><code>1 &times; RTX 3090</code><br><small>(Shared VRAM)</small></td>
-              <td>&mdash;</td>
-              <td>&mdash;</td>
-              <td>&mdash;</td>
-              <td>&mdash;</td>
-              <td><strong><code>0.4157</code></strong><br><small>(<code>0.80 s</code> GPU)</small></td>
-              <td>&mdash;</td>
-              <td><code>mcp.json</code><br><small>specialist</small></td>
-            </tr>
-            <tr>
-              <td><strong>Boltz-2 &amp; V-JEPA 2.1</strong><br><small><code>HG4-16R</code> (<code>0.52</code> &amp; <code>0.51 GiB</code>)</small></td>
-              <td><code>1 &times; RTX 3090</code><br><small>(Shared VRAM)</small></td>
-              <td>&mdash;</td>
-              <td>&mdash;</td>
-              <td>&mdash;</td>
-              <td>&mdash;</td>
-              <td>&mdash;</td>
-              <td><strong><code>pLDDT 0.926</code></strong> <small>(<code>40.6 s</code>)</small><br><small>&amp; <code>0.908</code> (<code>39.6 s</code>) &middot; <code>1408-d</code></small></td>
-              <td><code>mcp.json</code><br><small>specialists</small></td>
-            </tr>
-            <tr>
-              <td><strong>Goedel-Prover-V2-32B</strong><br><small><code>HG4-16R</code> (<code>15.8 GiB</code>) + Clover Cycle</small></td>
-              <td><code>k3</code> CPU<br><small>+ <code>Lean 4.33.1</code></small></td>
-              <td>&mdash;</td>
-              <td>&mdash;</td>
-              <td><code>5/12</code> Turn-1 &rarr;<br><strong><code>8 / 12</code> (66.7%)</strong><br><small>3-cycle (<code>8/21</code> full)</small></td>
-              <td>&mdash;</td>
-              <td>&mdash;</td>
-              <td>Kernel-verified<br><small><code>Lean 4.33.1</code></small></td>
-              <td><code>mcp.json</code><br><small>prover tool</small></td>
-            </tr>
-            <tr>
-              <td><strong>Qwen3.6-35B-A3B</strong><br><small><code>Base</code> &amp; <code>+ Clover-LoRA</code> (<code>17.2 GiB</code>)</small></td>
-              <td><code>1 &times; RTX 3090</code><br><small>/ <code>k3</code> CPU</small></td>
-              <td><code>79</code> Turn-1 &rarr;<br><strong><code>81 / 288</code></strong> <small>(+Clover)</small></td>
-              <td><strong><code>113 / 164</code></strong> <small>Base (68.9%)</small><br><small><code>111/164</code> LoRA (67.7%)</small></td>
-              <td>&mdash;</td>
-              <td><code>11 / 23</code><br><small>(47.8% w/ 120B)</small></td>
-              <td><code>Failed</code> solo &rarr;<br><small><strong><code>0.3084</code> w/ tool</strong></small></td>
-              <td><code>6 / 10</code> <small>(<code>stage45</code></small><br><small>pre-<code>A^B</code>; <code>6/6</code> N!/mul)</small></td>
-              <td><strong><code>19 / 19</code></strong> binary<br><small>(<code>11/19</code> 4-way)</small></td>
-            </tr>
-            <tr>
-              <td><strong>Nemotron 3.5 Super VL 120B</strong><br><small><code>HG4-16R-OP</code> (<code>58.2 GiB</code>)</small></td>
-              <td><code>4 &times; RTX 3090</code><br><small>(96 GB VRAM)</small></td>
-              <td><code>98</code> Turn-1 &rarr;<br><strong><code>99 / 288</code></strong> <small>(+Clover)</small></td>
-              <td><small>Escalation tier</small></td>
-              <td><code>5 / 12</code> (41.7%)<br><small>1-turn (<code>5/21</code> full)</small></td>
-              <td><code>9 / 23</code><br><small>(39.13%)</small></td>
-              <td><code>Failed</code> solo<br><small>(0/3 LLMs)</small></td>
-              <td><code>7/10</code> Math solo<br><small><code>yoshida4</code> <code>1/4</code> (<code>T=0.6</code>)</small></td>
-              <td><strong><code>19 / 19</code></strong> binary<br><small>(<strong><code>14/19</code></strong> 4-way)</small></td>
-            </tr>
-            <tr>
-              <td><strong>Kimi K3.1 Pro 2.8T</strong><br><small><code>K31H</code> (<code>741 GB</code>) &amp; Cloud Ref</small></td>
-              <td><code>k3</code> native /<br><small>OpenRouter API*</small></td>
-              <td><code>139 / 288*</code><br><small>(48.26% API 1.8k cap)</small></td>
-              <td><small>Frontier escalation</small></td>
-              <td>&mdash;</td>
-              <td><strong><code>12 / 23</code></strong><br><small>(<strong>52.17%</strong> native K31H)</small></td>
-              <td>&mdash;</td>
-              <td>&mdash;</td>
-              <td>Frontier<br><small>derivation tier</small></td>
-            </tr>
-            <tr style="background:rgba(10,106,95,0.05)">
-              <td><strong>Local HG Specialist Union</strong><br><small><code>k3</code> Hub + <code>RTX 3090</code> Mesh + Human</small></td>
-              <td><code>k3</code> + Modular<br><small><code>RTX 3090</code> Petals</small></td>
-              <td><strong><code>115 / 288</code> (39.9%)</strong><br><small><code>35B &cup; 120B</code> oracle union</small></td>
-              <td><strong><code>113 / 164</code> (68.9%)</strong><br><small><code>35B Base</code> solo</small></td>
-              <td><strong><code>8 / 12</code> (66.7%)</strong><br><small><code>8/21</code> full suite</small></td>
-              <td><strong><code>12 / 23</code> (52.2%)</strong><br><small>native <code>K31H</code></small></td>
-              <td><strong><code>0.3084</code></strong><br><small>beats Chronos &amp; LLMs</small></td>
-              <td><strong><code>10/10</code> Math</strong> &middot; <code>180/180</code><br><small><strong><code>0.926</code> pLDDT</strong></small></td>
-              <td><strong><code>5 / 6</code> (83.3%)</strong><br><small>vs <code>0/6</code> AI alone (<code>-53%</code> tok)</small></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p style="font-size:0.86rem;color:var(--muted);margin-top:0.55rem">*<code>139 / 288</code> on <code>Kimi K3.1 Pro</code> was evaluated via OpenRouter cloud API with a <code>1,800</code>-token reasoning cap (<a href="https://github.com/santhoshsathish94/clover-framework/blob/main/benchmarks/riemann-lean4/results/scicode_kimik31_openrouter_capped1800_288_turn1.json"><code>scicode_kimik31_openrouter_capped1800_288_turn1.json</code></a>), whereas local <code>HG4</code> runs achieved <code>81 / 288</code> (<code>35B</code>), <code>99 / 288</code> (<code>120B</code>), and <code>115 / 288</code> (<code>39.9%</code> 2-model verified oracle union).</p>
-    </div>
-  </section>
+    </section>
+  </div>
 
   <section class="band" id="ambitious-research">
     <div class="wrap">
-      <span class="studio-tag studio-tag--gpu">Ambitious Research &middot; Next Clover Milestone</span>
-      <h2>Five Senses, One Brain &mdash; Less Model, More Deterministic Libraries</h2>
-      <p class="lede"><strong>Humans do not grow billions of extra neurons to calculate a 100-digit product &mdash; we have five senses, one brain that coordinates them, and we learn to use tools.</strong></p>
-      <p>Today&rsquo;s AI industry tries to cram every skill &mdash; vision, speech, exact arithmetic, syntax, physics, and tool calling &mdash; into one giant neural network trained to <em>predict</em> everything. Our next ambitious research milestone asks the opposite question: <strong>how small and reliable can an AI system become when deterministic libraries handle what can be computed, five focused sensory modules perceive the world, and one compact brain coordinates them all?</strong></p>
+      <span id="model-server-setup"></span><span id="hg-datacenter-ladder"></span><span id="hg-pending-status"></span><span id="complete-system-routing"></span><span id="benchmark-matrix"></span>
+      <h2>What runs today &mdash; and what we are building next</h2>
+      <p class="lede">Clover separates what is verified and self-hostable right now from the next sensory milestone in progress.</p>
 
       <div class="studio-grid">
-        <div class="studio-card">
-          <span class="studio-tag studio-tag--gpu">Ambitious Research &middot; Senses &amp; Libraries</span>
-          <h3>1. Five Senses Built on Libraries First</h3>
-          <p>Pair proven deterministic libraries (<code>OpenCV</code>/layout geometry, signal DSP, compilers, <code>x-cruncher</code>, <code>Lean 4</code>, conformal statistics) with thin purpose-trained sensory encoders &mdash; multilingual ear &amp; voice adapters (<code>IndicConformer</code> + <code>Freeze-Omni</code>) and document/scene vision (<code>PaddleOCR-VL</code>) &mdash; so neurons never guess what a library already computes.</p>
+        <div class="studio-card" style="border-left:4px solid var(--accent)">
+          <span class="studio-tag studio-tag--ready">Running Today &middot; v6.0 Open Source</span>
+          <h3>4-Part Harness, <code>0B</code> Libraries &amp; <code>HG</code> Mesh</h3>
+          <p>Self-hostable today from <a href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system"><code>clover-ai-system/</code></a>: <code>AGENTS.md</code> human steering, <code>0B</code> exact math/forecasting/rule libraries, <code>&lt;task_id&gt;.md</code> private Git memory, SQLite todo + telemetry, and our text/specialist <a href="../hg-format/#universal-hg-engine"><code>HG</code> models</a> across <code>RTX 3090</code>, <code>RTX 4090</code>, and datacenter GPUs (<em>Kimi 2.8T pure <code>HG</code> staged, pending <code>8&times; B200</code> / <code>MI300X</code> servers</em>).</p>
         </div>
 
-        <div class="studio-card">
-          <span class="studio-tag studio-tag--gpu">Ambitious Research &middot; Foveated JEPA &amp; One Brain</span>
-          <h3>2. Foveated Attention &amp; One Compact Coordinator</h3>
-          <p>Even though human eyes face an entire room, we focus sharply on only a few details that matter. Using 3-signal foveated <code>JEPA</code> surprise cropping, Dual-Channel <code>Tool-NCM</code> (separating conceptual intent from exact symbol tapes), and gradual self-improving Clover cycles (<code>Cycles 1 &rarr; 1,000,000+</code>), we aim to train a compact <strong>Clover-Seed</strong> coordinator brain from scratch.</p>
+        <div class="studio-card" style="border-left:4px solid #d4921c;background:#fffdf7">
+          <span class="studio-tag studio-tag--gpu">Next Milestone &middot; Five Senses + One Brain</span>
+          <h3>Thin Sensory Converters &amp; Foveated <code>Clover-Seed</code></h3>
+          <p>Current pure-C <code>HG</code> engines run text and structured tools; our active research mounts co-trained vision (<code>PaddleOCR-VL</code> / 3D-RoPE), multilingual ear (<code>IndicConformer</code>), and voice codecs onto one compact coordinator brain with foveated <code>JEPA</code> attention &mdash; tracked openly in <a href="https://github.com/santhoshsathish94/clover-framework/blob/main/docs/runtime-context/one-brain-five-senses-research-context.md"><code>one-brain-five-senses-research-context.md</code> &rarr;</a></p>
         </div>
       </div>
 
-      <p style="margin-top:1.4rem">This research is openly recorded as a long-horizon, step-by-step plan in <a href="https://github.com/santhoshsathish94/clover-framework/blob/main/docs/runtime-context/one-brain-five-senses-research-context.md"><code>one-brain-five-senses-research-context.md</code></a> &mdash; clearly separated from what ships and runs today in <code>v6.0.0</code>, and verified one Clover cycle at a time (<a href="../hg-format/#verify-yourself">reproduce today&rsquo;s 5-myth proofs yourself &rarr;</a>).</p>
+      <div class="actions" style="margin-top:1.5rem">
+        <a class="btn btn--primary" href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system">Explore clover-ai-system on GitHub &rarr;</a>
+        <a class="btn" href="../hg-format/">See HG Engine Benchmarks &rarr;</a>
+        <a class="btn btn--plain" href="https://github.com/santhoshsathish94/clover-framework/tree/main/benchmarks">Raw Benchmark Ledgers &rarr;</a>
+      </div>
 
       <svg class="clover clover--close" viewBox="0 0 100 100" role="img" aria-label="The five-leaf Clover mark.">
         <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
@@ -605,7 +470,7 @@
 <footer class="site-foot">
   <div class="wrap">
     <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
-    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">HG Engine</a> &middot; <a href="../ai-system/">Studio</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">HG Engine</a> &middot; <a href="../ai-system/">AI System</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
   </div>
 </footer>
 
