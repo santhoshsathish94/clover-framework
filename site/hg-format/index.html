@@ -504,9 +504,9 @@
       <div class="wrap" id="vram-waste-proof">
         <span id="myth-4-vram"></span>
         <h2>3. Server &mdash; &ldquo;AI servers need larger CPUs, RAM, disk, and network.&rdquo;</h2>
-        <p><strong>No &mdash; all of them sit mostly idle once the GPU is loaded with weights.</strong></p>
-        <p>Before a concert, a pianist reads the sheet music into memory. Once the concert begins, the filing cabinet, the desk, and the delivery van outside do nothing at all.</p>
-        <p><strong>Model weights never change while answering you.</strong> Once they sit inside GPU VRAM, the disk goes silent, host RAM sits empty, and between two smaller servers Clover sends only a <code>4-Byte</code> token ID (<code>tsock://</code>) &mdash; never weights.</p>
+        <p><strong>No &mdash; once GPU memory holds the weights, host CPUs, RAM, and disks sit wasted; decentralized GPU nodes talking to one central hub beat one giant server.</strong></p>
+        <p>One giant mega-factory packed with idle offices, empty storage halls, and unused loading docks wastes resources while producing less output than lean, decentralized factories coordinated by a single central hub.</p>
+        <p><strong>GPU nodes are needed only for GPU compute and memory &mdash; everything else on the box sits idle once weights load.</strong> Give decentralized GPU nodes a fast binary token link (<code>tsock://</code>, <code>4 Bytes/token</code>) back to one lightweight central server, and you get higher output with zero wasted host hardware.</p>
 
         <div class="vs-grid">
           <div class="vs-old">
