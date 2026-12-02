@@ -592,10 +592,16 @@
       variable_backdrop_element.setAttribute('aria-hidden', 'true');
       variable_navigation_bar.parentNode.insertBefore(variable_backdrop_element, variable_navigation_bar);
 
+      var variable_brand_svg_element = document.querySelector('.site-head .brand-icon svg');
+      var variable_brand_svg_markup = variable_brand_svg_element
+        ? variable_brand_svg_element.outerHTML
+        : '';
       var variable_drawer_header = document.createElement('div');
       variable_drawer_header.className = 'nav-drawer-head';
       variable_drawer_header.innerHTML =
-        '<span class="nav-drawer-title">Clover <span>Framework</span></span>' +
+        '<span class="nav-drawer-title">' +
+        variable_brand_svg_markup +
+        'Clover <span>Framework</span></span>' +
         '<button type="button" class="nav-drawer-close" aria-label="Close navigation menu">&times;</button>';
       variable_navigation_bar.insertBefore(variable_drawer_header, variable_navigation_bar.firstChild);
       var variable_drawer_close_button = variable_drawer_header.querySelector('.nav-drawer-close');
