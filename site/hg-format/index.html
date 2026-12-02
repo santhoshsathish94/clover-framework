@@ -468,7 +468,7 @@
       <div class="wrap">
         <span id="myth-1-wire"></span>
         <h2>1. Compute &mdash; &ldquo;AI needs larger compute.&rdquo;</h2>
-        <p><strong>No &mdash; compute was never the bottleneck; memory speed is.</strong></p>
+        <p><strong>Compute was never the bottleneck; memory speed is.</strong></p>
         <p>Imagine building a hyper-fast factory production line, while small trucks inside the warehouse haul cargo from the racks one load at a time. The hyper-fast production line spends almost the entire shift idling, waiting for the next truckload to arrive.</p>
         <p><strong>AI has the exact same issue.</strong> Model weights are the cargo and memory wires are the trucks &mdash; <code>RAM</code> is slower, and <code>VRAM</code> is faster for now. Clover&rsquo;s <code>HG</code> format shrinks <code>BF16</code> weights fourfold, sending four times more weights across the exact same memory lanes.</p>
 
@@ -491,7 +491,7 @@
       <div class="wrap">
         <span id="myth-2-gpu"></span><span id="myth-2-capacity"></span><span id="myth-3-machines"></span>
         <h2>2. Memory &mdash; &ldquo;AI needs larger memory.&rdquo;</h2>
-        <p><strong>No &mdash; having the fastest, largest memory doesn&rsquo;t help; having more smaller memories helps.</strong></p>
+        <p><strong>Having the fastest, largest memory doesn&rsquo;t help; having more smaller memories helps.</strong></p>
         <p>Once your cargo already fits in the truck, buying the biggest, fastest single truck still carries only one load down one lane at a time.</p>
         <p><strong>A fleet of smaller, slower trucks driving down their own lanes at the same time moves far more cargo than one giant truck ever can.</strong> Expanding server RAM <code>2 &rarr; 128 GB</code> added <code>+0.0 tok/s</code> (while 4 small 32 GB nodes beat one 128 GB box <code>4.1&times;</code>), and eight smaller 24 GB GPUs move far more tokens per second than larger enterprise memory at lower cost.</p>
 
@@ -514,9 +514,9 @@
       <div class="wrap" id="vram-waste-proof">
         <span id="myth-4-vram"></span>
         <h2>3. Server &mdash; &ldquo;AI needs larger servers.&rdquo;</h2>
-        <p><strong>No &mdash; once GPU memory holds the weights, host CPUs, RAM, and disks sit wasted; decentralized GPU nodes talking to one central hub beat one giant server.</strong></p>
-        <p>One giant mega-factory packed with idle offices, empty storage halls, and unused loading docks wastes resources while producing less output than lean, decentralized factories coordinated by a single central hub.</p>
-        <p><strong>GPU nodes are needed only for GPU compute and memory &mdash; everything else on the box sits idle once weights load.</strong> Give decentralized GPU nodes a fast binary token link (<code>tsock://</code>, <code>4 Bytes/token</code>) back to one lightweight central server, and you get higher output with zero wasted host hardware.</p>
+        <p><strong>Decentralized GPU nodes on a network talking to one central hub beat giant servers.</strong></p>
+        <p>One giant mega-factory packed with idle offices, empty storage halls, and unused loading docks wastes resources while producing less output than lean, decentralized factories with only the required components coordinated by a single central hub.</p>
+        <p><strong>GPU nodes are needed only for compute &mdash; everything else on the box sits idle once weights load: the CPU, the RAM, the disk, and most of the network bandwidth.</strong> Give decentralized GPU nodes a fast binary token link (<code>tsock://</code>, <code>4 Bytes/token</code>) back to one lightweight central server, and you get higher output with zero wasted host hardware.</p>
 
         <div class="vs-grid">
           <div class="vs-old">
@@ -537,9 +537,9 @@
       <div class="wrap">
         <span id="myth-5-specialists"></span>
         <h2>4. Models &mdash; &ldquo;AI needs larger models.&rdquo;</h2>
-        <p><strong>No &mdash; smaller specialized models and deterministic libraries outperform larger ones on specific expertise.</strong></p>
-        <p>Put the world&rsquo;s best mathematician, best chef, and best Formula 1 driver in one room, and ask them to trade jobs. Even brilliant minds master what they actually practiced &mdash; and never guess arithmetic in their head when a calculator sits on the desk.</p>
-        <p><strong>A language model predicts likely words; it is not a formal proof compiler, a protein folder, or an exact calculator.</strong> Focused specialists on a single 24 GB GPU and deterministic <code>0B</code> libraries beat giant monoliths on accuracy at a fraction of the cost.</p>
+        <p><strong>Smaller specialized models and deterministic libraries outperform larger ones on specific expertise.</strong></p>
+        <p>What happens if the world&rsquo;s best mathematician, best mechanic, and best Formula 1 driver trade jobs? Even brilliant minds master what they actually practiced &mdash; and never guess things that are already established facts.</p>
+        <p><strong>A language model predicts likely words; it is not a formal proof compiler, a protein folder, or an exact calculator.</strong> Focused specialists on a single 24 GB GPU and deterministic math libraries beat giant monoliths on accuracy at a fraction of the cost.</p>
 
         <div class="vs-grid">
           <div class="vs-old">
@@ -560,7 +560,7 @@
       <div class="wrap">
         <span id="myth-5-agents"></span><span id="myth-6-driver"></span>
         <h2>5. Humans &mdash; &ldquo;AI needs no human.&rdquo;</h2>
-        <p><strong>No &mdash; humans are responsible for both the goals and the direction that make AI reach real outcomes.</strong></p>
+        <p><strong>Humans are responsible for both the goals and the direction that make AI reach real outcomes.</strong></p>
         <p>Without human goals and domain-expertise direction, AI simply loops, guesses unstated rules, and wastes tokens without reaching any real outcome.</p>
         <p><strong>Think of AI like a car.</strong> Autopilot can cover highway miles fast, <strong>but a car never wakes up with a destination</strong> &mdash; a human sets the goal, steers with domain expertise when the road goes off-map, and remains accountable for the outcome.</p>
 
