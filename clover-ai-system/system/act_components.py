@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ast
 import fractions
+from fractions import Fraction
 import math
 import operator
 import time
@@ -100,10 +101,142 @@ def bbp_pi_hex_digits(position: int, count: int = 8) -> str:
     return "".join(out)
 
 
+def eval_math_expr_0b(expression: str) -> dict[str, Any]:
+    """Safe `0B` AST formula & multi-step exact rational/integer expression evaluator (`ast` whitelist).
+
+    Supports `;`-separated variable scripts (e.g. `sold = 16 - 3 - 4; sold * 2`), `+ - * / // % **`,
+    and exact combinatorics/number-theory helpers (`comb`, `perm`, `factorial`, `gcd`, `lcm`, `isqrt`,
+    `sqrt`, `abs`, `min`, `max`, `sum`, `round`, `Fraction`). Zero `eval()`, zero attributes/imports.
+    """
+    t0 = time.perf_counter()
+    if len(expression) > 4096:
+        raise ValueError("Expression exceeds 4096 chars")
+
+    env: dict[str, Fraction | int | float] = {}
+    steps_out: dict[str, str] = {}
+
+    safe_funcs: dict[str, Any] = {
+        "abs": abs,
+        "min": min,
+        "max": max,
+        "sum": sum,
+        "round": round,
+        "gcd": lambda *xs: math.gcd(*(int(x) for x in xs)),
+        "lcm": lambda *xs: math.lcm(*(int(x) for x in xs)),
+        "comb": lambda n, k: math.comb(int(n), int(k)),
+        "perm": lambda n, k=None: math.perm(int(n), None if k is None else int(k)),
+        "factorial": lambda n: math.factorial(int(n)) if 0 <= int(n) <= 5000 else (_ for _ in ()).throw(ValueError("factorial out of bounds")),
+        "isqrt": lambda n: math.isqrt(int(n)),
+        "sqrt": lambda x: math.sqrt(float(x)),
+        "Fraction": lambda a, b=1: Fraction(a, b),
+    }
+
+    def _eval_node(node: ast.AST, depth: int = 0) -> Any:
+        if depth > 48:
+            raise ValueError("Expression AST depth exceeded")
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            if isinstance(node.value, float):
+                return Fraction(str(node.value))
+            return int(node.value)
+        if isinstance(node, ast.Name):
+            if node.id in env:
+                return env[node.id]
+            if node.id == "pi":
+                return math.pi
+            raise ValueError(f"Unknown variable: {node.id!r}")
+        if isinstance(node, ast.UnaryOp):
+            v = _eval_node(node.operand, depth + 1)
+            if isinstance(node.op, ast.UAdd):
+                return +v
+            if isinstance(node.op, ast.USub):
+                return -v
+            raise ValueError("Unsupported unary op")
+        if isinstance(node, ast.BinOp):
+            left = _eval_node(node.left, depth + 1)
+            right = _eval_node(node.right, depth + 1)
+            if isinstance(node.op, ast.Add):
+                return left + right
+            if isinstance(node.op, ast.Sub):
+                return left - right
+            if isinstance(node.op, ast.Mult):
+                return left * right
+            if isinstance(node.op, ast.Div):
+                if isinstance(left, (int, Fraction)) and isinstance(right, (int, Fraction)):
+                    f = Fraction(left) / Fraction(right)
+                    return int(f.numerator) if f.denominator == 1 else f
+                return left / right
+            if isinstance(node.op, ast.FloorDiv):
+                return int(Fraction(left) // Fraction(right)) if isinstance(left, (int, Fraction)) and isinstance(right, (int, Fraction)) else int(left // right)
+            if isinstance(node.op, ast.Mod):
+                return left % right
+            if isinstance(node.op, ast.Pow):
+                if abs(float(right)) > 10000:
+                    raise ValueError("Exponent exceeds safe limit (10000)")
+                res_p = left ** right
+                if isinstance(res_p, Fraction) and res_p.denominator == 1:
+                    return int(res_p.numerator)
+                return res_p
+            raise ValueError("Unsupported binary op")
+        if isinstance(node, (ast.List, ast.Tuple)):
+            return [_eval_node(elt, depth + 1) for elt in node.elts[:256]]
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
+            fn = safe_funcs.get(node.func.id)
+            if fn is None:
+                raise ValueError(f"Disallowed function: {node.func.id!r}")
+            eval_args = [_eval_node(a, depth + 1) for a in node.args]
+            return fn(*eval_args)
+        raise ValueError(f"Unsupported expression syntax: {type(node).__name__}")
+
+    def _fmt_val(v: Any) -> str:
+        if isinstance(v, Fraction):
+            return str(v.numerator) if v.denominator == 1 else f"{v.numerator}/{v.denominator}"
+        if isinstance(v, int):
+            return bigint_to_str_safe(v)
+        if isinstance(v, float):
+            return f"{v:.10g}"
+        return str(v)
+
+    tree = ast.parse(expression.strip(), mode="exec")
+    if len(tree.body) > 32 or not tree.body:
+        raise ValueError("1 to 32 statements allowed in expr")
+
+    last_val: Any = 0
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            var_name = stmt.targets[0].id
+            val = _eval_node(stmt.value)
+            env[var_name] = val
+            steps_out[var_name] = _fmt_val(val)
+            last_val = val
+        elif isinstance(stmt, ast.Expr):
+            last_val = _eval_node(stmt.value)
+        else:
+            raise ValueError("Only variable assignments and arithmetic expressions are allowed")
+
+    res_str = _fmt_val(last_val)
+    approx_f = float(last_val) if isinstance(last_val, (int, float, Fraction)) and abs(float(last_val)) < 1e300 else None
+    if isinstance(last_val, Fraction) and last_val.denominator != 1 and approx_f is not None:
+        dec_clean = f"{approx_f:.6f}".rstrip("0").rstrip(".")
+    else:
+        dec_clean = res_str
+    return {
+        "op": "expr",
+        "result": dec_clean,
+        "exact_rational": res_str,
+        "approx_float": approx_f,
+        "steps": steps_out,
+        "num_digits": len(dec_clean.lstrip("-").replace(".", "").replace("/", "")),
+        "wall_ms": round((time.perf_counter() - t0) * 1000, 3),
+    }
+
+
 def exact_bigint_math_0b(args: dict[str, Any]) -> dict[str, Any]:
-    """Deterministic `0B` exact integer & BBP pi engine."""
+    """Deterministic `0B` exact integer, rational formula (`expr`), & BBP pi engine."""
     t0 = time.perf_counter()
     op = str(args["op"]).lower().strip()
+
+    if op == "expr":
+        return eval_math_expr_0b(str(args["a"]))
 
     if op == "bbp_pi_hex":
         pos = int(args["a"])
@@ -643,17 +776,17 @@ def build_act_tool_specs() -> list[ToolSpec]:
     return [
         ToolSpec(
             name="exact_bigint_math_0b",
-            description="Compute exact arbitrary-precision integer add, sub, mul, div, mod, pow, modpow, factorial, gcd, lcm, and BBP hexadecimal digits of pi. Pass exact numbers or ⟦lit:...⟧ handles directly as string arguments a and b.",
+            description="Compute exact multi-step formulas (`op='expr'` with semicolon steps, fractions, comb, perm, gcd, lcm, sqrt) or arbitrary-precision integer add, sub, mul, div, mod, pow, modpow, factorial, gcd, lcm, and BBP hexadecimal digits of pi. Pass exact numbers, expressions, or ⟦lit:...⟧ handles in argument a.",
             input_schema={
                 "required": ["op", "a"],
                 "properties": {
-                    "op": {"type": "string", "enum": ["add", "sub", "mul", "div", "mod", "pow", "modpow", "fact", "gcd", "lcm", "bbp_pi_hex"]},
+                    "op": {"type": "string", "enum": ["expr", "add", "sub", "mul", "div", "mod", "pow", "modpow", "fact", "gcd", "lcm", "bbp_pi_hex"]},
                     "a": {"type": "string"},
                     "b": {"type": "string"},
                     "m": {"type": "string"},
                 },
             },
-            tags=("math", "bigint", "integer", "multiply", "power", "factorial", "pi", "exact"),
+            tags=("math", "bigint", "integer", "multiply", "divide", "subtract", "formula", "expression", "power", "factorial", "pi", "exact"),
             is_0b_component=True,
             handler=exact_bigint_math_0b,
         ),

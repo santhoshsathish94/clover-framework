@@ -4,11 +4,20 @@ from .act_components import (
     bigint_to_str_safe,
     build_act_tool_specs,
     conformal_forecast_0b,
+    eval_math_expr_0b,
     exact_bigint_math_0b,
     inspect_code_ast_0b,
     solve_exact_rational_linear_system_0b,
     solve_finite_csp_0b,
     str_to_bigint_safe,
+)
+from .agent_workspace import (
+    AgentSandboxRunner,
+    ScopedCustomToolManager,
+    WorkspaceVerificationGuard,
+    build_workspace_tool_specs,
+    web_fetch_live,
+    web_search_live,
 )
 from .canary_ratchet import CanaryCheck, SealedCanaryRatchet, SystemMetricsLedger, TaskRunMetric
 from .coordinator_brain import (
@@ -19,6 +28,8 @@ from .coordinator_brain import (
     BrainToolCall,
     CloverCoordinatorBrain,
     HGBrainModelSpec,
+    classify_turn_intent_0b,
+    derive_feature_slug_0b,
     make_http_hg_brain_callable,
     select_hg_brain_profile_0b,
 )
@@ -50,6 +61,13 @@ from .host_provisioner import (
     list_local_ssh_keys,
     parse_ssh_target_0b,
     plan_optimal_topology_0b,
+    select_trusted_endpoints_0b,
+)
+from .multi_agent_constellation import (
+    MultiAgentConstellation,
+    SubagentTodoPlanItem,
+    TodoMetaSidecar,
+    decide_constellation_topology_0b,
 )
 from .live_converters import (
     load_live_kokoro_voice_converter,

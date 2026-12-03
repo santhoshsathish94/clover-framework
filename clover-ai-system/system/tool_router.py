@@ -122,6 +122,7 @@ class ToolSpec:
     is_0b_component: bool = True
     risk_tier: str = "read_only"
     grounds_factual_claims: bool = True
+    executes_commands: bool | None = None
     handler: Callable[[dict[str, Any]], Any] | None = None
 
     def __post_init__(self) -> None:
@@ -280,24 +281,47 @@ class TopKToolRouter:
                 "error": f"Tool {tool_name!r} has risk_tier='destructive' and requires explicit human approval",
             }
 
-        is_cmd_like = spec.risk_tier != "read_only" or any(
-            kw in tool_name.lower()
-            for kw in ("shell", "bash", "powershell", "cmd", "exec", "sql", "delete", "remove", "deploy")
-        )
-        for str_candidate in _iter_boundary_candidates(args, include_joined_all=is_cmd_like):
-            gate = evaluate_boundary_gate(
-                str_candidate,
-                human_approved=human_approved,
-                is_command_execution=is_cmd_like,
+        if spec.executes_commands is False:
+            # Pure file-content / todo-text write tools (already path-guarded by WorkspaceVerificationGuard):
+            # check only path/identifier fields, NOT HTML/CSS/JS/Python file body text!
+            meta_only_args = {
+                k: v for k, v in args.items() if k not in ("content", "old_str", "new_str", "description")
+            }
+            for str_candidate in _iter_boundary_candidates(meta_only_args, include_joined_all=False):
+                gate = evaluate_boundary_gate(
+                    str_candidate, human_approved=human_approved, is_command_execution=False
+                )
+                if not gate["allowed"]:
+                    return {
+                        "ok": False,
+                        "decision": "STOP_AND_ASK",
+                        "error_kind": "boundary_gate",
+                        "triggers": gate["triggers"],
+                        "error": gate["reason"],
+                    }
+        else:
+            is_cmd_like = (
+                bool(spec.executes_commands)
+                or spec.risk_tier != "read_only"
+                or any(
+                    kw in tool_name.lower()
+                    for kw in ("shell", "bash", "powershell", "cmd", "exec", "sql", "delete", "remove", "deploy")
+                )
             )
-            if not gate["allowed"]:
-                return {
-                    "ok": False,
-                    "decision": "STOP_AND_ASK",
-                    "error_kind": "boundary_gate",
-                    "triggers": gate["triggers"],
-                    "error": gate["reason"],
-                }
+            for str_candidate in _iter_boundary_candidates(args, include_joined_all=is_cmd_like):
+                gate = evaluate_boundary_gate(
+                    str_candidate,
+                    human_approved=human_approved,
+                    is_command_execution=is_cmd_like,
+                )
+                if not gate["allowed"]:
+                    return {
+                        "ok": False,
+                        "decision": "STOP_AND_ASK",
+                        "error_kind": "boundary_gate",
+                        "triggers": gate["triggers"],
+                        "error": gate["reason"],
+                    }
 
         # 3. Full recursive 0B JSON Schema check
         schema_err = validate_json_schema_0b(args, spec.input_schema)

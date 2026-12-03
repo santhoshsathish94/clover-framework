@@ -39,6 +39,15 @@ class TestPiece2ActComponents(unittest.TestCase):
         r_pi = exact_bigint_math_0b({"op": "bbp_pi_hex", "a": "0", "b": "12"})
         self.assertEqual(r_pi["hex_digits"], "243F6A8885A3")
 
+        # 4. Multi-step safe AST expression (`op="expr"`) + security rejection of imports/attributes
+        r_expr = exact_bigint_math_0b({"op": "expr", "a": "sold = 16 - 3 - 4; ways = comb(10, 3); sold * 2 + ways"})
+        self.assertEqual(r_expr["result"], "138")
+        self.assertEqual(r_expr["steps"]["sold"], "9")
+        with self.assertRaises(ValueError):
+            exact_bigint_math_0b({"op": "expr", "a": "__import__('os')"})
+        with self.assertRaises(ValueError):
+            exact_bigint_math_0b({"op": "expr", "a": "(1).__class__"})
+
     def test_exact_rational_linear_solver_ill_conditioned_hilbert(self) -> None:
         # 4x4 Hilbert matrix (notoriously ill-conditioned in float; exact over Q!)
         hilbert = [[f"1/{i + j + 1}" for j in range(4)] for i in range(4)]

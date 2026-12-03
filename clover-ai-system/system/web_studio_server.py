@@ -18,27 +18,38 @@ from collections import deque
 from dataclasses import dataclass, field
 import argparse
 import base64
+import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 import math
+import os
 from pathlib import Path
 import re
 import secrets
+import tempfile
 import threading
 import time
 from typing import Any, Callable
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
+import urllib.request
 
 import numpy as np
 from PIL import Image, ImageOps
 
+from .agent_workspace import (
+    AgentSandboxRunner,
+    ScopedCustomToolManager,
+    build_workspace_tool_specs,
+)
 from .canary_ratchet import SystemMetricsLedger
 from .coordinator_brain import (
     BrainStepRequest,
     BrainStepResponse,
     BrainToolCall,
     CloverCoordinatorBrain,
+    classify_turn_intent_0b,
+    derive_feature_slug_0b,
     make_http_hg_brain_callable,
 )
 from .host_provisioner import (
@@ -46,8 +57,13 @@ from .host_provisioner import (
     get_minimum_and_scaling_requirements_0b,
     list_local_ssh_keys,
 )
+from .multi_agent_constellation import MultiAgentConstellation
 from .openui_engine import auto_emit_openui_surfaces_0b
-from .sense_hear_speak import extract_neutral_prosody_telemetry_0b, read_wav_pcm_0b
+from .sense_hear_speak import (
+    extract_neutral_prosody_telemetry_0b,
+    normalize_tts_text_0b,
+    read_wav_pcm_0b,
+)
 from .sense_see import (
     detect_visual_regions_0b,
     extract_pdf_with_mojibake_gate_0b,
@@ -59,6 +75,10 @@ MAX_RING_EVENTS = 2000
 MAX_MEDIA_PER_CONV = 24
 MAX_CONVERSATIONS = 32
 UI_HTML_PATH = Path(__file__).resolve().parent / "web_studio_ui.html"
+ROBO_CLOVER_LOCAL_PNG = Path(__file__).resolve().parent / "robo_clover.png"
+ROBO_CLOVER_MASTER_PNG = (
+    Path(__file__).resolve().parents[2] / "assets" / "robo-icon" / "robo-clover" / "robo-clover-master.png"
+)
 
 
 _HANDLE_OR_INT_TOKEN = r"(?:⟦lit:[a-z]+:[a-z]+⟧|-?\d+)"
@@ -393,24 +413,101 @@ class JobRegistry:
         return True
 
 
-class CloverStudioRuntime:
-    """Thread-safe runtime managing `SSHHostManager`, `CloverCoordinatorBrain`, `JobRegistry`, and `ConversationThread`s."""
+def _read_secret_file(env_var: str) -> str:
+    fpath = (os.environ.get(env_var) or "").strip()
+    if fpath and os.path.isfile(fpath):
+        try:
+            return Path(fpath).read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+    return ""
 
-    def __init__(self, *, ssh_dir: Path | None = None, context_dir: Path | None = None) -> None:
+
+RELAY_ALLOWED_GET_PATHS = frozenset({"/api/health", "/api/conversations", "/api/workspace"})
+RELAY_ALLOWED_POST_PATHS = frozenset(
+    {
+        "/api/events",
+        "/api/jobs/start",
+        "/api/jobs/cancel",
+        "/api/conversations/new",
+        "/api/conversations/select",
+        "/api/conversations/clear",
+        "/api/solve",
+        "/api/solve/resume",
+        "/api/sense/see",
+        "/api/sense/hear",
+        "/api/sense/speak",
+    }
+)
+
+
+class CloverStudioRuntime:
+    """Thread-safe runtime supporting Host-Native Multi-Agent execution (`--host-native`), Pure SSH Relay, and Local 0B Mode."""
+
+    def __init__(
+        self,
+        *,
+        ssh_dir: Path | None = None,
+        context_dir: Path | None = None,
+        workspace_root: Path | None = None,
+        state_root: Path | None = None,
+        host_native: bool = False,
+        relay_upstream_url: str = "",
+        relay_daemon_token: str = "",
+        relay_human_token: str = "",
+    ) -> None:
         self.csrf_token: str = secrets.token_hex(16)
         self.csp_nonce: str = secrets.token_hex(16)
+        self.host_native: bool = bool(host_native or os.environ.get("CLOVER_HOST_NATIVE") == "1")
+        self.daemon_token: str = _read_secret_file("CLOVER_DAEMON_SECRET_FILE") or secrets.token_hex(24)
+        self.human_token: str = _read_secret_file("CLOVER_HUMAN_SECRET_FILE") or secrets.token_hex(24)
+
+        self._relay_lock = threading.Lock()
+        self._relay_upstream_url: str = relay_upstream_url.rstrip("/")
+        self._relay_daemon_token: str = relay_daemon_token
+        self._relay_human_token: str = relay_human_token
+
+        base_tmp = Path(tempfile.gettempdir()) / "clover_studio_default"
+        self.workspace_root: Path = (
+            Path(workspace_root).resolve()
+            if workspace_root is not None
+            else Path(os.environ.get("CLOVER_WORKSPACE_ROOT") or (base_tmp / "workspaces")).resolve()
+        )
+        self.state_root: Path = (
+            Path(state_root).resolve()
+            if state_root is not None
+            else (
+                Path(context_dir).resolve()
+                if context_dir is not None
+                else Path(os.environ.get("CLOVER_STATE_ROOT") or (base_tmp / "state")).resolve()
+            )
+        )
+        self.workspace_root.mkdir(parents=True, exist_ok=True)
+        self.state_root.mkdir(parents=True, exist_ok=True)
+
         self._brain_fn_lock = threading.Lock()
         self._active_brain_fn: Callable[[BrainStepRequest], BrainStepResponse] = _local_0b_fallback_brain
+        self._worker_brain_fns: list[Callable[[BrainStepRequest], BrainStepResponse]] = []
+        self._secondary_brain_fn: Callable[[BrainStepRequest], BrainStepResponse] | None = None
+        self._rr_counter: int = 0
         self._active_model_supports_vision: bool = False
+        self._local_sense_port: int = int(os.environ.get("CLOVER_LOCAL_SENSE_PORT") or "0")
+        self._local_sense_key: str = _read_secret_file("CLOVER_SENSE_KEY_FILE")
+
         self.ssh_mgr = SSHHostManager(ssh_dir=ssh_dir)
+        self.secondary_ssh_mgr = SSHHostManager(ssh_dir=ssh_dir)
         self.metrics = SystemMetricsLedger()
         self.jobs = JobRegistry()
         self.brain = CloverCoordinatorBrain(
             brain_fn=self._dispatch_brain_fn,
             metrics=self.metrics,
-            max_cycles=3,
-            context_dir=context_dir,
+            max_cycles=6,
+            context_dir=self.state_root,
         )
+        self.custom_tools = ScopedCustomToolManager(
+            reserved_tool_names=set(self.brain.router.registered_names)
+        )
+        self._sandboxes: dict[str, AgentSandboxRunner] = {}
 
         self._conv_lock = threading.Lock()
         default_conv = ConversationThread(conversation_id=f"conv_{secrets.token_hex(6)}")
@@ -418,17 +515,228 @@ class CloverStudioRuntime:
         self._active_conv_id: str = default_conv.conversation_id
         self._staging_media: dict[str, AttachmentRecord] = {}
         self._pause_to_conv: dict[str, str] = {}
+        self._paused_brains: dict[
+            str, tuple[CloverCoordinatorBrain, Callable[[dict[str, Any]], None] | None]
+        ] = {}
+
+        if self.host_native:
+            self._init_host_native_constellation()
+
+    def _init_host_native_constellation(self) -> None:
+        """Wire local Host `:8790` Gateway + per-GPU workers (`:8791..8793`) + `:8794` Sense Daemon directly!"""
+        gw_port = int(os.environ.get("CLOVER_LOCAL_GATEWAY_PORT") or "8790")
+        wk_raw = (os.environ.get("CLOVER_LOCAL_WORKER_PORTS") or "").strip()
+        wk_ports = [int(x) for x in wk_raw.split(",") if x.strip().isdigit()]
+        model_id = (os.environ.get("CLOVER_SELECTED_MODEL") or "clover-35b-a3b").strip()
+        gw_key = _read_secret_file("CLOVER_GATEWAY_KEY_FILE")
+        m_low = model_id.lower()
+        supports_vis = any(tag in m_low for tag in ("27b", "vl", "omni", "vision"))
+        enable_openui = any(tag in m_low for tag in ("27b", "35b", "32b", "120b"))
+
+        gw_fn = make_http_hg_brain_callable(
+            f"http://127.0.0.1:{gw_port}/v1/chat/completions",
+            model_id=model_id,
+            api_key=gw_key,
+            timeout_sec=300.0,
+            supports_vision=supports_vis,
+            enable_openui_hint=enable_openui,
+        )
+        worker_fns: list[Callable[[BrainStepRequest], BrainStepResponse]] = []
+        for idx, wp in enumerate(wk_ports):
+            worker_fns.append(
+                make_http_hg_brain_callable(
+                    f"http://127.0.0.1:{wp}/v1/chat/completions",
+                    model_id=model_id,
+                    api_key=gw_key,
+                    timeout_sec=300.0,
+                    supports_vision=supports_vis,
+                    enable_openui_hint=enable_openui,
+                    pinned_gpu_worker=idx,
+                )
+            )
+        with self._brain_fn_lock:
+            self._active_brain_fn = gw_fn
+            self._worker_brain_fns = worker_fns
+            self._active_model_supports_vision = supports_vis
+
+    @property
+    def active_relay_config(self) -> tuple[str, str, str] | None:
+        """Return `(upstream_url, daemon_token, human_token)` when Pure Host Relay Mode is active."""
+        with self._relay_lock:
+            if self._relay_upstream_url:
+                return (self._relay_upstream_url, self._relay_daemon_token, self._relay_human_token)
+        if self.ssh_mgr.check_tunnel_health() and self.ssh_mgr.local_studio_port > 0:
+            return (
+                f"http://127.0.0.1:{self.ssh_mgr.local_studio_port}",
+                self.ssh_mgr.remote_daemon_token,
+                self.ssh_mgr.remote_human_token,
+            )
+        return None
+
+    def get_project_sandbox(self, project_id: str = "project") -> AgentSandboxRunner:
+        """Shared project workspace on the Host (features are isolated under `features/<feature_slug>/`, NOT per-conversation silos!)."""
+        safe_pid = re.sub(r"[^A-Za-z0-9_.-]+", "_", project_id).strip("._") or "project"
+        with self._conv_lock:
+            sb = self._sandboxes.get(safe_pid)
+            if sb is None:
+                sb = AgentSandboxRunner(
+                    self.workspace_root / safe_pid,
+                    state_root=self.state_root / safe_pid,
+                    secret_values_to_redact=(self.daemon_token, self.human_token, self._local_sense_key),
+                )
+                self._sandboxes[safe_pid] = sb
+            return sb
+
+    def get_conversation_sandbox(self, conv_id: str = "") -> AgentSandboxRunner:
+        return self.get_project_sandbox("project")
+
+    def list_feature_slugs(self) -> list[str]:
+        sb = self.get_project_sandbox("project")
+        feat_root = sb.state_root / "features"
+        if not feat_root.is_dir():
+            return []
+        return sorted(p.name for p in feat_root.iterdir() if p.is_dir())
+
+    def get_workspace_snapshot(self, conversation_id: str = "", *, feature: str = "") -> dict[str, Any]:
+        conv = self.get_or_create_conversation(conversation_id)
+        sb = self.get_project_sandbox("project")
+        features = self.list_feature_slugs()
+        active_feat = feature if (feature and feature in features) else (features[-1] if features else "")
+
+        ctx_md = ""
+        todo_md = ""
+        if active_feat:
+            f_dir = sb.state_root / "features" / active_feat
+            if (f_dir / "context.md").is_file():
+                ctx_md = (f_dir / "context.md").read_text(encoding="utf-8", errors="replace")
+            if (f_dir / "todo.md").is_file():
+                todo_md = (f_dir / "todo.md").read_text(encoding="utf-8", errors="replace")
+
+        files: list[dict[str, Any]] = []
+        for fp in sorted(sb.workspace_root.rglob("*")):
+            if fp.is_symlink() or not fp.is_file():
+                continue
+            rel = fp.relative_to(sb.workspace_root).as_posix()
+            if rel.split("/")[0] in (".venv", ".home", ".tmp", ".clover", "__pycache__", ".pytest_cache", ".git"):
+                continue
+            files.append({"path": rel, "size_bytes": fp.lstat().st_size})
+            if len(files) >= 150:
+                break
+
+        with self._brain_fn_lock:
+            n_workers = len(self._worker_brain_fns) or (1 if self._active_brain_fn is not _local_0b_fallback_brain else 0)
+        custom_specs = [
+            {"name": s.name, "description": s.description}
+            for s in self.custom_tools.get_scoped_specs(conv.conversation_id)
+        ]
+        return {
+            "ok": True,
+            "conversation_id": conv.conversation_id,
+            "workspace_root": str(sb.workspace_root),
+            "host_native": self.host_native,
+            "gpu_constellation_workers": n_workers,
+            "features": features,
+            "active_feature": active_feat,
+            "context_md": ctx_md,
+            "todo_md": todo_md,
+            "files": files,
+            "custom_tools": custom_specs,
+        }
 
     def _dispatch_brain_fn(self, req: BrainStepRequest) -> BrainStepResponse:
         tail = req.encoded_goal.split("User Request:")[-1].strip().lower()
         if any(tail.startswith(p) for p in ("/math ", "/forecast ", "/pi", "/ast ")):
             return _local_0b_fallback_brain(req)
         with self._brain_fn_lock:
-            fn = self._active_brain_fn
-        return fn(req)
+            primary_fn = self._active_brain_fn
+            sec_fn = self._secondary_brain_fn
+            self._rr_counter += 1
+            idx = self._rr_counter
+        if sec_fn is not None and primary_fn is not _local_0b_fallback_brain and self.secondary_ssh_mgr.check_tunnel_health():
+            chosen = primary_fn if (idx % 2 == 1) else sec_fn
+            resp = chosen(req)
+            return BrainStepResponse(
+                model_id=resp.model_id,
+                tool_calls=resp.tool_calls,
+                final_answer=resp.final_answer,
+                decode_tok_s=resp.decode_tok_s,
+                parallel_instances=2,
+                parse_errors=resp.parse_errors,
+            )
+        return primary_fn(req)
+
+    def _preferred_sense_mgr(self) -> SSHHostManager | None:
+        """Route See/Hear/Speak senses to Secondary GPU Host first for zero stream contention on Primary Brain!"""
+        if self.secondary_ssh_mgr.check_tunnel_health():
+            return self.secondary_ssh_mgr
+        if self.ssh_mgr.check_tunnel_health():
+            return self.ssh_mgr
+        return None
+
+    def _invoke_sense(self, sense_op: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        """Invoke warm local Host Sense Daemon (`:8794`) when Host-Native, else SSH sense tunnel."""
+        if self._local_sense_port > 0:
+            hdrs = {"Content-Type": "application/json"}
+            if self._local_sense_key:
+                hdrs["X-Clover-Sense-Key"] = self._local_sense_key
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{self._local_sense_port}/sense",
+                data=json.dumps({"op": sense_op, "payload": payload}).encode("utf-8"),
+                headers=hdrs,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                out = json.loads(resp.read().decode("utf-8"))
+                if out.get("ok"):
+                    return out
+        mgr = self._preferred_sense_mgr()
+        if mgr is not None:
+            return mgr.invoke_remote_sense(sense_op, payload)
+        return None
+
+    def get_combined_host_status(self) -> dict[str, Any]:
+        if self.host_native:
+            with self._brain_fn_lock:
+                n_w = len(self._worker_brain_fns) or 1
+            return {
+                "phase": "ready",
+                "step_index": 4,
+                "steps_total": 4,
+                "progress_pct": 100,
+                "connected": True,
+                "host_native": True,
+                "selected_brain_model": os.environ.get("CLOVER_SELECTED_MODEL", "clover-35b-a3b"),
+                "constellation_workers": n_w,
+                "message": f"Host-Native Clover Engine Active ({n_w} GPU Brain Worker(s))",
+                "hardware": {
+                    "hostname": os.uname().nodename if hasattr(os, "uname") else "clover-host",
+                    "cpu_cores": os.cpu_count() or 1,
+                },
+            }
+        prim = self.ssh_mgr.get_status_snapshot()
+        sec = self.secondary_ssh_mgr.get_status_snapshot()
+        prim["secondary_host"] = sec if sec.get("connected") or sec.get("phase") == "provisioning" else None
+        prim["federated_gpu_hosts"] = int(bool(prim.get("connected"))) + int(bool(sec.get("connected")))
+        prim["relay_mode_active"] = bool(self.active_relay_config is not None)
+        return prim
 
     def close(self) -> None:
+        with self._conv_lock:
+            pending_paused = list(self._paused_brains.values())
+            self._paused_brains.clear()
+        for p_brain, p_cleanup in pending_paused:
+            if p_cleanup is not None:
+                try:
+                    p_cleanup({"status": "CLOSED"})
+                except Exception:
+                    pass
+            try:
+                p_brain.close()
+            except Exception:
+                pass
         self.ssh_mgr.close()
+        self.secondary_ssh_mgr.close()
+        self.brain.close()
         self.metrics.close()
 
     # --- Conversation management ---
@@ -510,16 +818,73 @@ class CloverStudioRuntime:
             endpoint,
             model_id=model_id,
             api_key=api_key,
+            timeout_sec=300.0,
+            supports_vision=supports_vis,
+            enable_openui_hint=enable_openui,
+        )
+        worker_eps = list(snap.get("local_worker_endpoints") or [])
+        w_fns = [
+            make_http_hg_brain_callable(
+                wep,
+                model_id=model_id,
+                api_key=api_key,
+                timeout_sec=300.0,
+                supports_vision=supports_vis,
+                enable_openui_hint=enable_openui,
+                pinned_gpu_worker=idx,
+            )
+            for idx, wep in enumerate(worker_eps)
+        ]
+        with self._brain_fn_lock:
+            self._active_brain_fn = new_fn
+            self._worker_brain_fns = w_fns
+            self._active_model_supports_vision = supports_vis
+        telemetry = self.metrics.summary()
+        combined = self.get_combined_host_status()
+        self.jobs.publish({"type": "HOST_STATUS", "status": combined})
+        return {**res, "status": combined, "telemetry": telemetry}
+
+    def connect_secondary_ssh_host(
+        self,
+        raw_ssh: str,
+        *,
+        key_name: str = "",
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        with self._brain_fn_lock:
+            self._secondary_brain_fn = None
+
+        def _forward_ev(ev: dict[str, Any]) -> None:
+            if event_cb is not None:
+                event_cb(ev)
+            else:
+                self.jobs.publish(ev)
+
+        res = self.secondary_ssh_mgr.provision_and_connect_sync(
+            raw_ssh, key_name=key_name, event_cb=_forward_ev, cancel_event=cancel_event
+        )
+        snap = res["status"]
+        endpoint = str(snap["local_tunnel_endpoint"])
+        model_id = str(snap.get("selected_brain_model") or "clover-35b-a3b")
+        api_key = self.secondary_ssh_mgr.remote_api_key
+        m_low = model_id.lower()
+        supports_vis = any(tag in m_low for tag in ("27b", "vl", "omni", "vision"))
+        enable_openui = any(tag in m_low for tag in ("27b", "35b", "32b", "120b"))
+        sec_fn = make_http_hg_brain_callable(
+            endpoint,
+            model_id=model_id,
+            api_key=api_key,
             timeout_sec=120.0,
             supports_vision=supports_vis,
             enable_openui_hint=enable_openui,
         )
         with self._brain_fn_lock:
-            self._active_brain_fn = new_fn
-            self._active_model_supports_vision = supports_vis
+            self._secondary_brain_fn = sec_fn
         telemetry = self.metrics.summary()
-        self.jobs.publish({"type": "HOST_STATUS", "status": snap})
-        return {**res, "telemetry": telemetry}
+        combined = self.get_combined_host_status()
+        self.jobs.publish({"type": "HOST_STATUS", "status": combined})
+        return {**res, "status": combined, "telemetry": telemetry}
 
     # --- Stateful Multi-Turn Solve & Resume ---
     def solve(
@@ -593,14 +958,109 @@ class CloverStudioRuntime:
             else:
                 self.jobs.publish({"conversation_id": conv.conversation_id, **ev})
 
-        result = self.brain.run_task(
-            task_id,
-            effective_goal,
-            conversation_history=history_msgs,
-            grounding_sources=grounding_sources,
-            multimodal_images=multimodal_imgs,
-            event_cb=_bridge_ev,
+        sandbox = self.get_project_sandbox("project")
+        has_ws_files = any(
+            p.is_file() and p.relative_to(sandbox.workspace_root).parts[0] not in (".clover", ".venv", ".home", ".tmp", ".git")
+            for p in sandbox.workspace_root.iterdir()
         )
+        has_media_sources = bool(turn_attachments or conv.media_vault)
+        turn_intent = classify_turn_intent_0b(
+            effective_goal,
+            has_grounding_sources=has_media_sources,
+            has_active_rule=False,
+            has_workspace_files=has_ws_files,
+        )
+        # Feature-scoped context.md & todo.md ONLY for real feature work (`real_work_agentic`);
+        # pass-by conversations (`primes under 50?`, `/math`, Q&A) create ZERO context/todo files!
+        feature_slug = (
+            derive_feature_slug_0b(clean_goal, self.list_feature_slugs())
+            if turn_intent == "real_work_agentic"
+            else ""
+        )
+
+        with self._brain_fn_lock:
+            worker_fns = list(self._worker_brain_fns)
+            primary_fn = self._active_brain_fn
+
+        paused_entry: tuple[CloverCoordinatorBrain, Callable[[dict[str, Any]], None] | None] | None = None
+        if len(worker_fns) >= 2 and primary_fn is not _local_0b_fallback_brain and turn_intent == "real_work_agentic":
+            constellation = MultiAgentConstellation(
+                primary_brain_fn=self._dispatch_brain_fn,
+                worker_brain_fns=worker_fns,
+                metrics=self.metrics,
+                state_root=sandbox.state_root,
+            )
+            keep_open_for_pause = False
+            try:
+                result = constellation.run_constellation_task(
+                    feature_slug or task_id,
+                    effective_goal,
+                    sandbox=sandbox,
+                    custom_tools=self.custom_tools,
+                    scope_id=conv.conversation_id,
+                    feature_slug=feature_slug,
+                    persist_task_files=bool(feature_slug),
+                    conversation_history=history_msgs,
+                    grounding_sources=grounding_sources if has_media_sources else (),
+                    multimodal_images=multimodal_imgs,
+                    event_cb=_bridge_ev,
+                )
+                p_id = str(result.get("pause_id") or "")
+                if p_id and p_id in constellation.paused_brains:
+                    keep_open_for_pause = True
+                    orig_brain, orig_cleanup = constellation.paused_brains[p_id]
+
+                    def _cleanup_and_close(
+                        resumed: dict[str, Any],
+                        _cb: Callable[[dict[str, Any]], None] | None = orig_cleanup,
+                        _c: MultiAgentConstellation = constellation,
+                    ) -> None:
+                        try:
+                            if _cb is not None:
+                                _cb(resumed)
+                        finally:
+                            _c.todo_store.close()
+                            _c.todo_meta.close()
+
+                    paused_entry = (orig_brain, _cleanup_and_close)
+            finally:
+                if not keep_open_for_pause:
+                    constellation.todo_store.close()
+                    constellation.todo_meta.close()
+        else:
+            # Dedicated per-solve brain eliminates concurrent `ToolRouter._df` & `scope_id` races across conversations!
+            solve_brain = CloverCoordinatorBrain(
+                brain_fn=self._dispatch_brain_fn,
+                metrics=self.metrics,
+                max_cycles=6,
+                context_dir=sandbox.state_root,
+                workspace_mirror_dir=sandbox.workspace_root,
+                scoped_tape_per_task=True,
+            )
+            for spec in build_workspace_tool_specs(
+                sandbox,
+                custom_tools=self.custom_tools,
+                scope_id=conv.conversation_id,
+                builder_writes_preauthorized=True,
+            ):
+                solve_brain.register_tool(spec)
+            try:
+                result = solve_brain.run_task(
+                    task_id,
+                    effective_goal,
+                    scope=conv.conversation_id,
+                    feature_slug=feature_slug,
+                    persist_task_files=bool(feature_slug),
+                    conversation_history=history_msgs,
+                    grounding_sources=grounding_sources if has_media_sources else (),
+                    multimodal_images=multimodal_imgs,
+                    event_cb=_bridge_ev,
+                )
+                if result.get("pause_id"):
+                    paused_entry = (solve_brain, lambda _r, _sb=solve_brain: _sb.close())
+            finally:
+                if paused_entry is None:
+                    solve_brain.close()
 
         doc_summaries = [
             {
@@ -756,18 +1216,30 @@ class CloverStudioRuntime:
                     "text": result.get("final_answer", ""),
                     "cycles": result.get("cycles", 0),
                     "decode_tok_s": result.get("decode_tok_s", 0.0),
+                    "model_ms": result.get("model_ms", 0.0),
+                    "tool_ms": result.get("tool_ms", 0.0),
+                    "wall_ms": result.get("wall_ms", 0.0),
+                    "tools_invoked": result.get("tools_invoked", []),
                     "components_used": result.get("components_used", []),
                     "openui_surfaces": result.get("openui_surfaces", []),
                     "citations": citations,
                     "spoken_summary": result.get("spoken_summary", ""),
                     "pause_id": result.get("pause_id"),
                     "boundary": result.get("boundary"),
+                    "feature_slug": result.get("feature_slug", ""),
+                    "gpu_workers_used": result.get("gpu_workers_used", []),
+                    "topology": result.get("topology", "A"),
+                    "context_file": result.get("context_file", ""),
+                    "todo_file": result.get("todo_file", ""),
                     "errors": result.get("errors", []),
                     "ts": round(time.time(), 3),
                 }
             )
             if result.get("pause_id"):
-                self._pause_to_conv[str(result["pause_id"])] = conv.conversation_id
+                pid_str = str(result["pause_id"])
+                self._pause_to_conv[pid_str] = conv.conversation_id
+                if paused_entry is not None:
+                    self._paused_brains[pid_str] = paused_entry
 
         telemetry = self.metrics.summary()
         return {
@@ -775,6 +1247,9 @@ class CloverStudioRuntime:
             "conversation_id": conv.conversation_id,
             "conversation_title": conv.title,
             "result": result,
+            "workspace": self.get_workspace_snapshot(
+                conv.conversation_id, feature=str(result.get("feature_slug") or "")
+            ),
             "telemetry": telemetry,
         }
 
@@ -784,10 +1259,20 @@ class CloverStudioRuntime:
         *,
         approved: bool,
         steered_goal: str = "",
+        conversation_id: str = "",
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         with self._conv_lock:
-            conv_id = self._pause_to_conv.pop(pause_id, self._active_conv_id)
+            mapped_conv = self._pause_to_conv.get(pause_id)
+            if mapped_conv is None:
+                conv_id = conversation_id or self._active_conv_id
+            else:
+                if conversation_id and conversation_id != mapped_conv:
+                    raise PermissionError(
+                        f"pause_id {pause_id!r} belongs to conversation {mapped_conv!r}, not {conversation_id!r}"
+                    )
+                conv_id = self._pause_to_conv.pop(pause_id)
+            target_brain, cleanup_cb = self._paused_brains.pop(pause_id, (self.brain, None))
 
         def _bridge_ev(ev: dict[str, Any]) -> None:
             if event_cb is not None:
@@ -795,9 +1280,18 @@ class CloverStudioRuntime:
             else:
                 self.jobs.publish({"conversation_id": conv_id, **ev})
 
-        result = self.brain.resume_paused_task(
-            pause_id, approved=approved, steered_goal=steered_goal, event_cb=_bridge_ev
+        result = target_brain.resume_paused_task(
+            pause_id,
+            approved=approved,
+            steered_goal=steered_goal,
+            expected_scope=conv_id if mapped_conv is not None else None,
+            event_cb=_bridge_ev,
         )
+        if result.get("pause_id"):
+            with self._conv_lock:
+                self._paused_brains[str(result["pause_id"])] = (target_brain, cleanup_cb)
+        elif cleanup_cb is not None:
+            cleanup_cb(result)
         result["conversation_id"] = conv_id
 
         conv = self.get_or_create_conversation(conv_id)
@@ -812,6 +1306,10 @@ class CloverStudioRuntime:
                     "text": result.get("final_answer", ""),
                     "cycles": result.get("cycles", 0),
                     "decode_tok_s": result.get("decode_tok_s", 0.0),
+                    "model_ms": result.get("model_ms", 0.0),
+                    "tool_ms": result.get("tool_ms", 0.0),
+                    "wall_ms": result.get("wall_ms", 0.0),
+                    "tools_invoked": result.get("tools_invoked", []),
                     "components_used": result.get("components_used", []),
                     "openui_surfaces": result.get("openui_surfaces", []),
                     "spoken_summary": result.get("spoken_summary", ""),
@@ -860,7 +1358,7 @@ class CloverStudioRuntime:
             prosody = extract_neutral_prosody_telemetry_0b(pcm, sr)
             transcript = ""
             eng = "0b_rapt_prosody"
-            if self.ssh_mgr.check_tunnel_health():
+            if self._local_sense_port > 0 or self._preferred_sense_mgr() is not None:
                 self.jobs.publish(
                     {
                         "type": "SENSE_PROGRESS",
@@ -868,9 +1366,10 @@ class CloverStudioRuntime:
                         "message": f"Transcribing {filename} via warm Ear sense...",
                     }
                 )
-                rem = self.ssh_mgr.invoke_remote_sense("hear", {"wav_base64": data_base64})
-                transcript = str(rem.get("transcript", "")).strip()
-                eng = f"0b_rapt+{rem.get('converter_id', 'asr')}"
+                rem = self._invoke_sense("hear", {"wav_base64": data_base64})
+                if rem:
+                    transcript = str(rem.get("transcript", "")).strip()
+                    eng = f"0b_rapt+{rem.get('converter_id', 'asr')}"
             summary_txt = (
                 transcript
                 if transcript
@@ -907,7 +1406,7 @@ class CloverStudioRuntime:
             ocr_map: dict[str, str] = {}
             ocr_conv_id = ""
 
-            if ocr_needed and self.ssh_mgr.check_tunnel_health():
+            if ocr_needed and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
                 self.jobs.publish(
                     {
                         "type": "SENSE_PROGRESS",
@@ -915,10 +1414,10 @@ class CloverStudioRuntime:
                         "message": f"Running GPU OCR on {len(ocr_needed)} scanned PDF page(s)...",
                     }
                 )
-                ocr_out = self.ssh_mgr.invoke_remote_sense(
+                ocr_out = self._invoke_sense(
                     "see_ocr",
                     {"file_base64": data_base64, "page_indices": ocr_needed},
-                )
+                ) or {}
                 ocr_conv_id = str(ocr_out.get("converter_id", "remote_ocr"))
                 if isinstance(ocr_out.get("pages"), dict):
                     ocr_map = {str(k): str(v) for k, v in ocr_out["pages"].items()}
@@ -993,7 +1492,7 @@ class CloverStudioRuntime:
 
         ocr_text = ""
         eng_summary = f"0b_regions(skip={reg['skipped_patch_ratio']:.0%})"
-        if self.ssh_mgr.check_tunnel_health():
+        if self._local_sense_port > 0 or self._preferred_sense_mgr() is not None:
             self.jobs.publish(
                 {
                     "type": "SENSE_PROGRESS",
@@ -1002,9 +1501,9 @@ class CloverStudioRuntime:
                 }
             )
             try:
-                ocr_out = self.ssh_mgr.invoke_remote_sense(
+                ocr_out = self._invoke_sense(
                     "see_ocr", {"file_base64": data_base64, "page_index": 0}
-                )
+                ) or {}
                 ocr_text = str(ocr_out.get("text", "")).strip()
                 eng_summary = f"0b_regions(skip={reg['skipped_patch_ratio']:.0%})+{ocr_out.get('converter_id')}"
             except Exception as exc:
@@ -1034,8 +1533,8 @@ class CloverStudioRuntime:
             raise ValueError("WAV upload exceeds 25 MiB limit")
         pcm, sr = read_wav_pcm_0b(raw)
         prosody = extract_neutral_prosody_telemetry_0b(pcm, sr)
-        if self.ssh_mgr.check_tunnel_health():
-            rem = self.ssh_mgr.invoke_remote_sense("hear", {"wav_base64": wav_base64})
+        rem = self._invoke_sense("hear", {"wav_base64": wav_base64})
+        if rem is not None:
             return {
                 "ok": True,
                 "transcript": rem.get("transcript", ""),
@@ -1049,10 +1548,31 @@ class CloverStudioRuntime:
             "prosody": prosody,
         }
 
-    def synthesize_speak(self, text: str) -> dict[str, Any]:
-        if not self.ssh_mgr.check_tunnel_health():
-            raise RuntimeError("Connect an SSH host first to synthesize Kokoro-82M voice audio.")
-        return self.ssh_mgr.invoke_remote_sense("speak", {"text": text})
+    def synthesize_speak(self, text: str, *, plan_only: bool = False) -> dict[str, Any]:
+        clauses = normalize_tts_text_0b(text, max_chunk_chars=135)
+        neural_ready = bool(self._local_sense_port > 0 or self._preferred_sense_mgr() is not None)
+        if plan_only:
+            return {
+                "ok": True,
+                "clauses": clauses,
+                "neural_tts_ready": neural_ready,
+            }
+        clean_clause = " ".join(clauses) if clauses else text.strip()
+        rem = self._invoke_sense("speak", {"text": clean_clause}) if clean_clause else None
+        if rem is not None and rem.get("wav_base64"):
+            return {
+                **rem,
+                "clauses": clauses,
+                "fallback_browser_tts": False,
+            }
+        return {
+            "ok": True,
+            "wav_base64": "",
+            "fallback_browser_tts": True,
+            "normalized_text": clean_clause,
+            "clauses": clauses,
+            "converter_id": "browser_web_speech_fallback",
+        }
 
 
 def _sanitize_for_json(obj: Any) -> Any:
@@ -1090,9 +1610,24 @@ def create_web_studio_server(
         .replace("__CLOVER_CSP_NONCE__", runtime.csp_nonce)
         .encode("utf-8")
     )
+    robo_clover_bytes = b""
+    if ROBO_CLOVER_LOCAL_PNG.is_file():
+        robo_clover_bytes = ROBO_CLOVER_LOCAL_PNG.read_bytes()
+    elif ROBO_CLOVER_MASTER_PNG.is_file():
+        robo_clover_bytes = ROBO_CLOVER_MASTER_PNG.read_bytes()
+    WORKLET_JS_BYTES = (
+        b"class CloverCapture extends AudioWorkletProcessor {\n"
+        b"  process(inputs) {\n"
+        b"    if (inputs[0] && inputs[0][0]) this.port.postMessage(inputs[0][0].slice(0));\n"
+        b"    return true;\n"
+        b"  }\n"
+        b"}\n"
+        b"registerProcessor('clover-capture', CloverCapture);\n"
+        b"registerProcessor('clover-live-duplex', CloverCapture);\n"
+    )
     csp_header = (
         f"default-src 'self'; "
-        f"script-src 'nonce-{runtime.csp_nonce}'; "
+        f"script-src 'self' 'nonce-{runtime.csp_nonce}'; "
         f"style-src 'self' 'unsafe-inline'; "
         f"img-src 'self' data: blob:; "
         f"media-src 'self' data: blob:; "
@@ -1124,20 +1659,100 @@ def create_web_studio_server(
             self.end_headers()
             self.wfile.write(raw)
 
-        def _verify_local_security(self, *, require_csrf: bool) -> bool:
+        def _verify_local_security(self, *, require_csrf: bool, require_human: bool = False) -> bool:
             if not _is_loopback_origin(
                 self.headers.get("Origin", ""), allow_empty=True
             ) or not _is_loopback_origin(self.headers.get("Host", ""), allow_empty=False):
                 self._send_json(403, {"ok": False, "error": "Loopback Origin/Host required"})
                 return False
-            if require_csrf:
-                tok = self.headers.get("X-Clover-Token", "")
-                if not tok or not secrets.compare_digest(tok, runtime.csrf_token):
-                    self._send_json(403, {"ok": False, "error": "Invalid or missing X-Clover-Token"})
+
+            auth_hdr = self.headers.get("Authorization", "")
+            has_daemon_bearer = bool(
+                auth_hdr.startswith("Bearer ")
+                and secrets.compare_digest(auth_hdr[7:].strip(), runtime.daemon_token)
+            )
+            csrf_hdr = self.headers.get("X-Clover-Token", "")
+            has_valid_csrf = bool(csrf_hdr and secrets.compare_digest(csrf_hdr, runtime.csrf_token))
+            human_hdr = self.headers.get("X-Clover-Human-Token", "")
+            has_valid_human_hdr = bool(
+                human_hdr and secrets.compare_digest(human_hdr, runtime.human_token)
+            )
+
+            if require_human:
+                # Only an interactive browser session (`has_valid_csrf`) or human-authenticated relay (`has_daemon_bearer and has_valid_human_hdr`) can approve STOP_AND_ASK!
+                if not (has_valid_csrf or (has_daemon_bearer and has_valid_human_hdr)):
+                    self._send_json(
+                        403,
+                        {"ok": False, "error": "Human approval credential required for STOP_AND_ASK resume"},
+                    )
                     return False
+                return True
+
+            if require_csrf and not (has_valid_csrf or has_daemon_bearer):
+                self._send_json(403, {"ok": False, "error": "Invalid or missing X-Clover-Token"})
+                return False
             return True
 
-        def _read_json_body(self) -> dict[str, Any] | None:
+        def _relay_to_host(
+            self,
+            method: str,
+            path_and_query: str,
+            raw_body: bytes | None,
+            relay_cfg: tuple[str, str, str],
+            *,
+            is_stream: bool = False,
+            include_human_token: bool = False,
+        ) -> None:
+            upstream_base, d_tok, h_tok = relay_cfg
+            u_parsed = urlparse(upstream_base)
+            u_host = u_parsed.hostname or "127.0.0.1"
+            u_port = u_parsed.port or 8080
+            conn = http.client.HTTPConnection(u_host, u_port, timeout=20.0 if is_stream else 180.0)
+            try:
+                hdrs: dict[str, str] = {
+                    "Host": f"{u_host}:{u_port}",
+                    "Origin": f"http://{u_host}:{u_port}",
+                    "Connection": "close",
+                }
+                if d_tok:
+                    hdrs["Authorization"] = f"Bearer {d_tok}"
+                if include_human_token and h_tok:
+                    hdrs["X-Clover-Human-Token"] = h_tok
+                if raw_body is not None:
+                    hdrs["Content-Type"] = "application/json; charset=utf-8"
+                    hdrs["Content-Length"] = str(len(raw_body))
+
+                conn.request(method, path_and_query, body=raw_body, headers=hdrs)
+                resp = conn.getresponse()
+                if is_stream:
+                    self.send_response(int(resp.status))
+                    self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                    self._send_security_headers()
+                    self.end_headers()
+                    while True:
+                        line = resp.readline(65536)
+                        if not line:
+                            break
+                        self.wfile.write(line)
+                        self.wfile.flush()
+                    return
+                resp_bytes = resp.read(MAX_REQUEST_BYTES + 65536)
+                self.send_response(int(resp.status))
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(resp_bytes)))
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(resp_bytes)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                return
+            finally:
+                # Immediately close upstream socket when browser disconnects (`Opus Relay Test #3`)!
+                conn.close()
+
+        def _read_raw_checked_body(self) -> bytes | None:
+            if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                self._send_json(413, {"ok": False, "error": "Chunked uploads unsupported; Content-Length required"})
+                return None
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
@@ -1146,7 +1761,12 @@ def create_web_studio_server(
             if length < 0 or length > MAX_REQUEST_BYTES:
                 self._send_json(413, {"ok": False, "error": "Payload exceeds 25 MiB limit"})
                 return None
-            raw = self.rfile.read(length) if length > 0 else b"{}"
+            return self.rfile.read(length) if length > 0 else b"{}"
+
+        def _read_json_body(self) -> dict[str, Any] | None:
+            raw = self._read_raw_checked_body()
+            if raw is None:
+                return None
             try:
                 obj = json.loads(raw.decode("utf-8"))
                 if not isinstance(obj, dict):
@@ -1159,7 +1779,8 @@ def create_web_studio_server(
         def do_GET(self) -> None:
             if not self._verify_local_security(require_csrf=False):
                 return
-            path = urlparse(self.path).path
+            parsed_u = urlparse(self.path)
+            path = parsed_u.path
             if path in ("/", "/index.html"):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -1168,36 +1789,141 @@ def create_web_studio_server(
                 self.end_headers()
                 self.wfile.write(rendered_html)
                 return
+
+            if path == "/assets/robo-clover.png" and robo_clover_bytes:
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(robo_clover_bytes)))
+                self.send_header("Cache-Control", "public, max-age=3600")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", csp_header)
+                self.end_headers()
+                self.wfile.write(robo_clover_bytes)
+                return
+
+            if path == "/assets/clover-worklet.js":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                self.send_header("Content-Length", str(len(WORKLET_JS_BYTES)))
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(WORKLET_JS_BYTES)
+                return
+
+            if path == "/api/health":
+                if runtime.host_native:
+                    auth_hdr = self.headers.get("Authorization", "")
+                    if not (
+                        auth_hdr.startswith("Bearer ")
+                        and secrets.compare_digest(auth_hdr[7:].strip(), runtime.daemon_token)
+                    ):
+                        self._send_json(401, {"ok": False, "error": "Unauthorized daemon health check"})
+                        return
+                self._send_json(200, {"ok": True, "host_native": runtime.host_native})
+                return
+
+            relay_cfg = runtime.active_relay_config
+            if relay_cfg is not None and path in RELAY_ALLOWED_GET_PATHS:
+                pq = f"{path}?{parsed_u.query}" if parsed_u.query else path
+                self._relay_to_host("GET", pq, None, relay_cfg)
+                return
+
             if path == "/api/bootstrap":
-                telemetry = runtime.metrics.summary()
-                conv_state = runtime.list_conversations()
+                if relay_cfg is not None:
+                    # Fetch conversations + workspace state from Host while attaching local SSH status!
+                    upstream_base, d_tok, _h_tok = relay_cfg
+                    conv_state: dict[str, Any] = {}
+                    telemetry: dict[str, Any] = {}
+                    try:
+                        req_b = urllib.request.Request(
+                            f"{upstream_base}/api/bootstrap",
+                            headers={
+                                "Host": urlparse(upstream_base).netloc,
+                                "Authorization": f"Bearer {d_tok}",
+                            }
+                            if d_tok
+                            else {"Host": urlparse(upstream_base).netloc},
+                        )
+                        with urllib.request.urlopen(req_b, timeout=5.0) as rb:
+                            up_boot = json.loads(rb.read().decode("utf-8"))
+                            conv_state = {
+                                "active_conversation_id": up_boot.get("active_conversation_id", ""),
+                                "conversations": up_boot.get("conversations", []),
+                                "active_conversation": up_boot.get("active_conversation"),
+                            }
+                            telemetry = up_boot.get("telemetry", {})
+                    except Exception:
+                        conv_state = runtime.list_conversations()
+                        telemetry = runtime.metrics.summary()
+                else:
+                    telemetry = runtime.metrics.summary()
+                    conv_state = runtime.list_conversations()
                 self._send_json(
                     200,
                     {
                         "ok": True,
                         "requirements": get_minimum_and_scaling_requirements_0b(),
                         "ssh_keys": list_local_ssh_keys(runtime.ssh_mgr._ssh_dir),
-                        "host_status": runtime.ssh_mgr.get_status_snapshot(),
+                        "host_status": runtime.get_combined_host_status(),
                         "telemetry": telemetry,
                         **conv_state,
                     },
                 )
                 return
             if path == "/api/host/status":
-                self._send_json(200, {"ok": True, **runtime.ssh_mgr.get_status_snapshot()})
+                self._send_json(200, {"ok": True, **runtime.get_combined_host_status()})
                 return
             if path == "/api/conversations":
                 self._send_json(200, {"ok": True, **runtime.list_conversations()})
                 return
+            if path == "/api/workspace":
+                qs = parse_qs(parsed_u.query)
+                cid = str((qs.get("conversation_id") or [""])[0])
+                feat = str((qs.get("feature") or [""])[0])
+                self._send_json(200, runtime.get_workspace_snapshot(cid, feature=feat))
+                return
             self._send_json(404, {"ok": False, "error": f"Not found: {path}"})
 
         def do_POST(self) -> None:
-            if not self._verify_local_security(require_csrf=True):
+            parsed_u = urlparse(self.path)
+            path = parsed_u.path
+            needs_human = path == "/api/solve/resume"
+            if not self._verify_local_security(require_csrf=True, require_human=needs_human):
                 return
-            body = self._read_json_body()
-            if body is None:
+
+            raw_body = self._read_raw_checked_body()
+            if raw_body is None:
                 return
-            path = urlparse(self.path).path
+            try:
+                body = json.loads(raw_body.decode("utf-8"))
+                if not isinstance(body, dict):
+                    raise ValueError("JSON root must be an object")
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": f"Invalid JSON: {exc}"})
+                return
+
+            if path == "/api/jobs/start" and str(body.get("kind", "")) == "resume":
+                if not self._verify_local_security(require_csrf=True, require_human=True):
+                    return
+
+            # Pure Byte / Streaming Relay to Host `:8080` Daemon (`Opus F12`: zero laptop compute when connected!)
+            relay_cfg = runtime.active_relay_config
+            is_local_ssh_mgmt = path in ("/api/host/probe", "/api/host/connect") or (
+                path == "/api/jobs/start" and str(body.get("kind", "")) in ("host_connect", "host_connect_secondary")
+            )
+            if relay_cfg is not None and not is_local_ssh_mgmt and path in RELAY_ALLOWED_POST_PATHS:
+                inc_human = path == "/api/solve/resume" or (
+                    path == "/api/jobs/start" and str(body.get("kind", "")) == "resume"
+                )
+                self._relay_to_host(
+                    "POST",
+                    path,
+                    raw_body,
+                    relay_cfg,
+                    is_stream=(path == "/api/events"),
+                    include_human_token=inc_human,
+                )
+                return
 
             if path == "/api/events":
                 after_seq = int(body.get("after_seq", 0))
@@ -1242,6 +1968,17 @@ def create_web_studio_server(
                             requested_job_id=req_jid,
                         )
                         self._send_json(200, {"ok": True, "job_id": jid})
+                    elif kind == "host_connect_secondary":
+                        raw_ssh = str(body.get("ssh", ""))
+                        key_name = str(body.get("key_name", ""))
+                        jid = runtime.jobs.start_job(
+                            "host_connect_secondary",
+                            lambda _jid, cancel_ev, emit: runtime.connect_secondary_ssh_host(
+                                raw_ssh, key_name=key_name, event_cb=emit, cancel_event=cancel_ev
+                            ),
+                            requested_job_id=req_jid,
+                        )
+                        self._send_json(200, {"ok": True, "job_id": jid})
                     elif kind == "solve":
                         goal_s = str(body.get("goal", ""))
                         cid_s = str(body.get("conversation_id", ""))
@@ -1263,10 +2000,11 @@ def create_web_studio_server(
                         pid = str(body.get("pause_id", ""))
                         appr = bool(body.get("approved", False))
                         steer = str(body.get("steered_goal", ""))
+                        cid_r = str(body.get("conversation_id", ""))
                         jid = runtime.jobs.start_job(
                             "resume",
                             lambda _jid, _cancel, emit: runtime.resume(
-                                pid, approved=appr, steered_goal=steer, event_cb=emit
+                                pid, approved=appr, steered_goal=steer, conversation_id=cid_r, event_cb=emit
                             ),
                             requested_job_id=req_jid,
                         )
@@ -1308,6 +2046,7 @@ def create_web_studio_server(
                         str(body.get("pause_id", "")),
                         approved=bool(body.get("approved", False)),
                         steered_goal=str(body.get("steered_goal", "")),
+                        conversation_id=str(body.get("conversation_id", "")),
                     )
                     self._send_json(200, out)
                 elif path == "/api/sense/see":
@@ -1321,10 +2060,15 @@ def create_web_studio_server(
                     out = runtime.inspect_hear_upload(str(body.get("wav_base64", "")))
                     self._send_json(200, out)
                 elif path == "/api/sense/speak":
-                    out = runtime.synthesize_speak(str(body.get("text", "")))
+                    out = runtime.synthesize_speak(
+                        str(body.get("text", "")),
+                        plan_only=bool(body.get("plan_only", False)),
+                    )
                     self._send_json(200, out)
                 else:
                     self._send_json(404, {"ok": False, "error": f"Not found: {path}"})
+            except PermissionError as pexc:
+                self._send_json(403, {"ok": False, "error": str(pexc)})
             except Exception as exc:
                 self._send_json(400, {"ok": False, "error": str(exc)})
 
@@ -1332,14 +2076,16 @@ def create_web_studio_server(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Launch the 5-Sense Clover AI System Studio v2.")
+    ap = argparse.ArgumentParser(description="Launch the 5-Sense Clover AI System Studio (Host-Native or Thin Relay).")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--host-native", action="store_true", help="Run full Clover AI System engine natively on this Host.")
     args = ap.parse_args()
 
-    runtime = CloverStudioRuntime()
+    runtime = CloverStudioRuntime(host_native=args.host_native)
     srv = create_web_studio_server(runtime, host=args.host, port=args.port)
-    print(f"Clover AI System Web UI listening on http://{args.host}:{args.port}")
+    print(f"Clover AI System Web UI listening on http://{args.host}:{args.port} (host_native={runtime.host_native})")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

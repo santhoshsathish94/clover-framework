@@ -10,6 +10,14 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Iterable
+import weakref
+
+
+def _safe_close_sqlite(conn: sqlite3.Connection) -> None:
+    try:
+        conn.close()
+    except Exception:
+        pass
 
 
 @dataclasses.dataclass(frozen=True)
@@ -37,6 +45,7 @@ class SystemMetricsLedger:
     ) -> None:
         self._db_lock = threading.Lock()
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        weakref.finalize(self, _safe_close_sqlite, self._conn)
         self._registered_components: set[str] = set(registered_components)
         self._registered_models: set[str] = set(registered_models)
         self._conn.execute(

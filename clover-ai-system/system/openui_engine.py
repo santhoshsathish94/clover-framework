@@ -629,13 +629,14 @@ def auto_emit_openui_surfaces_0b(
             op = str(res.get("op", args.get("op", "calc")))
             exact_str = str(res.get("result", res.get("exact_result", res.get("hex_digits", ""))))
             digits = int(res.get("num_digits", res.get("digits", len(exact_str.lstrip("-")))))
+            children_ids = ["kpis", "detail"]
             nodes = {
                 "root": {
                     "type": "Card",
                     "props": {
                         "title": f"Exact 0B BigInt Proof ({op})",
                         "subtitle": "Arbitrary-precision deterministic arithmetic · Zero float rounding",
-                        "children": ["kpis", "detail"],
+                        "children": children_ids,
                     },
                 },
                 "kpis": {"type": "Grid", "props": {"columns": 2, "children": ["k1", "k2"]}},
@@ -652,6 +653,16 @@ def auto_emit_openui_surfaces_0b(
                     "props": {"title": "Verified Exact Result", "text": exact_str, "tone": "verified"},
                 },
             }
+            if isinstance(res.get("steps"), dict) and res["steps"]:
+                children_ids.insert(1, "steps_tbl")
+                nodes["steps_tbl"] = {
+                    "type": "DataTable",
+                    "props": {
+                        "title": "Intermediate Formula Variables",
+                        "columns": ["Variable", "Exact Value"],
+                        "rows": [[str(k), str(v)] for k, v in res["steps"].items()],
+                    },
+                }
             surfaces.append(OpenUISurface(sid, f"Exact BigInt ({op})", "0b_tool", "root", nodes))
 
         elif tname == "solve_rational_linear_0b" and "exact_fractions" in res:

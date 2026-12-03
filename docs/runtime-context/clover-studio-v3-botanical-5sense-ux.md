@@ -70,4 +70,6 @@
 - [x] Authentic `cloverframework.com` Botanical Design System (`botanical-design-system.css` v6.0.0) + Antigravity/Claude-Code workspace UX + wise 5-sense interactions (`Quote Passage`, `Hover Box Highlight`, `Auto-Capture When Steady`, `Mic RMS dB + Auto-Send Voice`, `Speak Speed + Voice-vs-Visual Split`, `renderSafeMarkdownDOM`) built in `web_studio_ui.html`.
 - [x] Verified live end-to-end in Playwright against `1× RTX 4090` (`89.92.37.93:11966`) across desktop (`1440×900`) and mobile (`390×844`) with `0px` horizontal overflow.
 - [x] Reviewed & signed off **`READY TO COMMIT`** by `Claude Opus 5.5` (`39/39` tests passing under `python -W error`).
+- [ ] **Queued Next (`const-3b-symbol-first-icon-ui`, after `4× RTX 4090` setup & public benchmarks):** Replace wordy button labels with universally recognized, high-visibility symbols/SVG icons (`+` for attach, crisp mic, camera, `/` slash, speaker, upward send arrow) sized and contrasted clearly for effortless visual scanning.
+
 

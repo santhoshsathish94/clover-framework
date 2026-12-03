@@ -76,6 +76,63 @@ class DiscoveredHardware:
     gpus: tuple[GPUDeviceInfo, ...] = ()
     existing_gateway_port: int = 0
     existing_models: tuple[str, ...] = ()
+    existing_worker_ports: tuple[int, ...] = ()
+    existing_studio_port: int = 0
+    host_fingerprint: str = ""
+
+
+def select_trusted_endpoints_0b(
+    proc_records: list[dict[str, Any]],
+    *,
+    expected_uid: int = 0,
+    preferred_gateway_port: int = 8790,
+) -> dict[str, Any]:
+    """Deterministically rank trusted gateway & per-GPU worker ports (`0B`, Opus 5.5 F4).
+
+    Rules:
+      - Only processes owned by `expected_uid` whose command explicitly runs `gateway.py` or
+        `clover_hg_serve.py` are eligible to receive a bearer API key.
+      - Untrusted fallback ports (`8000`, `8090`) are probed ONLY with an empty header (`""`),
+        never with a secret bearer key.
+      - Regardless of `ps` output ordering, `gateway.py` (`preferred_gateway_port`) always beats
+        individual `clover_hg_serve.py` worker ports (`8791..8799`), and individual worker ports
+        are returned sorted in `worker_ports` so Multi-Agent Constellation can pin Subagents to
+        distinct GPUs.
+    """
+    gateway_ports: list[int] = []
+    worker_ports: list[int] = []
+
+    for rec in proc_records:
+        if int(rec.get("uid", -1)) != expected_uid:
+            continue
+        cmd = str(rec.get("cmdline", ""))
+        port = int(rec.get("port", 0))
+        if not (1 <= port <= 65535):
+            continue
+        if "gateway.py" in cmd:
+            if port not in gateway_ports:
+                gateway_ports.append(port)
+        elif "clover_hg_serve.py" in cmd:
+            if port not in worker_ports:
+                worker_ports.append(port)
+
+    worker_ports.sort()
+    if preferred_gateway_port in gateway_ports:
+        gateway_ports = [
+            preferred_gateway_port,
+            *[p for p in gateway_ports if p != preferred_gateway_port],
+        ]
+
+    ordered_trusted = [*gateway_ports, *[p for p in worker_ports if p not in gateway_ports]]
+    unauthenticated_fallbacks = [
+        p for p in (preferred_gateway_port, 8791, 8090, 8000) if p not in ordered_trusted
+    ]
+    return {
+        "trusted_ports": ordered_trusted,
+        "gateway_candidates": gateway_ports,
+        "worker_ports": worker_ports,
+        "unauthenticated_fallbacks": unauthenticated_fallbacks,
+    }
 
 
 @dataclass(frozen=True)
@@ -579,36 +636,67 @@ disk_free = shutil.disk_usage(probe_dir).free / (1024 ** 3)
 gw_port = 0
 gw_models = []
 gw_key_present = False
-# Unified port discovery across gateway.py and clover_hg_serve.py (including :8790, :8791, :8090, :8080, :8000)
+worker_ports = []
+studio_port = 0
+host_fp = ""
+try:
+    import hashlib
+    for fp_cand in ("/etc/ssh/ssh_host_ed25519_key.pub", "/etc/ssh/ssh_host_rsa_key.pub", "/etc/machine-id"):
+        if os.path.isfile(fp_cand):
+            raw_fp = open(fp_cand, "rb").read().strip()
+            if raw_fp:
+                host_fp = "sha256:" + hashlib.sha256(raw_fp).hexdigest()[:32]
+                break
+except Exception:
+    pass
+
+# Trusted UID-verified discovery across gateway.py, clover_hg_serve.py, and :8080 Studio Daemon
 try:
     import re as _re
-    ps_out = subprocess.check_output(["pgrep", "-af", "gateway.py|clover_hg_serve.py"], text=True, timeout=4)
-    cand_ports = []
-    api_keys = [""]
+    my_uid = os.geteuid() if hasattr(os, "geteuid") else 0
+    ps_out = subprocess.check_output(["pgrep", "-af", "gateway.py|clover_hg_serve.py|web_studio_server"], text=True, timeout=4)
+    gw_cands = []
+    wk_cands = []
+    api_keys = []
+    for kpath in ("/root/.clover/gateway_key", "/workspace/.clover_gateway_key", "/mnt/nvme1/clover-autohost/.clover_gateway_key"):
+        if os.path.isfile(kpath):
+            try:
+                st = os.stat(kpath)
+                if st.st_uid == my_uid:
+                    kv = open(kpath, "r", encoding="utf-8").read().strip()
+                    if kv and kv not in api_keys:
+                        api_keys.append(kv)
+                        gw_key_present = True
+            except Exception:
+                pass
+    api_keys.append("")
     for line in ps_out.splitlines():
         parts = line.split(None, 1)
         if not parts:
             continue
         pid_s = parts[0]
-        m = _re.search(r"--port\s+(\d+)", line)
-        if m:
-            p_num = int(m.group(1))
-            if p_num not in cand_ports:
-                cand_ports.append(p_num)
         try:
-            env_raw = open(f"/proc/{pid_s}/environ", "rb").read().decode("utf-8", "ignore")
-            for kv in env_raw.split("\0"):
-                if kv.startswith("CLOVER_GATEWAY_API_KEY="):
-                    kval = kv.split("=", 1)[1]
-                    if kval and kval not in api_keys:
-                        api_keys.insert(0, kval)
-                        gw_key_present = True
+            if os.stat(f"/proc/{pid_s}").st_uid != my_uid:
+                continue
         except Exception:
-            pass
-    for fallback_p in (8790, 8791, 8090, 8000):
-        if fallback_p not in cand_ports:
-            cand_ports.append(fallback_p)
-    for cand_p in cand_ports:
+            continue
+        m = _re.search(r"--port\s+(\d+)", line)
+        if not m:
+            continue
+        p_num = int(m.group(1))
+        if "web_studio_server" in line:
+            studio_port = p_num
+        elif "gateway.py" in line:
+            if p_num not in gw_cands:
+                gw_cands.append(p_num)
+        elif "clover_hg_serve.py" in line:
+            if p_num not in wk_cands:
+                wk_cands.append(p_num)
+    wk_cands.sort()
+    if 8790 in gw_cands:
+        gw_cands = [8790, *[p for p in gw_cands if p != 8790]]
+    trusted_ports = [*gw_cands, *[p for p in wk_cands if p not in gw_cands]]
+    for cand_p in trusted_ports:
         for kcand in api_keys:
             try:
                 hdrs = {"Authorization": f"Bearer {kcand}"} if kcand else {}
@@ -623,6 +711,31 @@ try:
                 pass
         if gw_port:
             break
+    # Untrusted fallbacks are probed ONLY without secret bearer headers!
+    if not gw_port:
+        for fallback_p in (8790, 8791, 8090, 8000):
+            if fallback_p in trusted_ports:
+                continue
+            try:
+                req = urllib.request.Request(f"http://127.0.0.1:{fallback_p}/v1/models")
+                resp = json.loads(urllib.request.urlopen(req, timeout=2.0).read())
+                data_models = [m["id"] for m in resp.get("data", [])]
+                if data_models:
+                    gw_port = fallback_p
+                    gw_models = data_models
+                    break
+            except Exception:
+                pass
+    for wp in wk_cands:
+        for kcand in api_keys:
+            try:
+                hdrs = {"Authorization": f"Bearer {kcand}"} if kcand else {}
+                req = urllib.request.Request(f"http://127.0.0.1:{wp}/v1/models", headers=hdrs)
+                if urllib.request.urlopen(req, timeout=1.5).status == 200:
+                    worker_ports.append(wp)
+                    break
+            except Exception:
+                pass
 except Exception:
     pass
 
@@ -637,6 +750,9 @@ print("CLOVER_PROBE_JSON:" + json.dumps({
     "gpus": gpus,
     "existing_gateway_port": gw_port,
     "existing_models": gw_models,
+    "existing_worker_ports": worker_ports,
+    "existing_studio_port": studio_port,
+    "host_fingerprint": host_fp,
     "gw_key_present": gw_key_present,
 }))
 """
@@ -655,13 +771,21 @@ class SSHHostManager:
         self._ssh_dir = ssh_dir or (Path.home() / ".ssh")
         self._lock = threading.Lock()
         self._provision_lock = threading.Lock()
+        self._reconnect_lock = threading.Lock()
         self._tunnel_proc: subprocess.Popen[bytes] | None = None
+        self._tunnel_argv: list[str] = []
         self._connected_ssh_argv: list[str] = []
         self._remote_api_key: str = ""
         self._remote_sense_key: str = ""
+        self._remote_daemon_token: str = ""
+        self._remote_human_token: str = ""
+        self._pinned_destination: str = ""
+        self._pinned_fingerprint: str = ""
         self._generation: int = 0
         self.local_tunnel_port: int = 0
         self.local_sense_port: int = 0
+        self.local_studio_port: int = 0
+        self.local_worker_ports: tuple[int, ...] = ()
         self.target: SSHTarget | None = None
         self.hardware: DiscoveredHardware | None = None
         self.plan: TopologyPlan | None = None
@@ -697,24 +821,74 @@ class SSHHostManager:
                 except Exception:
                     pass
             self._tunnel_proc = None
+        self._tunnel_argv = []
         self._connected_ssh_argv = []
         self.local_tunnel_port = 0
         self.local_sense_port = 0
+        self.local_studio_port = 0
+        self.local_worker_ports = ()
 
     def check_tunnel_health(self) -> bool:
-        """Verify the SSH tunnel process is still alive; mark disconnected if pipe dropped."""
+        """Verify the SSH tunnel process is alive; serialize auto-respawn so concurrent threads never race or leak ssh."""
         with self._lock:
             if not self.status.get("connected") or self._tunnel_proc is None:
                 return False
-            if self._tunnel_proc.poll() is not None:
+            if self._tunnel_proc.poll() is None:
+                return True
+
+        with self._reconnect_lock:
+            with self._lock:
+                if not self.status.get("connected") or self._tunnel_proc is None:
+                    return False
+                if self._tunnel_proc.poll() is None:
+                    return True
+                saved_argv = list(self._tunnel_argv)
+                local_p = self.local_tunnel_port
+                rem_key = self._remote_api_key
+
+            if saved_argv and local_p > 0:
+                respawn: subprocess.Popen[bytes] | None = None
+                try:
+                    respawn = subprocess.Popen(
+                        saved_argv,
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    hdrs = {"Authorization": f"Bearer {rem_key}"} if rem_key else {}
+                    for _ in range(12):
+                        if respawn.poll() is not None:
+                            break
+                        try:
+                            req = urllib.request.Request(f"http://127.0.0.1:{local_p}/v1/models", headers=hdrs)
+                            if urllib.request.urlopen(req, timeout=1.5).status == 200:
+                                with self._lock:
+                                    if self.status.get("connected"):
+                                        self._tunnel_proc = respawn
+                                        return True
+                                respawn.terminate()
+                                return False
+                        except Exception:
+                            time.sleep(0.25)
+                except Exception:
+                    pass
+                if respawn is not None:
+                    try:
+                        respawn.terminate()
+                        respawn.wait(timeout=2)
+                    except Exception:
+                        pass
+
+            with self._lock:
                 self._tunnel_proc = None
                 self.local_tunnel_port = 0
                 self.local_sense_port = 0
+                self.local_studio_port = 0
+                self.local_worker_ports = ()
                 self.status["connected"] = False
                 self.status["phase"] = "disconnected"
                 self.status["message"] = "SSH tunnel disconnected — click Reconnect to restore."
                 return False
-            return True
 
     def _log(
         self,
@@ -841,6 +1015,9 @@ class SSHHostManager:
             gpus=gpus,
             existing_gateway_port=int(probe_data.get("existing_gateway_port", 0)),
             existing_models=tuple(str(m) for m in probe_data.get("existing_models", [])),
+            existing_worker_ports=tuple(int(p) for p in probe_data.get("existing_worker_ports", [])),
+            existing_studio_port=int(probe_data.get("existing_studio_port", 0)),
+            host_fingerprint=str(probe_data.get("host_fingerprint", "")),
         )
         plan = plan_optimal_topology_0b(hw)
         return target, hw, plan, matched_argv
@@ -901,6 +1078,18 @@ class SSHHostManager:
                     raise RuntimeError("Provisioning cancelled by user.")
                 if not plan.meets_minimum:
                     raise RuntimeError(f"Host does not meet minimum requirements: {plan.tier_title}")
+                dest_key = f"{target.destination}:{target.effective_port}"
+                with self._lock:
+                    if (
+                        self._pinned_destination == dest_key
+                        and self._pinned_fingerprint
+                        and hw.host_fingerprint
+                        and hw.host_fingerprint != self._pinned_fingerprint
+                    ):
+                        raise RuntimeError(
+                            f"SSH host identity changed for {dest_key} "
+                            f"(expected {self._pinned_fingerprint}, got {hw.host_fingerprint}); refusing relay."
+                        )
 
                 with self._lock:
                     self.target = target
@@ -1009,12 +1198,19 @@ class SSHHostManager:
                 remote_key = str(remote_info.get("api_key", ""))
                 remote_sense_port = int(remote_info.get("sense_port", 0))
                 remote_sense_key = str(remote_info.get("sense_key", ""))
+                remote_worker_ports = [
+                    int(p) for p in remote_info.get("worker_ports", []) if int(p) != actual_remote_port
+                ]
+                remote_studio_port = int(remote_info.get("studio_port", 0))
+                remote_daemon_token = str(remote_info.get("daemon_token", ""))
+                remote_human_token = str(remote_info.get("human_token", ""))
 
                 with self._lock:
                     self.status["step_index"] = 3
                 self._log(
-                    f"Step 3/4: Verified HG4 Brain (:{actual_remote_port}, models={remote_info.get('models', [])})"
+                    f"Step 3/4: Verified HG4 Brain (:{actual_remote_port}, workers={len(remote_worker_ports) or 1}, models={remote_info.get('models', [])})"
                     + (f" + Warm Sense Daemon (:{remote_sense_port})" if remote_sense_port else "")
+                    + (f" + Host Studio Engine (:{remote_studio_port})" if remote_studio_port else "")
                     + "...",
                     progress_pct=84,
                     substep="Models verified",
@@ -1023,6 +1219,8 @@ class SSHHostManager:
 
                 local_port = _pick_free_local_port()
                 local_sense = _pick_free_local_port() if remote_sense_port else 0
+                local_studio = _pick_free_local_port() if remote_studio_port else 0
+                local_workers = [_pick_free_local_port() for _ in remote_worker_ports]
                 dest_idx = base_argv.index("--")
                 forward_flags = [
                     "-N",
@@ -1039,6 +1237,12 @@ class SSHHostManager:
                     forward_flags.extend(
                         ["-L", f"127.0.0.1:{local_sense}:127.0.0.1:{remote_sense_port}"]
                     )
+                if remote_studio_port and local_studio:
+                    forward_flags.extend(
+                        ["-L", f"127.0.0.1:{local_studio}:127.0.0.1:{remote_studio_port}"]
+                    )
+                for lw, rw in zip(local_workers, remote_worker_ports):
+                    forward_flags.extend(["-L", f"127.0.0.1:{lw}:127.0.0.1:{rw}"])
                 tunnel_argv = [*base_argv[:dest_idx], *forward_flags, *base_argv[dest_idx:]]
 
                 with self._lock:
@@ -1079,13 +1283,25 @@ class SSHHostManager:
                         pass
                     raise RuntimeError("SSH tunnel failed to establish")
 
+                worker_endpoints = tuple(
+                    f"http://127.0.0.1:{lw}/v1/chat/completions" for lw in local_workers
+                )
+                studio_endpoint = f"http://127.0.0.1:{local_studio}" if local_studio else ""
                 with self._lock:
                     self._tunnel_proc = tun_proc
+                    self._tunnel_argv = list(tunnel_argv)
                     self._connected_ssh_argv = list(base_argv)
                     self._remote_api_key = remote_key
                     self._remote_sense_key = remote_sense_key
+                    self._remote_daemon_token = remote_daemon_token
+                    self._remote_human_token = remote_human_token
+                    self._pinned_destination = dest_key
+                    if hw.host_fingerprint:
+                        self._pinned_fingerprint = hw.host_fingerprint
                     self.local_tunnel_port = local_port
                     self.local_sense_port = local_sense
+                    self.local_studio_port = local_studio
+                    self.local_worker_ports = tuple(local_workers)
                     self.status.update(
                         {
                             "phase": "ready",
@@ -1094,6 +1310,9 @@ class SSHHostManager:
                             "substep": "Ready",
                             "connected": True,
                             "local_tunnel_endpoint": f"http://127.0.0.1:{local_port}/v1/chat/completions",
+                            "local_worker_endpoints": list(worker_endpoints),
+                            "local_studio_endpoint": studio_endpoint,
+                            "remote_studio_port": remote_studio_port,
                             "active_models": remote_info.get("models", []),
                             "selected_brain_model": remote_info.get("selected_brain", plan.brain_model),
                             "message": f"Connected to {hw.hostname} ({plan.tier_title})",
@@ -1124,6 +1343,21 @@ class SSHHostManager:
     def remote_api_key(self) -> str:
         with self._lock:
             return self._remote_api_key
+
+    @property
+    def remote_daemon_token(self) -> str:
+        with self._lock:
+            return self._remote_daemon_token
+
+    @property
+    def remote_human_token(self) -> str:
+        with self._lock:
+            return self._remote_human_token
+
+    @property
+    def pinned_fingerprint(self) -> str:
+        with self._lock:
+            return self._pinned_fingerprint
 
     def get_status_snapshot(self) -> dict[str, Any]:
         self.check_tunnel_health()
@@ -1379,27 +1613,52 @@ def check_port(p, key=""):
 
 work = "/workspace" if os.path.isdir("/workspace") else ("/mnt/nvme1/clover-autohost" if os.path.isdir("/mnt/nvme1") else "/tmp/clover-host")
 os.makedirs(work, exist_ok=True)
+secret_dir = "/root/.clover" if (hasattr(os, "geteuid") and os.geteuid() == 0 and os.path.isdir("/root")) else os.path.join(work, ".clover_secrets")
+os.makedirs(secret_dir, mode=0o700, exist_ok=True)
+try:
+    os.chmod(secret_dir, 0o700)
+except Exception:
+    pass
+
+def ensure_secret(fname, legacy_path=""):
+    fpath = os.path.join(secret_dir, fname)
+    if os.path.isfile(fpath):
+        val = open(fpath, "r", encoding="utf-8").read().strip()
+        if val:
+            return val
+    if legacy_path and os.path.isfile(legacy_path):
+        val = open(legacy_path, "r", encoding="utf-8").read().strip()
+        if val:
+            fd = os.open(fpath, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            os.write(fd, val.encode("utf-8"))
+            os.close(fd)
+            return val
+    val = secrets.token_hex(24)
+    fd = os.open(fpath, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.write(fd, val.encode("utf-8"))
+    os.close(fd)
+    return val
 
 def ensure_sense_daemon():
     sense_port = 8794
-    key_path = os.path.join(work, ".clover_sense_key")
-    if os.path.isfile(key_path):
-        s_key = open(key_path).read().strip()
-    else:
-        s_key = secrets.token_hex(24)
-        fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        os.write(fd, s_key.encode("utf-8"))
-        os.close(fd)
+    s_key = ensure_secret("sense_key", os.path.join(work, ".clover_sense_key"))
     try:
         if urllib.request.urlopen(f"http://127.0.0.1:{{sense_port}}/health", timeout=1.5).status == 200:
             return sense_port, s_key
     except Exception:
         pass
     daemon_py = os.path.join(work, "clover_sense_daemon.py")
-    with open(daemon_py, "w", encoding="utf-8") as fh:
-        fh.write({sense_daemon_src})
+    if not os.path.isfile(daemon_py):
+        with open(daemon_py, "w", encoding="utf-8") as fh:
+            fh.write({sense_daemon_src})
     py_cand = next((p for p in ("/mnt/nvme1/clover-system-live/venv/bin/python", "/venv/main/bin/python", os.path.join(work, "venv/bin/python")) if os.path.isfile(p)), "python3")
     env = dict(os.environ, CLOVER_SENSE_KEY=s_key, PYTHONUNBUFFERED="1")
+    try:
+        gpu_lines = subprocess.check_output(["nvidia-smi", "-L"], text=True, timeout=4).strip().splitlines()
+        if len(gpu_lines) >= 2:
+            env["CUDA_VISIBLE_DEVICES"] = str(len(gpu_lines) - 1)
+    except Exception:
+        pass
     subprocess.Popen(
         [py_cand, "-u", daemon_py, str(sense_port)],
         stdin=subprocess.DEVNULL,
@@ -1417,50 +1676,143 @@ def ensure_sense_daemon():
             time.sleep(0.25)
     return 0, ""
 
+def ensure_host_studio_daemon(gw_port, gw_key, wk_ports, sp, sk, sel_model):
+    d_tok = ensure_secret("daemon_token")
+    h_tok = ensure_secret("human_token")
+    repo_sys = next((r for r in ("/workspace/clover-framework/clover-ai-system", "/mnt/nvme1/clover-system-live/repo/clover-ai-system", os.path.join(work, "clover-framework/clover-ai-system")) if os.path.isdir(os.path.join(r, "system"))), "")
+    if not repo_sys:
+        return 0, d_tok, h_tok
+    hdrs = {{"Authorization": f"Bearer {{d_tok}}"}}
+    for cand_sp in (8795, 8080):
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{{cand_sp}}/api/health", headers=hdrs)
+            if urllib.request.urlopen(req, timeout=1.5).status == 200:
+                return cand_sp, d_tok, h_tok
+        except Exception:
+            pass
+    # Pick 8795 when 8080 is occupied by Vast.ai / RunPod Jupyter Notebook
+    import socket as _sock
+    studio_port = 8795
+    for cand_sp in (8080, 8795, 8796):
+        s_test = _sock.socket(_sock.AF_INET, _sock.SOCK_STREAM)
+        try:
+            s_test.bind(("127.0.0.1", cand_sp))
+            studio_port = cand_sp
+            s_test.close()
+            break
+        except OSError:
+            s_test.close()
+    py_cand = next((p for p in ("/mnt/nvme1/clover-system-live/venv/bin/python", "/venv/main/bin/python", os.path.join(work, "venv/bin/python")) if os.path.isfile(p)), "python3")
+    ws_root = os.path.join(work, "clover-workspaces")
+    st_root = os.path.join(secret_dir, "studio_state")
+    os.makedirs(ws_root, exist_ok=True)
+    os.makedirs(st_root, mode=0o700, exist_ok=True)
+    env = dict(
+        os.environ,
+        PYTHONPATH=repo_sys,
+        PYTHONUNBUFFERED="1",
+        CLOVER_HOST_NATIVE="1",
+        CLOVER_DAEMON_SECRET_FILE=os.path.join(secret_dir, "daemon_token"),
+        CLOVER_HUMAN_SECRET_FILE=os.path.join(secret_dir, "human_token"),
+        CLOVER_GATEWAY_KEY_FILE=os.path.join(secret_dir, "gateway_key"),
+        CLOVER_SENSE_KEY_FILE=os.path.join(secret_dir, "sense_key"),
+        CLOVER_LOCAL_GATEWAY_PORT=str(gw_port),
+        CLOVER_LOCAL_WORKER_PORTS=",".join(str(p) for p in wk_ports),
+        CLOVER_LOCAL_SENSE_PORT=str(sp),
+        CLOVER_SELECTED_MODEL=str(sel_model),
+        CLOVER_WORKSPACE_ROOT=ws_root,
+        CLOVER_STATE_ROOT=st_root,
+    )
+    subprocess.Popen(
+        [py_cand, "-u", "-m", "system", "--host", "127.0.0.1", "--port", str(studio_port), "--no-browser", "--host-native"],
+        cwd=repo_sys,
+        stdin=subprocess.DEVNULL,
+        stdout=open(os.path.join(work, f"host_studio_{{studio_port}}.log"), "a"),
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+        close_fds=True,
+        env=env,
+    )
+    for _ in range(20):
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{{studio_port}}/api/health", headers=hdrs)
+            if urllib.request.urlopen(req, timeout=1.0).status == 200:
+                return studio_port, d_tok, h_tok
+        except Exception:
+            time.sleep(0.25)
+    return 0, d_tok, h_tok
+
 emit_prog(25, "Scanning remote host for active Clover HG4 engine...")
 try:
+    my_uid = os.geteuid() if hasattr(os, "geteuid") else 0
     ps_out = subprocess.check_output(["pgrep", "-af", "gateway.py|clover_hg_serve.py"], text=True)
-    cands = []
-    keys = [""]
-    gw_key_file = os.path.join(work, ".clover_gateway_key")
-    if os.path.isfile(gw_key_file):
-        kf = open(gw_key_file).read().strip()
-        if kf:
-            keys.insert(0, kf)
+    gw_cands = []
+    wk_cands = []
+    keys = []
+    kf = ensure_secret("gateway_key", os.path.join(work, ".clover_gateway_key"))
+    if kf:
+        keys.append(kf)
+    keys.append("")
     for line in ps_out.splitlines():
         parts = line.split(None, 1)
         if not parts:
             continue
         pid_s = parts[0]
-        m = re.search(r"--port\\s+(\\d+)", line)
-        if m and int(m.group(1)) not in cands:
-            cands.append(int(m.group(1)))
         try:
-            env_s = open(f"/proc/{{pid_s}}/environ", "rb").read().decode("utf-8", "ignore")
-            for kv in env_s.split("\\0"):
-                if kv.startswith("CLOVER_GATEWAY_API_KEY="):
-                    kv_v = kv.split("=", 1)[1]
-                    if kv_v and kv_v not in keys:
-                        keys.insert(0, kv_v)
+            if os.stat(f"/proc/{{pid_s}}").st_uid != my_uid:
+                continue
         except Exception:
-            pass
-    for fp in ({preferred_port}, 8790, 8791, 8090, 8000):
-        if fp not in cands:
-            cands.append(fp)
-    for cand in cands:
+            continue
+        m = re.search(r"--port\\s+(\\d+)", line)
+        if not m:
+            continue
+        p_num = int(m.group(1))
+        if "gateway.py" in line and p_num not in gw_cands:
+            gw_cands.append(p_num)
+        elif "clover_hg_serve.py" in line and p_num not in wk_cands:
+            wk_cands.append(p_num)
+    wk_cands.sort()
+    if 8790 in gw_cands:
+        gw_cands = [8790, *[p for p in gw_cands if p != 8790]]
+    trusted = [*gw_cands, *[p for p in wk_cands if p not in gw_cands]]
+    for cand in trusted:
         for kcand in keys:
             try:
                 models = check_port(cand, kcand)
                 if models:
-                    emit_prog(75, f"Attached to running HG4 engine on :{{cand}} ({{models[0]}}) - warming Sense daemon...")
+                    live_workers = []
+                    for wp in wk_cands:
+                        try:
+                            if check_port(wp, kcand):
+                                live_workers.append(wp)
+                        except Exception:
+                            pass
+                    emit_prog(75, f"Attached to running HG4 engine on :{{cand}} (workers={{len(live_workers) or 1}}) - warming Senses & Host Studio...")
                     sp, sk = ensure_sense_daemon()
                     sel = "clover-35b-a3b" if "clover-35b-a3b" in models else models[0]
-                    print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": cand, "api_key": kcand, "models": models, "selected_brain": sel, "sense_port": sp, "sense_key": sk}}), flush=True)
+                    stp, dtok, htok = ensure_host_studio_daemon(cand, kcand, live_workers, sp, sk, sel)
+                    print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": cand, "worker_ports": live_workers, "api_key": kcand, "models": models, "selected_brain": sel, "sense_port": sp, "sense_key": sk, "studio_port": stp, "daemon_token": dtok, "human_token": htok}}), flush=True)
                     raise SystemExit(0)
             except SystemExit:
                 raise
             except Exception:
                 pass
+    # Unauthenticated fallback check ONLY without bearer key
+    for fp in (8790, {preferred_port}, 8791, 8090, 8000):
+        if fp in trusted:
+            continue
+        try:
+            models = check_port(fp, "")
+            if models:
+                sp, sk = ensure_sense_daemon()
+                sel = "clover-35b-a3b" if "clover-35b-a3b" in models else models[0]
+                stp, dtok, htok = ensure_host_studio_daemon(fp, "", [], sp, sk, sel)
+                print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": fp, "worker_ports": [], "api_key": "", "models": models, "selected_brain": sel, "sense_port": sp, "sense_key": sk, "studio_port": stp, "daemon_token": dtok, "human_token": htok}}), flush=True)
+                raise SystemExit(0)
+        except SystemExit:
+            raise
+        except Exception:
+            pass
 except SystemExit:
     raise
 except Exception:
@@ -1478,17 +1830,10 @@ if py_bin == "python3" and not os.path.isfile(os.path.join(work, "venv/bin/pytho
 if os.path.isfile(os.path.join(work, "venv/bin/python")):
     py_bin = os.path.join(work, "venv/bin/python")
 
-emit_prog(40, "Verifying Python runtime packages (numpy, huggingface_hub, tokenizers)...")
-subprocess.check_call([py_bin, "-m", "pip", "install", "-q", "numpy", "huggingface_hub", "tokenizers"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+emit_prog(40, "Verifying Python runtime packages (numpy, huggingface_hub, tokenizers, pytest, pypdf, Pillow)...")
+subprocess.check_call([py_bin, "-m", "pip", "install", "-q", "numpy", "huggingface_hub", "tokenizers", "pytest", "pypdf", "Pillow"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-gw_key_file = os.path.join(work, ".clover_gateway_key")
-if os.path.isfile(gw_key_file):
-    gw_key = open(gw_key_file).read().strip()
-else:
-    gw_key = secrets.token_hex(24)
-    fd = os.open(gw_key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.write(fd, gw_key.encode("utf-8"))
-    os.close(fd)
+gw_key = ensure_secret("gateway_key", os.path.join(work, ".clover_gateway_key"))
 
 log_file = os.path.join(work, "clover_autohost.log")
 serve_script = os.path.join(repo, "clover-ai-system/src/tools/clover_hg_serve.py")
@@ -1515,10 +1860,11 @@ for tick in range(600):
         try:
             models = check_port({preferred_port}, k_try)
             if models:
-                emit_prog(78, "HG4 Brain online - starting persistent Sense daemon...")
+                emit_prog(78, "HG4 Brain online - starting persistent Senses & Host Studio...")
                 sp, sk = ensure_sense_daemon()
                 sel = "clover-35b-a3b" if "clover-35b-a3b" in models else models[0]
-                print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": {preferred_port}, "api_key": k_try, "models": models, "selected_brain": sel, "sense_port": sp, "sense_key": sk}}), flush=True)
+                stp, dtok, htok = ensure_host_studio_daemon({preferred_port}, k_try, [{preferred_port}], sp, sk, sel)
+                print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": {preferred_port}, "worker_ports": [{preferred_port}], "api_key": k_try, "models": models, "selected_brain": sel, "sense_port": sp, "sense_key": sk, "studio_port": stp, "daemon_token": dtok, "human_token": htok}}), flush=True)
                 raise SystemExit(0)
         except SystemExit:
             raise

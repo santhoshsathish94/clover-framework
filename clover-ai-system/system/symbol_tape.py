@@ -323,8 +323,15 @@ def verify_verbatim_quotes_and_numbers(
     candidate_reply: str,
     tape: ExactSymbolTape | None = None,
     min_digits_for_strict_check: int = 4,
+    bigint_only_mode: bool = False,
 ) -> dict[str, Any]:
-    """`0B` Verbatim Quote & NFKC `Decimal` Grounding Gate on resolved raw strings."""
+    """`0B` Verbatim Quote & NFKC `Decimal` Grounding Gate on resolved raw strings.
+
+    When `bigint_only_mode=True` (conversational / reasoning turns with no attached source document
+    or strict domain ledger rule), only large `>= 8`-digit integers (`bigint`s prone to neural digit
+    hallucination) require deterministic `0B` tool grounding — allowing direct answers for small
+    everyday numbers, prime lists, percentages, and algebra/word-problem steps!
+    """
     resolved_sources = [
         tape.resolve_text(s, strict=False) if tape is not None else s for s in sources
     ]
@@ -338,6 +345,7 @@ def verify_verbatim_quotes_and_numbers(
     corpus_raw = "\n".join([*resolved_sources, *resolved_tools])
     corpus_norm = " ".join(_normalize_nfkc(corpus_raw).split())
 
+    eff_min_digits = 8 if bigint_only_mode else min_digits_for_strict_check
     allowed_values: set[Decimal] = {
         val
         for val, _raw, _req in _extract_numeric_mentions(
@@ -347,26 +355,32 @@ def verify_verbatim_quotes_and_numbers(
     allowed_ratios = _extract_ratios(corpus_raw)
 
     ungrounded_numbers: list[str] = []
-    for val, raw_mention, requires_check in _extract_numeric_mentions(
-        resolved_reply, min_digits_for_bare_int=min_digits_for_strict_check
-    ):
-        if requires_check and val not in allowed_values:
-            ungrounded_numbers.append(raw_mention)
+    if bigint_only_mode:
+        for m_big in re.finditer(r"(?<![A-Za-z0-9_])(\d{8,})(?![A-Za-z0-9_])", _normalize_nfkc(resolved_reply)):
+            b_val = Decimal(m_big.group(1)).normalize()
+            if b_val not in allowed_values:
+                ungrounded_numbers.append(m_big.group(1))
+    else:
+        for val, raw_mention, requires_check in _extract_numeric_mentions(
+            resolved_reply, min_digits_for_bare_int=eff_min_digits
+        ):
+            if requires_check and val not in allowed_values:
+                ungrounded_numbers.append(raw_mention)
 
-    # Check explicit ratios/fractions (e.g. `3:1`, `3/4`) unless those integers came from a date/path
-    for num, den in _extract_ratios(resolved_reply):
-        if (num, den) not in allowed_ratios and Decimal(num) not in allowed_values:
-            ungrounded_numbers.append(f"{num}:{den}")
+        for num, den in _extract_ratios(resolved_reply):
+            if (num, den) not in allowed_ratios and Decimal(num) not in allowed_values:
+                ungrounded_numbers.append(f"{num}:{den}")
 
     ungrounded_quotes: list[str] = []
-    norm_reply = _normalize_nfkc(resolved_reply)
-    for q_pat in _QUOTE_PAIR_PATTERNS:
-        for raw_q in q_pat.findall(norm_reply):
-            if len(raw_q.strip()) < 12:
-                continue
-            q_norm = " ".join(raw_q.split())
-            if q_norm and q_norm not in corpus_norm:
-                ungrounded_quotes.append(raw_q.strip())
+    if not bigint_only_mode or sources:
+        norm_reply = _normalize_nfkc(resolved_reply)
+        for q_pat in _QUOTE_PAIR_PATTERNS:
+            for raw_q in q_pat.findall(norm_reply):
+                if len(raw_q.strip()) < 12:
+                    continue
+                q_norm = " ".join(raw_q.split())
+                if q_norm and q_norm not in corpus_norm:
+                    ungrounded_quotes.append(raw_q.strip())
 
     ok = not ungrounded_numbers and not ungrounded_quotes
     return {

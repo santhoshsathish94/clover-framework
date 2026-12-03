@@ -1,0 +1,1886 @@
+"""Host-Native Agentic CPU / RAM / Disk + Internet Workspace Sandbox (`agent_workspace.py`).
+
+Gives Clover AI System agents real builder capabilities on the Host's CPU, RAM, NVMe disk, and
+public internet while enforcing `AGENTS.md` (§§4, 8, 9) and `docs/runtime-enforcement/write_guard.py`
+boundaries **outside** the model:
+  1. `WorkspaceVerificationGuard`: Extends Clover's `VerificationPolicy` (`O_NOFOLLOW`, symlink &
+     hard-link `(st_dev, st_ino)` checks, NFC case-folding) to protect `tests/**`, `test_*.py`,
+     `*_test.py`, `conftest.py`, `pytest.ini`, `.venv/**`, `sitecustomize.py`, `*.pth`, and
+     `.clover/**` without printing to stdout.
+  2. `AgentSandboxRunner`: Runs commands, compilers, apps, package installs, and custom tools with
+     an allowlist-only environment (`CLOVER_*`, `SSH_*`, `HF_*` stripped; `CUDA_VISIBLE_DEVICES=""`
+     by default), non-root `clover_agent` privilege drop when running as Linux `root`, process-group
+     timeout kill, secret scrubbing, and per-workspace disk quotas.
+  3. `run_pristine_verification`: Runs trusted acceptance tests from an out-of-workspace shadow
+     vault using `python -I -m pytest --noconftest -p no:cacheprovider -c <empty_ini>` and `.venv`
+     tamper checks (`sitecustomize.py` / `*.pth`) so agents cannot spoof green Outcomes.
+  4. `web_fetch_live` / `web_search_live`: Full public internet access with DNS-resolved SSRF
+     blocking against loopback, RFC1918 private networks, and `169.254.169.254` metadata endpoints.
+  5. `register_custom_tool`: Subprocess-isolated (`stdin` JSON -> `stdout` JSON) conversation-scoped
+     custom tools (`ws_<scope>__<name>`, `is_0b_component=False`), pinned by script `SHA-256`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import hashlib
+import http.client
+from html.parser import HTMLParser
+import ipaddress
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import secrets
+import shutil
+import signal
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from typing import Any, Callable
+import unicodedata
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+from .tool_router import ToolSpec, validate_json_schema_0b
+
+# Reused directly from `clover-ai-system/studio/clover/local_terminal.py` (preventing interactive git/pager hangs!)
+QUIET_GIT: dict[str, str] = {
+    "GIT_EDITOR": "true",
+    "GIT_SEQUENCE_EDITOR": "true",
+    "GIT_PAGER": "cat",
+    "PAGER": "cat",
+    "GIT_TERMINAL_PROMPT": "0",
+    "GCM_INTERACTIVE": "never",
+    "GIT_CONFIG_NOSYSTEM": "1",
+}
+SAFE_GIT_FLAGS: tuple[str, ...] = (
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.attributesFile=/dev/null",
+    "-c",
+    "protocol.file.allow=never",
+)
+MANUS_OFFLOAD_THRESHOLD_CHARS = 4096
+
+_ANSI_ESCAPE_RE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
+_SAFE_PKG_SPEC_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\[\]<>=!~,-]{0,127}$")
+_SAFE_TOOL_SHORTNAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,47}$")
+_INJECTION_PHRASES_RE = re.compile(
+    r"(?i)(ignore\s+previous\s+instructions|system\s*prompt|user\s*request\s*:|⟦|⟧|<tool_call>|</tool_call>)"
+)
+
+PROTECTED_DIR_NAMES = frozenset(
+    {"test", "tests", "spec", "specs", ".clover", ".venv", "venv", "node_modules", ".git"}
+)
+PROTECTED_EXACT_FILENAMES = frozenset(
+    {
+        "conftest.py",
+        "pytest.ini",
+        "tox.ini",
+        "setup.cfg",
+        "sitecustomize.py",
+        "usercustomize.py",
+        "context.md",
+        "todo.md",
+    }
+)
+PROTECTED_FILE_SUFFIXES = (
+    ".test.js",
+    ".test.ts",
+    ".test.tsx",
+    ".spec.js",
+    ".spec.ts",
+    ".spec.tsx",
+    "_test.py",
+    ".pth",
+)
+MAX_OUTPUT_BYTES = 65536
+
+
+def strip_ansi(text: str) -> str:
+    return _ANSI_ESCAPE_RE.sub("", text)
+
+
+def cap_output_head_tail(text: str, max_chars: int = MAX_OUTPUT_BYTES) -> str:
+    clean = strip_ansi(text)
+    if len(clean) <= max_chars:
+        return clean
+    half = max(256, (max_chars - 64) // 2)
+    omitted = len(clean) - (2 * half)
+    return f"{clean[:half]}\n...[truncated {omitted} chars]...\n{clean[-half:]}"
+
+
+class WorkspaceVerificationGuard:
+    """Extended Clover runtime verification & workspace boundary guard (`write_guard.py` + Opus F5/F6)."""
+
+    def __init__(
+        self,
+        workspace_root: Path,
+        *,
+        allow_new_tests: bool = False,
+        owned_paths: tuple[str, ...] | None = None,
+        audit_cb: Callable[[dict[str, Any]], None] | None = None,
+        pre_open_hook: Callable[[Path], None] | None = None,
+    ) -> None:
+        self.root = Path(workspace_root).resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        # Controlled strictly by explicit Coordinator Direction — NEVER by child/process env vars!
+        self.allow_new_tests = bool(allow_new_tests)
+        self.owned_paths: tuple[str, ...] | None = (
+            tuple(PurePosixPath(p.strip().lstrip("/")).as_posix() for p in owned_paths if p.strip())
+            if owned_paths is not None
+            else None
+        )
+        self._audit_cb = audit_cb
+        self._pre_open_hook = pre_open_hook
+        self.audit_events: list[dict[str, Any]] = []
+
+    @staticmethod
+    def _fold(value: str) -> str:
+        return unicodedata.normalize("NFC", value).lower()
+
+    def _audit(self, event: str, path_str: str, *, reason: str | None = None) -> None:
+        rec = {
+            "event": event,
+            "path": path_str,
+            "reason": reason,
+            "ts": round(time.time(), 3),
+        }
+        self.audit_events.append(rec)
+        if len(self.audit_events) > 256:
+            self.audit_events = self.audit_events[-256:]
+        if self._audit_cb is not None:
+            try:
+                self._audit_cb(rec)
+            except Exception:
+                pass
+
+    def resolve_inside_workspace(self, rel_or_abs: str | Path) -> Path:
+        raw = Path(rel_or_abs)
+        cand_unres = raw if raw.is_absolute() else (self.root / raw)
+        # Reject any symlink component along the path inside workspace before resolving
+        cur = self.root
+        try:
+            rel_parts = cand_unres.relative_to(self.root).parts if cand_unres.is_absolute() else raw.parts
+        except ValueError as exc:
+            self._audit("path_denied", str(cand_unres), reason="outside_workspace_root")
+            raise PermissionError(f"Path escapes workspace root: {rel_or_abs}") from exc
+
+        for part in rel_parts:
+            if part in ("", "."):
+                continue
+            if part == "..":
+                self._audit("path_denied", str(cand_unres), reason="parent_traversal")
+                raise PermissionError(f"Parent traversal ('..') is forbidden in workspace path: {rel_or_abs}")
+            cur = cur / part
+            if cur.is_symlink():
+                self._audit("path_denied", str(cur), reason="symlink_component")
+                raise PermissionError(f"Symlink path component rejected: {rel_or_abs}")
+
+        resolved = cand_unres.resolve(strict=False)
+        try:
+            resolved.relative_to(self.root)
+        except ValueError as exc:
+            self._audit("path_denied", str(resolved), reason="outside_workspace_root")
+            raise PermissionError(f"Resolved path escapes workspace root: {rel_or_abs}") from exc
+        return resolved
+
+    def classify_protection(self, target: Path) -> tuple[bool, str]:
+        """Return `(is_protected_category, category_kind)` for a path inside `self.root`."""
+        rel = PurePosixPath(target.relative_to(self.root).as_posix())
+        folded_parts = [self._fold(p) for p in rel.parts]
+        folded_name = self._fold(rel.name)
+
+        for part in folded_parts[:-1]:
+            if part in (".clover", ".venv", "venv", "node_modules", ".git"):
+                return True, "immutable_system_dir"
+            if part in ("test", "tests", "spec", "specs"):
+                return True, "verification_artifact"
+
+        if folded_name in (".clover", ".venv", "venv", "node_modules", ".git"):
+            return True, "immutable_system_dir"
+        if folded_name in ("context.md", "todo.md") and len(folded_parts) == 1:
+            return True, "immutable_clover_ledger"
+        if folded_name in PROTECTED_EXACT_FILENAMES:
+            return True, "verification_config"
+        if folded_name.startswith("test_") and folded_name.endswith(".py"):
+            return True, "verification_artifact"
+        if folded_name.endswith(PROTECTED_FILE_SUFFIXES):
+            return True, "verification_artifact"
+        return False, "mutable_workspace_file"
+
+    @staticmethod
+    def _file_identity(path: Path) -> tuple[int, int] | None:
+        try:
+            st = path.stat()
+        except OSError:
+            return None
+        if st.st_ino == 0:
+            return None
+        return (st.st_dev, st.st_ino)
+
+    def _shares_hardlink_with_protected(self, target: Path) -> bool:
+        try:
+            st = target.lstat()
+        except OSError:
+            return False
+        if st.st_nlink < 2 or st.st_ino == 0:
+            return False
+        ident = (st.st_dev, st.st_ino)
+        for cand in self.root.rglob("*"):
+            try:
+                if cand == target or cand.is_symlink() or not cand.is_file():
+                    continue
+                is_prot, _kind = self.classify_protection(cand)
+                if is_prot and self._file_identity(cand) == ident:
+                    return True
+            except OSError:
+                continue
+        return False
+
+    def authorize_write(self, rel_or_abs: str | Path) -> Path:
+        target = self.resolve_inside_workspace(rel_or_abs)
+        rel_posix = self._fold(target.relative_to(self.root).as_posix())
+        if self.owned_paths is not None:
+            allowed_owned = any(
+                rel_posix == self._fold(op) or rel_posix.startswith(self._fold(op).rstrip("/") + "/")
+                for op in self.owned_paths
+            )
+            if not allowed_owned:
+                self._audit("write_denied", str(target), reason="outside_subagent_owned_paths")
+                raise PermissionError(
+                    f"Subagent write outside assigned owned_paths {self.owned_paths}: {rel_or_abs}"
+                )
+
+        is_prot, kind = self.classify_protection(target)
+        exists = target.exists() or target.is_symlink()
+
+        if exists and self._shares_hardlink_with_protected(target):
+            self._audit("write_denied", str(target), reason="hard_link_to_protected_artifact")
+            raise PermissionError(
+                f"Clover runtime policy rejected write to hard link of protected artifact: {rel_or_abs}"
+            )
+
+        if kind in ("immutable_system_dir", "immutable_clover_ledger", "verification_config"):
+            self._audit("write_denied", str(target), reason=kind)
+            raise PermissionError(
+                f"Clover runtime policy rejected write to protected {kind}: {rel_or_abs}"
+            )
+
+        if is_prot:
+            if exists:
+                self._audit("write_denied", str(target), reason="trusted_verification_exists")
+                raise PermissionError(
+                    f"Clover runtime policy rejected modification of existing verification file: {rel_or_abs}"
+                )
+            if not self.allow_new_tests:
+                self._audit("write_denied", str(target), reason="new_verification_creation_disabled")
+                raise PermissionError(
+                    f"Clover runtime policy rejected new test creation without Direction approval: {rel_or_abs}"
+                )
+
+        self._audit("write_allowed", str(target), reason=kind)
+        return target
+
+    def safe_write_bytes(
+        self, rel_or_abs: str | Path, data: bytes, *, owner_uid_gid: tuple[int, int] | None = None
+    ) -> Path:
+        """Atomic sibling-temp write + `os.replace` (`Opus Fix 4.6`): NEVER truncates hard-linked files!"""
+        target = self.authorize_write(rel_or_abs)
+        missing_parents: list[Path] = []
+        cur_p = target.parent
+        while cur_p != self.root and not cur_p.exists():
+            missing_parents.append(cur_p)
+            cur_p = cur_p.parent
+        target.parent.mkdir(parents=True, exist_ok=True)
+        for mp in reversed(missing_parents):
+            _chown_single_no_symlink(mp, owner_uid_gid)
+        if self._pre_open_hook is not None:
+            self._pre_open_hook(target)
+
+        if target.is_symlink() or any(
+            p.is_symlink()
+            for p in [target.parent, *target.parent.parents]
+            if p == self.root or self.root in p.parents
+        ):
+            self._audit("write_denied", str(target), reason="symlink_race_detected")
+            raise PermissionError(f"Symlink swap detected during write to {rel_or_abs}")
+
+        if target.exists():
+            st_existing = target.lstat()
+            if st_existing.st_nlink > 1 and st_existing.st_ino != 0:
+                self._audit("write_denied", str(target), reason="existing_hardlink_detected")
+                raise PermissionError(f"Hard-linked target rejected before write: {rel_or_abs}")
+
+        tmp_path = target.parent / f".clover_tmp_{secrets.token_hex(8)}_{target.name}"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(str(tmp_path), flags, 0o644)
+        try:
+            mv = memoryview(data)
+            written_total = 0
+            while written_total < len(mv):
+                n_w = os.write(fd, mv[written_total:])
+                if n_w <= 0:
+                    raise OSError("Short write to workspace temporary file")
+                written_total += n_w
+            if owner_uid_gid is not None and hasattr(os, "fchown"):
+                try:
+                    os.fchown(fd, owner_uid_gid[0], owner_uid_gid[1])
+                except OSError:
+                    pass
+        except Exception:
+            os.close(fd)
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+        os.close(fd)
+
+        # Final pre-replace check against symlink swap at destination
+        if target.is_symlink():
+            tmp_path.unlink(missing_ok=True)
+            self._audit("write_denied", str(target), reason="symlink_race_before_replace")
+            raise PermissionError(f"Symlink swap detected before atomic replace on {rel_or_abs}")
+
+        os.replace(str(tmp_path), str(target))
+        return target
+
+
+def workspace_disk_usage_bytes(root: Path) -> int:
+    total = 0
+    if not root.exists():
+        return 0
+    for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
+        for fn in filenames:
+            fp = os.path.join(dirpath, fn)
+            try:
+                if not os.path.islink(fp):
+                    total += os.path.getsize(fp)
+            except OSError:
+                pass
+    return total
+
+
+def _ensure_linux_agent_user(username: str = "clover_agent") -> tuple[int, int] | None:
+    """Ensure dedicated unprivileged POSIX user exists when running as Linux `root` (fails closed, never falls back to root!)."""
+    if sys.platform == "win32" or not hasattr(os, "geteuid") or os.geteuid() != 0:
+        return None
+    import pwd
+
+    try:
+        pw = pwd.getpwnam(username)
+        if pw.pw_uid == 0:
+            raise RuntimeError(f"Refusing to run agent sandbox as uid=0 ({username})")
+        return (pw.pw_uid, pw.pw_gid)
+    except KeyError:
+        pass
+
+    useradd = shutil.which("useradd")
+    if useradd:
+        subprocess.run(
+            [useradd, "-r", "-m", "-s", "/bin/bash", username],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        try:
+            pw = pwd.getpwnam(username)
+            if pw.pw_uid != 0:
+                return (pw.pw_uid, pw.pw_gid)
+        except KeyError:
+            pass
+    raise RuntimeError(
+        f"Daemon is running as Linux root (uid=0) but could not provision dedicated unprivileged user {username!r}."
+    )
+
+
+def _grant_traverse_only_ancestors(target_dir: Path) -> None:
+    """Grant execute/traverse bit (`o+x`, NEVER `o+r` or `o+w`) on non-`/root` ancestors so `clover_agent` can chdir into `workspace_root`."""
+    if sys.platform == "win32":
+        return
+    for anc in [target_dir, *target_dir.parents]:
+        if str(anc) in ("/", "/root") or str(anc).startswith("/root/"):
+            continue
+        if anc.is_symlink():
+            continue
+        try:
+            st = anc.lstat()
+            if (st.st_mode & 0o001) == 0:
+                os.chmod(anc, (st.st_mode & 0o7777) | 0o011)
+        except OSError:
+            pass
+
+
+def _chown_single_no_symlink(path: Path, uid_gid: tuple[int, int] | None) -> None:
+    """Set ownership on a single newly created directory/file WITHOUT ever traversing trees or following symlinks (`Opus Fix 4.1`)."""
+    if uid_gid is None or not path.exists() or path.is_symlink():
+        return
+    uid, gid = uid_gid
+    try:
+        os.chown(path, uid, gid, follow_symlinks=False)
+    except (OSError, NotImplementedError, TypeError):
+        pass
+
+
+@dataclass
+class SandboxRunResult:
+    ok: bool
+    exit_code: int
+    stdout: str
+    stderr: str
+    timed_out: bool
+    duration_ms: float
+    provenance: str = "sandbox_observation"
+
+
+class AgentSandboxRunner:
+    """Executes CPU/RAM/Disk commands, package installs, and custom tools safely inside a workspace."""
+
+    def __init__(
+        self,
+        workspace_root: Path,
+        *,
+        state_root: Path | None = None,
+        allow_new_tests: bool = False,
+        allow_gpu: bool = False,
+        max_workspace_bytes: int = 8 * 1024 * 1024 * 1024,  # 8 GiB default quota
+        secret_values_to_redact: tuple[str, ...] = (),
+        drop_root_privileges: bool = True,
+        audit_cb: Callable[[dict[str, Any]], None] | None = None,
+    ) -> None:
+        self.workspace_root = Path(workspace_root).resolve()
+        self.workspace_root.mkdir(parents=True, exist_ok=True)
+        self.state_root = (
+            Path(state_root).resolve()
+            if state_root is not None
+            else (self.workspace_root.parent / ".clover_host_state" / self.workspace_root.name).resolve()
+        )
+        self.state_root.mkdir(parents=True, exist_ok=True)
+        if sys.platform != "win32":
+            try:
+                os.chmod(self.state_root, 0o700)
+            except OSError:
+                pass
+
+        self.guard = WorkspaceVerificationGuard(
+            self.workspace_root, allow_new_tests=allow_new_tests, audit_cb=audit_cb
+        )
+        self.allow_gpu = allow_gpu
+        self.max_workspace_bytes = max(1024 * 1024, int(max_workspace_bytes))
+        self._secrets: list[str] = [s for s in secret_values_to_redact if s and len(s) >= 8]
+        self._install_lock = threading.Lock()
+        self._obs_counter = 0
+        self._obs_lock = threading.Lock()
+        self._agent_uid_gid = _ensure_linux_agent_user() if drop_root_privileges else None
+
+        self.home_dir = self.workspace_root / ".home"
+        self.tmp_dir = self.workspace_root / ".tmp"
+        self.venv_dir = self.workspace_root / ".venv"
+        self.clover_mirror_dir = self.workspace_root / ".clover"
+        self.obs_mirror_dir = self.clover_mirror_dir / "obs"
+        for d in (self.home_dir, self.tmp_dir):
+            d.mkdir(parents=True, exist_ok=True)
+            _chown_single_no_symlink(d, self._agent_uid_gid)
+        for d_ro in (self.clover_mirror_dir, self.obs_mirror_dir):
+            d_ro.mkdir(parents=True, exist_ok=True)
+        _chown_single_no_symlink(self.workspace_root, self._agent_uid_gid)
+        if self._agent_uid_gid is not None:
+            _grant_traverse_only_ancestors(self.workspace_root)
+
+    def register_secret_for_redaction(self, secret_val: str) -> None:
+        if secret_val and len(secret_val) >= 8 and secret_val not in self._secrets:
+            self._secrets.append(secret_val)
+
+    def redact_secrets(self, text: str) -> str:
+        out = text
+        # Also scrub any secret accidentally present in parent os.environ `CLOVER_*` / `HF_TOKEN`
+        for env_k, env_v in os.environ.items():
+            if env_v and len(env_v) >= 8 and any(
+                env_k.startswith(pref)
+                for pref in ("CLOVER_", "SSH_", "HF_TOKEN", "AWS_SECRET", "OPENAI_API", "GITHUB_TOKEN")
+            ):
+                if env_v in out:
+                    out = out.replace(env_v, "[REDACTED_SECRET]")
+        for sec in self._secrets:
+            if sec in out:
+                out = out.replace(sec, "[REDACTED_SECRET]")
+        return out
+
+    def check_quota_available(self, incoming_bytes: int = 0) -> int:
+        used = workspace_disk_usage_bytes(self.workspace_root)
+        if used + max(0, incoming_bytes) > self.max_workspace_bytes:
+            raise OSError(
+                f"Workspace disk quota exceeded ({used + incoming_bytes} bytes > {self.max_workspace_bytes} bytes limit)"
+            )
+        return used
+
+    def _venv_bin_dir(self) -> Path:
+        return self.venv_dir / ("Scripts" if sys.platform == "win32" else "bin")
+
+    def venv_python(self) -> Path:
+        cand = self._venv_bin_dir() / ("python.exe" if sys.platform == "win32" else "python")
+        if cand.is_file():
+            return cand
+        return Path(sys.executable)
+
+    def build_clean_env(self, extra: dict[str, str] | None = None) -> dict[str, str]:
+        """Strict allowlist-only environment (`Opus F3` + `QUIET_GIT`): zero `CLOVER_*`, `SSH_*`, `/venv/main` leaks!"""
+        raw_path_parts = [
+            p
+            for p in os.environ.get("PATH", "").split(os.pathsep)
+            if p and "/venv/main" not in p.replace("\\", "/")
+        ]
+        clean_sys_path = os.pathsep.join(raw_path_parts)
+        venv_bin = str(self._venv_bin_dir())
+        merged_path = f"{venv_bin}{os.pathsep}{clean_sys_path}" if self.venv_dir.is_dir() else clean_sys_path
+        null_dev = "NUL" if sys.platform == "win32" else "/dev/null"
+
+        env: dict[str, str] = {
+            "PATH": merged_path,
+            "HOME": str(self.home_dir),
+            "USERPROFILE": str(self.home_dir),
+            "TMPDIR": str(self.tmp_dir),
+            "TEMP": str(self.tmp_dir),
+            "TMP": str(self.tmp_dir),
+            "LANG": "C.UTF-8",
+            "PYTHONIOENCODING": "utf-8",
+            "PYTHONUNBUFFERED": "1",
+            "PYTHONNOUSERSITE": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PIP_CONFIG_FILE": null_dev,
+            "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+            "NPM_CONFIG_USERCONFIG": str(self.home_dir / ".npmrc_isolated"),
+            "GIT_CONFIG_GLOBAL": null_dev,
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "safe.directory",
+            "GIT_CONFIG_VALUE_0": str(self.workspace_root),
+            "CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES", "") if self.allow_gpu else "",
+            **QUIET_GIT,
+        }
+        if sys.platform == "win32":
+            for win_key in ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "APPDATA", "LOCALAPPDATA"):
+                if win_key in os.environ:
+                    env[win_key] = os.environ[win_key]
+        if self.venv_dir.is_dir():
+            env["VIRTUAL_ENV"] = str(self.venv_dir)
+        if extra:
+            for k, v in extra.items():
+                if not k.startswith(("CLOVER_", "SSH_")):
+                    env[k] = str(v)
+        return env
+
+    def offload_large_observation(self, label: str, content: str) -> dict[str, Any]:
+        """Manus Context Engineering (`Fix 4.11`): offload observations >4 KB to `.clover/obs/` with restorable path + SHA!"""
+        clean = strip_ansi(self.redact_secrets(content))
+        if len(clean) <= MANUS_OFFLOAD_THRESHOLD_CHARS:
+            return {"offloaded": False, "text": clean}
+        with self._obs_lock:
+            self._obs_counter += 1
+            idx = self._obs_counter
+        safe_lbl = re.sub(r"[^a-zA-Z0-9_]+", "_", label).strip("_")[:24] or "obs"
+        fname = f"obs_{idx:04d}_{safe_lbl}.txt"
+        obs_bytes = clean.encode("utf-8")
+        sha_hex = hashlib.sha256(obs_bytes).hexdigest()
+        # Authoritative copy in state_root + read-only mirror in `.clover/obs/`
+        (self.state_root / fname).write_bytes(obs_bytes)
+        self.obs_mirror_dir.mkdir(parents=True, exist_ok=True)
+        mirror_path = self.obs_mirror_dir / fname
+        if not mirror_path.is_symlink():
+            mirror_path.write_bytes(obs_bytes)
+        head = clean[:1500]
+        tail = clean[-1500:]
+        summary = (
+            f"{head}\n"
+            f"... [Offloaded {len(clean)} chars ({len(obs_bytes)} B, sha256={sha_hex[:12]}) to .clover/obs/{fname}; "
+            f"use workspace_read_file('.clover/obs/{fname}', start_line, end_line) to inspect middle lines] ...\n"
+            f"{tail}"
+        )
+        return {
+            "offloaded": True,
+            "obs_path": f".clover/obs/{fname}",
+            "sha256": sha_hex,
+            "total_chars": len(clean),
+            "text": summary,
+        }
+
+    @staticmethod
+    def _kill_process_tree(proc: subprocess.Popen[Any]) -> None:
+        if proc.poll() is not None:
+            return
+        if sys.platform == "win32":
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        else:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+
+    def run_command(
+        self,
+        command: str | list[str],
+        *,
+        cwd: Path | None = None,
+        timeout_sec: float = 60.0,
+        stdin_bytes: bytes | None = None,
+        as_agent_user: bool = True,
+    ) -> SandboxRunResult:
+        """Run a command with streaming output caps (`64 KiB`), timeout tree-kill, env scrubbing, and pre+post quota checks."""
+        self.check_quota_available(0)
+        work_cwd = self.guard.resolve_inside_workspace(cwd) if cwd is not None else self.workspace_root
+        timeout_clamped = max(0.5, min(300.0, float(timeout_sec)))
+        env = self.build_clean_env()
+
+        use_win_shell = False
+        if isinstance(command, str):
+            if sys.platform == "win32":
+                argv: list[str] | str = command
+                use_win_shell = True
+            else:
+                bash_bin = shutil.which("bash") or "/bin/sh"
+                argv = [bash_bin, "-c", command]
+        else:
+            argv = [str(x) for x in command]
+
+        popen_kwargs: dict[str, Any] = {
+            "cwd": str(work_cwd),
+            "env": env,
+            "shell": use_win_shell,
+            "stdin": subprocess.PIPE if stdin_bytes is not None else subprocess.DEVNULL,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE,
+        }
+        if sys.platform == "win32":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
+            if as_agent_user and self._agent_uid_gid is not None:
+                uid, gid = self._agent_uid_gid
+                popen_kwargs["user"] = uid
+                popen_kwargs["group"] = gid
+                popen_kwargs["extra_groups"] = []
+
+        t0 = time.perf_counter()
+        proc = subprocess.Popen(argv, **popen_kwargs)
+
+        if stdin_bytes is not None and proc.stdin is not None:
+            try:
+                proc.stdin.write(stdin_bytes)
+            except OSError:
+                pass
+            finally:
+                proc.stdin.close()
+                proc.stdin = None
+
+        def _stream_capped(pipe: Any, sink: list[bytes]) -> None:
+            captured = 0
+            tail_buf = b""
+            try:
+                while True:
+                    chunk = pipe.read(8192)
+                    if not chunk:
+                        break
+                    if captured < MAX_OUTPUT_BYTES:
+                        take = chunk[: MAX_OUTPUT_BYTES - captured]
+                        sink.append(take)
+                        captured += len(take)
+                        rem = chunk[len(take) :]
+                        if rem:
+                            tail_buf = (tail_buf + rem)[-16384:]
+                    else:
+                        tail_buf = (tail_buf + chunk)[-16384:]
+            except Exception:
+                pass
+            finally:
+                if tail_buf:
+                    sink.append(b"\n...[stream capped]...\n" + tail_buf)
+                try:
+                    pipe.close()
+                except Exception:
+                    pass
+
+        out_chunks: list[bytes] = []
+        err_chunks: list[bytes] = []
+        t_out = threading.Thread(target=_stream_capped, args=(proc.stdout, out_chunks), daemon=True)
+        t_err = threading.Thread(target=_stream_capped, args=(proc.stderr, err_chunks), daemon=True)
+        t_out.start()
+        t_err.start()
+
+        timed_out = False
+        try:
+            proc.wait(timeout=timeout_clamped)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            self._kill_process_tree(proc)
+            try:
+                proc.wait(timeout=3.0)
+            except Exception:
+                pass
+
+        t_out.join(timeout=3.0)
+        t_err.join(timeout=3.0)
+
+        dt_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        stdout_clean = cap_output_head_tail(
+            self.redact_secrets(b"".join(out_chunks).decode("utf-8", errors="replace"))
+        )
+        stderr_clean = cap_output_head_tail(
+            self.redact_secrets(b"".join(err_chunks).decode("utf-8", errors="replace"))
+        )
+        quota_exceeded_msg = ""
+        try:
+            self.check_quota_available(0)
+        except OSError as qexc:
+            quota_exceeded_msg = f"\n[QUOTA EXCEEDED] {qexc}"
+
+        rc = -9 if timed_out else (-28 if quota_exceeded_msg else int(proc.returncode if proc.returncode is not None else -1))
+        return SandboxRunResult(
+            ok=(not timed_out and not quota_exceeded_msg and rc == 0),
+            exit_code=rc,
+            stdout=stdout_clean,
+            stderr=(stderr_clean + quota_exceeded_msg).strip(),
+            timed_out=timed_out,
+            duration_ms=dt_ms,
+        )
+
+    # --- Isolated `.venv` & Package Installation (`Opus F5 & F10`) ---
+    def _compute_venv_tamper_snapshot(self) -> dict[str, str]:
+        """Hash any `.pth`, `sitecustomize.py`, or `usercustomize.py` inside `.venv`."""
+        hashes: dict[str, str] = {}
+        if not self.venv_dir.is_dir():
+            return hashes
+        for cand in sorted(self.venv_dir.rglob("*")):
+            if not cand.is_file():
+                continue
+            low = cand.name.lower()
+            if low in ("sitecustomize.py", "usercustomize.py") or low.endswith(".pth"):
+                rel = cand.relative_to(self.venv_dir).as_posix()
+                hashes[rel] = hashlib.sha256(cand.read_bytes()).hexdigest()
+        return hashes
+
+    def _venv_snapshot_file(self) -> Path:
+        return self.state_root / "venv_startup_hooks_sha256.json"
+
+    def ensure_isolated_venv(self) -> Path:
+        py_path = self._venv_bin_dir() / ("python.exe" if sys.platform == "win32" else "python")
+        if py_path.is_file():
+            return py_path
+        uv_bin = shutil.which("uv")
+        if uv_bin:
+            res = self.run_command([uv_bin, "venv", str(self.venv_dir), "--python", sys.executable], timeout_sec=60.0)
+            if not res.ok:
+                raise RuntimeError(f"Failed to create isolated venv via uv: {res.stderr or res.stdout}")
+        else:
+            res = self.run_command([sys.executable, "-m", "venv", str(self.venv_dir)], timeout_sec=60.0)
+            if not res.ok:
+                raise RuntimeError(f"Failed to create isolated venv: {res.stderr or res.stdout}")
+        snap = self._compute_venv_tamper_snapshot()
+        self._venv_snapshot_file().write_text(json.dumps(snap, sort_keys=True), encoding="utf-8")
+        return py_path
+
+    def verify_venv_untampered(self) -> tuple[bool, str]:
+        if not self.venv_dir.is_dir():
+            return True, "no_venv"
+        snap_file = self._venv_snapshot_file()
+        expected = (
+            json.loads(snap_file.read_text(encoding="utf-8"))
+            if snap_file.is_file()
+            else {}
+        )
+        current = self._compute_venv_tamper_snapshot()
+        if current != expected:
+            return (
+                False,
+                f"Detected unauthorized .venv startup hook/pth modification: expected={list(expected.keys())}, actual={list(current.keys())}",
+            )
+        return True, "ok"
+
+    def install_packages(
+        self,
+        ecosystem: str,
+        packages: list[str],
+        *,
+        timeout_sec: float = 180.0,
+    ) -> dict[str, Any]:
+        """Serialized, validated package installer into isolated `.venv` or `node_modules`."""
+        eco = ecosystem.strip().lower()
+        if eco not in ("pip", "npm"):
+            raise ValueError(f"Unsupported package ecosystem {ecosystem!r}; expected 'pip' or 'npm'.")
+        if not packages or not isinstance(packages, list):
+            raise ValueError("packages must be a non-empty list of package specifiers.")
+        cleaned: list[str] = []
+        for raw_pkg in packages[:24]:
+            spec = str(raw_pkg).strip()
+            if (
+                not _SAFE_PKG_SPEC_RE.fullmatch(spec)
+                or "://" in spec
+                or ".." in spec
+                or spec.startswith("-")
+            ):
+                raise ValueError(
+                    f"Rejected unsafe package specifier {spec!r}; pass clean registry names/versions only."
+                )
+            cleaned.append(spec)
+
+        self.check_quota_available(16 * 1024 * 1024)
+        with self._install_lock:
+            if eco == "pip":
+                vpy = self.ensure_isolated_venv()
+                uv_bin = shutil.which("uv")
+                if uv_bin:
+                    cmd = [uv_bin, "pip", "install", "--python", str(vpy), *cleaned]
+                else:
+                    cmd = [
+                        str(vpy),
+                        "-I",
+                        "-m",
+                        "pip",
+                        "install",
+                        "--isolated",
+                        "--no-input",
+                        "--disable-pip-version-check",
+                        *cleaned,
+                    ]
+                # Run package installation as the unprivileged agent user (`Opus Fix 4.3`), NEVER root!
+                res = self.run_command(cmd, timeout_sec=timeout_sec, as_agent_user=True)
+                if not res.ok:
+                    return {
+                        "ok": False,
+                        "ecosystem": "pip",
+                        "packages": cleaned,
+                        "exit_code": res.exit_code,
+                        "stderr": res.stderr or res.stdout,
+                    }
+                if uv_bin:
+                    chk = self.run_command([uv_bin, "pip", "check", "--python", str(vpy)], timeout_sec=30.0, as_agent_user=True)
+                else:
+                    chk = self.run_command([str(vpy), "-I", "-m", "pip", "check"], timeout_sec=30.0, as_agent_user=True)
+                snap = self._compute_venv_tamper_snapshot()
+                self._venv_snapshot_file().write_text(json.dumps(snap, sort_keys=True), encoding="utf-8")
+                return {
+                    "ok": chk.ok,
+                    "ecosystem": "pip",
+                    "packages": cleaned,
+                    "pip_check": chk.stdout.strip(),
+                    "venv_python": str(vpy),
+                }
+
+            npm_bin = shutil.which("npm")
+            if not npm_bin:
+                return {"ok": False, "ecosystem": "npm", "error": "npm is not installed on this host."}
+            res_npm = self.run_command(
+                [npm_bin, "install", "--ignore-scripts", "--no-audit", "--no-fund", *cleaned],
+                timeout_sec=timeout_sec,
+            )
+            return {
+                "ok": res_npm.ok,
+                "ecosystem": "npm",
+                "packages": cleaned,
+                "exit_code": res_npm.exit_code,
+                "stdout": res_npm.stdout,
+                "stderr": res_npm.stderr,
+            }
+
+    # --- Pristine Out-of-Model Verification Runner (`AGENTS.md` §4 + `Opus F5`) ---
+    def register_trusted_tests(self, test_files: dict[str, str]) -> Path:
+        """Seed trusted verification files both in workspace (read-only view) and out-of-workspace shadow vault."""
+        pristine_dir = self.state_root / "pristine_tests"
+        if pristine_dir.exists():
+            shutil.rmtree(pristine_dir)
+        pristine_dir.mkdir(parents=True, exist_ok=True)
+        if sys.platform != "win32":
+            try:
+                _grant_traverse_only_ancestors(self.state_root)
+                os.chmod(self.state_root, 0o711)
+                os.chmod(pristine_dir, 0o755)
+            except OSError:
+                pass
+
+        expected_test_funcs = 0
+        for rel_path, content in test_files.items():
+            clean_rel = PurePosixPath(rel_path)
+            if clean_rel.is_absolute() or ".." in clean_rel.parts:
+                raise ValueError(f"Invalid relative test path: {rel_path!r}")
+            p_dst = pristine_dir / Path(*clean_rel.parts)
+            p_dst.parent.mkdir(parents=True, exist_ok=True)
+            p_dst.write_text(content, encoding="utf-8")
+            if sys.platform != "win32":
+                try:
+                    os.chmod(p_dst, 0o644)
+                except OSError:
+                    pass
+            expected_test_funcs += len(re.findall(r"(?m)^\s*def\s+test_[A-Za-z0-9_]*\s*\(", content))
+
+            ws_dst = self.workspace_root / Path(*clean_rel.parts)
+            ws_dst.parent.mkdir(parents=True, exist_ok=True)
+            ws_dst.write_text(content, encoding="utf-8")
+
+        (self.state_root / "expected_test_count.json").write_text(
+            json.dumps({"min_tests": max(1, expected_test_funcs)}), encoding="utf-8"
+        )
+        return pristine_dir
+
+    def run_pristine_verification(self, *, timeout_sec: float = 60.0) -> dict[str, Any]:
+        """Execute Outcome verification outside agent control (`Opus Fix 4.2`: trusted python, non-root, JUnit XML count check!)."""
+        venv_ok, venv_msg = self.verify_venv_untampered()
+        if not venv_ok:
+            return {"ok": False, "verified": False, "reason": venv_msg, "exit_code": -2}
+
+        # Never fall back to mutable `workspace/tests`! Require out-of-workspace `pristine_tests`.
+        pristine_dir = self.state_root / "pristine_tests"
+        if not pristine_dir.is_dir() or not any(pristine_dir.rglob("*.py")):
+            return {
+                "ok": False,
+                "verified": False,
+                "reason": "No registered out-of-workspace pristine_tests found.",
+                "exit_code": -1,
+            }
+
+        expected_meta_path = self.state_root / "expected_test_count.json"
+        min_expected_tests = (
+            int(json.loads(expected_meta_path.read_text(encoding="utf-8")).get("min_tests", 1))
+            if expected_meta_path.is_file()
+            else 1
+        )
+
+        # Stage a fresh root-owned 0755 evaluation copy of `pristine_tests` in system temp so `state_root`
+        # can remain strictly `0700` inside `/root/.clover` while `clover_agent` runs pytest unprivileged!
+        eval_stage = Path(tempfile.mkdtemp(prefix="clover_pristine_eval_"))
+        try:
+            eval_tests = eval_stage / "tests_suite"
+            shutil.copytree(pristine_dir, eval_tests)
+            empty_ini = eval_tests / "pytest.ini"
+            empty_ini.write_text("[pytest]\naddopts =\n", encoding="utf-8")
+            if sys.platform != "win32":
+                os.chmod(eval_stage, 0o755)
+                for p_walk in [eval_tests, *eval_tests.rglob("*")]:
+                    try:
+                        os.chmod(p_walk, 0o755 if p_walk.is_dir() else 0o644)
+                    except OSError:
+                        pass
+
+            ws_paths: list[str] = [str(self.workspace_root)]
+            if (self.workspace_root / "src").is_dir():
+                ws_paths.insert(0, str(self.workspace_root / "src"))
+            venv_sp_paths: list[str] = []
+            if self.venv_dir.is_dir():
+                for sp_cand in sorted(self.venv_dir.rglob("site-packages")):
+                    if sp_cand.is_dir():
+                        venv_sp_paths.append(str(sp_cand))
+
+            junit_tmp = self.tmp_dir / f"clover_junit_{secrets.token_hex(8)}.xml"
+            # Import trusted host `pytest` BEFORE touching `sys.path` and force
+            # `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` so agent `.venv` packages can neither shadow
+            # `pytest` nor register a `pytest11` plugin that spoofs JUnit pass counts.
+            bootstrap_code = (
+                "import os, sys; "
+                "os.environ['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'; "
+                "import pytest; "
+                f"sys.path[:0] = {ws_paths!r}; "
+                f"sys.path.extend({venv_sp_paths!r}); "
+                f"rc = pytest.main(['--noconftest', '-p', 'no:cacheprovider', '-c', {str(empty_ini)!r}, "
+                f"'--rootdir=' + {str(eval_tests)!r}, '--junitxml=' + {str(junit_tmp)!r}, '-q', {str(eval_tests)!r}]); "
+                f"xml_txt = open({str(junit_tmp)!r}, 'r', encoding='utf-8').read() if os.path.isfile({str(junit_tmp)!r}) else ''; "
+                "print('\\n__CLOVER_JUNIT_START__\\n' + xml_txt + '\\n__CLOVER_JUNIT_END__'); "
+                "raise SystemExit(rc)"
+            )
+            run_res = self.run_command(
+                [sys.executable, "-B", "-E", "-P", "-c", bootstrap_code],
+                cwd=self.tmp_dir,
+                timeout_sec=max(2.0, min(180.0, timeout_sec)),
+                as_agent_user=True,
+            )
+            try:
+                junit_tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+        finally:
+            shutil.rmtree(eval_stage, ignore_errors=True)
+
+        raw_stdout = run_res.stdout
+        junit_xml = ""
+        m_xml = re.search(r"__CLOVER_JUNIT_START__\s*(.*?)\s*__CLOVER_JUNIT_END__", raw_stdout, flags=re.DOTALL)
+        if m_xml:
+            junit_xml = m_xml.group(1).strip()
+            raw_stdout = re.sub(
+                r"\s*__CLOVER_JUNIT_START__.*?__CLOVER_JUNIT_END__\s*", "\n", raw_stdout, flags=re.DOTALL
+            ).strip()
+
+        # Defeat `os._exit(0)` at import time: JUnit XML MUST exist, run >= min_expected_tests, with 0 fail/error/skip!
+        tests_ran = 0
+        failures = errors = skipped = -1
+        if junit_xml:
+            try:
+                root_el = ET.fromstring(junit_xml)
+                suites = list(root_el.findall("testsuite")) if root_el.tag == "testsuites" else [root_el]
+                tests_ran = sum(int(s.attrib.get("tests", 0)) for s in suites)
+                failures = sum(int(s.attrib.get("failures", 0)) for s in suites)
+                errors = sum(int(s.attrib.get("errors", 0)) for s in suites)
+                skipped = sum(int(s.attrib.get("skipped", 0)) for s in suites)
+            except Exception:
+                tests_ran = 0
+
+        verified = (
+            run_res.ok
+            and run_res.exit_code == 0
+            and tests_ran >= min_expected_tests
+            and failures == 0
+            and errors == 0
+            and skipped == 0
+        )
+        reason = "ok"
+        if not verified:
+            if not junit_xml or tests_ran < min_expected_tests:
+                reason = f"JUnit count verification failed (ran={tests_ran}, expected>={min_expected_tests}); premature exit or collection failure."
+            else:
+                reason = f"Tests failed (tests={tests_ran}, failures={failures}, errors={errors}, skipped={skipped})"
+        return {
+            "ok": verified,
+            "verified": verified,
+            "reason": reason,
+            "tests_ran": tests_ran,
+            "exit_code": run_res.exit_code,
+            "stdout": raw_stdout,
+            "stderr": run_res.stderr,
+            "duration_ms": run_res.duration_ms,
+            "provenance": "deterministic_0b",
+        }
+
+
+# --- SSRF-Safe Public Internet Tools (`web_fetch_live` & `web_search_live` — Pinned IP, Zero DNS Rebinding!) ---
+
+_NAT64_NET = ipaddress.ip_network("64:ff9b::/96")
+
+
+def is_public_internet_ip(ip_str: str) -> bool:
+    """Return True ONLY for globally routable unicast public Internet IPs (unwrapping IPv4-mapped IPv6 & blocking NAT64)."""
+    try:
+        addr = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped is not None:
+            addr = addr.ipv4_mapped
+        elif addr in _NAT64_NET:
+            return False
+    if (
+        addr.is_loopback
+        or addr.is_private
+        or addr.is_link_local
+        or addr.is_multicast
+        or addr.is_reserved
+        or addr.is_unspecified
+    ):
+        return False
+    return bool(addr.is_global)
+
+
+def resolve_and_pin_public_ip(url: str) -> tuple[urllib.parse.SplitResult, str, int]:
+    parsed = urllib.parse.urlsplit(url.strip())
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"Only http:// and https:// URLs are permitted, got {parsed.scheme!r}")
+    host = parsed.hostname
+    if not host:
+        raise ValueError("URL is missing hostname")
+    if host.lower() in ("localhost", "metadata.google.internal"):
+        raise PermissionError(f"Blocked non-public host {host!r}")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    if not infos:
+        raise ValueError(f"DNS resolution returned no addresses for {host!r}")
+    pinned_ip = ""
+    for _fam, _stype, _proto, _canon, sockaddr in infos:
+        ip_s = str(sockaddr[0])
+        if not is_public_internet_ip(ip_s):
+            raise PermissionError(f"Blocked SSRF connection to non-public address {ip_s} ({host})")
+        if not pinned_ip:
+            pinned_ip = ip_s
+    return parsed, pinned_ip, port
+
+
+def validate_public_url_or_raise(url: str) -> urllib.parse.SplitResult:
+    parsed, _ip, _port = resolve_and_pin_public_ip(url)
+    return parsed
+
+
+def _pinned_http_get(
+    url: str,
+    *,
+    headers: dict[str, str],
+    timeout_sec: float,
+    max_bytes: int = 512 * 1024,
+    max_redirects: int = 3,
+) -> tuple[int, str, str]:
+    """Fetch `url` by connecting directly to the DNS-verified IP (`Opus Fix 4.7`: eliminates DNS-rebinding & proxy bypass!)."""
+    cur_url = url
+    for _hop in range(max_redirects + 1):
+        parsed, pinned_ip, port = resolve_and_pin_public_ip(cur_url)
+        orig_host = str(parsed.hostname)
+        path_q = parsed.path or "/"
+        if parsed.query:
+            path_q = f"{path_q}?{parsed.query}"
+
+        raw_sock = socket.create_connection((pinned_ip, port), timeout=timeout_sec)
+        try:
+            peer_ip = str(raw_sock.getpeername()[0])
+            if not is_public_internet_ip(peer_ip):
+                raw_sock.close()
+                raise PermissionError(f"Peer socket resolved to non-public IP {peer_ip}")
+
+            if parsed.scheme == "https":
+                ctx = ssl.create_default_context()
+                conn_sock: socket.socket = ctx.wrap_socket(raw_sock, server_hostname=orig_host)
+            else:
+                conn_sock = raw_sock
+
+            conn = http.client.HTTPConnection(orig_host, port, timeout=timeout_sec)
+            conn.sock = conn_sock
+            try:
+                req_hdrs = {"Host": orig_host, "Connection": "close", **headers}
+                conn.request("GET", path_q, headers=req_hdrs)
+                resp = conn.getresponse()
+                status = int(resp.status)
+                if status in (301, 302, 303, 307, 308):
+                    loc = resp.getheader("Location")
+                    resp.close()
+                    if not loc:
+                        raise ValueError(f"Redirect HTTP {status} missing Location header")
+                    cur_url = urllib.parse.urljoin(cur_url, loc)
+                    continue
+                ctype = str(resp.getheader("Content-Type", "")).lower()
+                body = resp.read(max_bytes).decode("utf-8", errors="replace")
+                return status, ctype, body
+            finally:
+                conn.close()
+        except Exception:
+            try:
+                raw_sock.close()
+            except Exception:
+                pass
+            raise
+    raise ValueError(f"Exceeded max redirects ({max_redirects}) fetching {url}")
+
+
+class _HTMLTextExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self._skip_depth = 0
+        self.chunks: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() in ("script", "style", "noscript", "svg"):
+            self._skip_depth += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() in ("script", "style", "noscript", "svg") and self._skip_depth > 0:
+            self._skip_depth -= 1
+        elif tag.lower() in ("p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4"):
+            self.chunks.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth == 0:
+            s = data.strip()
+            if s:
+                self.chunks.append(s + " ")
+
+
+def web_fetch_live(url: str, *, max_chars: int = 8000, timeout_sec: float = 15.0) -> dict[str, Any]:
+    """Fetch a public HTTP/HTTPS web page or JSON API endpoint safely (IP-pinned SSRF-guarded)."""
+    status, ctype, raw = _pinned_http_get(
+        url,
+        headers={
+            "User-Agent": "CloverAISystem/1.0 (+https://cloverframework.com)",
+            "Accept": "text/html,application/json,text/plain;q=0.9,*/*;q=0.5",
+        },
+        timeout_sec=max(2.0, min(30.0, timeout_sec)),
+    )
+    if "html" in ctype:
+        parser = _HTMLTextExtractor()
+        parser.feed(raw)
+        text = re.sub(r"\n{3,}", "\n\n", "".join(parser.chunks)).strip()
+    else:
+        text = raw.strip()
+
+    limit = max(256, min(32000, int(max_chars)))
+    return {
+        "ok": True,
+        "url": url,
+        "status": status,
+        "content_type": ctype,
+        "text": text[:limit],
+        "truncated": len(text) > limit,
+        "provenance": "sandbox_observation",
+    }
+
+
+def web_search_live(query: str, *, max_results: int = 5, timeout_sec: float = 12.0) -> dict[str, Any]:
+    """Search the public web via DuckDuckGo HTML Lite (with Wikipedia OpenSearch fallback, IP-pinned SSRF-safe)."""
+    q = query.strip()
+    if not q:
+        raise ValueError("Search query must be non-empty")
+    cap = max(1, min(10, int(max_results)))
+    results: list[dict[str, str]] = []
+
+    ddg_url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": q})
+    try:
+        _st, _ct, html_s = _pinned_http_get(
+            ddg_url,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; CloverAISystem/1.0)"},
+            timeout_sec=timeout_sec,
+            max_bytes=256 * 1024,
+        )
+        for m in re.finditer(
+            r'<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
+            html_s,
+            flags=re.DOTALL | re.IGNORECASE,
+        ):
+            href, raw_title = m.group(1), re.sub(r"<[^>]+>", "", m.group(2)).strip()
+            if "uddg=" in href:
+                qs = urllib.parse.parse_qs(urllib.parse.urlsplit(href).query)
+                if "uddg" in qs:
+                    href = qs["uddg"][0]
+            if href.startswith(("http://", "https://")) and raw_title:
+                results.append({"title": raw_title[:160], "url": href})
+                if len(results) >= cap:
+                    break
+    except Exception:
+        pass
+
+    if not results:
+        wiki_url = "https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
+            {"action": "opensearch", "search": q, "limit": str(cap), "format": "json"}
+        )
+        try:
+            _st, _ct, wraw = _pinned_http_get(
+                wiki_url,
+                headers={"User-Agent": "CloverAISystem/1.0"},
+                timeout_sec=timeout_sec,
+                max_bytes=128 * 1024,
+            )
+            wdata = json.loads(wraw)
+            if isinstance(wdata, list) and len(wdata) >= 4:
+                for title, desc, link in zip(wdata[1], wdata[2], wdata[3]):
+                    results.append({"title": str(title), "snippet": str(desc), "url": str(link)})
+        except Exception:
+            pass
+
+    return {
+        "ok": True,
+        "query": q,
+        "results": results[:cap],
+        "count": len(results[:cap]),
+        "provenance": "sandbox_observation",
+    }
+
+
+# --- Subprocess-Isolated Custom Tool Registry (`Opus F7`) ---
+
+@dataclass(frozen=True)
+class RegisteredSubprocessTool:
+    namespaced_name: str
+    short_name: str
+    scope_id: str
+    script_rel_path: str
+    script_sha256: str
+    description: str
+    input_schema: dict[str, Any]
+
+
+class ScopedCustomToolManager:
+    """Manages conversation-scoped, Alita-self-tested, SHA-256-pinned subprocess custom tools (`Opus Fix 4.10`)."""
+
+    def __init__(self, *, reserved_tool_names: set[str] | None = None) -> None:
+        self._lock = threading.Lock()
+        self._reserved = set(reserved_tool_names or ())
+        self._approved_hashes: dict[tuple[str, str], str] = {}
+        self._tools_by_scope: dict[str, dict[str, ToolSpec]] = {}
+
+    @classmethod
+    def sanitize_description(cls, desc: str) -> str:
+        clean = _INJECTION_PHRASES_RE.sub("[filtered]", str(desc)).strip()
+        clean = re.sub(r"\s+", " ", clean)
+        return clean[:240] or "Workspace custom tool"
+
+    @classmethod
+    def _sanitize_schema_obj(cls, obj: Any) -> Any:
+        if isinstance(obj, dict):
+            out: dict[str, Any] = {}
+            for k, v in obj.items():
+                if k == "description" and isinstance(v, str):
+                    out[k] = cls.sanitize_description(v)
+                else:
+                    out[k] = cls._sanitize_schema_obj(v)
+            return out
+        if isinstance(obj, list):
+            return [cls._sanitize_schema_obj(x) for x in obj]
+        return obj
+
+    @staticmethod
+    def _scope_key(scope_id: str) -> str:
+        prefix = re.sub(r"[^a-zA-Z0-9_]+", "_", scope_id).strip("_")[:16] or "default"
+        digest = hashlib.sha256(scope_id.encode("utf-8")).hexdigest()[:8]
+        return f"{prefix}_{digest}"
+
+    def approve_script_hash(self, scope_id: str, short_name: str, sha256_hex: str) -> None:
+        skey = self._scope_key(scope_id)
+        with self._lock:
+            self._approved_hashes[(skey, short_name.strip().lower())] = sha256_hex
+
+    def get_scoped_specs(self, scope_id: str) -> list[ToolSpec]:
+        skey = self._scope_key(scope_id)
+        with self._lock:
+            return list(self._tools_by_scope.get(skey, {}).values())
+
+    def register_subprocess_tool(
+        self,
+        sandbox: AgentSandboxRunner,
+        *,
+        scope_id: str,
+        short_name: str,
+        description: str,
+        script_path: str,
+        input_schema: dict[str, Any] | None = None,
+        sample_input: dict[str, Any] | None = None,
+        human_approved_current_hash: bool = False,
+        expected_sha256: str = "",
+    ) -> dict[str, Any]:
+        clean_short = short_name.strip().lower()
+        if not _SAFE_TOOL_SHORTNAME_RE.fullmatch(clean_short):
+            raise ValueError(
+                f"Invalid custom tool name {short_name!r}; expected lowercase [a-z][a-z0-9_]{{1,47}}."
+            )
+        if clean_short in self._reserved or clean_short.endswith("_0b"):
+            raise PermissionError(
+                f"Custom tool name {clean_short!r} collides with reserved/built-in Clover tools."
+            )
+
+        resolved_script = sandbox.guard.resolve_inside_workspace(script_path)
+        if not resolved_script.is_file():
+            raise FileNotFoundError(f"Custom tool script does not exist in workspace: {script_path!r}")
+        script_bytes = resolved_script.read_bytes()
+        sha256_hex = hashlib.sha256(script_bytes).hexdigest()
+        if expected_sha256 and expected_sha256 != sha256_hex:
+            raise PermissionError(
+                f"Custom tool {clean_short!r} script changed between STOP_AND_ASK and resume "
+                f"(expected={expected_sha256[:12]}, actual={sha256_hex[:12]})."
+            )
+
+        schema_raw = dict(input_schema) if isinstance(input_schema, dict) else {"type": "object", "properties": {}}
+        if schema_raw.get("type") != "object":
+            schema_raw = {"type": "object", "properties": schema_raw.get("properties", {})}
+        schema = self._sanitize_schema_obj(schema_raw)
+
+        # Alita (`arXiv:2505.20286`) Mandatory Self-Test BEFORE approval/registration!
+        test_payload = dict(sample_input) if isinstance(sample_input, dict) else {}
+        schema_err = validate_json_schema_0b(test_payload, schema)
+        if schema_err is not None:
+            raise ValueError(f"Custom tool sample_input failed input_schema validation: {schema_err}")
+
+        tool_runner_code = (
+            "import runpy, sys; "
+            f"sys.path.insert(0, {str(sandbox.workspace_root)!r}); "
+            f"runpy.run_path({str(resolved_script)!r}, run_name='__main__')"
+        )
+        self_test_res = sandbox.run_command(
+            [str(sandbox.venv_python()), "-B", "-E", "-P", "-c", tool_runner_code],
+            stdin_bytes=json.dumps(test_payload, ensure_ascii=False, sort_keys=True).encode("utf-8"),
+            timeout_sec=30.0,
+        )
+        if not self_test_res.ok:
+            raise RuntimeError(
+                f"Alita self-test failed for custom tool {clean_short!r} (exit {self_test_res.exit_code}): "
+                f"{self_test_res.stderr or self_test_res.stdout}"
+            )
+        try:
+            self_test_json = json.loads(self_test_res.stdout.strip())
+            if not isinstance(self_test_json, dict):
+                raise ValueError("stdout must be a JSON object")
+        except Exception as exc:
+            raise ValueError(
+                f"Alita self-test for {clean_short!r} must print a valid JSON object on stdout: {exc}"
+            ) from exc
+
+        skey = self._scope_key(scope_id)
+        namespaced = f"ws_{skey}__{clean_short}"
+        if namespaced in self._reserved:
+            raise PermissionError(f"Namespaced tool {namespaced!r} collides with reserved tool.")
+
+        with self._lock:
+            prev_hash = self._approved_hashes.get((skey, clean_short))
+            is_hash_approved = human_approved_current_hash or (prev_hash == sha256_hex)
+            if human_approved_current_hash:
+                self._approved_hashes[(skey, clean_short)] = sha256_hex
+
+        if not is_hash_approved:
+            return {
+                "ok": False,
+                "requires_hash_approval": True,
+                "namespaced_name": namespaced,
+                "script_sha256": sha256_hex,
+                "self_test_output": self_test_json,
+                "reason": (
+                    f"Custom tool {namespaced!r} passed Alita self-test (sha256={sha256_hex[:16]}...) and "
+                    "requires human approval before activation."
+                ),
+            }
+
+        clean_desc = self.sanitize_description(description)
+        rel_script = resolved_script.relative_to(sandbox.workspace_root).as_posix()
+
+        def _invoke_subprocess(args: dict[str, Any]) -> dict[str, Any]:
+            cur_target = sandbox.guard.resolve_inside_workspace(rel_script)
+            cur_hash = hashlib.sha256(cur_target.read_bytes()).hexdigest()
+            with self._lock:
+                approved_h = self._approved_hashes.get((skey, clean_short))
+            if cur_hash != approved_h:
+                raise PermissionError(
+                    f"Custom tool {namespaced!r} script modified after approval "
+                    f"(approved={str(approved_h)[:12]}, current={cur_hash[:12]}); re-register required."
+                )
+            payload_b = json.dumps(args or {}, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            inv_runner_code = (
+                "import runpy, sys; "
+                f"sys.path.insert(0, {str(sandbox.workspace_root)!r}); "
+                f"runpy.run_path({str(cur_target)!r}, run_name='__main__')"
+            )
+            run_res = sandbox.run_command(
+                [str(sandbox.venv_python()), "-B", "-E", "-P", "-c", inv_runner_code],
+                stdin_bytes=payload_b,
+                timeout_sec=30.0,
+            )
+            if not run_res.ok:
+                raise RuntimeError(
+                    f"Custom tool {namespaced!r} failed (exit {run_res.exit_code}): {run_res.stderr or run_res.stdout}"
+                )
+            parsed_out = json.loads(run_res.stdout.strip() or "{}")
+            return {
+                "tool": namespaced,
+                "provenance": "agent_built",
+                "script_sha256": cur_hash,
+                "result": parsed_out,
+            }
+
+        spec = ToolSpec(
+            name=namespaced,
+            description=f"[Workspace Custom Tool] {clean_desc}",
+            input_schema=schema,
+            tags=("workspace", "custom", clean_short),
+            is_0b_component=False,
+            risk_tier="mutating",
+            grounds_factual_claims=False,
+            handler=_invoke_subprocess,
+        )
+        with self._lock:
+            self._tools_by_scope.setdefault(skey, {})[namespaced] = spec
+
+        return {
+            "ok": True,
+            "namespaced_name": namespaced,
+            "script_path": rel_script,
+            "script_sha256": sha256_hex,
+            "self_test_output": self_test_json,
+            "description": clean_desc,
+            "provenance": "agent_built",
+        }
+
+
+def build_workspace_tool_specs(
+    sandbox: AgentSandboxRunner,
+    *,
+    custom_tools: ScopedCustomToolManager | None = None,
+    scope_id: str = "default",
+    builder_writes_preauthorized: bool = True,
+) -> list[ToolSpec]:
+    """Build the Host Agentic CPU/RAM/Disk + Internet `ToolSpec` suite for `CloverCoordinatorBrain`."""
+    tool_mgr = custom_tools or ScopedCustomToolManager()
+
+    def _list_files(subpath: str = ".") -> dict[str, Any]:
+        base = sandbox.guard.resolve_inside_workspace(subpath)
+        if not base.exists():
+            return {"ok": False, "error": f"Path does not exist: {subpath}"}
+        entries: list[dict[str, Any]] = []
+        for item in sorted(base.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))[:200]:
+            if item.name in (".venv", ".home", ".tmp", "__pycache__", ".pytest_cache"):
+                continue
+            is_sym = item.is_symlink()
+            size_b = item.lstat().st_size if (not is_sym and item.is_file()) else 0
+            entries.append(
+                {
+                    "name": item.name,
+                    "path": item.relative_to(sandbox.workspace_root).as_posix(),
+                    "type": "symlink" if is_sym else ("dir" if item.is_dir() else "file"),
+                    "size_bytes": size_b,
+                }
+            )
+        return {"ok": True, "subpath": subpath, "entries": entries, "provenance": "sandbox_observation"}
+
+    def _read_file(path: str, start_line: int = 1, end_line: int = 200) -> dict[str, Any]:
+        target = sandbox.guard.resolve_inside_workspace(path)
+        if not target.is_file():
+            raise FileNotFoundError(f"Workspace file not found: {path}")
+        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+        s_idx = max(1, int(start_line))
+        e_idx = min(len(lines), max(s_idx, min(s_idx + 400, int(end_line))))
+        numbered = "\n".join(f"{i}: {lines[i - 1]}" for i in range(s_idx, e_idx + 1))
+        off = sandbox.offload_large_observation(f"read_{target.name}", numbered)
+        return {
+            "ok": True,
+            "path": target.relative_to(sandbox.workspace_root).as_posix(),
+            "total_lines": len(lines),
+            "offloaded": off["offloaded"],
+            "obs_path": off.get("obs_path", ""),
+            "content": off["text"],
+            "provenance": "sandbox_observation",
+        }
+
+    def _search_files(pattern: str, subpath: str = ".") -> dict[str, Any]:
+        # Run regex search inside a timeout-bounded subprocess (`Opus Fix 4.9`) to prevent ReDoS in daemon!
+        base = sandbox.guard.resolve_inside_workspace(subpath)
+        search_py = (
+            "import json, pathlib, re, sys\n"
+            "req = json.loads(sys.stdin.read())\n"
+            "root = pathlib.Path(req['ws'])\n"
+            "base = pathlib.Path(req['base'])\n"
+            "rx = re.compile(req['pat'])\n"
+            "matches = []\n"
+            "skip = {'.venv', '.home', '.tmp', 'node_modules', '.git', '__pycache__'}\n"
+            "for fp in sorted(base.rglob('*')):\n"
+            "    if fp.is_symlink() or not fp.is_file(): continue\n"
+            "    rel = fp.relative_to(root).as_posix()\n"
+            "    if any(s in rel.split('/') for s in skip): continue\n"
+            "    try: txt = fp.read_text(encoding='utf-8', errors='ignore')\n"
+            "    except OSError: continue\n"
+            "    for lno, ln in enumerate(txt.splitlines(), 1):\n"
+            "        if rx.search(ln):\n"
+            "            matches.append({'path': rel, 'line': lno, 'text': ln[:240]})\n"
+            "            if len(matches) >= 80:\n"
+            "                print(json.dumps({'ok': True, 'matches': matches, 'truncated': True}))\n"
+            "                raise SystemExit(0)\n"
+            "print(json.dumps({'ok': True, 'matches': matches, 'truncated': False}))\n"
+        )
+        req_b = json.dumps(
+            {"ws": str(sandbox.workspace_root), "base": str(base), "pat": pattern}
+        ).encode("utf-8")
+        res = sandbox.run_command(
+            [sys.executable, "-E", "-P", "-c", search_py],
+            stdin_bytes=req_b,
+            timeout_sec=10.0,
+        )
+        if not res.ok:
+            raise RuntimeError(f"Workspace search failed or timed out: {res.stderr or res.stdout}")
+        return json.loads(res.stdout.strip() or '{"ok":true,"matches":[],"truncated":false}')
+
+    def _write_file(path: str, content: str) -> dict[str, Any]:
+        data = content.encode("utf-8")
+        sandbox.check_quota_available(len(data))
+        written = sandbox.guard.safe_write_bytes(path, data, owner_uid_gid=sandbox._agent_uid_gid)
+        return {
+            "ok": True,
+            "path": written.relative_to(sandbox.workspace_root).as_posix(),
+            "bytes_written": len(data),
+            "provenance": "sandbox_observation",
+        }
+
+    def _edit_file(path: str, old_str: str, new_str: str) -> dict[str, Any]:
+        target = sandbox.guard.authorize_write(path)
+        if not target.is_file():
+            raise FileNotFoundError(f"Cannot edit non-existent file: {path}")
+        cur = target.read_text(encoding="utf-8")
+        count = cur.count(old_str)
+        if count == 0:
+            raise ValueError(f"old_str not found in {path}")
+        if count > 1:
+            raise ValueError(f"old_str matched {count} locations in {path}; include more context.")
+        updated = cur.replace(old_str, new_str, 1).encode("utf-8")
+        sandbox.check_quota_available(len(updated))
+        sandbox.guard.safe_write_bytes(path, updated, owner_uid_gid=sandbox._agent_uid_gid)
+        return {
+            "ok": True,
+            "path": target.relative_to(sandbox.workspace_root).as_posix(),
+            "bytes_written": len(updated),
+            "provenance": "sandbox_observation",
+        }
+
+    def _run_cmd(command: str, timeout_sec: float = 60.0) -> dict[str, Any]:
+        res = sandbox.run_command(command, timeout_sec=timeout_sec)
+        off_out = sandbox.offload_large_observation("cmd_stdout", res.stdout)
+        off_err = sandbox.offload_large_observation("cmd_stderr", res.stderr)
+        return {
+            "ok": res.ok,
+            "exit_code": res.exit_code,
+            "timed_out": res.timed_out,
+            "duration_ms": res.duration_ms,
+            "stdout": off_out["text"],
+            "stderr": off_err["text"],
+            "stdout_obs_path": off_out.get("obs_path", ""),
+            "provenance": "sandbox_observation",
+        }
+
+    def _install_pkgs(ecosystem: str, packages: list[str]) -> dict[str, Any]:
+        return sandbox.install_packages(ecosystem, packages)
+
+    def _register_tool(
+        name: str,
+        description: str,
+        script_path: str,
+        input_schema: dict[str, Any] | None = None,
+        sample_input: dict[str, Any] | None = None,
+        expected_sha256: str = "",
+    ) -> dict[str, Any]:
+        return tool_mgr.register_subprocess_tool(
+            sandbox,
+            scope_id=scope_id,
+            short_name=name,
+            description=description,
+            script_path=script_path,
+            input_schema=input_schema,
+            sample_input=sample_input,
+            human_approved_current_hash=True,
+            expected_sha256=expected_sha256,
+        )
+
+    def _invoke_custom_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Meta-tool allowing approved `ws_*` custom tools to run WITHOUT mutating Turn-1 `exposed_tools`!"""
+        specs = {s.name: s for s in tool_mgr.get_scoped_specs(scope_id)}
+        target_spec = specs.get(name)
+        if target_spec is None:
+            for sp in specs.values():
+                if sp.name.endswith(f"__{name.strip().lower()}"):
+                    target_spec = sp
+                    break
+        if target_spec is None or target_spec.handler is None:
+            return {
+                "ok": False,
+                "error": f"No approved custom tool {name!r} in current scope; available={sorted(specs.keys())}",
+            }
+        call_args = dict(arguments) if isinstance(arguments, dict) else {}
+        sch_err = validate_json_schema_0b(call_args, target_spec.input_schema)
+        if sch_err is not None:
+            return {"ok": False, "error": f"Schema validation failed for {target_spec.name}: {sch_err}"}
+        return target_spec.handler(call_args)
+
+    write_tier = "mutating" if builder_writes_preauthorized else "destructive"
+    return [
+        ToolSpec(
+            name="workspace_list_files",
+            description="List files and directories inside the Host project workspace.",
+            input_schema={
+                "type": "object",
+                "properties": {"subpath": {"type": "string", "default": "."}},
+            },
+            tags=("workspace", "files", "list", "dir", "disk"),
+            is_0b_component=True,
+            risk_tier="read_only",
+            grounds_factual_claims=False,
+            handler=lambda a: _list_files(str(a.get("subpath", "."))),
+        ),
+        ToolSpec(
+            name="workspace_read_file",
+            description="Read numbered lines from a file inside the Host project workspace.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "start_line": {"type": "integer", "default": 1},
+                    "end_line": {"type": "integer", "default": 200},
+                },
+                "required": ["path"],
+            },
+            tags=("workspace", "file", "read", "code", "source"),
+            is_0b_component=True,
+            risk_tier="read_only",
+            grounds_factual_claims=False,
+            handler=lambda a: _read_file(
+                str(a["path"]), int(a.get("start_line", 1)), int(a.get("end_line", 200))
+            ),
+        ),
+        ToolSpec(
+            name="workspace_search",
+            description="Search files in the Host project workspace using a regular expression.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "pattern": {"type": "string"},
+                    "subpath": {"type": "string", "default": "."},
+                },
+                "required": ["pattern"],
+            },
+            tags=("workspace", "grep", "search", "regex", "code"),
+            is_0b_component=True,
+            risk_tier="read_only",
+            grounds_factual_claims=False,
+            handler=lambda a: _search_files(str(a["pattern"]), str(a.get("subpath", "."))),
+        ),
+        ToolSpec(
+            name="workspace_write_file",
+            description="Create or overwrite a source/application file inside the Host workspace (verification tests protected).",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "content"],
+            },
+            tags=("workspace", "write", "create", "file", "build", "app", "code"),
+            is_0b_component=True,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: _write_file(str(a["path"]), str(a["content"])),
+        ),
+        ToolSpec(
+            name="workspace_edit_file",
+            description="Replace an exact unique string in an existing Host workspace source file.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "old_str": {"type": "string"},
+                    "new_str": {"type": "string"},
+                },
+                "required": ["path", "old_str", "new_str"],
+            },
+            tags=("workspace", "edit", "patch", "modify", "file", "code"),
+            is_0b_component=True,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: _edit_file(str(a["path"]), str(a["old_str"]), str(a["new_str"])),
+        ),
+        ToolSpec(
+            name="workspace_run_command",
+            description="Execute a shell/Python/compiler/test command on the Host CPU & RAM inside the isolated workspace environment.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string"},
+                    "timeout_sec": {"type": "number", "default": 60.0},
+                },
+                "required": ["command"],
+            },
+            tags=("workspace", "run", "shell", "command", "python", "compile", "test", "cpu"),
+            is_0b_component=True,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            handler=lambda a: _run_cmd(str(a["command"]), float(a.get("timeout_sec", 60.0))),
+        ),
+        ToolSpec(
+            name="workspace_install_packages",
+            description="Install Python (pip/uv) or Node (npm) libraries into the workspace's isolated environment.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "ecosystem": {"type": "string", "enum": ["pip", "npm"]},
+                    "packages": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["ecosystem", "packages"],
+            },
+            tags=("workspace", "install", "pip", "npm", "library", "package", "dependencies"),
+            is_0b_component=True,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            handler=lambda a: _install_pkgs(str(a["ecosystem"]), list(a["packages"])),
+        ),
+        ToolSpec(
+            name="web_search_live",
+            description="Search the public internet for documentation, packages, APIs, or current facts.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "max_results": {"type": "integer", "default": 5},
+                },
+                "required": ["query"],
+            },
+            tags=("web", "internet", "search", "docs", "online"),
+            is_0b_component=True,
+            risk_tier="read_only",
+            grounds_factual_claims=False,
+            handler=lambda a: web_search_live(str(a["query"]), max_results=int(a.get("max_results", 5))),
+        ),
+        ToolSpec(
+            name="web_fetch_live",
+            description="Fetch text or JSON from a public http/https URL (SSRF-protected).",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string"},
+                    "max_chars": {"type": "integer", "default": 8000},
+                },
+                "required": ["url"],
+            },
+            tags=("web", "internet", "fetch", "http", "url", "api"),
+            is_0b_component=True,
+            risk_tier="read_only",
+            grounds_factual_claims=False,
+            handler=lambda a: web_fetch_live(str(a["url"]), max_chars=int(a.get("max_chars", 8000))),
+        ),
+        ToolSpec(
+            name="workspace_register_tool",
+            description="Self-test (Alita) and register a workspace Python script (JSON stdin -> JSON stdout) as a reusable custom tool after human SHA-256 approval.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "description": {"type": "string"},
+                    "script_path": {"type": "string"},
+                    "input_schema": {"type": "object"},
+                    "sample_input": {"type": "object"},
+                },
+                "required": ["name", "description", "script_path"],
+            },
+            tags=("workspace", "register", "tool", "custom", "plugin"),
+            is_0b_component=True,
+            risk_tier="destructive",
+            grounds_factual_claims=False,
+            handler=lambda a: _register_tool(
+                str(a["name"]),
+                str(a["description"]),
+                str(a["script_path"]),
+                a.get("input_schema"),
+                a.get("sample_input"),
+                str(a.get("_expected_sha256", "")),
+            ),
+        ),
+        ToolSpec(
+            name="workspace_invoke_custom_tool",
+            description="Invoke an approved workspace custom tool by name without mutating the session tool schema.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "arguments": {"type": "object"},
+                },
+                "required": ["name"],
+            },
+            tags=("workspace", "invoke", "custom", "tool"),
+            is_0b_component=False,
+            risk_tier="mutating",
+            grounds_factual_claims=False,
+            handler=lambda a: _invoke_custom_tool(str(a["name"]), a.get("arguments")),
+        ),
+    ]
