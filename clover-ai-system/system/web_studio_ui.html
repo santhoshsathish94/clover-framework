@@ -193,9 +193,186 @@
   .btn--danger { background: var(--red-bg); border-color: #fecaca; color: var(--red); }
   .btn--sm { padding: 4px 9px; font-size: 11.5px; border-radius: 6px; }
 
-  /* Main App Shell */
+  /* VS Code + Copilot 3-Pane Shell: Activity Bar (Left) -> Explorer -> Center Workbench -> Right Chat */
   .app-shell {
     flex: 1; display: flex; min-height: 0; position: relative; overflow: hidden;
+    --chat-width: 470px;
+  }
+  .activity-bar {
+    width: 44px; flex-shrink: 0; background: var(--surface-tint);
+    border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 6px; z-index: 20;
+  }
+  .act-btn {
+    position: relative; width: 34px; height: 34px; border-radius: 8px;
+    border: none; background: transparent; color: var(--muted);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: background 0.14s, color 0.14s;
+  }
+  .act-btn svg { width: 19px; height: 19px; stroke-width: 1.9; }
+  .act-btn:hover { background: var(--green-bg); color: var(--green); }
+  .act-btn.is-active { color: var(--green); background: var(--green-bg); }
+  .act-btn.is-active::before {
+    content: ""; position: absolute; left: -5px; top: 7px; bottom: 7px; width: 2.5px;
+    border-radius: 2px; background: var(--green);
+  }
+  .act-badge {
+    position: absolute; right: 1px; bottom: 1px; min-width: 14px; height: 14px;
+    padding: 0 3px; border-radius: 99px; background: var(--green); color: #fffefb;
+    font-size: 9.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  /* Left Collapsible Nested File Explorer (VS Code Explorer Style) */
+  .explorer-pane {
+    width: 248px; min-width: 190px; max-width: 340px; flex-shrink: 0;
+    background: var(--surface); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; min-height: 0; user-select: none;
+  }
+  .explorer-head {
+    padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted);
+  }
+  .explorer-tree {
+    flex: 1; overflow-y: auto; padding: 6px 0; font-size: 12.6px;
+  }
+  .tree-row {
+    width: 100%; border: none; background: transparent; color: var(--ink-2);
+    display: flex; align-items: center; gap: 6px; padding: 3.5px 10px 3.5px 12px;
+    text-align: left; cursor: pointer; font-size: 12.5px; line-height: 1.35;
+  }
+  .tree-row:hover { background: var(--surface-soft); }
+  .tree-row.is-selected { background: var(--green-bg); color: var(--green-dark); font-weight: 600; }
+  .tree-chev { width: 12px; font-size: 10px; color: var(--muted); flex-shrink: 0; text-align: center; }
+  .tree-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tree-git { font-family: var(--mono); font-size: 10.5px; font-weight: 700; flex-shrink: 0; }
+  .tree-git--M { color: var(--amber); }
+  .tree-git--U, .tree-git--A { color: var(--green); }
+  .tree-git--D { color: var(--red); }
+
+  /* Center Workbench (Code Editor / Unified Diff / OpenUI Visuals / Docs / Camera) */
+  .stage-pane {
+    flex: 1; min-width: 300px;
+    border-right: 1px solid var(--line); background: var(--surface);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .open-tabs-bar {
+    display: flex; align-items: center; gap: 2px; overflow-x: auto;
+    background: var(--surface-tint); border-bottom: 1px solid var(--line); padding: 0 6px;
+    min-height: 34px;
+  }
+  .file-tab {
+    border: none; border-bottom: 2px solid transparent; background: transparent; color: var(--muted);
+    padding: 6px 10px; font-size: 12px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .file-tab:hover { background: var(--surface-soft); color: var(--ink); }
+  .file-tab.is-active { background: var(--surface); color: var(--ink); font-weight: 600; border-bottom-color: var(--green); }
+  .file-tab-close { font-size: 11px; opacity: 0.6; padding: 0 2px; border-radius: 4px; }
+  .file-tab-close:hover { opacity: 1; background: rgba(0,0,0,0.07); }
+
+  /* Safe Line-by-Line Code & Diff Viewer (Zero innerHTML) */
+  .code-viewer {
+    display: flex; flex-direction: column; min-height: 0;
+    background: #fcfbf8; border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  }
+  .code-viewer-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 7px 12px; background: var(--surface-soft); border-bottom: 1px solid var(--line);
+    font-family: var(--mono); font-size: 11.8px; font-weight: 600; color: var(--ink-2);
+  }
+  .code-lines {
+    font-family: var(--mono); font-size: 12.2px; line-height: 1.55;
+    overflow: auto; padding: 4px 0;
+  }
+  .code-ln {
+    display: flex; align-items: baseline; min-width: max-content; padding: 0 14px 0 0;
+  }
+  .code-ln:hover { background: rgba(27, 94, 70, 0.04); }
+  .code-ln-no {
+    width: 52px; flex-shrink: 0; text-align: right; padding-right: 10px;
+    color: var(--subtle); user-select: none; border-right: 1px solid var(--line); margin-right: 12px;
+    font-size: 11.2px;
+  }
+  .code-ln-txt { white-space: pre; color: var(--ink); }
+  .code-ln--add { background: #ecfdf5; }
+  .code-ln--add .code-ln-txt { color: #065f46; }
+  .code-ln--del { background: #fef2f2; }
+  .code-ln--del .code-ln-txt { color: #991b1b; }
+  .code-ln--hunk { background: #eff6ff; }
+  .code-ln--hunk .code-ln-txt { color: #1d4ed8; font-weight: 600; }
+
+  /* Resizable Sash Between Center Workbench & Right Chat */
+  .chat-sash {
+    width: 5px; cursor: col-resize; flex-shrink: 0; background: transparent;
+    transition: background 0.14s; z-index: 15;
+  }
+  .chat-sash:hover, .chat-sash.is-dragging { background: rgba(27, 94, 70, 0.28); }
+
+  /* Right Chat Panel (Full-Width when Workbench closed; docked Right Sidebar when Workbench open!) */
+  .chat-pane {
+    flex: 1; display: flex; flex-direction: column; min-width: 340px; min-height: 0;
+    align-items: stretch; background: var(--bg);
+  }
+  .app-shell.has-workbench .chat-pane {
+    flex: 0 0 var(--chat-width); width: var(--chat-width); max-width: 68vw;
+  }
+  .chat-inner {
+    width: 100%; flex: 1; display: flex; flex-direction: column;
+    min-height: 0; padding: 0 0 12px; gap: 8px;
+  }
+  .feed {
+    width: 100%; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+    padding: 14px max(14px, calc((100% - 820px) / 2)) 6px;
+  }
+  .app-shell.has-workbench .feed {
+    padding: 12px 14px 6px;
+  }
+
+  /* Gemini / Copilot Thinking & Clean Action Timeline */
+  .tl-row {
+    display: flex; align-items: center; gap: 7px; font-size: 12.2px; color: var(--muted);
+    line-height: 1.45; padding: 2.5px 5px; border-radius: 6px;
+  }
+  .tl-ico { width: 16px; text-align: center; flex-shrink: 0; font-size: 12px; }
+  .tl-lbl { font-weight: 600; color: var(--ink-2); flex-shrink: 0; }
+  .tl-path {
+    font-family: var(--mono); font-size: 11.6px; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px;
+  }
+  .tl-path.is-clickable {
+    cursor: pointer; color: var(--green-dark); text-decoration: underline; text-underline-offset: 2px;
+  }
+  .tl-path.is-clickable:hover { color: var(--green); }
+  .tl-thought {
+    margin: 2px 0 4px 12px; padding: 6px 10px 6px 12px; border-left: 2px solid var(--line-2);
+    font-size: 12.1px; color: var(--ink-2); line-height: 1.5; white-space: pre-wrap;
+    background: rgba(255, 255, 255, 0.55); border-radius: 0 6px 6px 0;
+  }
+  .tl-stat-add { color: #059669; font-family: var(--mono); font-size: 11.2px; font-weight: 700; flex-shrink: 0; }
+  .tl-stat-del { color: #dc2626; font-family: var(--mono); font-size: 11.2px; font-weight: 700; flex-shrink: 0; }
+  .files-changed-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 11px; border-radius: 8px; background: var(--surface-soft);
+    border: 1px solid var(--line); font-size: 12.2px; cursor: pointer; transition: all 0.12s;
+  }
+  .files-changed-bar:hover { border-color: var(--green); background: var(--green-bg); }
+  .mode-pill-btn {
+    height: 28px; padding: 0 9px; border-radius: 999px; border: none;
+    background: var(--green-bg); color: var(--green-dark);
+    font-size: 11.3px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .mode-pill-btn.is-ask { background: var(--amber-bg); color: var(--amber); }
+
+  @media (max-width: 960px) {
+    .explorer-pane { position: fixed; left: 44px; top: 54px; bottom: 0; z-index: 34; box-shadow: var(--shadow-md); }
+    .app-shell.has-workbench .stage-pane {
+      position: fixed; left: 44px; right: 0; bottom: 0; top: 12dvh; z-index: 32;
+      border-top: 2px solid var(--line); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.14);
+    }
+    .app-shell.has-workbench .chat-pane { flex: 1; width: 100%; max-width: 100%; }
+    .chat-sash { display: none !important; }
   }
 
   /* Slide-out Left Conversation Drawer */
@@ -219,20 +396,6 @@
   .conv-item.is-active { background: var(--green-bg); border-color: var(--green-border); }
   .conv-item-title { font-size: 12.8px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .conv-item-meta { font-size: 11px; color: var(--muted); }
-
-  /* Center Conversation Column */
-  .chat-pane {
-    flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0;
-    align-items: center; background: var(--bg);
-  }
-  .chat-inner {
-    width: 100%; max-width: 820px; flex: 1; display: flex; flex-direction: column;
-    min-height: 0; padding: 16px 18px 14px; gap: 12px;
-  }
-  .feed {
-    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
-    padding-right: 4px;
-  }
 
   /* Ultra-Minimal Welcome Empty State with Centered Robo Clover */
   .empty-state {
@@ -407,6 +570,7 @@
 
   /* Unified Multimodal Composer */
   .composer {
+    width: calc(100% - 36px); max-width: 820px; align-self: center;
     background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px;
     padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
@@ -434,35 +598,21 @@
     color: var(--red); font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--red-bg);
   }
 
-  /* Right Adaptive Stage (OpenUI + PDF + Image Crop + Camera/Screen) */
-  .stage-pane {
-    width: 48%; max-width: 720px; min-width: 380px;
-    border-left: 1px solid var(--line); background: var(--surface);
-    display: flex; flex-direction: column; min-height: 0;
-  }
-  @media (max-width: 1060px) {
-    .stage-pane {
-      position: fixed; left: 0; right: 0; bottom: 0; top: 14dvh;
-      width: 100%; max-width: 100%; min-width: 0;
-      border-left: none; border-top: 2px solid var(--line);
-      border-radius: 16px 16px 0 0; z-index: 32;
-      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.14);
-    }
-  }
+  /* Legacy Chat/Stage rules superseded by VS Code 3-Pane Shell above */
   .stage-head {
-    padding: 10px 14px; border-bottom: 1px solid var(--line);
+    padding: 8px 12px; border-bottom: 1px solid var(--line);
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
   }
-  .stage-tabs { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .stage-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .stage-tab {
     border: none; background: transparent; color: var(--muted);
-    width: 34px; height: 34px; padding: 0; border-radius: 8px;
-    display: inline-flex; align-items: center; justify-content: center;
+    height: 30px; padding: 0 8px; border-radius: 7px; font-size: 11.8px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
     cursor: pointer; transition: background 0.14s, color 0.14s;
   }
   .stage-tab:hover { background: rgba(27, 94, 70, 0.09); color: var(--green); }
   .stage-tab.is-active { background: var(--green-bg); color: var(--green); }
-  .stage-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .stage-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 
   /* OpenUI Rendered Primitives */
   .oui-card {
@@ -620,75 +770,57 @@
   <button id="btn-clear-conv" class="btn btn--sm" type="button" title="Clear Current Conversation">Clear</button>
 </aside>
 
-<div class="app-shell">
-  <!-- CENTER: CONVERSATION & MULTIMODAL COMPOSER -->
-  <main class="chat-pane">
-    <div class="chat-inner">
-      <div id="chat-feed" class="feed" role="log" aria-live="polite"></div>
+<div id="app-shell" class="app-shell">
+  <!-- 1. FAR-LEFT VS CODE ACTIVITY BAR -->
+  <nav id="activity-bar" class="activity-bar" aria-label="Activity Bar">
+    <button id="act-explorer" class="act-btn" type="button" title="Explorer — Workspace Files" aria-label="Explorer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+    </button>
+    <button id="act-diff" class="act-btn" type="button" title="Source Control — Git Changes & Diff" aria-label="Source Control Diff">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>
+      <span id="act-diff-badge" class="act-badge hidden">0</span>
+    </button>
+    <button id="act-visuals" class="act-btn" type="button" title="Visuals — OpenUI Charts, Docs & Camera" aria-label="Visuals">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+    </button>
+    <button id="act-context" class="act-btn" type="button" title="Feature Context, Todos & GPU Specialists" aria-label="Feature Context and Todos">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+    </button>
+    <button id="act-history" class="act-btn" type="button" title="Conversations" aria-label="Conversation History" style="margin-top:auto;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    </button>
+  </nav>
 
-      <form id="composer-form" class="composer">
-        <div id="slash-menu" class="slash-menu hidden" aria-label="Quick 0B & Sense Commands"></div>
-        <div id="queue-bar" class="queue-bar hidden"></div>
-        <textarea id="inp-goal" rows="2" placeholder="Ask anything, or describe what you want to build…"></textarea>
-        <div class="composer-bar">
-          <div class="composer-tools">
-            <input id="file-see" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.html,.wav" multiple class="hidden">
-            <button id="btn-attach" class="sym-btn" type="button" title="Attach file or image (Ctrl+V)" aria-label="Attach file">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" stroke-width="2.4"/><line x1="5" y1="12" x2="19" y2="12" stroke-width="2.4"/></svg>
-            </button>
-            <button id="btn-slash-toggle" class="sym-btn" type="button" title="Quick commands (/)" aria-label="Quick tools" style="font-family:var(--mono);font-size:17px;font-weight:800;">/</button>
-            <button id="btn-open-cam" class="sym-btn" type="button" title="Share camera or screen" aria-label="Camera or screen share">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-            </button>
-            <button id="btn-mic" class="sym-btn" type="button" title="Dictate to text" aria-label="Dictate to text">
-              <svg id="mic-svg-idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-              <svg id="mic-svg-stop" class="hidden" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-            </button>
-            <span id="mic-meter" class="mic-meter hidden">● <span id="mic-sec">0s</span> · <span id="mic-db">-45 dB</span></span>
-          </div>
-          <div style="display:flex;align-items:center;gap:10px;">
-            <span id="composer-hint" style="font-size:11.3px;color:var(--muted);"></span>
-            <button id="btn-live-voice" class="live-sym-btn" type="button" title="Start Live Voice Conversation" aria-label="Start Live Voice Conversation">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
-                <line x1="4" y1="10" x2="4" y2="14"/>
-                <line x1="8" y1="7" x2="8" y2="17"/>
-                <line x1="12" y1="4" x2="12" y2="20"/>
-                <line x1="16" y1="7" x2="16" y2="17"/>
-                <line x1="20" y1="10" x2="20" y2="14"/>
-              </svg>
-            </button>
-            <button id="btn-send" class="send-sym-btn" type="submit" title="Send (Enter)" aria-label="Send">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-            </button>
-          </div>
-        </div>
-      </form>
+  <!-- 2. LEFT COLLAPSIBLE NESTED FILE EXPLORER (VS CODE STYLE) -->
+  <aside id="explorer-pane" class="explorer-pane hidden" aria-label="Workspace Explorer">
+    <div class="explorer-head">
+      <span>EXPLORER</span>
+      <div style="display:flex;gap:4px;">
+        <button id="btn-refresh-tree" class="sym-btn" type="button" title="Refresh Explorer" style="width:24px;height:24px;">↻</button>
+        <button id="btn-close-explorer" class="sym-btn" type="button" title="Hide Explorer" style="width:24px;height:24px;">✕</button>
+      </div>
     </div>
-  </main>
+    <div id="explorer-tree" class="explorer-tree" role="tree"></div>
+  </aside>
 
-  <!-- RIGHT: ADAPTIVE INTERACTIVE STAGE -->
-  <aside id="stage-pane" class="stage-pane hidden" aria-label="Interactive Stage">
+  <!-- 3. CENTER WORKBENCH: CODE EDITOR, GIT DIFF, OPENUI VISUALS, DOCS & CAMERA -->
+  <aside id="stage-pane" class="stage-pane hidden" aria-label="Workbench">
+    <div id="open-file-tabs" class="open-tabs-bar hidden"></div>
     <div class="stage-head">
       <div class="stage-tabs">
-        <button id="tab-openui" class="stage-tab is-active" type="button" title="Interactive OpenUI Charts & Tables" aria-label="OpenUI views">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-        </button>
-        <button id="tab-workspace" class="stage-tab" type="button" title="Host Workspace, context.md, todo.md & Multi-Agent GPUs" aria-label="Workspace, context and todo">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-        </button>
-        <button id="tab-doc" class="stage-tab" type="button" title="Grounded Document Pages & Quote Selection" aria-label="Document viewer">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-        </button>
-        <button id="tab-img" class="stage-tab" type="button" title="Image Bounding Boxes & Region Crop" aria-label="Image crop">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-        </button>
-        <button id="tab-cam" class="stage-tab" type="button" title="Live Camera & Screen Share (0B Tile-Diff)" aria-label="Live camera and screen">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-        </button>
+        <button id="tab-code" class="stage-tab" type="button" title="Code Viewer">Code</button>
+        <button id="tab-diff" class="stage-tab" type="button" title="Git Diff">Diff</button>
+        <button id="tab-openui" class="stage-tab is-active" type="button" title="Interactive OpenUI Charts & Tables">Visuals</button>
+        <button id="tab-workspace" class="stage-tab" type="button" title="Feature context.md, todo.md & GPUs">Context &amp; Todo</button>
+        <button id="tab-doc" class="stage-tab" type="button" title="Grounded Document Viewer">Doc</button>
+        <button id="tab-img" class="stage-tab" type="button" title="Image Bounding Boxes">Image</button>
+        <button id="tab-cam" class="stage-tab" type="button" title="Live Camera & Screen">Camera</button>
       </div>
-      <button id="btn-close-stage" class="sym-btn" type="button" title="Close Stage" aria-label="Close Stage" style="width:32px;height:32px;">✕</button>
+      <button id="btn-close-stage" class="sym-btn" type="button" title="Close Workbench" aria-label="Close Workbench" style="width:28px;height:28px;">✕</button>
     </div>
 
+    <div id="panel-code" class="stage-body hidden"></div>
+    <div id="panel-diff" class="stage-body hidden"></div>
     <div id="panel-openui" class="stage-body"></div>
     <div id="panel-workspace" class="stage-body hidden"></div>
     <div id="panel-doc" class="stage-body hidden"></div>
@@ -722,6 +854,55 @@
       </div>
     </div>
   </aside>
+
+  <!-- 4. RESIZABLE SASH -->
+  <div id="chat-sash" class="chat-sash hidden" title="Drag to resize Chat sidebar"></div>
+
+  <!-- 5. RIGHT PANEL: COPILOT-STYLE CHAT, GEMINI THINKING TIMELINE & LIVE VOICE -->
+  <main id="chat-pane" class="chat-pane">
+    <div class="chat-inner">
+      <div id="chat-feed" class="feed" role="log" aria-live="polite"></div>
+
+      <form id="composer-form" class="composer">
+        <div id="slash-menu" class="slash-menu hidden" aria-label="Quick 0B & Sense Commands"></div>
+        <div id="queue-bar" class="queue-bar hidden"></div>
+        <textarea id="inp-goal" rows="2" placeholder="Ask anything, or describe what you want to build…"></textarea>
+        <div class="composer-bar">
+          <div class="composer-tools">
+            <input id="file-see" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.html,.wav" multiple class="hidden">
+            <button id="btn-attach" class="sym-btn" type="button" title="Attach file or image (Ctrl+V)" aria-label="Attach file">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" stroke-width="2.4"/><line x1="5" y1="12" x2="19" y2="12" stroke-width="2.4"/></svg>
+            </button>
+            <button id="btn-slash-toggle" class="sym-btn" type="button" title="Quick commands (/)" aria-label="Quick tools" style="font-family:var(--mono);font-size:17px;font-weight:800;">/</button>
+            <button id="btn-open-cam" class="sym-btn" type="button" title="Share camera or screen" aria-label="Camera or screen share">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </button>
+            <button id="btn-mic" class="sym-btn" type="button" title="Dictate to text" aria-label="Dictate to text">
+              <svg id="mic-svg-idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+              <svg id="mic-svg-stop" class="hidden" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+            </button>
+            <button id="btn-exec-mode" class="mode-pill-btn" type="button" title="Auto Mode (Allow All workspace actions) — click to switch to Ask Mode">⚡ Auto</button>
+            <span id="mic-meter" class="mic-meter hidden">● <span id="mic-sec">0s</span> · <span id="mic-db">-45 dB</span></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span id="composer-hint" style="font-size:11.3px;color:var(--muted);"></span>
+            <button id="btn-live-voice" class="live-sym-btn" type="button" title="Start Live Voice Conversation" aria-label="Start Live Voice Conversation">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+                <line x1="4" y1="10" x2="4" y2="14"/>
+                <line x1="8" y1="7" x2="8" y2="17"/>
+                <line x1="12" y1="4" x2="12" y2="20"/>
+                <line x1="16" y1="7" x2="16" y2="17"/>
+                <line x1="20" y1="10" x2="20" y2="14"/>
+              </svg>
+            </button>
+            <button id="btn-send" class="send-sym-btn" type="submit" title="Send (Enter)" aria-label="Send">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </main>
 </div>
 
 <!-- LIVE VOICE (+ CAMERA / SCREEN) CONVERSATION OVERLAY -->
@@ -959,13 +1140,24 @@
   }
 
   // --- Reconnectable Single-Tab NDJSON Event Stream ---
+  let eventsAbortCtrl = null;
+
+  function restartEventStreamForHostSwitch() {
+    eventSeq = 0;
+    if (eventsAbortCtrl) {
+      try { eventsAbortCtrl.abort(); } catch (_) {}
+    }
+  }
+
   async function runEventStreamLoop() {
     while (true) {
       try {
+        eventsAbortCtrl = new AbortController();
         const resp = await fetch('/api/events', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Clover-Token': CSRF },
           body: JSON.stringify({ after_seq: eventSeq, max_seconds: 180 }),
+          signal: eventsAbortCtrl.signal,
         });
         if (resp.status === 403) return;
         if (!resp.ok || !resp.body) {
@@ -997,6 +1189,9 @@
   }
 
   function handleStreamEvent(ev) {
+    if (ev.type === 'STREAM_OPEN' && typeof ev.latest_seq === 'number' && ev.latest_seq < eventSeq) {
+      eventSeq = ev.latest_seq;
+    }
     if (typeof ev.seq === 'number' && ev.seq > eventSeq) eventSeq = ev.seq;
     if (ev.type === 'HOST_STATUS' && ev.status) {
       updateHostPill(ev.status);
@@ -1134,16 +1329,334 @@
     await speakClausePipeline(textToSpeak);
   }
 
+  // --- VS Code 3-Pane Layout, Nested Explorer, Multi-Tab Code/Diff Workbench & Execution Mode ---
+  let currentExecMode = localStorage.getItem('clover.execMode') === 'ask' ? 'ask' : 'auto';
+  const openFileTabs = []; // [{ path, lines, totalLines, truncated }]
+  let activeFileTabPath = '';
+  const expandedDirs = new Set();
+
+  // Trojan-Source / Bidi control-character sanitizer (Opus #14: strictly zero innerHTML anywhere)
+  function sanitizeCodeLine(raw) {
+    return String(raw ?? '').replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g, (ch) => {
+      const hex = ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
+      return `⟦U+${hex}⟧`;
+    });
+  }
+
+  function updateExecModeUI() {
+    const btn = el('btn-exec-mode');
+    if (!btn) return;
+    const isAsk = currentExecMode === 'ask';
+    btn.classList.toggle('is-ask', isAsk);
+    btn.textContent = isAsk ? '🛡 Ask' : '⚡ Auto';
+    btn.title = isAsk
+      ? 'Ask Mode — pauses before destructive/external actions (click to switch to Auto)'
+      : 'Auto Mode (Allow All inside sandboxed workspace) — click to switch to Ask Mode';
+  }
+
+  function syncWorkbenchLayout() {
+    const shell = el('app-shell');
+    const expOpen = !el('explorer-pane').classList.contains('hidden');
+    const stgOpen = !el('stage-pane').classList.contains('hidden');
+    const hasWb = stgOpen;
+    shell.classList.toggle('has-workbench', hasWb);
+    el('chat-sash').classList.toggle('hidden', !stgOpen);
+    el('act-explorer').classList.toggle('is-active', expOpen);
+    el('act-diff').classList.toggle('is-active', stgOpen && el('tab-diff').classList.contains('is-active'));
+    el('act-visuals').classList.toggle('is-active', stgOpen && (
+      el('tab-openui').classList.contains('is-active') ||
+      el('tab-doc').classList.contains('is-active') ||
+      el('tab-img').classList.contains('is-active') ||
+      el('tab-cam').classList.contains('is-active')
+    ));
+    el('act-context').classList.toggle('is-active', stgOpen && el('tab-workspace').classList.contains('is-active'));
+    const savedW = Number(localStorage.getItem('clover.chatRightW') || 0);
+    if (hasWb && savedW >= 340 && savedW <= 860) {
+      el('chat-pane').style.width = `${savedW}px`;
+    } else if (!hasWb) {
+      el('chat-pane').style.width = '';
+    }
+  }
+
   // --- Stage Tabs & Surface Management ---
   function selectStageTab(tabName) {
-    const names = ['openui', 'workspace', 'doc', 'img', 'cam'];
+    const names = ['code', 'diff', 'openui', 'workspace', 'doc', 'img', 'cam'];
     for (const n of names) {
-      el(`tab-${n}`).classList.toggle('is-active', n === tabName);
-      el(`panel-${n}`).classList.toggle('hidden', n !== tabName);
+      const t = el(`tab-${n}`);
+      const p = el(`panel-${n}`);
+      if (t) t.classList.toggle('is-active', n === tabName);
+      if (p) p.classList.toggle('hidden', n !== tabName);
     }
+    el('open-file-tabs').classList.toggle('hidden', tabName !== 'code' || openFileTabs.length === 0);
     el('stage-pane').classList.remove('hidden');
     updateStageToggleBadge();
+    syncWorkbenchLayout();
     if (tabName === 'workspace') refreshWorkspacePanel();
+    if (tabName === 'diff' && !el('panel-diff').hasChildNodes()) openDiffInWorkbench('');
+  }
+
+  async function loadExplorerTree(silent = false) {
+    const treeRoot = el('explorer-tree');
+    if (!treeRoot) return;
+    if (!silent && !treeRoot.hasChildNodes()) {
+      treeRoot.textContent = '';
+      treeRoot.appendChild(mk('div', 'tree-row', 'Loading workspace…'));
+    }
+    try {
+      const r = await fetch('/api/workspace/tree?path=');
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error || 'Tree unavailable');
+      treeRoot.textContent = '';
+      const items = d.items || [];
+      if (!items.length) {
+        const empty = mk('div', 'tree-row', 'Workspace is empty.');
+        empty.style.color = 'var(--muted)';
+        treeRoot.appendChild(empty);
+      } else {
+        await renderExplorerLevel(treeRoot, items, 0);
+      }
+      // Refresh changed-files badge from git decorations
+      const changedCount = items.filter((it) => it.git_status).length;
+      const diffBadge = el('act-diff-badge');
+      if (diffBadge && changedCount > 0) {
+        diffBadge.textContent = String(changedCount);
+        diffBadge.classList.remove('hidden');
+      }
+    } catch (e) {
+      if (!silent) {
+        treeRoot.textContent = '';
+        treeRoot.appendChild(mk('div', 'tree-row', 'Connect or write files to browse workspace.'));
+      }
+    }
+  }
+
+  async function renderExplorerLevel(container, items, depth) {
+    for (const it of items) {
+      const row = mk('div', 'tree-row' + (it.path === activeFileTabPath ? ' is-selected' : ''));
+      row.style.paddingLeft = `${8 + depth * 14}px`;
+      row.setAttribute('role', 'treeitem');
+      const isDir = it.type === 'dir';
+      const isOpen = isDir && expandedDirs.has(it.path);
+      const chev = mk('span', 'tree-chev', isDir ? (isOpen ? '▾' : '▸') : '');
+      const icon = mk('span', '', isDir ? (isOpen ? '📂' : '📁') : '📄');
+      icon.style.fontSize = '12px';
+      const nameSpan = mk('span', 'tree-name', it.name);
+      row.append(chev, icon, nameSpan);
+      if (it.git_status) {
+        const g = String(it.git_status).charAt(0).toUpperCase();
+        const cls = g === 'M' ? 'tree-git--M' : (g === 'D' ? 'tree-git--D' : 'tree-git--U');
+        row.appendChild(mk('span', `tree-git ${cls}`, g));
+      }
+      container.appendChild(row);
+
+      if (isDir) {
+        const childBox = mk('div');
+        if (!isOpen) childBox.classList.add('hidden');
+        container.appendChild(childBox);
+        const populateDir = async () => {
+          childBox.textContent = '';
+          try {
+            const r = await fetch(`/api/workspace/tree?path=${encodeURIComponent(it.path)}`);
+            const d = await r.json();
+            if (d.ok) await renderExplorerLevel(childBox, d.items || [], depth + 1);
+          } catch (_) {}
+        };
+        if (isOpen) await populateDir();
+        row.onclick = async () => {
+          if (expandedDirs.has(it.path)) {
+            expandedDirs.delete(it.path);
+            chev.textContent = '▸';
+            icon.textContent = '📁';
+            childBox.classList.add('hidden');
+          } else {
+            expandedDirs.add(it.path);
+            chev.textContent = '▾';
+            icon.textContent = '📂';
+            childBox.classList.remove('hidden');
+            await populateDir();
+          }
+        };
+      } else {
+        row.onclick = () => openFileInWorkbench(it.path);
+      }
+    }
+  }
+
+  function renderOpenFileTabs() {
+    const bar = el('open-file-tabs');
+    if (!bar) return;
+    bar.textContent = '';
+    if (!openFileTabs.length) {
+      bar.classList.add('hidden');
+      return;
+    }
+    bar.classList.remove('hidden');
+    for (const tab of openFileTabs) {
+      const chip = mk('div', 'file-tab' + (tab.path === activeFileTabPath ? ' is-active' : ''));
+      const baseName = tab.path.split('/').pop() || tab.path;
+      const lbl = mk('span', '', baseName);
+      lbl.title = tab.path;
+      const closeBtn = mk('span', 'file-tab-close', '×');
+      closeBtn.title = 'Close tab';
+      closeBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        const idx = openFileTabs.findIndex((x) => x.path === tab.path);
+        if (idx >= 0) openFileTabs.splice(idx, 1);
+        if (activeFileTabPath === tab.path) {
+          activeFileTabPath = openFileTabs.length ? openFileTabs[Math.max(0, idx - 1)].path : '';
+        }
+        if (activeFileTabPath) {
+          const nextTab = openFileTabs.find((x) => x.path === activeFileTabPath);
+          if (nextTab) renderCodeViewerDOM(nextTab);
+        } else {
+          el('panel-code').textContent = '';
+        }
+        renderOpenFileTabs();
+      };
+      chip.onclick = () => {
+        activeFileTabPath = tab.path;
+        renderOpenFileTabs();
+        renderCodeViewerDOM(tab);
+        selectStageTab('code');
+      };
+      chip.append(lbl, closeBtn);
+      bar.appendChild(chip);
+    }
+  }
+
+  function renderCodeViewerDOM(fileRec) {
+    const panel = el('panel-code');
+    panel.textContent = '';
+    const wrap = mk('div', 'code-viewer');
+    const head = mk('div', 'code-viewer-head');
+    head.append(
+      mk('span', '', fileRec.path),
+      mk('span', '', `${fileRec.totalLines || fileRec.lines.length} lines${fileRec.truncated ? ' (truncated)' : ''}`)
+    );
+    const diffBtn = mk('button', 'btn btn--sm', 'View File Diff');
+    diffBtn.type = 'button';
+    diffBtn.style.padding = '2px 8px';
+    diffBtn.style.fontSize = '11px';
+    diffBtn.onclick = () => openDiffInWorkbench(fileRec.path);
+    head.appendChild(diffBtn);
+    wrap.appendChild(head);
+
+    const linesBox = mk('div', 'code-lines');
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < fileRec.lines.length; i++) {
+      const ln = mk('div', 'code-ln');
+      ln.append(
+        mk('span', 'code-ln-no', String(i + 1)),
+        mk('span', 'code-ln-txt', sanitizeCodeLine(fileRec.lines[i]))
+      );
+      frag.appendChild(ln);
+    }
+    linesBox.appendChild(frag);
+    wrap.appendChild(linesBox);
+    panel.appendChild(wrap);
+  }
+
+  async function openFileInWorkbench(relPath) {
+    if (!relPath) return;
+    stageUserCollapsed = false;
+    try {
+      const r = await fetch(`/api/workspace/file?path=${encodeURIComponent(relPath)}`);
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error || 'Could not read file');
+      const lines = String(d.content || '').split('\n');
+      const rec = { path: d.path || relPath, lines, totalLines: d.total_lines || lines.length, truncated: !!d.truncated };
+      const existing = openFileTabs.findIndex((x) => x.path === rec.path);
+      if (existing >= 0) openFileTabs[existing] = rec;
+      else openFileTabs.push(rec);
+      activeFileTabPath = rec.path;
+      // Auto-expand ancestor folders in Explorer
+      const parts = rec.path.split('/');
+      for (let i = 1; i < parts.length; i++) expandedDirs.add(parts.slice(0, i).join('/'));
+      renderOpenFileTabs();
+      renderCodeViewerDOM(rec);
+      selectStageTab('code');
+      if (!el('explorer-pane').classList.contains('hidden')) loadExplorerTree(true);
+    } catch (e) {
+      const panel = el('panel-code');
+      panel.textContent = '';
+      panel.appendChild(mk('div', 'oui-card', `Unable to open ${relPath}: ${e.message}`));
+      selectStageTab('code');
+    }
+  }
+
+  async function openDiffInWorkbench(relPath = '') {
+    stageUserCollapsed = false;
+    const panel = el('panel-diff');
+    panel.textContent = '';
+    panel.appendChild(mk('div', 'oui-card', 'Loading git diff…'));
+    selectStageTab('diff');
+    try {
+      const r = await fetch(`/api/workspace/diff?path=${encodeURIComponent(relPath || '')}`);
+      const d = await r.json();
+      panel.textContent = '';
+      const sum = d.summary || { files_changed: 0, insertions: 0, deletions: 0, files: [] };
+      const badge = el('act-diff-badge');
+      if (badge) {
+        badge.textContent = String(sum.files_changed || 0);
+        badge.classList.toggle('hidden', !(sum.files_changed > 0));
+      }
+      if (sum.files && sum.files.length) {
+        const fCard = mk('div', 'oui-card');
+        fCard.style.padding = '10px 12px';
+        const fHead = mk('div', 'oui-card-title', `${sum.files_changed} file(s) changed · +${sum.insertions || 0} -${sum.deletions || 0}`);
+        fCard.appendChild(fHead);
+        const chipWrap = mk('div', 'cite-row');
+        if (relPath) {
+          const allBtn = mk('button', 'cite-pill', 'All Changed Files');
+          allBtn.type = 'button';
+          allBtn.onclick = () => openDiffInWorkbench('');
+          chipWrap.appendChild(allBtn);
+        }
+        for (const f of sum.files.slice(0, 24)) {
+          const b = mk('button', 'cite-pill', `${f.status || 'M'} ${f.path} (+${f.added || 0} -${f.removed || 0})`);
+          b.type = 'button';
+          b.onclick = () => openDiffInWorkbench(f.path);
+          chipWrap.appendChild(b);
+        }
+        fCard.appendChild(chipWrap);
+        panel.appendChild(fCard);
+      }
+
+      const wrap = mk('div', 'code-viewer');
+      const head = mk('div', 'code-viewer-head');
+      head.append(
+        mk('span', '', relPath ? `git diff — ${relPath}` : `git diff — ${d.git_root || 'workspace'}`),
+        mk('span', '', `+${sum.insertions || 0}  -${sum.deletions || 0}`)
+      );
+      wrap.appendChild(head);
+
+      const linesBox = mk('div', 'code-lines');
+      const rawDiff = String(d.diff || '').trim();
+      if (!rawDiff) {
+        const none = mk('div', 'code-ln');
+        none.append(mk('span', 'code-ln-no', ''), mk('span', 'code-ln-txt', 'Working tree clean — no uncommitted git diff.'));
+        linesBox.appendChild(none);
+      } else {
+        const frag = document.createDocumentFragment();
+        const diffLines = rawDiff.split('\n');
+        for (let i = 0; i < diffLines.length; i++) {
+          const dl = diffLines[i];
+          let extra = '';
+          if (dl.startsWith('+') && !dl.startsWith('+++')) extra = ' code-ln--add';
+          else if (dl.startsWith('-') && !dl.startsWith('---')) extra = ' code-ln--del';
+          else if (dl.startsWith('@@') || dl.startsWith('diff --git')) extra = ' code-ln--hunk';
+          const row = mk('div', 'code-ln' + extra);
+          row.append(mk('span', 'code-ln-no', String(i + 1)), mk('span', 'code-ln-txt', sanitizeCodeLine(dl)));
+          frag.appendChild(row);
+        }
+        linesBox.appendChild(frag);
+      }
+      wrap.appendChild(linesBox);
+      panel.appendChild(wrap);
+    } catch (e) {
+      panel.textContent = '';
+      panel.appendChild(mk('div', 'oui-card', `Git diff failed: ${e.message}`));
+    }
   }
 
   async function refreshWorkspacePanel(prefetched, requestedFeature = '') {
@@ -1224,6 +1737,7 @@
     stageUserCollapsed = true;
     stopCameraAndScreen();
     el('stage-pane').classList.add('hidden');
+    syncWorkbenchLayout();
   }
 
   function updateStageToggleBadge() {
@@ -2193,6 +2707,7 @@
             conversation_id: activeConvId,
             attachment_ids: attachmentIds,
             origin: 'user',
+            execution_mode: currentExecMode,
           });
         } catch (e) {
           jobWaiters.delete(jid);
@@ -2558,55 +3073,187 @@
     feed.scrollTop = feed.scrollHeight;
   }
 
+  // --- Gemini Thinking + Copilot Action Timeline Renderer (Zero innerHTML) ---
+  function buildTimelineActionRow(item) {
+    const kind = item.kind || '';
+    if (kind === 'thought' && item.thought) {
+      const wrap = mk('div');
+      const row = mk('div', 'tl-row');
+      row.style.cursor = 'pointer';
+      const chev = mk('span', '', '▾');
+      row.append(mk('span', 'tl-ico', '💭'), mk('span', 'tl-lbl', 'Thinking'), mk('span', 'tl-path', `${String(item.thought).length} chars`), chev);
+      const body = mk('div', 'tl-thought', sanitizeCodeLine(item.thought));
+      row.onclick = () => {
+        const hid = body.classList.toggle('hidden');
+        chev.textContent = hid ? '▸' : '▾';
+      };
+      wrap.append(row, body);
+      return wrap;
+    }
+
+    const tool = item.tool || '';
+    const row = mk('div', 'tl-row');
+    let ico = '⚙️';
+    let verb = tool || 'Step';
+    let target = item.path || item.summary || '';
+
+    if (tool === 'workspace_read_file') { ico = '📖'; verb = 'Read'; target = item.path || ''; }
+    else if (tool === 'workspace_edit_file' || tool === 'workspace_write_file') {
+      ico = '✏️';
+      verb = tool === 'workspace_write_file' ? 'Wrote' : 'Edited';
+      target = item.path || '';
+    }
+    else if (tool === 'workspace_search') { ico = '🔎'; verb = 'Searched'; target = item.path || item.summary || ''; }
+    else if (tool === 'workspace_list_files') { ico = '📁'; verb = 'Listed'; target = item.path || '.'; }
+    else if (tool === 'workspace_run_command') { ico = '▶️'; verb = 'Ran'; target = item.path || item.summary || 'command'; }
+    else if (tool === 'workspace_git_prepare') { ico = '🌿'; verb = 'Git'; target = item.summary || item.path || 'prepared repo'; }
+    else if (tool === 'workspace_github_create_pr') { ico = '🚀'; verb = 'Pull Request'; target = item.summary || item.path || 'packaged PR'; }
+    else if (tool === 'clover_spawn_subagent') { ico = '🤝'; verb = 'Subagent'; target = item.path || item.summary || 'peer specialist'; }
+    else if (tool === 'clover_model_search_hf' || tool === 'clover_model_port_and_mount') { ico = '🧬'; verb = 'Model Foundry'; target = item.path || item.summary || ''; }
+    else if (tool.startsWith('web_')) { ico = '🌐'; verb = 'Web'; target = item.path || item.summary || tool; }
+
+    const pathEl = mk('span', 'tl-path', target);
+    if (item.path && (tool === 'workspace_read_file' || tool === 'workspace_edit_file' || tool === 'workspace_write_file')) {
+      pathEl.classList.add('is-clickable');
+      pathEl.title = `Open ${item.path} in Workbench`;
+      pathEl.onclick = () => openFileInWorkbench(item.path);
+    }
+    row.append(mk('span', 'tl-ico', ico), mk('span', 'tl-lbl', verb), pathEl);
+
+    const addN = Number(item.lines_added || 0);
+    const delN = Number(item.lines_removed || 0);
+    if (addN > 0) row.appendChild(mk('span', 'tl-stat-add', `+${addN}`));
+    if (delN > 0) row.appendChild(mk('span', 'tl-stat-del', `-${delN}`));
+    if (item.summary && item.summary !== target && (tool === 'workspace_run_command' || tool === 'clover_spawn_subagent')) {
+      const badge = mk('span', '', `· ${item.summary}`);
+      badge.style.color = 'var(--muted)';
+      badge.style.fontSize = '11px';
+      row.appendChild(badge);
+    }
+    return row;
+  }
+
+  function buildFilesChangedBar(timelineItems) {
+    const editedPaths = new Map();
+    for (const it of (timelineItems || [])) {
+      if ((it.tool === 'workspace_edit_file' || it.tool === 'workspace_write_file') && it.path) {
+        const prev = editedPaths.get(it.path) || { add: 0, del: 0 };
+        prev.add += Number(it.lines_added || 0);
+        prev.del += Number(it.lines_removed || 0);
+        editedPaths.set(it.path, prev);
+      }
+    }
+    if (!editedPaths.size) return null;
+    let totAdd = 0, totDel = 0;
+    for (const v of editedPaths.values()) { totAdd += v.add; totDel += v.del; }
+    const bar = mk('div', 'files-changed-bar');
+    const left = mk('div');
+    left.style.display = 'flex';
+    left.style.alignItems = 'center';
+    left.style.gap = '8px';
+    left.append(
+      mk('b', '', `▸ ${editedPaths.size} file${editedPaths.size === 1 ? '' : 's'} changed`),
+      mk('span', 'tl-stat-add', `+${totAdd}`),
+      mk('span', 'tl-stat-del', `-${totDel}`)
+    );
+    const right = mk('span', '', 'View Diff →');
+    right.style.color = 'var(--emerald)';
+    right.style.fontWeight = '700';
+    bar.append(left, right);
+    bar.onclick = () => openDiffInWorkbench('');
+    return bar;
+  }
+
   function createLiveAssistantTurnDOM() {
     const feed = el('chat-feed');
     const card = mk('div', 'msg');
     const spine = mk('div', 'activity-spine is-running');
     const summary = mk('div', 'spine-summary');
-    const sumLeft = mk('span', '', '⏳ Running Clover 5-Gate Spine…');
-    const sumRight = mk('span', '', '0.0s');
+    const sumLeft = mk('span', '', '⏳ Analyzing…');
+    const sumRight = mk('span', '', '0.0s ▾');
     summary.append(sumLeft, sumRight);
     const steps = mk('div', 'spine-steps');
     summary.onclick = () => steps.classList.toggle('hidden');
     spine.append(summary, steps);
     card.appendChild(spine);
 
+    const changedSlot = mk('div');
+    card.appendChild(changedSlot);
+
     const bodySlot = mk('div');
     card.appendChild(bodySlot);
     feed.appendChild(card);
     feed.scrollTop = feed.scrollHeight;
 
+    const liveTimeline = [];
+    let pendingToolRow = null;
     const t0 = performance.now();
     const timer = setInterval(() => {
-      sumRight.textContent = `${((performance.now() - t0) / 1000).toFixed(1)}s`;
+      sumRight.textContent = `${((performance.now() - t0) / 1000).toFixed(1)}s ▾`;
     }, 200);
 
     return {
       addEvent(ev) {
-        let line = '';
-        if (ev.type === 'GATE_CHECK') line = `• ${ev.message}`;
-        else if (ev.type === 'ROUTER_TOPK') line = `• ${ev.message}: ${(ev.selected_tools || []).join(', ')}`;
-        else if (ev.type === 'CYCLE_START') line = `• ${ev.message}`;
-        else if (ev.type === 'BRAIN_STEP_DONE') {
+        if (ev.type === 'BRAIN_STEP_DONE') {
           const tps = Number(ev.decode_tok_s || 0);
-          const mms = Number(ev.model_ms || 0);
-          line = `• Model ${ev.model_id}` + (tps > 0 ? ` · ${tps.toFixed(1)} tok/s` : '') + (mms > 0 ? ` (${(mms / 1000).toFixed(2)}s)` : '');
+          if (ev.thought && String(ev.thought).trim()) {
+            const item = { kind: 'thought', thought: String(ev.thought).trim() };
+            liveTimeline.push(item);
+            steps.appendChild(buildTimelineActionRow(item));
+          }
+          sumLeft.textContent = `🧠 ${ev.model_id || 'Model'}` + (tps > 0 ? ` · ${tps.toFixed(1)} tok/s` : '');
+        } else if (ev.type === 'TOOL_CALL_START') {
+          const labelTarget = ev.path ? ` ${ev.path}` : '';
+          sumLeft.textContent = `⚙️ ${ev.tool}${labelTarget}…`;
+          pendingToolRow = mk('div', 'tl-row');
+          pendingToolRow.style.opacity = '0.7';
+          pendingToolRow.append(mk('span', 'tl-ico', '⏳'), mk('span', 'tl-lbl', ev.tool || 'Running'), mk('span', 'tl-path', ev.path || '…'));
+          steps.appendChild(pendingToolRow);
+        } else if (ev.type === 'TOOL_CALL_DONE') {
+          if (pendingToolRow && pendingToolRow.parentNode) {
+            pendingToolRow.remove();
+            pendingToolRow = null;
+          }
+          const item = {
+            kind: 'tool',
+            tool: ev.tool || '',
+            path: ev.path || '',
+            lines_added: Number(ev.lines_added || 0),
+            lines_removed: Number(ev.lines_removed || 0),
+            summary: ev.summary || '',
+          };
+          liveTimeline.push(item);
+          steps.appendChild(buildTimelineActionRow(item));
+          sumLeft.textContent = `✓ ${ev.tool}${ev.path ? ' · ' + ev.path : ''}`;
+          if (ev.tool === 'workspace_write_file' || ev.tool === 'workspace_edit_file' || ev.tool === 'workspace_git_prepare') {
+            if (el('explorer-pane').classList.contains('hidden') && !stageUserCollapsed) {
+              el('explorer-pane').classList.remove('hidden');
+              syncWorkbenchLayout();
+            }
+            loadExplorerTree(true);
+          }
+        } else if (ev.type === 'OPENUI_SURFACE' && ev.surface) {
+          const row = mk('div', 'tl-row');
+          row.append(mk('span', 'tl-ico', '📊'), mk('span', 'tl-lbl', 'Visual'), mk('span', 'tl-path', ev.surface.title));
+          steps.appendChild(row);
         }
-        else if (ev.type === 'TOOL_CALL_START') line = `• Running tool: ${ev.tool}…`;
-        else if (ev.type === 'TOOL_CALL_DONE') line = `• ✓ Completed ${ev.tool}`;
-        else if (ev.type === 'OPENUI_SURFACE' && ev.surface) {
-          line = `• 📊 Generated OpenUI surface: ${ev.surface.title}`;
-        }
-        if (line) {
-          sumLeft.textContent = line.replace(/^•\s*/, '');
-          steps.appendChild(mk('div', '', line));
-          feed.scrollTop = feed.scrollHeight;
-        }
+        feed.scrollTop = feed.scrollHeight;
       },
       finish(res) {
         clearInterval(timer);
+        if (pendingToolRow && pendingToolRow.parentNode) pendingToolRow.remove();
         spine.classList.remove('is-running');
-        steps.classList.add('hidden');
+
+        const finalTimeline = (Array.isArray(res.timeline_events) && res.timeline_events.length)
+          ? res.timeline_events
+          : liveTimeline;
+        if (finalTimeline.length && !steps.hasChildNodes()) {
+          for (const it of finalTimeline) steps.appendChild(buildTimelineActionRow(it));
+        }
+        // Collapse verbose steps only if there were zero tool/thought items; keep concise SWE actions visible or 1-click expandable!
+        if (finalTimeline.length > 8) steps.classList.add('hidden');
+        if (!finalTimeline.length) spine.classList.add('hidden');
+
         const tokRate = Number(res.decode_tok_s || 0);
         const modelMs = Number(res.model_ms || 0);
         const toolMs = Number(res.tool_ms || 0);
@@ -2621,12 +3268,20 @@
         sumLeft.textContent = leftParts.join(' · ');
 
         if (modelMs > 0 && invokedCount > 0) {
-          sumRight.textContent = `Model ${(modelMs / 1000).toFixed(2)}s · Tools ${(toolMs / 1000).toFixed(2)}s · Total ${(totalMs / 1000).toFixed(1)}s ▾`;
+          sumRight.textContent = `Model ${(modelMs / 1000).toFixed(1)}s · Tools ${(toolMs / 1000).toFixed(1)}s ▾`;
         } else if (modelMs > 0) {
           sumRight.textContent = `${(modelMs / 1000).toFixed(2)}s ▾`;
         } else {
           sumRight.textContent = `${(totalMs / 1000).toFixed(2)}s ▾`;
         }
+
+        changedSlot.textContent = '';
+        const diffBar = buildFilesChangedBar(finalTimeline);
+        if (diffBar) {
+          changedSlot.appendChild(diffBar);
+          loadExplorerTree(true);
+        }
+
         populateAssistantResultSlot(bodySlot, res);
         feed.scrollTop = feed.scrollHeight;
       },
@@ -2879,7 +3534,7 @@
         appendUserTurnDOM(t.text, t.attachments || []);
       } else {
         const msg = mk('div', 'msg');
-        const head = mk('div', 'msg-head');
+        const tlEvents = Array.isArray(t.timeline_events) ? t.timeline_events : [];
         const statusTxt = t.status === 'VERIFIED' ? '✓ Verified' : (t.status || 'Reply');
         const tps = Number(t.decode_tok_s || 0);
         const mms = Number(t.model_ms || 0);
@@ -2890,15 +3545,28 @@
         if (tps > 0) leftBits.push(`${tps.toFixed(1)} tok/s`);
         if (invN > 0) leftBits.push(`${invN} tool${invN === 1 ? '' : 's'}`);
         let rightTxt = '';
-        if (mms > 0 && invN > 0) rightTxt = `Model ${(mms / 1000).toFixed(2)}s · Tools ${(tms / 1000).toFixed(2)}s`;
+        if (mms > 0 && invN > 0) rightTxt = `Model ${(mms / 1000).toFixed(1)}s · Tools ${(tms / 1000).toFixed(1)}s`;
         else if (mms > 0) rightTxt = `${(mms / 1000).toFixed(2)}s`;
         else if (wms > 0) rightTxt = `${(wms / 1000).toFixed(2)}s`;
-        head.append(
-          mk('span', '', leftBits.join(' · ')),
-          mk('span', '', rightTxt)
-        );
+
+        if (tlEvents.length) {
+          const spine = mk('div', 'activity-spine');
+          const summary = mk('div', 'spine-summary');
+          summary.append(mk('span', '', leftBits.join(' · ')), mk('span', '', `${rightTxt} ▾`));
+          const steps = mk('div', 'spine-steps' + (tlEvents.length > 6 ? ' hidden' : ''));
+          for (const it of tlEvents) steps.appendChild(buildTimelineActionRow(it));
+          summary.onclick = () => steps.classList.toggle('hidden');
+          spine.append(summary, steps);
+          msg.appendChild(spine);
+          const diffBar = buildFilesChangedBar(tlEvents);
+          if (diffBar) msg.appendChild(diffBar);
+        } else {
+          const head = mk('div', 'msg-head');
+          head.append(mk('span', '', leftBits.join(' · ')), mk('span', '', rightTxt));
+          msg.appendChild(head);
+        }
         const slot = mk('div');
-        msg.append(head, slot);
+        msg.appendChild(slot);
         feed.appendChild(msg);
         populateAssistantResultSlot(slot, t);
       }
@@ -2968,6 +3636,7 @@
           conversation_id: activeConvId,
           attachment_ids: attachmentIds,
           origin: 'user',
+          execution_mode: currentExecMode,
         },
         (ev) => live.addEvent(ev)
       );
@@ -3087,20 +3756,74 @@
   el('btn-close-modal').onclick = () => el('host-modal').classList.add('hidden');
   el('btn-local-0b').onclick = () => el('host-modal').classList.add('hidden');
   el('btn-open-workspace').onclick = () => {
+    const exp = el('explorer-pane');
+    exp.classList.remove('hidden');
+    loadExplorerTree();
     stageUserCollapsed = false;
     selectStageTab('workspace');
   };
+
+  // Activity Bar & Explorer & Resizable Right-Chat Sash
+  el('act-explorer').onclick = () => {
+    const exp = el('explorer-pane');
+    const nowHidden = exp.classList.toggle('hidden');
+    if (!nowHidden) loadExplorerTree();
+    syncWorkbenchLayout();
+  };
+  el('btn-close-explorer').onclick = () => {
+    el('explorer-pane').classList.add('hidden');
+    syncWorkbenchLayout();
+  };
+  el('btn-refresh-tree').onclick = () => loadExplorerTree();
+  el('act-diff').onclick = () => openDiffInWorkbench('');
+  el('act-visuals').onclick = () => { stageUserCollapsed = false; selectStageTab('openui'); };
+  el('act-context').onclick = () => { stageUserCollapsed = false; selectStageTab('workspace'); };
+  el('act-history').onclick = () => toggleDrawer(!el('conv-drawer').classList.contains('is-open'));
+
+  el('btn-exec-mode').onclick = () => {
+    currentExecMode = currentExecMode === 'auto' ? 'ask' : 'auto';
+    localStorage.setItem('clover.execMode', currentExecMode);
+    updateExecModeUI();
+  };
+  updateExecModeUI();
+
+  // Pointer-drag sash to resize Right Chat pane smoothly
+  (function initChatSash() {
+    const sash = el('chat-sash');
+    let dragging = false;
+    sash.addEventListener('pointerdown', (ev) => {
+      dragging = true;
+      sash.classList.add('is-dragging');
+      sash.setPointerCapture(ev.pointerId);
+    });
+    sash.addEventListener('pointermove', (ev) => {
+      if (!dragging) return;
+      const newW = Math.min(860, Math.max(340, window.innerWidth - ev.clientX));
+      el('chat-pane').style.width = `${newW}px`;
+      localStorage.setItem('clover.chatRightW', String(Math.round(newW)));
+    });
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      sash.classList.remove('is-dragging');
+    };
+    sash.addEventListener('pointerup', endDrag);
+    sash.addEventListener('pointercancel', endDrag);
+  })();
 
   el('btn-toggle-stage').onclick = () => {
     const hidden = el('stage-pane').classList.contains('hidden');
     if (hidden) {
       stageUserCollapsed = false;
       el('stage-pane').classList.remove('hidden');
+      syncWorkbenchLayout();
     } else {
       closeStagePane();
     }
   };
   el('btn-close-stage').onclick = closeStagePane;
+  el('tab-code').onclick = () => selectStageTab('code');
+  el('tab-diff').onclick = () => openDiffInWorkbench('');
   el('tab-openui').onclick = () => selectStageTab('openui');
   el('tab-workspace').onclick = () => selectStageTab('workspace');
   el('tab-doc').onclick = () => selectStageTab('doc');
@@ -3252,10 +3975,17 @@
 
     try {
       const out = await startBackgroundJob('host_connect', { ssh, key_name: key });
+      restartEventStreamForHostSwitch();
       renderPlanBox(out.hardware, out.plan);
       updateHostPill(out.status);
       updateMetricsUI(out.telemetry);
       setStepper(4, true);
+      fetch('/api/bootstrap').then((r) => r.json()).then((b) => {
+        if (b.ok && b.active_conversation) {
+          renderConversationDrawerList(b.conversations, b.active_conversation_id);
+          renderFullConversation(b.active_conversation);
+        }
+      }).catch(() => {});
       el('host-modal').classList.add('hidden');
     } catch (err) {
       el('connect-substep').textContent = `Error: ${err.message}`;
@@ -3375,7 +4105,10 @@
       mountOpenUISurfaces([]);
       if (!data.host_status || !data.host_status.connected) {
         el('host-modal').classList.remove('hidden');
+      } else {
+        loadExplorerTree(true);
       }
+      syncWorkbenchLayout();
       runEventStreamLoop();
     });
 })();

@@ -782,6 +782,7 @@ class SSHHostManager:
         self._pinned_destination: str = ""
         self._pinned_fingerprint: str = ""
         self._generation: int = 0
+        self._last_reconnect_fail_ts: float = 0.0
         self.local_tunnel_port: int = 0
         self.local_sense_port: int = 0
         self.local_studio_port: int = 0
@@ -829,65 +830,74 @@ class SSHHostManager:
         self.local_worker_ports = ()
 
     def check_tunnel_health(self) -> bool:
-        """Verify the SSH tunnel process is alive; serialize auto-respawn so concurrent threads never race or leak ssh."""
+        """Verify the SSH tunnel process is alive; auto-respawn across laptop sleep / NAT resets without losing port spec."""
         with self._lock:
-            if not self.status.get("connected") or self._tunnel_proc is None:
-                return False
-            if self._tunnel_proc.poll() is None:
+            if self._tunnel_proc is not None and self._tunnel_proc.poll() is None:
                 return True
+            if not self._tunnel_argv or self.local_tunnel_port <= 0:
+                return False
+            if (time.monotonic() - self._last_reconnect_fail_ts) < 2.5:
+                return False
 
         with self._reconnect_lock:
             with self._lock:
-                if not self.status.get("connected") or self._tunnel_proc is None:
-                    return False
-                if self._tunnel_proc.poll() is None:
+                if self._tunnel_proc is not None and self._tunnel_proc.poll() is None:
                     return True
+                if not self._tunnel_argv or self.local_tunnel_port <= 0:
+                    return False
+                if (time.monotonic() - self._last_reconnect_fail_ts) < 2.5:
+                    return False
                 saved_argv = list(self._tunnel_argv)
                 local_p = self.local_tunnel_port
                 rem_key = self._remote_api_key
+                gen_at_start = self._generation
 
-            if saved_argv and local_p > 0:
-                respawn: subprocess.Popen[bytes] | None = None
+            respawn: subprocess.Popen[bytes] | None = None
+            try:
+                respawn = subprocess.Popen(
+                    saved_argv,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                hdrs = {"Authorization": f"Bearer {rem_key}"} if rem_key else {}
+                # Vast.ai / RunPod SSH proxy banners can take 4–8s before `-L` port forwards accept traffic!
+                for _ in range(45):
+                    if respawn.poll() is not None:
+                        break
+                    try:
+                        req = urllib.request.Request(f"http://127.0.0.1:{local_p}/v1/models", headers=hdrs)
+                        if urllib.request.urlopen(req, timeout=1.5).status == 200:
+                            with self._lock:
+                                if self._generation == gen_at_start and self._tunnel_argv:
+                                    self._tunnel_proc = respawn
+                                    self._last_reconnect_fail_ts = 0.0
+                                    self.status["connected"] = True
+                                    self.status["phase"] = "ready"
+                                    h_lbl = self.hardware.hostname if self.hardware else "remote-host"
+                                    self.status["message"] = (
+                                        f"Clover AI System READY on {h_lbl} via 127.0.0.1:{local_p}!"
+                                    )
+                                    return True
+                            respawn.terminate()
+                            return False
+                    except Exception:
+                        time.sleep(0.35)
+            except Exception:
+                pass
+            if respawn is not None:
                 try:
-                    respawn = subprocess.Popen(
-                        saved_argv,
-                        stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                    )
-                    hdrs = {"Authorization": f"Bearer {rem_key}"} if rem_key else {}
-                    for _ in range(12):
-                        if respawn.poll() is not None:
-                            break
-                        try:
-                            req = urllib.request.Request(f"http://127.0.0.1:{local_p}/v1/models", headers=hdrs)
-                            if urllib.request.urlopen(req, timeout=1.5).status == 200:
-                                with self._lock:
-                                    if self.status.get("connected"):
-                                        self._tunnel_proc = respawn
-                                        return True
-                                respawn.terminate()
-                                return False
-                        except Exception:
-                            time.sleep(0.25)
+                    respawn.terminate()
+                    respawn.wait(timeout=2)
                 except Exception:
                     pass
-                if respawn is not None:
-                    try:
-                        respawn.terminate()
-                        respawn.wait(timeout=2)
-                    except Exception:
-                        pass
 
             with self._lock:
                 self._tunnel_proc = None
-                self.local_tunnel_port = 0
-                self.local_sense_port = 0
-                self.local_studio_port = 0
-                self.local_worker_ports = ()
+                self._last_reconnect_fail_ts = time.monotonic()
                 self.status["connected"] = False
                 self.status["phase"] = "disconnected"
-                self.status["message"] = "SSH tunnel disconnected — click Reconnect to restore."
+                self.status["message"] = "SSH tunnel reconnecting — will retry automatically on next request."
                 return False
 
     def _log(

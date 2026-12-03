@@ -400,7 +400,7 @@ class MultiAgentConstellation:
     worker_brain_fns: Sequence[Callable[[BrainStepRequest], BrainStepResponse]] = ()
     metrics: SystemMetricsLedger = field(default_factory=SystemMetricsLedger)
     state_root: Path | None = None
-    max_cycles_per_worker: int = 5
+    max_cycles_per_worker: int = 6
 
     def __post_init__(self) -> None:
         self._workers: list[Callable[[BrainStepRequest], BrainStepResponse]] = (
@@ -431,6 +431,7 @@ class MultiAgentConstellation:
                 model_id=r.model_id,
                 tool_calls=r.tool_calls,
                 final_answer=r.final_answer,
+                thought_text=r.thought_text,
                 decode_tok_s=r.decode_tok_s,
                 model_ms=r.model_ms,
                 completion_tokens=r.completion_tokens,
@@ -450,6 +451,9 @@ class MultiAgentConstellation:
         custom_tools: ScopedCustomToolManager | None = None,
         scope_id: str = "default",
         seed: int = 0,
+        pr_auto_approved: bool = False,
+        subagent_runner_cb: Callable[[str, str], dict[str, Any]] | None = None,
+        model_mount_cb: Callable[[str, str, int], dict[str, Any]] | None = None,
     ) -> CloverCoordinatorBrain:
         fn = self._tag_worker_fn(self._workers[gpu_idx % len(self._workers)], gpu_idx)
         brain = CloverCoordinatorBrain(
@@ -464,7 +468,13 @@ class MultiAgentConstellation:
         )
         if sandbox is not None:
             for spec in build_workspace_tool_specs(
-                sandbox, custom_tools=custom_tools, scope_id=scope_id, builder_writes_preauthorized=True
+                sandbox,
+                custom_tools=custom_tools,
+                scope_id=scope_id,
+                builder_writes_preauthorized=True,
+                pr_auto_approved=pr_auto_approved,
+                subagent_runner_cb=subagent_runner_cb,
+                model_mount_cb=model_mount_cb,
             ):
                 brain.register_tool(spec)
         return brain
@@ -483,6 +493,11 @@ class MultiAgentConstellation:
         conversation_history: Sequence[dict[str, str]] = (),
         grounding_sources: Sequence[str] = (),
         multimodal_images: Sequence[dict[str, str]] = (),
+        preferred_worker_idx: int = 0,
+        human_approved: bool = False,
+        pr_auto_approved: bool = False,
+        subagent_runner_cb: Callable[[str, str], dict[str, Any]] | None = None,
+        model_mount_cb: Callable[[str, str, int], dict[str, Any]] | None = None,
         force_parallel_candidates: bool = False,
         require_consensus_when_unverified: bool = False,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
@@ -597,8 +612,16 @@ class MultiAgentConstellation:
                 t0=t0,
             )
 
-        # --- Topology A: Single Sticky Session (escalating to Topology B if Cycle 1 fails & >=2 GPUs + verifier!) ---
-        lead_brain = self._build_worker_brain(0, sandbox=sandbox, custom_tools=custom_tools, scope_id=scope_id)
+        # --- Topology A: Single Sticky Session (choosing Specialist GPU worker once per run!) ---
+        lead_brain = self._build_worker_brain(
+            preferred_worker_idx,
+            sandbox=sandbox,
+            custom_tools=custom_tools,
+            scope_id=scope_id,
+            pr_auto_approved=pr_auto_approved,
+            subagent_runner_cb=subagent_runner_cb,
+            model_mount_cb=model_mount_cb,
+        )
 
         combined_oracle = oracle_fn
         if has_pristine and sandbox is not None and combined_oracle is None:
@@ -613,6 +636,7 @@ class MultiAgentConstellation:
             task_id,
             goal,
             scope=scope_id,
+            human_approved=human_approved,
             feature_slug=feature_slug,
             persist_task_files=persist_task_files,
             oracle_fn=combined_oracle,

@@ -197,6 +197,7 @@ class BrainStepRequest:
     conversation_history: tuple[dict[str, str], ...] = ()
     multimodal_images: tuple[dict[str, str], ...] = ()
     tail_context_note: str = ""
+    tape_legend: tuple[tuple[str, str, str], ...] = ()
     seed: int = 0
 
 
@@ -205,6 +206,7 @@ class BrainStepResponse:
     model_id: str
     tool_calls: tuple[BrainToolCall, ...] = ()
     final_answer: str = ""
+    thought_text: str = ""
     decode_tok_s: float = 0.0
     model_ms: float = 0.0
     completion_tokens: int = 0
@@ -215,6 +217,11 @@ class BrainStepResponse:
 
 
 _INLINE_TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
+_XML_TOOL_CALL_RE = re.compile(
+    r"<tool_call>\s*<function=([A-Za-z0-9_.-]+)>(.*?)</function>\s*</tool_call>", re.DOTALL
+)
+_XML_PARAM_RE = re.compile(r"<parameter=([A-Za-z0-9_.-]+)>\s*(.*?)\s*</parameter>", re.DOTALL)
+_THINK_BLOCK_RE = re.compile(r"<think>\s*(.*?)\s*</think>", re.DOTALL)
 _DISCERNMENT_TAG_RE = re.compile(
     r"\[\s*CLOVER_STATE\s*:\s*(PROCEED|ASK_CLARIFY|DO_NOT_KNOW|REFUSE)\s*\]", re.IGNORECASE
 )
@@ -224,11 +231,12 @@ _STRICT_SOURCE_AUDIT_RE = re.compile(
 _REAL_WORK_INTENT_RE = re.compile(
     r"(?i)(?:\b(?:"
     r"build|create|make\s+(?:a|an|me|the)\s+\w+|develop|implement|scaffold|set\s*up|install|pip\s+install|npm\s+install|"
+    r"clone|git\s+(?:clone|status|diff|commit|checkout|branch|log)|pull\s+request|(?:raise|open|submit)\s+(?:a\s+)?pr\b|github\.com/|"
     r"write\s+(?:a\s+)?(?:file|script|app|tool|cli|server|api|module|package|tests?)|"
-    r"save\s+(?:to|in)|edit\s+(?:file|the)|fix\s+(?:the\s+)?(?:bug|file|code|import|test)|debug|compile|"
+    r"save\s+(?:to|in)|edit\s+(?:file|the)|fix\s+(?:the\s+|an?\s+|open\s+)?(?:bug|issue|file|code|import|test)|debug|compile|"
     r"run\s+(?:command|pytest|tests?|the\s+script|the\s+app)|execute|workspace|custom\s+tool|register\s+tool|"
     r"search\s+(?:the\s+)?(?:web|internet|online)|look\s+up\s+online|fetch\s+https?://|scrape"
-    r")\b|\b[A-Za-z0-9_./-]+\.(?:py|js|ts|tsx|rs|go|c|cpp|h|cu|java|sh|html|css|json|yaml|toml|sql)\b)"
+    r")\b|\b[A-Za-z0-9_./-]+\.(?:py|js|ts|tsx|rs|go|c|cpp|h|cu|java|sh|html|css|json|yaml|toml|sql|md|stl)\b)"
 )
 _QUANT_TOOL_INTENT_RE = re.compile(
     r"(?i)(?:^\s*/(?:math|forecast|pi|ast)\b|\b(?:forecast|conformal|bbp|linear\s+system|constraint\s+schedule|factorial)\b|\b\d{7,}\b|\d+\s*(?:\*\*|\^)\s*\d{2,})"
@@ -284,14 +292,19 @@ def classify_turn_intent_0b(
 ) -> str:
     """Classify a natural human turn into `'grounded_audit'`, `'real_work_agentic'`, `'math_or_quant'`, or `'direct_conversational'`."""
     tail = goal.split("User Request:")[-1].strip() if "User Request:" in goal else goal.strip()
+    if re.match(r"(?i)^\s*/(?:math|forecast|pi|ast)\b", tail):
+        return "math_or_quant"
     if has_grounding_sources or has_active_rule or _STRICT_SOURCE_AUDIT_RE.search(tail):
         return "grounded_audit"
-    if _QUANT_TOOL_INTENT_RE.search(tail):
-        return "math_or_quant"
     if _REAL_WORK_INTENT_RE.search(tail):
         return "real_work_agentic"
+    if _QUANT_TOOL_INTENT_RE.search(tail):
+        return "math_or_quant"
     if has_workspace_files and re.search(
-        r"(?i)\b(?:add|update|change|refactor|remove|rename|wire|hook|endpoint|route|feature|test)\b", tail
+        r"(?i)\b(?:add|update|change|refactor|remove|rename|wire|hook|endpoint|route|feature|test|"
+        r"continue|proceed|finish|resume|commit|push|raise|review|status|diff|check|apply|merge|pr)\b"
+        r"|(?i:\b(?:go\s+ahead|keep\s+going|do\s+it|open\s+(?:a\s+|the\s+)?pr|pull\s+request|try\s+again)\b)",
+        tail,
     ):
         return "real_work_agentic"
     return "direct_conversational"
@@ -324,7 +337,7 @@ def make_http_hg_brain_callable(
     model_id: str = "qwen3.8-27b-hg4",
     api_key: str | None = None,
     timeout_sec: float = 60.0,
-    max_tokens: int = 1536,
+    max_tokens: int = 4096,
     supports_vision: bool = False,
     enable_openui_hint: bool = False,
     pinned_gpu_worker: int = -1,
@@ -355,13 +368,33 @@ def make_http_hg_brain_callable(
         )
 
     def _call(req: BrainStepRequest) -> BrainStepResponse:
+        def _humanize_handles(txt: str) -> str:
+            if not req.tape_legend or "⟦" not in txt:
+                return txt
+            out_t = txt
+            for h_tok, h_kind, h_val in req.tape_legend:
+                if h_kind in ("url", "win_path", "unix_path") and len(h_val) <= 240:
+                    out_t = out_t.replace(h_tok, h_val)
+            return out_t
+
         messages: list[dict[str, Any]] = [{"role": "system", "content": base_sys_prompt}]
         for turn in req.conversation_history:
             role = turn.get("role", "user")
             if role in ("user", "assistant") and turn.get("content"):
-                messages.append({"role": role, "content": str(turn["content"])})
+                messages.append({"role": role, "content": _humanize_handles(str(turn["content"]))})
 
-        goal_text = req.encoded_goal
+        goal_text = _humanize_handles(req.encoded_goal)
+        opaque_legend = [
+            f"{h_tok} = {h_val}"
+            for h_tok, h_kind, h_val in req.tape_legend
+            if h_tok in goal_text and h_kind not in ("url", "win_path", "unix_path")
+        ]
+        if opaque_legend:
+            goal_text = (
+                f"{goal_text}\n\n[Exact Symbol Handles — copy handle or exact value verbatim, never guess: "
+                + "; ".join(opaque_legend[:12])
+                + "]"
+            )
         if req.active_rule_conclusion:
             goal_text = f"{goal_text}\n\n[Active Domain Rule: {req.active_rule_conclusion}]"
 
@@ -401,13 +434,19 @@ def make_http_hg_brain_callable(
                     ],
                 }
             )
+            raw_obs_out = obs["output"]
+            llm_obs_out = (
+                {k: v for k, v in raw_obs_out.items() if not str(k).startswith("_")}
+                if isinstance(raw_obs_out, dict)
+                else raw_obs_out
+            )
             messages.append(
                 {
                     "role": "tool",
                     "tool_call_id": call_id,
                     "name": obs["tool"],
                     "content": json.dumps(
-                        obs["output"],
+                        llm_obs_out,
                         ensure_ascii=False,
                         sort_keys=True,
                         separators=(",", ":"),
@@ -416,11 +455,12 @@ def make_http_hg_brain_callable(
                 }
             )
 
-        # Append Context->Growth handoff, todo.md recitation, and repair findings strictly at the TAIL!
+        # Append repair diagnostics strictly at the TAIL only when a verification gate failed,
+        # preserving 99%+ GPU KV/GDN prefix cache across normal multi-tool cycles!
         tail_notes: list[str] = []
-        if req.tail_context_note:
-            tail_notes.append(req.tail_context_note)
         if req.prior_verification_errors:
+            if req.tail_context_note:
+                tail_notes.append(req.tail_context_note)
             tail_notes.append(
                 "[Clover Outcome Gate Diagnostic — fix before answering]: "
                 + "; ".join(req.prior_verification_errors)
@@ -524,11 +564,52 @@ def make_http_hg_brain_callable(
             if parsed_calls:
                 content = _INLINE_TOOL_CALL_RE.sub("", content).strip()
 
+        # Qwen3-Coder XML tool-call format (`<tool_call><function=name><parameter=k>v</parameter></function></tool_call>`)
+        if not parsed_calls and "<function=" in content:
+            for m_xml in _XML_TOOL_CALL_RE.finditer(content):
+                fn_name = m_xml.group(1).strip()
+                raw_params = m_xml.group(2)
+                arg_dict = {}
+                for m_p in _XML_PARAM_RE.finditer(raw_params):
+                    pk = m_p.group(1).strip()
+                    pv_raw = m_p.group(2)
+                    pv_trim = pv_raw.strip()
+                    if pv_trim in ("true", "false") or re.fullmatch(r"-?\d+(?:\.\d+)?", pv_trim) or (
+                        (pv_trim.startswith("{") and pv_trim.endswith("}"))
+                        or (pv_trim.startswith("[") and pv_trim.endswith("]"))
+                    ):
+                        try:
+                            arg_dict[pk] = json.loads(pv_trim)
+                            continue
+                        except Exception:
+                            pass
+                    arg_dict[pk] = pv_raw
+                if fn_name:
+                    parsed_calls.append(BrainToolCall(name=fn_name, arguments=arg_dict))
+            if parsed_calls:
+                content = _XML_TOOL_CALL_RE.sub("", content).strip()
+
+        if not parsed_calls and not parse_errors and ("<tool_call" in content or "<function=" in content):
+            parse_errors.append("Unparsed <tool_call> / <function=> markup detected; emit valid JSON tool arguments.")
+
+        thought_parts: list[str] = []
+        raw_reasoning = msg.get("reasoning_content") or msg.get("reasoning") or ""
+        if isinstance(raw_reasoning, str) and raw_reasoning.strip():
+            thought_parts.append(raw_reasoning.strip())
+        for m_th in _THINK_BLOCK_RE.finditer(content):
+            if m_th.group(1).strip():
+                thought_parts.append(m_th.group(1).strip())
+        clean_content = _THINK_BLOCK_RE.sub("", content).strip()
+        if parsed_calls and clean_content:
+            thought_parts.append(clean_content)
+        thought_combined = "\n\n".join(thought_parts).strip()[:2000]
+
         gpu_w = int(data.get("x_clover_gpu_worker", pinned_gpu_worker))
         return BrainStepResponse(
             model_id=model_id,
             tool_calls=tuple(parsed_calls),
-            final_answer=content,
+            final_answer="" if (parsed_calls or parse_errors) else clean_content,
+            thought_text=thought_combined,
             decode_tok_s=round(engine_tok_s, 2),
             model_ms=round(engine_model_ms, 2),
             completion_tokens=comp_toks,
@@ -1120,7 +1201,17 @@ class CloverCoordinatorBrain:
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
 
+        timeline_events: list[dict[str, Any]] = []
+
         def _emit(ev_type: str, **fields: Any) -> None:
+            if ev_type == "BRAIN_STEP_DONE":
+                th = str(fields.get("thought") or "").strip()
+                if th:
+                    timeline_events.append(
+                        {"kind": "thought", "type": ev_type, "thought": th, "model_id": fields.get("model_id", "")}
+                    )
+            elif ev_type in ("TOOL_CALL_DONE", "TOOL_CALL_ERROR"):
+                timeline_events.append({"kind": "tool", "type": ev_type, **fields})
             if event_cb is not None:
                 try:
                     event_cb({"type": ev_type, "task_id": task_id, **fields})
@@ -1208,7 +1299,8 @@ class CloverCoordinatorBrain:
             has_ws_files = False
             if self.workspace_mirror_dir is not None and self.workspace_mirror_dir.is_dir():
                 has_ws_files = any(
-                    p.is_file() and p.relative_to(self.workspace_mirror_dir).parts[0] not in (".clover", ".venv", ".home", ".tmp", ".git")
+                    (p.is_file() or p.is_dir())
+                    and p.relative_to(self.workspace_mirror_dir).parts[0] not in (".clover", ".venv", ".home", ".tmp", ".git")
                     for p in self.workspace_mirror_dir.iterdir()
                 )
             turn_intent = classify_turn_intent_0b(
@@ -1248,6 +1340,11 @@ class CloverCoordinatorBrain:
                         "workspace_search",
                         "workspace_run_command",
                         "workspace_install_packages",
+                        "workspace_git_prepare",
+                        "workspace_github_create_pr",
+                        "clover_model_search_hf",
+                        "clover_model_port_and_mount",
+                        "clover_spawn_subagent",
                         "web_search_live",
                         "web_fetch_live",
                         "clover_todo_list",
@@ -1374,6 +1471,7 @@ class CloverCoordinatorBrain:
                         conversation_history=encoded_history,
                         multimodal_images=multimodal_images,
                         tail_context_note=tail_digest,
+                        tape_legend=tuple((k, v.kind, v.value) for k, v in task_tape.entries.items()),
                         seed=self.seed,
                     )
                     resp = self.brain_fn(step_req)
@@ -1389,6 +1487,7 @@ class CloverCoordinatorBrain:
                         "BRAIN_STEP_DONE",
                         cycle=cycle,
                         model_id=resp.model_id,
+                        thought=resp.thought_text,
                         decode_tok_s=resp.decode_tok_s,
                         model_ms=resp.model_ms,
                         gpu_worker=resp.gpu_worker,
@@ -1431,7 +1530,14 @@ class CloverCoordinatorBrain:
                             if cand_sp.is_file():
                                 call_args_for_ckpt["_expected_sha256"] = hashlib.sha256(cand_sp.read_bytes()).hexdigest()
 
-                    _emit("TOOL_CALL_START", tool=tc.name, cycle=cycle, message=f"Executing {tc.name}...")
+                    _emit(
+                        "TOOL_CALL_START",
+                        tool=tc.name,
+                        cycle=cycle,
+                        path=str(call_args_for_ckpt.get("path") or call_args_for_ckpt.get("subpath") or call_args_for_ckpt.get("repo_dir") or ""),
+                        command_preview=str(call_args_for_ckpt.get("command") or call_args_for_ckpt.get("pattern") or call_args_for_ckpt.get("query") or call_args_for_ckpt.get("repo_url") or "")[:100],
+                        message=f"Executing {tc.name}...",
+                    )
                     what_was_tried.append(f"Cycle {cycle}: {tc.name}({json.dumps(call_args_for_ckpt, sort_keys=True)[:90]})")
                     t_tool0 = time.perf_counter()
                     inv = self.router.validate_and_invoke(
@@ -1441,7 +1547,8 @@ class CloverCoordinatorBrain:
                         allowed_tool_names=set(exposed_map.keys()),
                         human_approved=approve_this_call,
                     )
-                    total_tool_ms += (time.perf_counter() - t_tool0) * 1000.0
+                    this_tool_ms = round((time.perf_counter() - t_tool0) * 1000.0, 2)
+                    total_tool_ms += this_tool_ms
                     if inv.get("decision") == "STOP_AND_ASK":
                         patched_tail = (
                             BrainToolCall(name=tc.name, arguments=call_args_for_ckpt),
@@ -1576,7 +1683,19 @@ class CloverCoordinatorBrain:
                         observations.append(
                             {"tool": tc.name, "arguments": call_args_for_ckpt, "output": inv["output"]}
                         )
-                        _emit("TOOL_CALL_DONE", tool=tc.name, cycle=cycle)
+                        out_dict = inv["output"] if isinstance(inv["output"], dict) else {}
+                        _emit(
+                            "TOOL_CALL_DONE",
+                            tool=tc.name,
+                            cycle=cycle,
+                            duration_ms=this_tool_ms,
+                            path=str(out_dict.get("path") or out_dict.get("repo_dir") or call_args_for_ckpt.get("path") or call_args_for_ckpt.get("subpath") or ""),
+                            start_line=out_dict.get("start_line") or call_args_for_ckpt.get("start_line"),
+                            end_line=out_dict.get("end_line") or call_args_for_ckpt.get("end_line"),
+                            lines_added=out_dict.get("lines_added"),
+                            lines_removed=out_dict.get("lines_removed"),
+                            summary=str(out_dict.get("summary") or out_dict.get("branch") or call_args_for_ckpt.get("pattern") or call_args_for_ckpt.get("query") or "")[:120],
+                        )
                         if inv.get("grounds_factual_claims", True):
                             arg_leaves: list[str] = []
                             _collect_raw_text_leaves(call_args_for_ckpt, arg_leaves)
@@ -1843,6 +1962,13 @@ class CloverCoordinatorBrain:
             "unchecked": list(what_remains_unknown),
         }
 
+        if not verified and final_status == "UNVERIFIED_MAX_CYCLES" and not final_expanded.strip():
+            recent_steps = "; ".join(what_was_tried[-4:]) if what_was_tried else "initial exploration"
+            final_expanded = (
+                f"Completed {cycles_run} autonomous cycles ({recent_steps}). "
+                "Workspace changes are saved on disk — send 'continue' to finish remaining steps."
+            )
+
         return {
             "task_id": task_id,
             "feature_slug": feature_slug,
@@ -1853,6 +1979,7 @@ class CloverCoordinatorBrain:
             "active_rule": active_conclusion,
             "schema_pruning": pruning_stats,
             "observations": observations,
+            "timeline_events": timeline_events,
             "components_used": sorted(components_used),
             "gpu_workers_used": list(gpu_workers_used),
             "context_file": ctx_file_path,

@@ -23,6 +23,7 @@ boundaries **outside** the model:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import base64
 import hashlib
 import http.client
 from html.parser import HTMLParser
@@ -127,6 +128,7 @@ class WorkspaceVerificationGuard:
         workspace_root: Path,
         *,
         allow_new_tests: bool = False,
+        allow_cloned_repo_tests: bool = False,
         owned_paths: tuple[str, ...] | None = None,
         audit_cb: Callable[[dict[str, Any]], None] | None = None,
         pre_open_hook: Callable[[Path], None] | None = None,
@@ -135,6 +137,7 @@ class WorkspaceVerificationGuard:
         self.root.mkdir(parents=True, exist_ok=True)
         # Controlled strictly by explicit Coordinator Direction — NEVER by child/process env vars!
         self.allow_new_tests = bool(allow_new_tests)
+        self.allow_cloned_repo_tests = bool(allow_cloned_repo_tests)
         self.owned_paths: tuple[str, ...] | None = (
             tuple(PurePosixPath(p.strip().lstrip("/")).as_posix() for p in owned_paths if p.strip())
             if owned_paths is not None
@@ -277,16 +280,24 @@ class WorkspaceVerificationGuard:
             )
 
         if is_prot:
-            if exists:
-                self._audit("write_denied", str(target), reason="trusted_verification_exists")
-                raise PermissionError(
-                    f"Clover runtime policy rejected modification of existing verification file: {rel_or_abs}"
-                )
-            if not self.allow_new_tests:
-                self._audit("write_denied", str(target), reason="new_verification_creation_disabled")
-                raise PermissionError(
-                    f"Clover runtime policy rejected new test creation without Direction approval: {rel_or_abs}"
-                )
+            rel_parts = target.relative_to(self.root).parts
+            in_cloned_subrepo = bool(
+                self.allow_cloned_repo_tests
+                and len(rel_parts) >= 2
+                and rel_parts[0] not in (".clover", ".venv", ".home", ".tmp")
+                and (self.root / rel_parts[0] / ".git").exists()
+            )
+            if not in_cloned_subrepo:
+                if exists:
+                    self._audit("write_denied", str(target), reason="trusted_verification_exists")
+                    raise PermissionError(
+                        f"Clover runtime policy rejected modification of existing verification file: {rel_or_abs}"
+                    )
+                if not self.allow_new_tests:
+                    self._audit("write_denied", str(target), reason="new_verification_creation_disabled")
+                    raise PermissionError(
+                        f"Clover runtime policy rejected new test creation without Direction approval: {rel_or_abs}"
+                    )
 
         self._audit("write_allowed", str(target), reason=kind)
         return target
@@ -406,6 +417,42 @@ def _ensure_linux_agent_user(username: str = "clover_agent") -> tuple[int, int] 
     )
 
 
+_FIREWALL_INSTALLED_UIDS: set[int] = set()
+
+
+def _ensure_loopback_firewall_for_agent(uid: int) -> bool:
+    """Block `clover_agent` (`uid`) from reaching `127.0.0.0/8` (except DNS `127.0.0.53:53`) & `169.254.0.0/16` (`Opus #1`)."""
+    if sys.platform == "win32" or not hasattr(os, "geteuid") or os.geteuid() != 0 or uid <= 0:
+        return False
+    if uid in _FIREWALL_INSTALLED_UIDS:
+        return True
+    ipt = shutil.which("iptables")
+    if not ipt:
+        return False
+    try:
+        rules = [
+            (["-m", "owner", "--uid-owner", str(uid), "-d", "127.0.0.53/32", "-p", "udp", "--dport", "53", "-j", "ACCEPT"], True),
+            (["-m", "owner", "--uid-owner", str(uid), "-d", "127.0.0.53/32", "-p", "tcp", "--dport", "53", "-j", "ACCEPT"], True),
+            (["-m", "owner", "--uid-owner", str(uid), "-d", "127.0.0.0/8", "-j", "REJECT"], False),
+            (["-m", "owner", "--uid-owner", str(uid), "-d", "169.254.0.0/16", "-j", "REJECT"], False),
+        ]
+        for spec_args, insert_top in rules:
+            chk = subprocess.run([ipt, "-C", "OUTPUT", *spec_args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if chk.returncode != 0:
+                act = ["-I", "OUTPUT", "1"] if insert_top else ["-A", "OUTPUT"]
+                subprocess.run([ipt, *act, *spec_args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        ip6t = shutil.which("ip6tables")
+        if ip6t:
+            v6_args = ["-m", "owner", "--uid-owner", str(uid), "-d", "::1/128", "-j", "REJECT"]
+            chk6 = subprocess.run([ip6t, "-C", "OUTPUT", *v6_args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if chk6.returncode != 0:
+                subprocess.run([ip6t, "-A", "OUTPUT", *v6_args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        _FIREWALL_INSTALLED_UIDS.add(uid)
+        return True
+    except Exception:
+        return False
+
+
 def _grant_traverse_only_ancestors(target_dir: Path) -> None:
     """Grant execute/traverse bit (`o+x`, NEVER `o+r` or `o+w`) on non-`/root` ancestors so `clover_agent` can chdir into `workspace_root`."""
     if sys.platform == "win32":
@@ -483,7 +530,11 @@ class AgentSandboxRunner:
         self._install_lock = threading.Lock()
         self._obs_counter = 0
         self._obs_lock = threading.Lock()
+        self._cached_usage_bytes: int = 0
+        self._cached_usage_ts: float = 0.0
         self._agent_uid_gid = _ensure_linux_agent_user() if drop_root_privileges else None
+        if self._agent_uid_gid is not None:
+            _ensure_loopback_firewall_for_agent(self._agent_uid_gid[0])
 
         self.home_dir = self.workspace_root / ".home"
         self.tmp_dir = self.workspace_root / ".tmp"
@@ -518,12 +569,21 @@ class AgentSandboxRunner:
                 out = out.replace(sec, "[REDACTED_SECRET]")
         return out
 
-    def check_quota_available(self, incoming_bytes: int = 0) -> int:
-        used = workspace_disk_usage_bytes(self.workspace_root)
+    def check_quota_available(self, incoming_bytes: int = 0, *, force_scan: bool = False) -> int:
+        now = time.monotonic()
+        if force_scan or self._cached_usage_ts == 0.0 or (now - self._cached_usage_ts) >= 8.0 or incoming_bytes > 4 * 1024 * 1024:
+            self._cached_usage_bytes = workspace_disk_usage_bytes(self.workspace_root)
+            self._cached_usage_ts = now
+        used = self._cached_usage_bytes
         if used + max(0, incoming_bytes) > self.max_workspace_bytes:
-            raise OSError(
-                f"Workspace disk quota exceeded ({used + incoming_bytes} bytes > {self.max_workspace_bytes} bytes limit)"
-            )
+            self._cached_usage_bytes = workspace_disk_usage_bytes(self.workspace_root)
+            self._cached_usage_ts = now
+            used = self._cached_usage_bytes
+            if used + max(0, incoming_bytes) > self.max_workspace_bytes:
+                raise OSError(
+                    f"Workspace disk quota exceeded ({used + incoming_bytes} bytes > {self.max_workspace_bytes} bytes limit)"
+                )
+        self._cached_usage_bytes = used + max(0, incoming_bytes)
         return used
 
     def _venv_bin_dir(self) -> Path:
@@ -581,8 +641,8 @@ class AgentSandboxRunner:
                     env[k] = str(v)
         return env
 
-    def offload_large_observation(self, label: str, content: str) -> dict[str, Any]:
-        """Manus Context Engineering (`Fix 4.11`): offload observations >4 KB to `.clover/obs/` with restorable path + SHA!"""
+    def offload_large_observation(self, label: str, content: str, *, tail_bias: bool = False) -> dict[str, Any]:
+        """Manus Context Engineering (`Fix 4.11` + `Opus #10`): offload >4 KB to `.clover/obs/`; preserve tail for test/build summaries!"""
         clean = strip_ansi(self.redact_secrets(content))
         if len(clean) <= MANUS_OFFLOAD_THRESHOLD_CHARS:
             return {"offloaded": False, "text": clean}
@@ -599,8 +659,8 @@ class AgentSandboxRunner:
         mirror_path = self.obs_mirror_dir / fname
         if not mirror_path.is_symlink():
             mirror_path.write_bytes(obs_bytes)
-        head = clean[:1500]
-        tail = clean[-1500:]
+        head = clean[:800] if tail_bias else clean[:1500]
+        tail = clean[-2600:] if tail_bias else clean[-1500:]
         summary = (
             f"{head}\n"
             f"... [Offloaded {len(clean)} chars ({len(obs_bytes)} B, sha256={sha_hex[:12]}) to .clover/obs/{fname}; "
@@ -1209,8 +1269,16 @@ class _HTMLTextExtractor(HTMLParser):
 
 def web_fetch_live(url: str, *, max_chars: int = 8000, timeout_sec: float = 15.0) -> dict[str, Any]:
     """Fetch a public HTTP/HTTPS web page or JSON API endpoint safely (IP-pinned SSRF-guarded)."""
+    fetch_url = url.strip()
+    m_gh_issue = re.match(
+        r"^https?://(?:www\.)?github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/(?:issues|pull)/(\d+)(?:[/?#].*)?$",
+        fetch_url,
+    )
+    if m_gh_issue:
+        fetch_url = f"https://api.github.com/repos/{m_gh_issue.group(1)}/{m_gh_issue.group(2)}/issues/{m_gh_issue.group(3)}"
+        max_chars = max(int(max_chars), 16000)
     status, ctype, raw = _pinned_http_get(
-        url,
+        fetch_url,
         headers={
             "User-Agent": "CloverAISystem/1.0 (+https://cloverframework.com)",
             "Accept": "text/html,application/json,text/plain;q=0.9,*/*;q=0.5",
@@ -1221,6 +1289,25 @@ def web_fetch_live(url: str, *, max_chars: int = 8000, timeout_sec: float = 15.0
         parser = _HTMLTextExtractor()
         parser.feed(raw)
         text = re.sub(r"\n{3,}", "\n\n", "".join(parser.chunks)).strip()
+    elif "json" in ctype or raw.lstrip().startswith("{"):
+        text = raw.strip()
+        try:
+            obj = json.loads(text)
+            if isinstance(obj, dict) and "title" in obj and "body" in obj and ("html_url" in obj or "number" in obj):
+                labels = [
+                    str(lb.get("name"))
+                    for lb in (obj.get("labels") or [])
+                    if isinstance(lb, dict) and lb.get("name")
+                ]
+                author = (obj.get("user") or {}).get("login") if isinstance(obj.get("user"), dict) else ""
+                text = (
+                    f"Title: {obj.get('title')}\n"
+                    f"Number: #{obj.get('number')} | State: {obj.get('state')} | Author: {author} | Labels: {labels}\n"
+                    f"URL: {obj.get('html_url', url)}\n\n"
+                    f"{obj.get('body') or ''}"
+                ).strip()
+        except Exception:
+            pass
     else:
         text = raw.strip()
 
@@ -1507,15 +1594,154 @@ class ScopedCustomToolManager:
         }
 
 
+def _fuzzy_unique_line_replace(cur: str, old_str: str, new_str: str) -> str | None:
+    """Match `old_str` ignoring CRLF vs LF and trailing line whitespace when exact match misses (`Opus #7`)."""
+    cur_nl = cur.replace("\r\n", "\n")
+    old_nl = old_str.replace("\r\n", "\n")
+    new_nl = new_str.replace("\r\n", "\n")
+    if old_nl in cur_nl:
+        if cur_nl.count(old_nl) == 1:
+            res = cur_nl.replace(old_nl, new_nl, 1)
+            return res.replace("\n", "\r\n") if "\r\n" in cur and "\r\n" not in res else res
+        return None
+
+    cur_lines = cur_nl.split("\n")
+    old_lines = [ln.rstrip() for ln in old_nl.strip("\n").split("\n")]
+    if not old_lines or not any(old_lines):
+        return None
+    n_old = len(old_lines)
+    hit_indices: list[int] = []
+    for i in range(len(cur_lines) - n_old + 1):
+        if [cur_lines[i + k].rstrip() for k in range(n_old)] == old_lines:
+            hit_indices.append(i)
+    if len(hit_indices) != 1:
+        return None
+    idx = hit_indices[0]
+    replaced_lines = cur_lines[:idx] + new_nl.strip("\n").split("\n") + cur_lines[idx + n_old :]
+    out = "\n".join(replaced_lines)
+    return out.replace("\n", "\r\n") if "\r\n" in cur else out
+
+
+def _fast_apply_slm_window_merge(
+    endpoint_url: str, path: str, cur_text: str, old_str: str, new_str: str
+) -> str | None:
+    """Invoke local GPU 3 `Qwen2.5-Coder-7B` Fast-Apply SLM ONLY on a bounded window with strict AST/placeholder checks (`Opus #7`)."""
+    if not endpoint_url:
+        return None
+    cur_nl = cur_text.replace("\r\n", "\n")
+    cur_lines = cur_nl.split("\n")
+    old_nonempty = [ln.strip() for ln in old_str.splitlines() if ln.strip() and len(ln.strip()) >= 6]
+    if not old_nonempty or len(cur_lines) > 4000:
+        return None
+    first_anchor = old_nonempty[0]
+    cand_rows = [i for i, ln in enumerate(cur_lines) if first_anchor in ln]
+    if len(cand_rows) != 1:
+        return None
+    lo = max(0, cand_rows[0] - 12)
+    hi = min(len(cur_lines), cand_rows[0] + len(old_str.splitlines()) + 24)
+    window_src = "\n".join(cur_lines[lo:hi])
+    prompt = (
+        "Apply the requested replacement to ORIGINAL_WINDOW and output ONLY the updated window code inside ```code ... ``` "
+        "with zero explanations and zero placeholders.\n\n"
+        f"ORIGINAL_WINDOW:\n```code\n{window_src}\n```\n\n"
+        f"TARGET_TO_REPLACE:\n```code\n{old_str}\n```\n\n"
+        f"REPLACEMENT:\n```code\n{new_str}\n```"
+    )
+    body = json.dumps(
+        {
+            "model": os.environ.get("CLOVER_FAST_APPLY_MODEL", "Qwen/Qwen2.5-Coder-7B-Instruct"),
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.0,
+            "max_tokens": 2048,
+        }
+    ).encode("utf-8")
+    try:
+        req = urllib.request.Request(endpoint_url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=15.0) as r:
+            resp = json.loads(r.read().decode("utf-8"))
+        raw_out = str(((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
+        m = re.search(r"```(?:[A-Za-z0-9_+-]*)?\n(.*?)```", raw_out, flags=re.DOTALL)
+        merged_win = m.group(1).rstrip("\n") if m else raw_out.strip()
+        if not merged_win or re.search(r"(?i)(?:\.\.\.\s*existing\s+code|\.\.\.\s*rest\s+of|unchanged\s+lines)", merged_win):
+            return None
+        candidate_full = "\n".join(cur_lines[:lo] + merged_win.split("\n") + cur_lines[hi:])
+        if path.endswith(".py"):
+            import ast as _ast
+            _ast.parse(candidate_full)
+        elif path.endswith(".json"):
+            json.loads(candidate_full)
+        return candidate_full.replace("\n", "\r\n") if "\r\n" in cur_text else candidate_full
+    except Exception:
+        return None
+
+
+def search_open_hf_models_live(
+    query: str, *, task: str = "", max_params_b: float = 36.0, limit: int = 8
+) -> dict[str, Any]:
+    """Search Hugging Face Hub API for ungated open-weight models + estimate Clover HG4 VRAM footprint."""
+    params: dict[str, str] = {"search": query.strip(), "sort": "downloads", "direction": "-1", "limit": str(max(1, min(25, limit * 2)))}
+    if task.strip():
+        params["filter"] = task.strip()
+    url = "https://huggingface.co/api/models?" + urllib.parse.urlencode(params)
+    _st, _ct, raw = _pinned_http_get(url, headers={"User-Agent": "CloverModelFoundry/1.0", "Accept": "application/json"}, timeout_sec=12.0)
+    items = json.loads(raw) if raw.strip().startswith("[") else []
+    candidates: list[dict[str, Any]] = []
+    for m in items:
+        if not isinstance(m, dict) or m.get("private") or m.get("gated"):
+            continue
+        mid = str(m.get("id") or "")
+        m_b = re.search(r"(?i)(\d+(?:\.\d+)?)\s*b\b", mid)
+        est_b = float(m_b.group(1)) if m_b else 7.0
+        if est_b > max_params_b:
+            continue
+        est_hg4_vram_gib = round(est_b * 0.54 + 1.2, 2)
+        candidates.append(
+            {
+                "repo_id": mid,
+                "downloads": int(m.get("downloads") or 0),
+                "likes": int(m.get("likes") or 0),
+                "pipeline_tag": m.get("pipeline_tag") or "",
+                "est_params_b": est_b,
+                "est_hg4_vram_gib": est_hg4_vram_gib,
+            }
+        )
+        if len(candidates) >= limit:
+            break
+
+    host_gpus: list[dict[str, Any]] = []
+    smi = shutil.which("nvidia-smi")
+    if smi:
+        try:
+            out = subprocess.check_output(
+                [smi, "--query-gpu=index,name,memory.total,memory.free", "--format=csv,noheader,nounits"],
+                text=True,
+                timeout=5,
+            )
+            for ln in out.strip().splitlines():
+                ps = [x.strip() for x in ln.split(",")]
+                if len(ps) >= 4:
+                    host_gpus.append(
+                        {"gpu": int(ps[0]), "name": ps[1], "total_mib": int(ps[2]), "free_mib": int(ps[3])}
+                    )
+        except Exception:
+            pass
+    return {"ok": True, "query": query, "models": candidates, "host_gpus": host_gpus, "provenance": "sandbox_observation"}
+
+
 def build_workspace_tool_specs(
     sandbox: AgentSandboxRunner,
     *,
     custom_tools: ScopedCustomToolManager | None = None,
     scope_id: str = "default",
     builder_writes_preauthorized: bool = True,
+    pr_auto_approved: bool = False,
+    subagent_runner_cb: Callable[[str, str], dict[str, Any]] | None = None,
+    model_mount_cb: Callable[[str, str, int], dict[str, Any]] | None = None,
 ) -> list[ToolSpec]:
-    """Build the Host Agentic CPU/RAM/Disk + Internet `ToolSpec` suite for `CloverCoordinatorBrain`."""
+    """Build the Host Agentic CPU/RAM/Disk + Internet + Model Foundry + Subagent `ToolSpec` suite."""
     tool_mgr = custom_tools or ScopedCustomToolManager()
+    seen_reads: dict[tuple[str, int, int], str] = {}
+    fast_apply_url = os.environ.get("CLOVER_FAST_APPLY_ENDPOINT", "").strip()
 
     def _list_files(subpath: str = ".") -> dict[str, Any]:
         base = sandbox.guard.resolve_inside_workspace(subpath)
@@ -1541,14 +1767,44 @@ def build_workspace_tool_specs(
         target = sandbox.guard.resolve_inside_workspace(path)
         if not target.is_file():
             raise FileNotFoundError(f"Workspace file not found: {path}")
-        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+        raw_bytes = target.read_bytes()
+        f_sha = hashlib.sha256(raw_bytes).hexdigest()[:16]
+        lines = raw_bytes.decode("utf-8", errors="replace").splitlines()
         s_idx = max(1, int(start_line))
-        e_idx = min(len(lines), max(s_idx, min(s_idx + 400, int(end_line))))
+        e_idx = min(len(lines), max(s_idx, min(s_idx + 250, int(end_line))))
+        rel_p = target.relative_to(sandbox.workspace_root).as_posix()
+        cache_key = (rel_p, s_idx, e_idx)
+        if seen_reads.get(cache_key) == f_sha:
+            return {
+                "ok": True,
+                "path": rel_p,
+                "start_line": s_idx,
+                "end_line": e_idx,
+                "total_lines": len(lines),
+                "cached_unchanged": True,
+                "content": f"[Unchanged since earlier read of {rel_p}:{s_idx}-{e_idx} in this task — proceed directly to edit, test, or answer.]",
+                "provenance": "sandbox_observation",
+            }
+        seen_reads[cache_key] = f_sha
         numbered = "\n".join(f"{i}: {lines[i - 1]}" for i in range(s_idx, e_idx + 1))
+        if len(numbered) <= 20000:
+            return {
+                "ok": True,
+                "path": rel_p,
+                "total_lines": len(lines),
+                "start_line": s_idx,
+                "end_line": e_idx,
+                "offloaded": False,
+                "obs_path": "",
+                "content": numbered,
+                "provenance": "sandbox_observation",
+            }
         off = sandbox.offload_large_observation(f"read_{target.name}", numbered)
         return {
             "ok": True,
-            "path": target.relative_to(sandbox.workspace_root).as_posix(),
+            "path": rel_p,
+            "start_line": s_idx,
+            "end_line": e_idx,
             "total_lines": len(lines),
             "offloaded": off["offloaded"],
             "obs_path": off.get("obs_path", ""),
@@ -1557,7 +1813,6 @@ def build_workspace_tool_specs(
         }
 
     def _search_files(pattern: str, subpath: str = ".") -> dict[str, Any]:
-        # Run regex search inside a timeout-bounded subprocess (`Opus Fix 4.9`) to prevent ReDoS in daemon!
         base = sandbox.guard.resolve_inside_workspace(subpath)
         search_py = (
             "import json, pathlib, re, sys\n"
@@ -1567,7 +1822,8 @@ def build_workspace_tool_specs(
             "rx = re.compile(req['pat'])\n"
             "matches = []\n"
             "skip = {'.venv', '.home', '.tmp', 'node_modules', '.git', '__pycache__'}\n"
-            "for fp in sorted(base.rglob('*')):\n"
+            "cands = [base] if base.is_file() else sorted(base.rglob('*'))\n"
+            "for fp in cands:\n"
             "    if fp.is_symlink() or not fp.is_file(): continue\n"
             "    rel = fp.relative_to(root).as_posix()\n"
             "    if any(s in rel.split('/') for s in skip): continue\n"
@@ -1596,11 +1852,24 @@ def build_workspace_tool_specs(
     def _write_file(path: str, content: str) -> dict[str, Any]:
         data = content.encode("utf-8")
         sandbox.check_quota_available(len(data))
+        prev_lines = 0
+        try:
+            cand = sandbox.guard.resolve_inside_workspace(path)
+            if cand.is_file():
+                prev_lines = len(cand.read_text(encoding="utf-8", errors="replace").splitlines())
+        except Exception:
+            pass
         written = sandbox.guard.safe_write_bytes(path, data, owner_uid_gid=sandbox._agent_uid_gid)
+        rel_p = written.relative_to(sandbox.workspace_root).as_posix()
+        for k in [rk for rk in seen_reads if rk[0] == rel_p]:
+            seen_reads.pop(k, None)
+        new_lines = len(content.splitlines())
         return {
             "ok": True,
-            "path": written.relative_to(sandbox.workspace_root).as_posix(),
+            "path": rel_p,
             "bytes_written": len(data),
+            "lines_added": new_lines,
+            "lines_removed": prev_lines,
             "provenance": "sandbox_observation",
         }
 
@@ -1609,38 +1878,228 @@ def build_workspace_tool_specs(
         if not target.is_file():
             raise FileNotFoundError(f"Cannot edit non-existent file: {path}")
         cur = target.read_text(encoding="utf-8")
+        rel_p = target.relative_to(sandbox.workspace_root).as_posix()
+        merge_mode = "exact"
         count = cur.count(old_str)
-        if count == 0:
-            raise ValueError(f"old_str not found in {path}")
-        if count > 1:
-            raise ValueError(f"old_str matched {count} locations in {path}; include more context.")
-        updated = cur.replace(old_str, new_str, 1).encode("utf-8")
+        if count == 1:
+            updated_str = cur.replace(old_str, new_str, 1)
+        elif count > 1:
+            raise ValueError(f"old_str matched {count} locations in {path}; include 2-3 more surrounding lines.")
+        else:
+            fuzzy = _fuzzy_unique_line_replace(cur, old_str, new_str)
+            if fuzzy is not None:
+                updated_str = fuzzy
+                merge_mode = "whitespace_normalized"
+            else:
+                slm_merged = _fast_apply_slm_window_merge(fast_apply_url, rel_p, cur, old_str, new_str)
+                if slm_merged is not None:
+                    updated_str = slm_merged
+                    merge_mode = "fast_apply_7b"
+                else:
+                    raise ValueError(
+                        f"old_str not found in {path}; call workspace_read_file({rel_p!r}, start_line, end_line) to check exact current text."
+                    )
+        updated = updated_str.encode("utf-8")
         sandbox.check_quota_available(len(updated))
         sandbox.guard.safe_write_bytes(path, updated, owner_uid_gid=sandbox._agent_uid_gid)
+        for k in [rk for rk in seen_reads if rk[0] == rel_p]:
+            seen_reads.pop(k, None)
         return {
             "ok": True,
-            "path": target.relative_to(sandbox.workspace_root).as_posix(),
+            "path": rel_p,
+            "merge_mode": merge_mode,
             "bytes_written": len(updated),
+            "lines_added": len(new_str.splitlines()),
+            "lines_removed": len(old_str.splitlines()),
             "provenance": "sandbox_observation",
         }
 
     def _run_cmd(command: str, timeout_sec: float = 60.0) -> dict[str, Any]:
         res = sandbox.run_command(command, timeout_sec=timeout_sec)
-        off_out = sandbox.offload_large_observation("cmd_stdout", res.stdout)
-        off_err = sandbox.offload_large_observation("cmd_stderr", res.stderr)
+        seen_reads.clear()
+        off_out = sandbox.offload_large_observation("cmd_stdout", res.stdout, tail_bias=True)
+        off_err = sandbox.offload_large_observation("cmd_stderr", res.stderr, tail_bias=True)
+        combined = f"{res.stdout}\n{res.stderr}"
+        m_py = re.search(r"(\d+\s+passed(?:,\s*\d+\s+\w+)*|\d+\s+failed(?:,\s*\d+\s+\w+)*|Ran\s+\d+\s+tests?)", combined)
+        summary_badge = m_py.group(1) if m_py else (f"exit {res.exit_code}" if not res.timed_out else "timed out")
         return {
             "ok": res.ok,
             "exit_code": res.exit_code,
             "timed_out": res.timed_out,
             "duration_ms": res.duration_ms,
+            "summary": summary_badge,
             "stdout": off_out["text"],
             "stderr": off_err["text"],
             "stdout_obs_path": off_out.get("obs_path", ""),
             "provenance": "sandbox_observation",
         }
 
+    def _git_prepare(repo_url: str, issue_number: int = 0, branch_name: str = "") -> dict[str, Any]:
+        """One-step repo bootstrap (`Opus #11`): full/blobless clone, safe git identity, `.git/info/exclude`, branch, and GitHub issue + comments!"""
+        clean_url = repo_url.strip()
+        m_gh = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$", clean_url)
+        if not m_gh:
+            return {"ok": False, "error": f"Expected https://github.com/<owner>/<repo> URL, got {repo_url!r}"}
+        owner, repo = m_gh.group(1), m_gh.group(2)
+        clone_https = f"https://github.com/{owner}/{repo}.git"
+        repo_dir = sandbox.guard.resolve_inside_workspace(repo)
+        git_bin = shutil.which("git") or "git"
+
+        if not (repo_dir / ".git").exists():
+            cl = sandbox.run_command(
+                [git_bin, "clone", "--filter=blob:none", clone_https, str(repo_dir)],
+                timeout_sec=120.0,
+            )
+            if not cl.ok:
+                return {"ok": False, "error": f"git clone failed: {cl.stderr or cl.stdout}"}
+
+        author_name = os.environ.get("CLOVER_GIT_AUTHOR_NAME", "Santhosh Narayanan")
+        author_email = os.environ.get("CLOVER_GIT_AUTHOR_EMAIL", "santhoshsathish94@gmail.com")
+        sandbox.run_command([git_bin, "config", "user.name", author_name], cwd=repo_dir, timeout_sec=10.0)
+        sandbox.run_command([git_bin, "config", "user.email", author_email], cwd=repo_dir, timeout_sec=10.0)
+        sandbox.run_command([git_bin, "config", "core.autocrlf", "false"], cwd=repo_dir, timeout_sec=10.0)
+
+        excl_file = repo_dir / ".git" / "info" / "exclude"
+        if excl_file.parent.is_dir() and not excl_file.is_symlink():
+            cur_ex = excl_file.read_text(encoding="utf-8", errors="ignore") if excl_file.is_file() else ""
+            add_ex = [p for p in (".venv/", ".pytest_cache/", "__pycache__/", "node_modules/", ".clover/") if p not in cur_ex]
+            if add_ex:
+                excl_file.write_text(cur_ex.rstrip() + "\n" + "\n".join(add_ex) + "\n", encoding="utf-8")
+
+        target_branch = branch_name.strip() or (f"fix/issue-{int(issue_number)}" if int(issue_number) > 0 else "")
+        if target_branch and re.match(r"^[A-Za-z0-9_./-]{1,100}$", target_branch) and ".." not in target_branch:
+            sandbox.run_command([git_bin, "checkout", "-B", target_branch], cwd=repo_dir, timeout_sec=15.0)
+
+        cur_br = sandbox.run_command([git_bin, "rev-parse", "--abbrev-ref", "HEAD"], cwd=repo_dir, timeout_sec=10.0).stdout.strip()
+        issue_text = ""
+        if int(issue_number) > 0:
+            try:
+                iss = web_fetch_live(f"https://api.github.com/repos/{owner}/{repo}/issues/{int(issue_number)}", max_chars=16000)
+                issue_text = str(iss.get("text") or "")
+                _st_c, _ct_c, raw_comments = _pinned_http_get(
+                    f"https://api.github.com/repos/{owner}/{repo}/issues/{int(issue_number)}/comments?per_page=10",
+                    headers={"User-Agent": "CloverAISystem/1.0", "Accept": "application/json"},
+                    timeout_sec=10.0,
+                )
+                c_arr = json.loads(raw_comments) if raw_comments.strip().startswith("[") else []
+                if c_arr:
+                    c_lines = [
+                        f"- @{(c.get('user') or {}).get('login', 'user')}: {str(c.get('body') or '')[:500]}"
+                        for c in c_arr[:6]
+                        if isinstance(c, dict)
+                    ]
+                    issue_text += "\n\nRecent Issue Comments:\n" + "\n".join(c_lines)
+            except Exception as exc:
+                issue_text = f"(Could not fetch issue #{issue_number} via API: {exc})"
+
+        return {
+            "ok": True,
+            "repo_dir": repo,
+            "upstream_repo": f"{owner}/{repo}",
+            "branch": cur_br,
+            "git_identity": f"{author_name} <{author_email}>",
+            "issue_number": int(issue_number),
+            "issue_details": issue_text,
+            "provenance": "sandbox_observation",
+        }
+
     def _install_pkgs(ecosystem: str, packages: list[str]) -> dict[str, Any]:
         return sandbox.install_packages(ecosystem, packages)
+
+    def _github_create_pr(
+        repo_dir: str,
+        upstream_repo: str,
+        head_branch: str,
+        base_branch: str,
+        title: str,
+        body: str,
+        draft: bool = False,
+    ) -> dict[str, Any]:
+        """Export a verified `git bundle` for human-approved fork push & PR creation on the local Studio client (zero Host credentials!)."""
+        up_clean = upstream_repo.strip().strip("/")
+        if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", up_clean):
+            return {"ok": False, "error": f"Invalid upstream_repo {upstream_repo!r}; expected 'owner/repo'."}
+        for ref_lbl, ref_val in (("head_branch", head_branch), ("base_branch", base_branch)):
+            if not re.match(r"^[A-Za-z0-9_./-]{1,120}$", ref_val.strip()) or ".." in ref_val:
+                return {"ok": False, "error": f"Invalid git branch name for {ref_lbl}: {ref_val!r}"}
+
+        repo_path = sandbox.guard.resolve_inside_workspace(repo_dir)
+        if not (repo_path / ".git").exists():
+            return {"ok": False, "error": f"No git repository found at workspace path {repo_dir!r}."}
+
+        git_bin = shutil.which("git") or "git"
+        st_res = sandbox.run_command([git_bin, "status", "--porcelain"], cwd=repo_path, timeout_sec=15.0)
+        if not st_res.ok:
+            return {"ok": False, "error": f"git status failed: {st_res.stderr or st_res.stdout}"}
+        dirty_tracked = [
+            ln[3:].strip()
+            for ln in st_res.stdout.splitlines()
+            if len(ln) >= 4 and not ln.startswith("??")
+        ]
+        if dirty_tracked:
+            return {
+                "ok": False,
+                "error": (
+                    f"Uncommitted modified files remain in {repo_dir}: {dirty_tracked[:8]}. "
+                    "Stage and commit all changed files before calling workspace_github_create_pr."
+                ),
+            }
+
+        base_ref = f"origin/{base_branch.strip()}"
+        base_res = sandbox.run_command([git_bin, "rev-parse", "--verify", base_ref], cwd=repo_path, timeout_sec=15.0)
+        if not base_res.ok:
+            return {"ok": False, "error": f"Cannot resolve {base_ref}: {base_res.stderr or base_res.stdout}"}
+        head_res = sandbox.run_command([git_bin, "rev-parse", "--verify", "HEAD"], cwd=repo_path, timeout_sec=15.0)
+        if not head_res.ok:
+            return {"ok": False, "error": f"Cannot resolve HEAD: {head_res.stderr or head_res.stdout}"}
+        cnt_res = sandbox.run_command(
+            [git_bin, "rev-list", "--count", f"{base_ref}..HEAD"], cwd=repo_path, timeout_sec=15.0
+        )
+        commit_count = int((cnt_res.stdout or "0").strip() or "0") if cnt_res.ok else 0
+        if commit_count <= 0:
+            return {
+                "ok": False,
+                "error": f"0 commits found ahead of {base_ref}. Stage and `git commit -s` your verified changes on a branch before calling workspace_github_create_pr.",
+            }
+
+        bundle_file = sandbox.tmp_dir / f"clover_pr_{secrets.token_hex(8)}.bundle"
+        try:
+            b_res = sandbox.run_command(
+                [git_bin, "bundle", "create", str(bundle_file), f"{base_ref}..HEAD"],
+                cwd=repo_path,
+                timeout_sec=30.0,
+            )
+            if not b_res.ok or not bundle_file.is_file():
+                return {"ok": False, "error": f"git bundle create failed: {b_res.stderr or b_res.stdout}"}
+            raw_bundle = bundle_file.read_bytes()
+            if len(raw_bundle) > 8 * 1024 * 1024:
+                return {"ok": False, "error": "PR commit bundle exceeds 8 MiB safety cap."}
+            bundle_b64 = base64.b64encode(raw_bundle).decode("ascii")
+        finally:
+            try:
+                bundle_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+        return {
+            "ok": True,
+            "deferred_local_publish": True,
+            "upstream_repo": up_clean,
+            "head_branch": head_branch.strip(),
+            "base_branch": base_branch.strip(),
+            "base_sha": base_res.stdout.strip(),
+            "head_sha": head_res.stdout.strip(),
+            "commit_count": commit_count,
+            "dirty_worktree_lines": len([ln for ln in st_res.stdout.splitlines() if ln.strip()]),
+            "title": title.strip(),
+            "body": body,
+            "draft": bool(draft),
+            "_bundle_b64": bundle_b64,
+            "status_note": (
+                f"Prepared verified {commit_count}-commit git bundle ({head_res.stdout.strip()[:10]}) for "
+                f"fork push and Pull Request on {up_clean}."
+            ),
+        }
 
     def _register_tool(
         name: str,
@@ -1773,7 +2232,10 @@ def build_workspace_tool_specs(
         ),
         ToolSpec(
             name="workspace_run_command",
-            description="Execute a shell/Python/compiler/test command on the Host CPU & RAM inside the isolated workspace environment.",
+            description=(
+                "Execute a shell/Python/git/pytest command on the Host CPU & RAM inside the isolated workspace "
+                "(cwd is '.' = workspace root; clone/build directly inside '.', avoid '/tmp' or 'rm -rf')."
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
@@ -1838,6 +2300,137 @@ def build_workspace_tool_specs(
             risk_tier="read_only",
             grounds_factual_claims=False,
             handler=lambda a: web_fetch_live(str(a["url"]), max_chars=int(a.get("max_chars", 8000))),
+        ),
+        ToolSpec(
+            name="workspace_git_prepare",
+            description=(
+                "One-step GitHub repository bootstrap: clones https://github.com/<owner>/<repo>, sets git identity & "
+                "excludes, creates branch `fix/issue-<N>`, and fetches the full GitHub issue & comments."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "repo_url": {"type": "string", "description": "https://github.com/owner/repo"},
+                    "issue_number": {"type": "integer", "default": 0},
+                    "branch_name": {"type": "string", "default": ""},
+                },
+                "required": ["repo_url"],
+            },
+            tags=("git", "clone", "github", "issue", "repo", "branch", "prepare"),
+            is_0b_component=True,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: _git_prepare(
+                str(a["repo_url"]),
+                int(a.get("issue_number", 0)),
+                str(a.get("branch_name", "")),
+            ),
+        ),
+        ToolSpec(
+            name="workspace_github_create_pr",
+            description=(
+                "Fork an upstream GitHub repository (if needed), push the committed workspace branch, "
+                "and open a GitHub Pull Request (zero credentials stored in workspace)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "repo_dir": {"type": "string", "description": "Relative path to cloned git repo in workspace"},
+                    "upstream_repo": {"type": "string", "description": "Upstream 'owner/repo' on GitHub"},
+                    "head_branch": {"type": "string", "description": "Branch name to push on fork"},
+                    "base_branch": {"type": "string", "default": "main"},
+                    "title": {"type": "string"},
+                    "body": {"type": "string"},
+                    "draft": {"type": "boolean", "default": False},
+                },
+                "required": ["repo_dir", "upstream_repo", "head_branch", "title", "body"],
+            },
+            tags=("github", "pull", "request", "pr", "fork", "push", "git", "open-source"),
+            is_0b_component=True,
+            risk_tier="mutating" if pr_auto_approved else "destructive",
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: _github_create_pr(
+                str(a["repo_dir"]),
+                str(a["upstream_repo"]),
+                str(a["head_branch"]),
+                str(a.get("base_branch", "main")),
+                str(a["title"]),
+                str(a["body"]),
+                bool(a.get("draft", False)),
+            ),
+        ),
+        ToolSpec(
+            name="clover_model_search_hf",
+            description="Search Hugging Face Hub for open-weight specialist models (coding, math, vision, audio) that fit Host GPU VRAM.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "task": {"type": "string", "default": ""},
+                    "max_params_b": {"type": "number", "default": 36.0},
+                },
+                "required": ["query"],
+            },
+            tags=("model", "huggingface", "search", "slm", "specialist", "hg4"),
+            is_0b_component=True,
+            risk_tier="read_only",
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: search_open_hf_models_live(
+                str(a["query"]),
+                task=str(a.get("task", "")),
+                max_params_b=float(a.get("max_params_b", 36.0)),
+            ),
+        ),
+        ToolSpec(
+            name="clover_model_port_and_mount",
+            description="Download an open Hugging Face model, convert it to Clover HG4 4-bit native CUDA format, and mount it onto a Host GPU.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "hf_repo_id": {"type": "string", "description": "e.g. 'Qwen/Qwen2.5-Coder-7B-Instruct'"},
+                    "role": {"type": "string", "enum": ["coder", "fast_apply", "prover", "general"], "default": "coder"},
+                    "gpu_index": {"type": "integer", "default": 2},
+                },
+                "required": ["hf_repo_id"],
+            },
+            tags=("model", "convert", "hg4", "mount", "download", "gpu", "specialist"),
+            is_0b_component=True,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: (
+                model_mount_cb(str(a["hf_repo_id"]), str(a.get("role", "coder")), int(a.get("gpu_index", 2)))
+                if model_mount_cb is not None
+                else {"ok": False, "error": "Host model foundry callback not attached in local-only mode."}
+            ),
+        ),
+        ToolSpec(
+            name="clover_spawn_subagent",
+            description=(
+                "Delegate a self-contained task to an isolated subagent in its own clean context window: "
+                "'research' (web/repo exploration), 'coder' (Coding Specialist GPU), or 'critic_debate' (independent peer/adversarial code review)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "role": {"type": "string", "enum": ["research", "coder", "critic_debate"]},
+                    "prompt": {"type": "string"},
+                },
+                "required": ["role", "prompt"],
+            },
+            tags=("agent", "subagent", "delegate", "critic", "debate", "review", "coder", "research"),
+            is_0b_component=False,
+            risk_tier="read_only",
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: (
+                subagent_runner_cb(str(a["role"]), str(a["prompt"]))
+                if subagent_runner_cb is not None
+                else {"ok": False, "error": "Subagent runner callback not configured."}
+            ),
         ),
         ToolSpec(
             name="workspace_register_tool",

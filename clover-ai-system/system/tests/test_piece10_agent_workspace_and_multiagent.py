@@ -992,6 +992,200 @@ def test_concurrent_conversations_isolated_scope_and_robo_clover_live_voice(tmp_
         rt.close()
 
 
+def test_vscode_explorer_endpoints_fuzzy_edit_read_cache_and_zero_innerhtml(tmp_path: Path) -> None:
+    import re
+    import subprocess
+    import urllib.request
+
+    # 1. Verify zero executable `innerHTML` / `outerHTML` / `insertAdjacentHTML` in `web_studio_ui.html`
+    ui_html = (Path(__file__).resolve().parents[1] / "web_studio_ui.html").read_text(encoding="utf-8")
+    code_only = re.sub(r"/\*.*?\*/", "", ui_html, flags=re.S)
+    code_only = re.sub(r"//[^\n]*", "", code_only)
+    assert ".innerHTML" not in code_only
+    assert ".outerHTML" not in code_only
+    assert "insertAdjacentHTML" not in code_only
+    for marker in ('id="activity-bar"', 'id="explorer-pane"', 'id="stage-pane"', 'id="chat-sash"', 'id="btn-exec-mode"'):
+        assert marker in ui_html
+
+    # 2. Verify read-slice SHA cache, fuzzy whitespace `_edit_file`, and cloned-subrepo test edits in Auto mode
+    rt = CloverStudioRuntime(workspace_root=tmp_path / "vs_ws", state_root=tmp_path / "vs_state")
+    sb = rt.get_project_sandbox("project")
+    repo_dir = sb.workspace_root / "subrepo"
+    (repo_dir / "tests").mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q"], cwd=str(repo_dir), check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(repo_dir), check=True)
+    subprocess.run(["git", "config", "user.name", "Tester"], cwd=str(repo_dir), check=True)
+    (repo_dir / "mod.py").write_text("def greet(name):\n    msg = 'hi ' + name\n    return msg\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=str(repo_dir), check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(repo_dir), check=True)
+
+    tmap = {t.name: t.handler for t in build_workspace_tool_specs(sb)}
+
+    # First read returns content; immediate repeat read returns compact SHA cache hit
+    r1 = tmap["workspace_read_file"]({"path": "subrepo/mod.py", "start_line": 1, "end_line": 10})
+    assert "def greet" in r1["content"]
+    r2 = tmap["workspace_read_file"]({"path": "subrepo/mod.py", "start_line": 1, "end_line": 10})
+    assert r2.get("cached_unchanged") is True
+
+    # Trailing-whitespace / CRLF normalized edit (`Opus #7`: preserves Python indentation safety!) matches cleanly + counts diff lines!
+    ed = tmap["workspace_edit_file"](
+        {
+            "path": "subrepo/mod.py",
+            "old_str": "def greet(name):   \r\n    msg = 'hi ' + name  \r\n    return msg\r\n",
+            "new_str": "def greet(name):\n    return f'hello {name}'",
+        }
+    )
+    assert ed["ok"] is True
+    assert ed["merge_mode"] == "whitespace_normalized"
+    assert ed["lines_added"] >= 1
+    assert ed["lines_removed"] >= 1
+    assert "hello {name}" in (repo_dir / "mod.py").read_text(encoding="utf-8")
+
+    # Cloned `.git` subrepo allows regression test creation only when `allow_cloned_repo_tests=True`,
+    # while top-level `tests/` remains blocked!
+    with pytest.raises(PermissionError):
+        tmap["workspace_write_file"]({"path": "subrepo/tests/test_mod.py", "content": "def test_x(): assert True\n"})
+    sb.guard.allow_cloned_repo_tests = True
+    wr = tmap["workspace_write_file"]({"path": "subrepo/tests/test_mod.py", "content": "def test_x(): assert True\n"})
+    assert wr["ok"] is True
+    with pytest.raises(PermissionError):
+        tmap["workspace_write_file"]({"path": "tests/test_top.py", "content": "def test_top(): assert True\n"})
+
+    # 3. Verify `/api/workspace/tree`, `/api/workspace/file`, and `/api/workspace/diff`
+    srv = create_web_studio_server(rt, host="127.0.0.1", port=0)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/workspace/tree?path=subrepo", timeout=5) as rt_resp:
+            tree_out = json.loads(rt_resp.read().decode("utf-8"))
+        assert tree_out["ok"] is True
+        names = {it["name"]: it for it in tree_out["items"]}
+        assert "mod.py" in names
+        assert names["mod.py"]["git_status"] == "M"
+
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/workspace/file?path=subrepo/mod.py", timeout=5) as rf_resp:
+            file_out = json.loads(rf_resp.read().decode("utf-8"))
+        assert file_out["ok"] is True
+        assert "hello {name}" in file_out["content"]
+
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/workspace/diff?path=subrepo", timeout=5) as rd_resp:
+            diff_out = json.loads(rd_resp.read().decode("utf-8"))
+        assert diff_out["ok"] is True
+        assert "+    return f'hello {name}'" in diff_out["diff"]
+        assert diff_out["summary"]["files_changed"] >= 1
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        rt.close()
+
+
+def test_xml_tool_call_parser_thought_extraction_and_subagent_critic(tmp_path: Path) -> None:
+    import http.server
+    from system.coordinator_brain import make_http_hg_brain_callable
+
+    raw_xml = (
+        "<think>Let us inspect tracekit/proof.py lines 1-40 first.</think>\n"
+        "I will read the target module.\n"
+        "<tool_call>\n"
+        "<function=workspace_read_file>\n"
+        "<parameter=path>tracekit/proof.py</parameter>\n"
+        "<parameter=start_line>1</parameter>\n"
+        "<parameter=end_line>40</parameter>\n"
+        "</function>\n"
+        "</tool_call>"
+    )
+
+    class _MockXMLHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: object) -> None:
+            return
+
+        def do_POST(self) -> None:
+            raw_req = self.rfile.read(int(self.headers.get("Content-Length", "0"))).decode("utf-8")
+            assert "https://github.com/Nauro-AI/nauro" in raw_req
+            assert "⟦lit:sccsmomd:a⟧" not in raw_req
+            body = json.dumps(
+                {
+                    "choices": [{"message": {"role": "assistant", "content": raw_xml}}],
+                    "usage": {"completion_tokens": 38},
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    xml_srv = http.server.HTTPServer(("127.0.0.1", 0), _MockXMLHandler)
+    t_xml = threading.Thread(target=xml_srv.serve_forever, daemon=True)
+    t_xml.start()
+    try:
+        fn_http = make_http_hg_brain_callable(
+            f"http://127.0.0.1:{xml_srv.server_address[1]}/v1/chat/completions",
+            model_id="qwen3-coder-30b",
+            pinned_gpu_worker=2,
+        )
+        step_resp = fn_http(
+            BrainStepRequest(
+                task_id="t_xml",
+                cycle=1,
+                encoded_goal="Clone ⟦lit:sccsmomd:a⟧ and fix #820",
+                active_rule_conclusion="",
+                tool_observations=(),
+                prior_verification_errors=(),
+                exposed_tools=({"name": "workspace_read_file", "description": "Read", "input_schema": {}},),
+                tape_legend=(("⟦lit:sccsmomd:a⟧", "url", "https://github.com/Nauro-AI/nauro"),),
+            )
+        )
+        assert len(step_resp.tool_calls) == 1
+        assert step_resp.tool_calls[0].name == "workspace_read_file"
+        assert step_resp.tool_calls[0].arguments["path"] == "tracekit/proof.py"
+        assert step_resp.tool_calls[0].arguments["start_line"] == 1
+        assert "inspect tracekit/proof.py" in step_resp.thought_text
+        assert step_resp.final_answer == ""
+    finally:
+        xml_srv.shutdown()
+        xml_srv.server_close()
+
+    # Verify independent peer critic subagent (`Opus #5`) + timeline_events emission
+    rt = CloverStudioRuntime(workspace_root=tmp_path / "sub_ws", state_root=tmp_path / "sub_state")
+    calls = [0]
+
+    def _mock_exec_or_critic(req: BrainStepRequest) -> BrainStepResponse:
+        if "independent adversarial code" in req.encoded_goal:
+            return BrainStepResponse(model_id="mock-critic-gpu1", final_answer="LGTM: verified clean.", gpu_worker=1)
+        calls[0] += 1
+        if calls[0] == 1:
+            return BrainStepResponse(
+                model_id="mock-coder-30b",
+                thought_text="Writing helper.py then requesting independent critic review.",
+                tool_calls=(
+                    BrainToolCall(name="workspace_write_file", arguments={"path": "helper.py", "content": "X = 42\n"}),
+                    BrainToolCall(
+                        name="clover_spawn_subagent",
+                        arguments={"role": "critic_debate", "prompt": "Verify helper.py defines X = 42"},
+                    ),
+                ),
+                gpu_worker=2,
+            )
+        return BrainStepResponse(model_id="mock-coder-30b", final_answer="Created helper.py and passed critic review.", gpu_worker=2)
+
+    rt._active_brain_fn = _mock_exec_or_critic
+    rt._worker_brain_fns = [_mock_exec_or_critic, _mock_exec_or_critic, _mock_exec_or_critic]
+    try:
+        conv_id = rt.create_new_conversation("Subagent Test")["conversation_id"]
+        out = rt.solve("create helper.py and review with critic subagent", conversation_id=conv_id, execution_mode="auto")
+        res = out["result"]
+        assert res["status"] == "VERIFIED"
+        tl = res.get("timeline_events", [])
+        assert any(e.get("kind") == "thought" for e in tl)
+        assert any(e.get("tool") == "workspace_write_file" and e.get("lines_added") == 1 for e in tl)
+        assert any(e.get("tool") == "clover_spawn_subagent" for e in tl)
+    finally:
+        rt.close()
+
+
+
 
 
 

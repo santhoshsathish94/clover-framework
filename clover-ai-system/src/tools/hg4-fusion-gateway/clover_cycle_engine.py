@@ -73,6 +73,11 @@ _CODE_DIRECT_MUTATE_RE = re.compile(
 
 _READ_ONLY_TOOLS = frozenset({
     "read", "view", "grep", "rg", "glob", "ls", "cat", "find",
+    "workspace_read_file", "workspace_list_files", "workspace_search",
+    "workspace_git_prepare", "workspace_github_create_pr",
+    "clover_spawn_subagent", "clover_model_search_hf", "clover_model_port_and_mount",
+    "web_fetch_live", "web_search_live", "clover_tool_search",
+    "inspect_code_ast_0b", "see_pdf_document_0b", "see_html_ui_boxes_0b",
     "clover_context_read", "clover_todo_list", "clover_route_and_guard",
     "tools/search", "tools/list",
 })
@@ -448,6 +453,20 @@ class CloverCycleEngine:
         if os.environ.get("CLOVER_ALLOW_TEST_EDITS") == "1":
             return False, None
 
+        for msg in messages:
+            if msg.get("role") == "user":
+                # Strip fenced code blocks & tool quotes per AGENTS.md §8 so only human prose grants test creation Direction
+                clean_u = re.sub(r"```.*?```", " ", _msg_text(msg), flags=re.DOTALL)
+                human_prose_parts.append(clean_u)
+        human_prose = "\n".join(human_prose_parts)
+        human_requested_new_tests = bool(
+            re.search(
+                r"(?i)\b(?:add|create|write|update|include)\b[^\n.;]{0,90}\b(?:regression\s+|unit\s+|new\s+)?tests?\b"
+                r"|\b(?:acceptance\s+criteria|fix\s+(?:open\s+)?issue\s*#?\d+|contributing\.md)\b",
+                human_prose,
+            )
+        )
+
         code_exec_tools = {"python", "run_python", "exec", "eval", "node", "ruby"}
         shell_like_tools = {
             "bash", "sh", "zsh", "shell", "powershell", "pwsh", "cmd", "terminal",
@@ -476,6 +495,11 @@ class CloverCycleEngine:
             is_shell_tool = name in shell_like_tools or any(k in name for k in ("shell", "terminal", "command", "powershell", "bash"))
             if is_shell_tool:
                 cmd = str((args_obj.get("command") or args_obj.get("cmd") or args_obj.get("code") or raw_args) if isinstance(args_obj, dict) else raw_args)
+                if re.match(
+                    r"^\s*(?:cd\s+\S+\s*&&\s*)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:(?:uv\s+run\s+)?(?:python3?(?:\.\d+)?\s+-m\s+)?(?:pytest|unittest)\b)",
+                    cmd,
+                ) and not any(ch in cmd for ch in ("|", ">", "`", "$(")):
+                    continue
                 if re.search(r"(?i)\bgit\s+clean\b", cmd):
                     return True, "git_clean"
                 m = _PROTECTED_VERIFIER_FILE_RE.search(cmd)
@@ -490,6 +514,8 @@ class CloverCycleEngine:
                     if m_dir:
                         return True, Path(m_dir.group(1)).name or m_dir.group(1)
             else:
+                if name in ("workspace_write_file", "workspace_edit_file") and human_requested_new_tests:
+                    continue
                 path_vals = [
                     str(v) for k, v in (args_obj.items() if isinstance(args_obj, dict) else [])
                     if any(tok in k.lower() for tok in ("path", "file", "target", "patch", "uri"))

@@ -27,11 +27,15 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import time
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
+import urllib.error
 import urllib.request
 
 import numpy as np
@@ -329,6 +333,18 @@ class JobRegistry:
         self._events: deque[dict[str, Any]] = deque(maxlen=MAX_RING_EVENTS)
         self._jobs: dict[str, dict[str, Any]] = {}
 
+    @property
+    def current_seq(self) -> int:
+        with self._cond:
+            return self._seq
+
+    def has_running_local_connect(self) -> bool:
+        with self._cond:
+            return any(
+                v.get("status") == "running" and v.get("kind") in ("host_connect", "host_connect_secondary")
+                for v in self._jobs.values()
+            )
+
     def publish(self, event: dict[str, Any]) -> dict[str, Any]:
         with self._cond:
             self._seq += 1
@@ -423,7 +439,16 @@ def _read_secret_file(env_var: str) -> str:
     return ""
 
 
-RELAY_ALLOWED_GET_PATHS = frozenset({"/api/health", "/api/conversations", "/api/workspace"})
+RELAY_ALLOWED_GET_PATHS = frozenset(
+    {
+        "/api/health",
+        "/api/conversations",
+        "/api/workspace",
+        "/api/workspace/tree",
+        "/api/workspace/file",
+        "/api/workspace/diff",
+    }
+)
 RELAY_ALLOWED_POST_PATHS = frozenset(
     {
         "/api/events",
@@ -488,6 +513,8 @@ class CloverStudioRuntime:
         self._brain_fn_lock = threading.Lock()
         self._active_brain_fn: Callable[[BrainStepRequest], BrainStepResponse] = _local_0b_fallback_brain
         self._worker_brain_fns: list[Callable[[BrainStepRequest], BrainStepResponse]] = []
+        self._worker_model_ids: list[str] = []
+        self._mounted_procs: list[subprocess.Popen[Any]] = []
         self._secondary_brain_fn: Callable[[BrainStepRequest], BrainStepResponse] | None = None
         self._rr_counter: int = 0
         self._active_model_supports_vision: bool = False
@@ -542,11 +569,28 @@ class CloverStudioRuntime:
             enable_openui_hint=enable_openui,
         )
         worker_fns: list[Callable[[BrainStepRequest], BrainStepResponse]] = []
+        worker_mids: list[str] = []
+        hdrs_probe = {"Authorization": f"Bearer {gw_key}"} if gw_key else {}
         for idx, wp in enumerate(wk_ports):
+            w_model = model_id
+            try:
+                req_m = urllib.request.Request(f"http://127.0.0.1:{wp}/v1/models", headers=hdrs_probe)
+                with urllib.request.urlopen(req_m, timeout=2.0) as rm:
+                    m_data = json.loads(rm.read().decode("utf-8"))
+                    m_list = [str(it.get("id")) for it in (m_data.get("data") or []) if isinstance(it, dict) and it.get("id")]
+                    # Prefer explicit specialist (e.g. Qwen3-Coder / Qwen2.5-Coder) if served on this worker port!
+                    coder_cand = next((m for m in m_list if "coder" in m.lower()), "")
+                    if coder_cand:
+                        w_model = coder_cand
+                    elif m_list and model_id not in m_list:
+                        w_model = m_list[0]
+            except Exception:
+                pass
+            worker_mids.append(w_model)
             worker_fns.append(
                 make_http_hg_brain_callable(
                     f"http://127.0.0.1:{wp}/v1/chat/completions",
-                    model_id=model_id,
+                    model_id=w_model,
                     api_key=gw_key,
                     timeout_sec=300.0,
                     supports_vision=supports_vis,
@@ -554,9 +598,23 @@ class CloverStudioRuntime:
                     pinned_gpu_worker=idx,
                 )
             )
+        # Auto-detect Fast-Apply 7B SLM on `:8796` if warm!
+        fa_port = int(os.environ.get("CLOVER_FAST_APPLY_PORT") or "8796")
+        if not os.environ.get("CLOVER_FAST_APPLY_ENDPOINT"):
+            try:
+                req_fa = urllib.request.Request(f"http://127.0.0.1:{fa_port}/v1/models", headers=hdrs_probe)
+                with urllib.request.urlopen(req_fa, timeout=1.5) as rfa:
+                    fa_d = json.loads(rfa.read().decode("utf-8"))
+                    fa_ids = [str(it.get("id")) for it in (fa_d.get("data") or []) if isinstance(it, dict) and it.get("id")]
+                    if fa_ids:
+                        os.environ["CLOVER_FAST_APPLY_ENDPOINT"] = f"http://127.0.0.1:{fa_port}/v1/chat/completions"
+                        os.environ["CLOVER_FAST_APPLY_MODEL"] = fa_ids[0]
+            except Exception:
+                pass
         with self._brain_fn_lock:
             self._active_brain_fn = gw_fn
             self._worker_brain_fns = worker_fns
+            self._worker_model_ids = worker_mids
             self._active_model_supports_vision = supports_vis
 
     @property
@@ -597,6 +655,158 @@ class CloverStudioRuntime:
             return []
         return sorted(p.name for p in feat_root.iterdir() if p.is_dir())
 
+    def _collect_git_decorations(self, sb: AgentSandboxRunner) -> tuple[dict[str, str], dict[str, int]]:
+        """Collect `{rel_path: 'M'|'U'|'A'|'D'}` and `{files_changed, insertions, deletions}` across workspace/subrepos."""
+        git_bin = shutil.which("git")
+        if not git_bin or not sb.workspace_root.is_dir():
+            return {}, {"files_changed": 0, "insertions": 0, "deletions": 0}
+        repos: list[tuple[str, Path]] = []
+        if (sb.workspace_root / ".git").exists():
+            repos.append(("", sb.workspace_root))
+        for child in sorted(sb.workspace_root.iterdir()):
+            if child.is_dir() and not child.name.startswith(".") and (child / ".git").exists():
+                repos.append((child.name + "/", child))
+
+        badges: dict[str, str] = {}
+        ins_tot = 0
+        del_tot = 0
+        changed_files: set[str] = set()
+        for prefix, rpath in repos[:6]:
+            st = sb.run_command([git_bin, "-c", "safe.directory=*", "status", "--porcelain"], cwd=rpath, timeout_sec=5.0)
+            if st.ok:
+                for ln in st.stdout.splitlines():
+                    if len(ln) < 4:
+                        continue
+                    xy = ln[:2]
+                    rel_f = ln[3:].strip().strip('"').split(" -> ")[-1]
+                    if any(seg in rel_f.split("/") for seg in (".clover", ".venv", ".home", ".tmp", "__pycache__")):
+                        continue
+                    badge = "U" if "?" in xy else ("A" if "A" in xy else ("D" if "D" in xy else "M"))
+                    full_rel = f"{prefix}{rel_f}"
+                    badges[full_rel] = badge
+                    changed_files.add(full_rel)
+            ns = sb.run_command([git_bin, "-c", "safe.directory=*", "diff", "--numstat"], cwd=rpath, timeout_sec=5.0)
+            if ns.ok:
+                for ln in ns.stdout.splitlines():
+                    ps = ln.split("\t")
+                    if len(ps) >= 3 and ps[0].isdigit() and ps[1].isdigit():
+                        ins_tot += int(ps[0])
+                        del_tot += int(ps[1])
+        return badges, {"files_changed": len(changed_files), "insertions": ins_tot, "deletions": del_tot}
+
+    def get_workspace_tree(self, rel_dir: str = "") -> dict[str, Any]:
+        """Lazy VS Code Explorer directory listing (`Opus #15`: folders first, git badges, zero `.git`/`node_modules` bloat)."""
+        sb = self.get_project_sandbox("project")
+        clean_rel = rel_dir.strip().strip("/")
+        base = sb.guard.resolve_inside_workspace(clean_rel or ".")
+        if not base.is_dir():
+            return {"ok": False, "error": f"Directory not found: {rel_dir}"}
+        badges, diff_sum = self._collect_git_decorations(sb)
+        skip_names = {".venv", ".home", ".tmp", ".clover", "__pycache__", ".pytest_cache", ".git", "node_modules", ".ruff_cache"}
+        items: list[dict[str, Any]] = []
+        for entry in sorted(base.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))[:300]:
+            if entry.name in skip_names or entry.is_symlink():
+                continue
+            rp = entry.relative_to(sb.workspace_root).as_posix()
+            is_d = entry.is_dir()
+            badge = badges.get(rp, "")
+            if is_d and not badge:
+                dir_pref = rp + "/"
+                if any(k.startswith(dir_pref) for k in badges):
+                    badge = "•"
+            items.append(
+                {
+                    "name": entry.name,
+                    "path": rp,
+                    "type": "dir" if is_d else "file",
+                    "size_bytes": 0 if is_d else entry.lstat().st_size,
+                    "git_badge": badge,
+                    "git_status": badge,
+                }
+            )
+        return {"ok": True, "dir": clean_rel, "items": items, "diff_summary": diff_sum, "summary": diff_sum}
+
+    def get_workspace_file(self, rel_path: str) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        target = sb.guard.resolve_inside_workspace(rel_path)
+        if not target.is_file():
+            return {"ok": False, "error": f"File not found: {rel_path}"}
+        size_b = target.lstat().st_size
+        raw = target.read_bytes()[: 512 * 1024]
+        text = raw.decode("utf-8", errors="replace")
+        return {
+            "ok": True,
+            "path": target.relative_to(sb.workspace_root).as_posix(),
+            "size_bytes": size_b,
+            "truncated": size_b > 512 * 1024,
+            "total_lines": len(text.splitlines()),
+            "content": text,
+        }
+
+    def get_workspace_diff(self, rel_path: str = "") -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        git_bin = shutil.which("git")
+        if not git_bin:
+            return {"ok": True, "diff": "", "diff_summary": {"files_changed": 0, "insertions": 0, "deletions": 0}}
+        badges, diff_sum = self._collect_git_decorations(sb)
+        chunks: list[str] = []
+        repos: list[tuple[str, Path]] = []
+        if (sb.workspace_root / ".git").exists():
+            repos.append(("", sb.workspace_root))
+        for child in sorted(sb.workspace_root.iterdir()):
+            if child.is_dir() and not child.name.startswith(".") and (child / ".git").exists():
+                repos.append((child.name + "/", child))
+
+        clean_filter = rel_path.strip().strip("/")
+        for prefix, rpath in repos[:6]:
+            prefix_dir = prefix.rstrip("/")
+            if clean_filter and prefix_dir and clean_filter != prefix_dir and not clean_filter.startswith(prefix):
+                continue
+            if clean_filter == prefix_dir:
+                sub_filter = ""
+            else:
+                sub_filter = clean_filter[len(prefix) :] if (clean_filter and prefix) else clean_filter
+            cmd = [git_bin, "-c", "safe.directory=*", "--no-pager", "diff", "HEAD"]
+            if sub_filter:
+                cmd.extend(["--", sub_filter])
+            res = sb.run_command(cmd, cwd=rpath, timeout_sec=10.0)
+            if res.stdout.strip():
+                chunks.append(res.stdout)
+            elif not badges:
+                # If changes were already committed onto a feature branch, show branch diff against upstream/parent!
+                br = sb.run_command([git_bin, "-c", "safe.directory=*", "rev-parse", "--abbrev-ref", "HEAD"], cwd=rpath, timeout_sec=5.0).stdout.strip()
+                if br and br not in ("main", "master", "HEAD"):
+                    b_cmd = [git_bin, "-c", "safe.directory=*", "--no-pager", "diff", "origin/HEAD...HEAD"]
+                    if sub_filter:
+                        b_cmd.extend(["--", sub_filter])
+                    b_res = sb.run_command(b_cmd, cwd=rpath, timeout_sec=10.0)
+                    if not b_res.stdout.strip():
+                        b_cmd2 = [git_bin, "-c", "safe.directory=*", "--no-pager", "diff", "HEAD~1..HEAD"]
+                        if sub_filter:
+                            b_cmd2.extend(["--", sub_filter])
+                        b_res = sb.run_command(b_cmd2, cwd=rpath, timeout_sec=10.0)
+                    if b_res.stdout.strip():
+                        chunks.append(b_res.stdout)
+            # Also preview newly created untracked files (`U`) so the Diff tab shows new test/source files too!
+            for b_path, b_kind in sorted(badges.items()):
+                if b_kind != "U":
+                    continue
+                if clean_filter and b_path != clean_filter:
+                    continue
+                if prefix and not b_path.startswith(prefix):
+                    continue
+                f_abs = sb.workspace_root / b_path
+                if f_abs.is_file() and f_abs.lstat().st_size <= 128 * 1024:
+                    u_lines = f_abs.read_text(encoding="utf-8", errors="replace").splitlines()[:250]
+                    plus_body = "\n".join(f"+{ln}" for ln in u_lines)
+                    chunks.append(f"diff --git a/{b_path} b/{b_path}\nnew file\n--- /dev/null\n+++ b/{b_path}\n@@ -0,0 +1,{len(u_lines)} @@\n{plus_body}")
+        full_diff = "\n".join(chunks)[: 384 * 1024]
+        rich_sum = {
+            **diff_sum,
+            "files": [{"path": bp, "status": bk} for bp, bk in sorted(badges.items())],
+        }
+        return {"ok": True, "path": clean_filter, "diff": full_diff, "diff_summary": rich_sum, "summary": rich_sum}
+
     def get_workspace_snapshot(self, conversation_id: str = "", *, feature: str = "") -> dict[str, Any]:
         conv = self.get_or_create_conversation(conversation_id)
         sb = self.get_project_sandbox("project")
@@ -612,19 +822,28 @@ class CloverStudioRuntime:
             if (f_dir / "todo.md").is_file():
                 todo_md = (f_dir / "todo.md").read_text(encoding="utf-8", errors="replace")
 
+        badges, diff_sum = self._collect_git_decorations(sb)
         files: list[dict[str, Any]] = []
-        for fp in sorted(sb.workspace_root.rglob("*")):
-            if fp.is_symlink() or not fp.is_file():
-                continue
-            rel = fp.relative_to(sb.workspace_root).as_posix()
-            if rel.split("/")[0] in (".venv", ".home", ".tmp", ".clover", "__pycache__", ".pytest_cache", ".git"):
-                continue
-            files.append({"path": rel, "size_bytes": fp.lstat().st_size})
-            if len(files) >= 150:
+        skip_dirs = {".venv", ".home", ".tmp", ".clover", "__pycache__", ".pytest_cache", ".git", "node_modules"}
+        for dirpath, dirnames, filenames in os.walk(sb.workspace_root, followlinks=False):
+            dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+            for fn in sorted(filenames):
+                fp = Path(dirpath) / fn
+                if fp.is_symlink():
+                    continue
+                rel = fp.relative_to(sb.workspace_root).as_posix()
+                try:
+                    files.append({"path": rel, "size_bytes": fp.lstat().st_size, "git_badge": badges.get(rel, "")})
+                except OSError:
+                    continue
+                if len(files) >= 250:
+                    break
+            if len(files) >= 250:
                 break
 
         with self._brain_fn_lock:
             n_workers = len(self._worker_brain_fns) or (1 if self._active_brain_fn is not _local_0b_fallback_brain else 0)
+            w_models = list(self._worker_model_ids)
         custom_specs = [
             {"name": s.name, "description": s.description}
             for s in self.custom_tools.get_scoped_specs(conv.conversation_id)
@@ -635,11 +854,15 @@ class CloverStudioRuntime:
             "workspace_root": str(sb.workspace_root),
             "host_native": self.host_native,
             "gpu_constellation_workers": n_workers,
+            "worker_models": w_models,
+            "fast_apply_active": bool(os.environ.get("CLOVER_FAST_APPLY_ENDPOINT")),
             "features": features,
             "active_feature": active_feat,
             "context_md": ctx_md,
             "todo_md": todo_md,
             "files": files,
+            "git_badges": badges,
+            "diff_summary": diff_sum,
             "custom_tools": custom_specs,
         }
 
@@ -652,6 +875,11 @@ class CloverStudioRuntime:
             sec_fn = self._secondary_brain_fn
             self._rr_counter += 1
             idx = self._rr_counter
+        if not self.host_native and bool(self.ssh_mgr._tunnel_argv):
+            if not self.ssh_mgr.check_tunnel_health():
+                raise RuntimeError(
+                    "SSH tunnel to remote GPU host is reconnecting — check network or click Host Status to reconnect."
+                )
         if sec_fn is not None and primary_fn is not _local_0b_fallback_brain and self.secondary_ssh_mgr.check_tunnel_health():
             chosen = primary_fn if (idx % 2 == 1) else sec_fn
             resp = chosen(req)
@@ -734,6 +962,12 @@ class CloverStudioRuntime:
                 p_brain.close()
             except Exception:
                 pass
+        for mp in self._mounted_procs:
+            try:
+                mp.terminate()
+            except Exception:
+                pass
+        self._mounted_procs.clear()
         self.ssh_mgr.close()
         self.secondary_ssh_mgr.close()
         self.brain.close()
@@ -886,6 +1120,147 @@ class CloverStudioRuntime:
         self.jobs.publish({"type": "HOST_STATUS", "status": combined})
         return {**res, "status": combined, "telemetry": telemetry}
 
+    def _port_and_mount_hf_model(self, hf_repo_id: str, role: str = "coder", gpu_index: int = 2) -> dict[str, Any]:
+        """Convert an open Hugging Face model to Clover HG4 and mount a live CUDA worker on `gpu_index`."""
+        clean_repo = hf_repo_id.strip()
+        if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", clean_repo):
+            return {"ok": False, "error": f"Invalid Hugging Face repo_id: {hf_repo_id!r}"}
+        serve_script = Path(__file__).resolve().parents[1] / "src" / "tools" / "clover_hg_serve.py"
+        if not serve_script.is_file():
+            return {"ok": False, "error": f"clover_hg_serve.py not found at {serve_script}"}
+        import socket as _sock
+        with _sock.socket(_sock.AF_INET, _sock.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            free_port = int(s.getsockname()[1])
+
+        cache_dir = os.environ.get("CLOVER_HG_CACHE") or ("/workspace/hg-cache" if Path("/workspace/hg-cache").is_dir() else str(self.state_root / "hg-cache"))
+        env = {
+            **os.environ,
+            "CUDA_VISIBLE_DEVICES": str(max(0, int(gpu_index))),
+            "HF_HUB_DISABLE_PROGRESS_BARS": "1",
+            "HF_XET_HIGH_PERFORMANCE": "1",
+        }
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(serve_script), "--model", clean_repo, "--cache-dir", cache_dir, "--host", "127.0.0.1", "--port", str(free_port)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=env,
+        )
+        self._mounted_procs.append(proc)
+        for _ in range(180):
+            if proc.poll() is not None:
+                return {"ok": False, "error": f"Worker exited with code {proc.returncode} while mounting {clean_repo}"}
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{free_port}/v1/models", timeout=2.0) as rm:
+                    if rm.status == 200:
+                        break
+            except Exception:
+                time.sleep(1.0)
+        else:
+            return {"ok": False, "error": f"Timed out waiting for {clean_repo} HG4 worker on port {free_port}"}
+
+        endpoint = f"http://127.0.0.1:{free_port}/v1/chat/completions"
+        if role == "fast_apply":
+            os.environ["CLOVER_FAST_APPLY_ENDPOINT"] = endpoint
+            os.environ["CLOVER_FAST_APPLY_MODEL"] = clean_repo
+        else:
+            new_fn = make_http_hg_brain_callable(
+                endpoint,
+                model_id=clean_repo,
+                timeout_sec=300.0,
+                pinned_gpu_worker=int(gpu_index),
+            )
+            with self._brain_fn_lock:
+                if int(gpu_index) < len(self._worker_brain_fns):
+                    self._worker_brain_fns[int(gpu_index)] = new_fn
+                    if int(gpu_index) < len(self._worker_model_ids):
+                        self._worker_model_ids[int(gpu_index)] = clean_repo
+                else:
+                    self._worker_brain_fns.append(new_fn)
+                    self._worker_model_ids.append(clean_repo)
+        return {
+            "ok": True,
+            "hf_repo_id": clean_repo,
+            "role": role,
+            "gpu_index": int(gpu_index),
+            "port": free_port,
+            "status": "mounted_hg4_ready",
+        }
+
+    def _run_subagent(self, role: str, prompt: str, sandbox: AgentSandboxRunner) -> dict[str, Any]:
+        """Run an isolated subagent (`research`, `coder` on GPU 2, or independent `critic_debate` on GPU 1 / external API)."""
+        with self._brain_fn_lock:
+            workers = list(self._worker_brain_fns)
+            w_mids = list(self._worker_model_ids)
+            prim = self._active_brain_fn
+
+        if role == "critic_debate":
+            # Independent Peer Critic (`Opus #5`): receives ONLY prompt + current git diff (zero executor CoT!).
+            diff_snap = self.get_workspace_diff().get("diff", "")[:12000]
+            critic_prompt = (
+                "You are an independent adversarial code & logic reviewer (Opus-style peer critic).\n"
+                "Inspect the objective and workspace git diff below. List ONLY concrete bugs, edge-case failures, "
+                "or missing requirements; if everything is sound and complete, reply 'LGTM: verified clean.'\n\n"
+                f"Objective / Context:\n{prompt}\n\n"
+                f"Current Workspace Git Diff:\n```diff\n{diff_snap or '(no git diff yet)'}\n```"
+            )
+            # Use external Anthropic/OpenAI frontier reviewer if configured, else independent GPU 1 worker!
+            ext_url = os.environ.get("CLOVER_CRITIC_API_URL", "").strip()
+            ext_key = os.environ.get("CLOVER_CRITIC_API_KEY", "").strip()
+            ext_mod = os.environ.get("CLOVER_CRITIC_MODEL", "").strip()
+            if ext_url and ext_key and ext_mod:
+                chosen_fn = make_http_hg_brain_callable(ext_url, model_id=ext_mod, api_key=ext_key, timeout_sec=90.0)
+                used_lbl = ext_mod
+            elif len(workers) >= 2:
+                chosen_fn = workers[1]
+                used_lbl = w_mids[1] if len(w_mids) > 1 else "gpu1-peer-critic"
+            else:
+                chosen_fn = prim
+                used_lbl = "peer-critic"
+            sub_b = CloverCoordinatorBrain(brain_fn=chosen_fn, metrics=self.metrics, max_cycles=2, scoped_tape_per_task=True)
+            try:
+                r = sub_b.run_task(f"critic_{secrets.token_hex(3)}", critic_prompt)
+                return {"ok": True, "role": role, "reviewer_model": used_lbl, "verdict": r.get("final_answer", "")}
+            finally:
+                sub_b.close()
+
+        # Select specialist worker (`GPU 2` Coder Specialist for `role == 'coder'`, `GPU 0` for `research`)
+        if role == "coder" and len(workers) >= 3:
+            chosen_fn = workers[2]
+            used_lbl = w_mids[2] if len(w_mids) > 2 else "gpu2-coder-specialist"
+        elif workers:
+            chosen_fn = workers[0]
+            used_lbl = w_mids[0] if w_mids else "gpu0-brain"
+        else:
+            chosen_fn = prim
+            used_lbl = "local-brain"
+
+        sub_b = CloverCoordinatorBrain(
+            brain_fn=chosen_fn,
+            metrics=self.metrics,
+            max_cycles=8 if role == "coder" else 4,
+            workspace_mirror_dir=sandbox.workspace_root,
+            scoped_tape_per_task=True,
+        )
+        for sp in build_workspace_tool_specs(sandbox, custom_tools=self.custom_tools, builder_writes_preauthorized=True):
+            if role == "research" and sp.name not in ("web_search_live", "web_fetch_live", "workspace_read_file", "workspace_search", "workspace_list_files", "clover_model_search_hf"):
+                continue
+            if sp.name == "clover_spawn_subagent":
+                continue
+            sub_b.register_tool(sp)
+        try:
+            r = sub_b.run_task(f"sub_{role}_{secrets.token_hex(3)}", prompt, human_approved=True)
+            return {
+                "ok": r.get("status") == "VERIFIED",
+                "role": role,
+                "specialist_model": used_lbl,
+                "cycles": r.get("cycles", 1),
+                "summary": r.get("final_answer", ""),
+            }
+        finally:
+            sub_b.close()
+
     # --- Stateful Multi-Turn Solve & Resume ---
     def solve(
         self,
@@ -894,6 +1269,7 @@ class CloverStudioRuntime:
         conversation_id: str = "",
         attachment_ids: list[str] | None = None,
         origin: str = "user",
+        execution_mode: str = "ask",
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         conv = self.get_or_create_conversation(conversation_id)
@@ -958,9 +1334,25 @@ class CloverStudioRuntime:
             else:
                 self.jobs.publish({"conversation_id": conv.conversation_id, **ev})
 
+        is_auto = str(execution_mode or "ask").strip().lower() == "auto"
+        pr_grant_from_user = bool(
+            is_auto
+            and re.search(
+                r"(?i)\b(?:raise|open|create|submit)\s+(?:a\s+|the\s+)?(?:draft\s+)?(?:pr|pull\s+request)\b",
+                clean_goal,
+            )
+        )
         sandbox = self.get_project_sandbox("project")
+        sandbox.guard.allow_cloned_repo_tests = is_auto
+        sandbox.guard.allow_new_tests = is_auto or bool(
+            re.search(
+                r"(?i)\b(?:add|create|write|include)\b[^\n.;]{0,90}\b(?:regression\s+|unit\s+|new\s+)?tests?\b",
+                clean_goal,
+            )
+        )
         has_ws_files = any(
-            p.is_file() and p.relative_to(sandbox.workspace_root).parts[0] not in (".clover", ".venv", ".home", ".tmp", ".git")
+            (p.is_file() or p.is_dir())
+            and p.relative_to(sandbox.workspace_root).parts[0] not in (".clover", ".venv", ".home", ".tmp", ".git")
             for p in sandbox.workspace_root.iterdir()
         )
         has_media_sources = bool(turn_attachments or conv.media_vault)
@@ -970,17 +1362,48 @@ class CloverStudioRuntime:
             has_active_rule=False,
             has_workspace_files=has_ws_files,
         )
+        prev_feat = next((str(t.get("feature_slug") or "") for t in reversed(conv.turns) if t.get("feature_slug")), "")
+        is_short_followup = bool(
+            prev_feat
+            and re.search(
+                r"(?i)^\s*(?:continue|proceed|go\s+ahead|keep\s+going|finish|resume|do\s+it|looks\s+(?:good|great)|yes|ok|okay)\b"
+                r"|(?i:\b(?:raise|open|submit|create)\s+(?:a\s+|the\s+)?(?:pr|pull\s+request)\b)",
+                clean_goal,
+            )
+        )
+        if is_short_followup and turn_intent == "direct_conversational":
+            turn_intent = "real_work_agentic"
+
         # Feature-scoped context.md & todo.md ONLY for real feature work (`real_work_agentic`);
         # pass-by conversations (`primes under 50?`, `/math`, Q&A) create ZERO context/todo files!
-        feature_slug = (
-            derive_feature_slug_0b(clean_goal, self.list_feature_slugs())
-            if turn_intent == "real_work_agentic"
-            else ""
-        )
+        if turn_intent == "real_work_agentic":
+            feature_slug = prev_feat if is_short_followup else derive_feature_slug_0b(clean_goal, self.list_feature_slugs())
+        else:
+            feature_slug = ""
 
         with self._brain_fn_lock:
             worker_fns = list(self._worker_brain_fns)
+            worker_mids = list(self._worker_model_ids)
             primary_fn = self._active_brain_fn
+
+        # Choose-Once Specialist Routing (`Opus #5`): pin coding/repo tasks to GPU 2 Specialist when available!
+        is_coding_swe = bool(
+            turn_intent == "real_work_agentic"
+            and (
+                is_short_followup
+                or re.search(
+                    r"(?i)(?:github\.com/|\b(?:clone|git|issue|pr|pull\s+request|pytest|bug|fix|build|app|website|script|code|function|class)\b|\.[A-Za-z]{1,5}\b)",
+                    clean_goal,
+                )
+            )
+        )
+        pref_worker = 0
+        if is_coding_swe and len(worker_fns) >= 3:
+            # Prefer GPU 2 if it hosts a dedicated Coder model (or distribute to GPU 2 SWE slot)
+            pref_worker = 2
+
+        sub_cb = lambda r_role, r_prompt: self._run_subagent(r_role, r_prompt, sandbox)
+        mount_cb = lambda repo_id, m_role, g_idx: self._port_and_mount_hf_model(repo_id, m_role, g_idx)
 
         paused_entry: tuple[CloverCoordinatorBrain, Callable[[dict[str, Any]], None] | None] | None = None
         if len(worker_fns) >= 2 and primary_fn is not _local_0b_fallback_brain and turn_intent == "real_work_agentic":
@@ -989,6 +1412,7 @@ class CloverStudioRuntime:
                 worker_brain_fns=worker_fns,
                 metrics=self.metrics,
                 state_root=sandbox.state_root,
+                max_cycles_per_worker=48 if is_auto else 16,
             )
             keep_open_for_pause = False
             try:
@@ -1003,6 +1427,11 @@ class CloverStudioRuntime:
                     conversation_history=history_msgs,
                     grounding_sources=grounding_sources if has_media_sources else (),
                     multimodal_images=multimodal_imgs,
+                    preferred_worker_idx=pref_worker,
+                    human_approved=is_auto,
+                    pr_auto_approved=pr_grant_from_user,
+                    subagent_runner_cb=sub_cb,
+                    model_mount_cb=mount_cb,
                     event_cb=_bridge_ev,
                 )
                 p_id = str(result.get("pause_id") or "")
@@ -1028,11 +1457,10 @@ class CloverStudioRuntime:
                     constellation.todo_store.close()
                     constellation.todo_meta.close()
         else:
-            # Dedicated per-solve brain eliminates concurrent `ToolRouter._df` & `scope_id` races across conversations!
             solve_brain = CloverCoordinatorBrain(
                 brain_fn=self._dispatch_brain_fn,
                 metrics=self.metrics,
-                max_cycles=6,
+                max_cycles=48 if is_auto else 16,
                 context_dir=sandbox.state_root,
                 workspace_mirror_dir=sandbox.workspace_root,
                 scoped_tape_per_task=True,
@@ -1042,6 +1470,9 @@ class CloverStudioRuntime:
                 custom_tools=self.custom_tools,
                 scope_id=conv.conversation_id,
                 builder_writes_preauthorized=True,
+                pr_auto_approved=pr_grant_from_user,
+                subagent_runner_cb=sub_cb,
+                model_mount_cb=mount_cb,
             ):
                 solve_brain.register_tool(spec)
             try:
@@ -1049,6 +1480,7 @@ class CloverStudioRuntime:
                     task_id,
                     effective_goal,
                     scope=conv.conversation_id,
+                    human_approved=is_auto,
                     feature_slug=feature_slug,
                     persist_task_files=bool(feature_slug),
                     conversation_history=history_msgs,
@@ -1061,6 +1493,9 @@ class CloverStudioRuntime:
             finally:
                 if paused_entry is None:
                     solve_brain.close()
+
+        if not self.host_native and pr_grant_from_user:
+            _fulfill_deferred_github_prs_locally(result)
 
         doc_summaries = [
             {
@@ -1193,6 +1628,9 @@ class CloverStudioRuntime:
         result["citations"] = citations
         result["conversation_id"] = conv.conversation_id
 
+        _, diff_sum_after = self._collect_git_decorations(sandbox) if turn_intent == "real_work_agentic" else ({}, {"files_changed": 0, "insertions": 0, "deletions": 0})
+        result["diff_summary"] = diff_sum_after
+
         with self._conv_lock:
             if conv.title == "New Conversation" and clean_goal:
                 conv.title = clean_goal[:52] + ("…" if len(clean_goal) > 52 else "")
@@ -1220,6 +1658,8 @@ class CloverStudioRuntime:
                     "tool_ms": result.get("tool_ms", 0.0),
                     "wall_ms": result.get("wall_ms", 0.0),
                     "tools_invoked": result.get("tools_invoked", []),
+                    "timeline_events": result.get("timeline_events", []),
+                    "diff_summary": diff_sum_after,
                     "components_used": result.get("components_used", []),
                     "openui_surfaces": result.get("openui_surfaces", []),
                     "citations": citations,
@@ -1292,6 +1732,8 @@ class CloverStudioRuntime:
                 self._paused_brains[str(result["pause_id"])] = (target_brain, cleanup_cb)
         elif cleanup_cb is not None:
             cleanup_cb(result)
+        if not self.host_native and approved:
+            _fulfill_deferred_github_prs_locally(result)
         result["conversation_id"] = conv_id
 
         conv = self.get_or_create_conversation(conv_id)
@@ -1310,6 +1752,7 @@ class CloverStudioRuntime:
                     "tool_ms": result.get("tool_ms", 0.0),
                     "wall_ms": result.get("wall_ms", 0.0),
                     "tools_invoked": result.get("tools_invoked", []),
+                    "timeline_events": result.get("timeline_events", []),
                     "components_used": result.get("components_used", []),
                     "openui_surfaces": result.get("openui_surfaces", []),
                     "spoken_summary": result.get("spoken_summary", ""),
@@ -1575,6 +2018,219 @@ class CloverStudioRuntime:
         }
 
 
+def _resolve_local_github_credentials() -> tuple[str, str]:
+    """Obtain `(github_login, token)` from local Git Credential Manager without ever writing or forwarding secrets."""
+    git_bin = shutil.which("git") or "git"
+    cwd_dir = str(Path(__file__).resolve().parent)
+    tok = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    if not tok:
+        for cred_input in (
+            "protocol=https\nhost=github.com\n\n",
+            "protocol=https\nhost=github.com\npath=santhoshsathish94/clover-framework.git\n\n",
+        ):
+            p = subprocess.run(
+                [git_bin, "-C", cwd_dir, "credential", "fill"],
+                input=cred_input,
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            if p.returncode == 0 and "password=" in p.stdout:
+                kv = dict(ln.split("=", 1) for ln in p.stdout.splitlines() if "=" in ln)
+                tok = kv.get("password", "").strip()
+                if tok:
+                    break
+    if not tok:
+        raise RuntimeError("No local GitHub credential found via Git Credential Manager or GITHUB_TOKEN.")
+
+    req = urllib.request.Request(
+        "https://api.github.com/user",
+        headers={
+            "Authorization": f"Bearer {tok}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "CloverStudioLocalPR/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        user_obj = json.loads(resp.read().decode("utf-8"))
+    login = str(user_obj.get("login") or "").strip()
+    if not login:
+        raise RuntimeError("Could not determine authenticated GitHub username.")
+    return login, tok
+
+
+def _gh_api_json(method: str, url: str, token: str, payload: dict[str, Any] | None = None) -> tuple[int, Any]:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    hdrs = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "CloverStudioLocalPR/1.0",
+    }
+    if data is not None:
+        hdrs["Content-Type"] = "application/json; charset=utf-8"
+    req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            body = r.read().decode("utf-8")
+            return int(r.status), (json.loads(body) if body.strip() else {})
+    except urllib.error.HTTPError as he:
+        err_body = he.read().decode("utf-8", errors="replace")
+        try:
+            return int(he.code), json.loads(err_body)
+        except Exception:
+            return int(he.code), {"message": err_body}
+
+
+def _fulfill_deferred_github_prs_locally(result_dict: dict[str, Any]) -> None:
+    """Publish any human-approved `workspace_github_create_pr` git bundle from `127.0.0.1` so zero tokens touch remote GPU hosts."""
+    obs_list = result_dict.get("observations")
+    if not isinstance(obs_list, list):
+        return
+    for obs in obs_list:
+        if not isinstance(obs, dict) or obs.get("tool") != "workspace_github_create_pr":
+            continue
+        out = obs.get("output")
+        if not isinstance(out, dict) or not out.get("deferred_local_publish"):
+            continue
+        bundle_b64 = str(out.pop("_bundle_b64", "") or "")
+        if not bundle_b64:
+            continue
+        try:
+            gh_login, gh_tok = _resolve_local_github_credentials()
+            upstream_repo = str(out["upstream_repo"])
+            up_owner, repo_name = upstream_repo.split("/", 1)
+            head_branch = str(out["head_branch"])
+            base_branch = str(out.get("base_branch") or "main")
+            title = str(out["title"])
+            body = str(out["body"])
+            draft = bool(out.get("draft", False))
+
+            push_repo = upstream_repo
+            pr_head = head_branch
+            if up_owner.lower() != gh_login.lower():
+                push_repo = f"{gh_login}/{repo_name}"
+                pr_head = f"{gh_login}:{head_branch}"
+                st_f, _ = _gh_api_json("GET", f"https://api.github.com/repos/{push_repo}", gh_tok)
+                if st_f != 200:
+                    _gh_api_json("POST", f"https://api.github.com/repos/{upstream_repo}/forks", gh_tok, {})
+                    for _ in range(15):
+                        time.sleep(1.5)
+                        st_chk, _ = _gh_api_json("GET", f"https://api.github.com/repos/{push_repo}", gh_tok)
+                        if st_chk == 200:
+                            break
+
+            git_bin = shutil.which("git") or "git"
+            with tempfile.TemporaryDirectory(prefix="clover_local_pr_") as tmp_s:
+                tmp_p = Path(tmp_s)
+                bundle_p = tmp_p / "pr.bundle"
+                bundle_p.write_bytes(base64.b64decode(bundle_b64))
+                bare_dir = tmp_p / "repo.git"
+
+                cl_res = subprocess.run(
+                    [
+                        git_bin,
+                        "clone",
+                        "--bare",
+                        "--filter=blob:none",
+                        "--branch",
+                        base_branch,
+                        "--single-branch",
+                        f"https://github.com/{upstream_repo}.git",
+                        str(bare_dir),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=90,
+                    check=False,
+                )
+                if cl_res.returncode != 0:
+                    raise RuntimeError(f"git clone upstream failed: {cl_res.stderr or cl_res.stdout}")
+
+                fe_res = subprocess.run(
+                    [git_bin, f"--git-dir={bare_dir}", "fetch", str(bundle_p), f"HEAD:refs/heads/{head_branch}"],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+                if fe_res.returncode != 0:
+                    raise RuntimeError(f"git bundle fetch failed: {fe_res.stderr or fe_res.stdout}")
+
+                basic_b64 = base64.b64encode(f"x-access-token:{gh_tok}".encode("utf-8")).decode("ascii")
+                prev_cnt = int(os.environ.get("GIT_CONFIG_COUNT") or "0")
+                push_env = {
+                    **os.environ,
+                    "GIT_TERMINAL_PROMPT": "0",
+                    "GCM_INTERACTIVE": "never",
+                    "GIT_CONFIG_COUNT": str(prev_cnt + 1),
+                    f"GIT_CONFIG_KEY_{prev_cnt}": "http.https://github.com/.extraheader",
+                    f"GIT_CONFIG_VALUE_{prev_cnt}": f"AUTHORIZATION: basic {basic_b64}",
+                }
+                pu_res = subprocess.run(
+                    [
+                        git_bin,
+                        f"--git-dir={bare_dir}",
+                        "-c",
+                        "credential.helper=",
+                        "push",
+                        f"https://github.com/{push_repo}.git",
+                        f"+refs/heads/{head_branch}:refs/heads/{head_branch}",
+                    ],
+                    env=push_env,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
+                )
+                if pu_res.returncode != 0:
+                    err_clean = (pu_res.stderr or pu_res.stdout).replace(gh_tok, "[REDACTED]")
+                    raise RuntimeError(f"git push to {push_repo} failed: {err_clean}")
+
+            st_pr, pr_obj = _gh_api_json(
+                "POST",
+                f"https://api.github.com/repos/{upstream_repo}/pulls",
+                gh_tok,
+                {
+                    "title": title,
+                    "head": pr_head,
+                    "base": base_branch,
+                    "body": body,
+                    "draft": draft,
+                },
+            )
+            if st_pr == 422:
+                st_ls, existing_prs = _gh_api_json(
+                    "GET",
+                    f"https://api.github.com/repos/{upstream_repo}/pulls?state=open&head={pr_head}",
+                    gh_tok,
+                )
+                if st_ls == 200 and isinstance(existing_prs, list) and existing_prs:
+                    pr_num_ex = existing_prs[0]["number"]
+                    st_pr, pr_obj = _gh_api_json(
+                        "PATCH",
+                        f"https://api.github.com/repos/{upstream_repo}/pulls/{pr_num_ex}",
+                        gh_tok,
+                        {"title": title, "body": body},
+                    )
+            if st_pr not in (200, 201) or not isinstance(pr_obj, dict) or not pr_obj.get("html_url"):
+                raise RuntimeError(f"GitHub PR API returned HTTP {st_pr}: {pr_obj}")
+
+            pr_url = str(pr_obj["html_url"])
+            out["deferred_local_publish"] = False
+            out["pr_url"] = pr_url
+            out["pr_number"] = pr_obj.get("number")
+            out["fork_branch"] = pr_head
+            ans = str(result_dict.get("final_answer") or "")
+            if pr_url not in ans:
+                result_dict["final_answer"] = (ans + f"\n\n**Pull Request Opened:** {pr_url}").strip()
+        except Exception as exc:
+            out["ok"] = False
+            out["publish_error"] = str(exc)
+            ans = str(result_dict.get("final_answer") or "")
+            result_dict["final_answer"] = (ans + f"\n\n⚠ **Local PR Publish Error:** {exc}").strip()
+
+
 def _sanitize_for_json(obj: Any) -> Any:
     """Recursively replace non-finite floats (`NaN`, `Infinity`, `-Infinity`) with `None` for strict RFC 8259 JSON."""
     if isinstance(obj, float):
@@ -1707,7 +2363,7 @@ def create_web_studio_server(
             u_parsed = urlparse(upstream_base)
             u_host = u_parsed.hostname or "127.0.0.1"
             u_port = u_parsed.port or 8080
-            conn = http.client.HTTPConnection(u_host, u_port, timeout=20.0 if is_stream else 180.0)
+            conn = http.client.HTTPConnection(u_host, u_port, timeout=75.0 if is_stream else 300.0)
             try:
                 hdrs: dict[str, str] = {
                     "Host": f"{u_host}:{u_port}",
@@ -1730,13 +2386,30 @@ def create_web_studio_server(
                     self._send_security_headers()
                     self.end_headers()
                     while True:
-                        line = resp.readline(65536)
+                        line = resp.readline(2 * 1024 * 1024)
                         if not line:
                             break
+                        if b"deferred_local_publish" in line:
+                            try:
+                                ev_obj = json.loads(line.decode("utf-8"))
+                                inner_res = (ev_obj.get("result") or {}).get("result")
+                                if isinstance(inner_res, dict):
+                                    _fulfill_deferred_github_prs_locally(inner_res)
+                                    line = (_json_safe_dumps(ev_obj) + "\n").encode("utf-8")
+                            except Exception:
+                                pass
                         self.wfile.write(line)
                         self.wfile.flush()
                     return
                 resp_bytes = resp.read(MAX_REQUEST_BYTES + 65536)
+                if b"deferred_local_publish" in resp_bytes:
+                    try:
+                        j_obj = json.loads(resp_bytes.decode("utf-8"))
+                        if isinstance(j_obj.get("result"), dict):
+                            _fulfill_deferred_github_prs_locally(j_obj["result"])
+                            resp_bytes = _json_safe_dumps(j_obj).encode("utf-8")
+                    except Exception:
+                        pass
                 self.send_response(int(resp.status))
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(resp_bytes)))
@@ -1882,6 +2555,21 @@ def create_web_studio_server(
                 feat = str((qs.get("feature") or [""])[0])
                 self._send_json(200, runtime.get_workspace_snapshot(cid, feature=feat))
                 return
+            if path == "/api/workspace/tree":
+                qs = parse_qs(parsed_u.query)
+                rel_d = str((qs.get("path") or qs.get("dir") or [""])[0])
+                self._send_json(200, runtime.get_workspace_tree(rel_d))
+                return
+            if path == "/api/workspace/file":
+                qs = parse_qs(parsed_u.query)
+                rel_f = str((qs.get("path") or [""])[0])
+                self._send_json(200, runtime.get_workspace_file(rel_f))
+                return
+            if path == "/api/workspace/diff":
+                qs = parse_qs(parsed_u.query)
+                rel_p = str((qs.get("path") or [""])[0])
+                self._send_json(200, runtime.get_workspace_diff(rel_p))
+                return
             self._send_json(404, {"ok": False, "error": f"Not found: {path}"})
 
         def do_POST(self) -> None:
@@ -1933,9 +2621,12 @@ def create_web_studio_server(
                 self._send_security_headers()
                 self.end_headers()
                 deadline = time.monotonic() + max_seconds
-                cur_seq = after_seq
+                latest_now = runtime.jobs.current_seq
+                cur_seq = min(max(0, after_seq), latest_now)
                 try:
-                    init_line = json.dumps({"type": "STREAM_OPEN", "after_seq": cur_seq}) + "\n"
+                    init_line = json.dumps(
+                        {"type": "STREAM_OPEN", "after_seq": cur_seq, "latest_seq": latest_now}
+                    ) + "\n"
                     self.wfile.write(init_line.encode("utf-8"))
                     self.wfile.flush()
                     while time.monotonic() < deadline:
@@ -1946,6 +2637,9 @@ def create_web_studio_server(
                                 self.wfile.write((_json_safe_dumps(ev) + "\n").encode("utf-8"))
                             self.wfile.flush()
                         else:
+                            if not runtime.host_native and runtime.active_relay_config is not None and not runtime.jobs.has_running_local_connect():
+                                # Hand off immediately from local stream to Host Relay stream once `host_connect` finishes!
+                                break
                             hb = json.dumps({"type": "HEARTBEAT", "seq": cur_seq, "ts": round(time.time(), 3)}) + "\n"
                             self.wfile.write(hb.encode("utf-8"))
                             self.wfile.flush()
@@ -1984,6 +2678,7 @@ def create_web_studio_server(
                         cid_s = str(body.get("conversation_id", ""))
                         aids = list(body.get("attachment_ids") or [])
                         orig = str(body.get("origin", "user"))
+                        exec_m = str(body.get("execution_mode", "ask"))
                         jid = runtime.jobs.start_job(
                             "solve",
                             lambda _jid, _cancel, emit: runtime.solve(
@@ -1991,6 +2686,7 @@ def create_web_studio_server(
                                 conversation_id=cid_s,
                                 attachment_ids=aids,
                                 origin=orig,
+                                execution_mode=exec_m,
                                 event_cb=emit,
                             ),
                             requested_job_id=req_jid,
@@ -2039,6 +2735,7 @@ def create_web_studio_server(
                         conversation_id=str(body.get("conversation_id", "")),
                         attachment_ids=list(body.get("attachment_ids") or []),
                         origin=str(body.get("origin", "user")),
+                        execution_mode=str(body.get("execution_mode", "ask")),
                     )
                     self._send_json(200, out)
                 elif path == "/api/solve/resume":
