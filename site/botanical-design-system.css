@@ -827,6 +827,19 @@ main section.band > .wrap > p.verse__line {
   font-weight: 650;
 }
 
+.site-nav > a.nav-cta {
+  background: var(--accent);
+  color: #fffefb;
+  font-weight: 650;
+  margin-right: 0.2rem;
+  box-shadow: 0 2px 8px rgba(27, 94, 70, 0.18);
+}
+
+.site-nav > a.nav-cta:hover {
+  background: var(--accent-hover);
+  color: #fffefb;
+}
+
 /* Header Submenus (Studio, Security, About) */
 .nav-item {
   position: relative;
