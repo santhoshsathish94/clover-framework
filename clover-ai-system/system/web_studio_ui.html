@@ -375,15 +375,16 @@
     .chat-sash { display: none !important; }
   }
 
-  /* Slide-out Left Conversation Drawer */
+  /* Slide-out Right Conversation Drawer (anchored over the Right Chat pane!) */
   .conv-backdrop {
-    position: fixed; inset: 54px 0 0 0; background: rgba(15, 23, 42, 0.28); z-index: 35;
+    position: fixed; inset: 54px 0 0 0; background: rgba(15, 23, 42, 0.24); z-index: 35;
   }
   .conv-drawer {
-    position: fixed; top: 54px; bottom: 0; left: 0; width: 280px;
-    background: var(--surface); border-right: 1px solid var(--line);
+    position: fixed; top: 54px; bottom: 0; right: 0; width: 290px;
+    background: var(--surface); border-left: 1px solid var(--line);
     z-index: 40; display: flex; flex-direction: column; padding: 14px; gap: 10px;
-    transform: translateX(-100%); transition: transform 0.2s ease;
+    transform: translateX(100%); transition: transform 0.2s ease;
+    box-shadow: -10px 0 28px rgba(18, 32, 24, 0.08);
   }
   .conv-drawer.is-open { transform: translateX(0); }
   .conv-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
@@ -722,8 +723,9 @@
 
 <header class="topbar">
   <div class="top-left">
-    <button id="btn-drawer" class="icon-btn" type="button" aria-label="Conversations" title="Conversations">
+    <button id="btn-toggle-workbench" class="sym-btn" type="button" aria-label="Workspace and visuals" title="Toggle Workspace & Visuals" style="width:auto;padding:0 6px;gap:5px;">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      <span id="stage-count-badge" class="badge-count hidden">0</span>
     </button>
     <div class="brand">
       <svg width="26" height="26" viewBox="0 0 100 100" aria-hidden="true">
@@ -736,19 +738,15 @@
       </svg>
       <span><span class="brand-title">Clover</span></span>
     </div>
-    <span id="active-conv-title" class="conv-title-pill">New Conversation</span>
   </div>
 
   <div class="top-right">
     <button id="btn-stop-audio" class="sym-btn is-recording hidden" type="button" title="Stop speech" aria-label="Stop speech">
       <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
     </button>
-    <button id="btn-open-workspace" class="sym-btn" type="button" title="Workspace & Feature Todos" aria-label="Workspace and todos">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-    </button>
-    <button id="btn-toggle-stage" class="sym-btn hidden" type="button" title="Open / Close Side Panel" aria-label="Toggle side panel" style="width:auto;padding:0 8px;gap:5px;">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="14" y1="3" x2="14" y2="21"/></svg>
-      <span id="stage-count-badge" class="badge-count">0</span>
+    <span id="active-conv-title" class="conv-title-pill" style="cursor:pointer;" title="Switch or start a conversation">New Conversation</span>
+    <button id="btn-drawer" class="sym-btn" type="button" aria-label="Conversations" title="Conversations">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
     </button>
     <button id="btn-host-modal" class="host-pill-btn" type="button" title="Configure Compute Host & View Telemetry">
       <span class="host-dot"></span>
@@ -785,9 +783,6 @@
     </button>
     <button id="act-context" class="act-btn" type="button" title="Feature Context, Todos & GPU Specialists" aria-label="Feature Context and Todos">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-    </button>
-    <button id="act-history" class="act-btn" type="button" title="Conversations" aria-label="Conversation History" style="margin-top:auto;">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
     </button>
   </nav>
 
@@ -1742,13 +1737,11 @@
 
   function updateStageToggleBadge() {
     const total = openUISurfaces.length + mediaMap.size;
-    const btn = el('btn-toggle-stage');
     const badge = el('stage-count-badge');
     if (badge) {
       badge.textContent = String(total);
       badge.classList.toggle('hidden', total === 0);
     }
-    btn.classList.toggle('hidden', total === 0 && el('stage-pane').classList.contains('hidden'));
   }
 
   // --- Safe Map-Backed OpenUI Declarative Renderer (Zero innerHTML) ---
@@ -3737,7 +3730,9 @@
   }
 
   // --- Wire DOM Events ---
-  el('btn-drawer').onclick = () => toggleDrawer(!el('conv-drawer').classList.contains('is-open'));
+  const toggleConvDrawer = () => toggleDrawer(!el('conv-drawer').classList.contains('is-open'));
+  el('btn-drawer').onclick = toggleConvDrawer;
+  el('active-conv-title').onclick = toggleConvDrawer;
   el('conv-backdrop').onclick = () => toggleDrawer(false);
   el('btn-new-conv').onclick = async () => {
     const out = await apiPost('/api/conversations/new', { title: 'New Conversation' });
@@ -3755,12 +3750,22 @@
   el('btn-host-modal').onclick = () => el('host-modal').classList.remove('hidden');
   el('btn-close-modal').onclick = () => el('host-modal').classList.add('hidden');
   el('btn-local-0b').onclick = () => el('host-modal').classList.add('hidden');
-  el('btn-open-workspace').onclick = () => {
+
+  // Top-left 3-lines icon toggles Left Workspace & Visuals (Explorer + Workbench) cleanly!
+  el('btn-toggle-workbench').onclick = () => {
     const exp = el('explorer-pane');
-    exp.classList.remove('hidden');
-    loadExplorerTree();
-    stageUserCollapsed = false;
-    selectStageTab('workspace');
+    const stg = el('stage-pane');
+    const anyOpen = !exp.classList.contains('hidden') || !stg.classList.contains('hidden');
+    if (anyOpen) {
+      exp.classList.add('hidden');
+      closeStagePane();
+    } else {
+      exp.classList.remove('hidden');
+      loadExplorerTree();
+      stageUserCollapsed = false;
+      stg.classList.remove('hidden');
+      syncWorkbenchLayout();
+    }
   };
 
   // Activity Bar & Explorer & Resizable Right-Chat Sash
@@ -3778,7 +3783,6 @@
   el('act-diff').onclick = () => openDiffInWorkbench('');
   el('act-visuals').onclick = () => { stageUserCollapsed = false; selectStageTab('openui'); };
   el('act-context').onclick = () => { stageUserCollapsed = false; selectStageTab('workspace'); };
-  el('act-history').onclick = () => toggleDrawer(!el('conv-drawer').classList.contains('is-open'));
 
   el('btn-exec-mode').onclick = () => {
     currentExecMode = currentExecMode === 'auto' ? 'ask' : 'auto';
@@ -3811,16 +3815,6 @@
     sash.addEventListener('pointercancel', endDrag);
   })();
 
-  el('btn-toggle-stage').onclick = () => {
-    const hidden = el('stage-pane').classList.contains('hidden');
-    if (hidden) {
-      stageUserCollapsed = false;
-      el('stage-pane').classList.remove('hidden');
-      syncWorkbenchLayout();
-    } else {
-      closeStagePane();
-    }
-  };
   el('btn-close-stage').onclick = closeStagePane;
   el('tab-code').onclick = () => selectStageTab('code');
   el('tab-diff').onclick = () => openDiffInWorkbench('');
