@@ -58,6 +58,14 @@ from .live_converters import (
     load_live_rapidocr_vision_converter,
     load_live_sherpa_ear_converter,
 )
+from .openui_engine import (
+    COMPONENT_SCHEMAS,
+    OpenUISurface,
+    auto_emit_openui_surfaces_0b,
+    build_spoken_summary_0b,
+    extract_and_validate_model_openui_0b,
+    parse_openui_lang_0b,
+)
 from .sense_hear_speak import (
     BargeInTurnController,
     EarConverterAdapter,

@@ -19,18 +19,24 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass, field
 import json
+import math
 import os
 from pathlib import Path
 import re
 import secrets
 import threading
 import time
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Sequence
 import urllib.request
 
 from .act_components import build_act_tool_specs
 from .canary_ratchet import SystemMetricsLedger, TaskRunMetric
 from .defeasible_rules import DefeasibleRuleBook, evaluate_boundary_gate
+from .openui_engine import (
+    auto_emit_openui_surfaces_0b,
+    build_spoken_summary_0b,
+    extract_and_validate_model_openui_0b,
+)
 from .sense_hear_speak import build_hear_speak_tool_specs
 from .sense_see import build_see_tool_specs
 from .symbol_tape import ExactSymbolTape, verify_verbatim_quotes_and_numbers
@@ -160,6 +166,8 @@ class BrainStepRequest:
     exposed_tools: tuple[dict[str, Any], ...]
     tool_observations: tuple[dict[str, Any], ...]
     prior_verification_errors: tuple[str, ...]
+    conversation_history: tuple[dict[str, str], ...] = ()
+    multimodal_images: tuple[dict[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -181,6 +189,8 @@ def make_http_hg_brain_callable(
     model_id: str = "qwen3.8-27b-hg4",
     api_key: str | None = None,
     timeout_sec: float = 60.0,
+    supports_vision: bool = False,
+    enable_openui_hint: bool = False,
 ) -> Callable[[BrainStepRequest], BrainStepResponse]:
     """Build an OpenAI-compatible HTTP client hook for a live `hg_cuda_accel` / `gateway.py` server."""
 
@@ -189,8 +199,17 @@ def make_http_hg_brain_callable(
         sys_prompt = (
             "You are the Clover Coordinator Brain. Use exposed 0B deterministic tools instead of "
             "mental math or guessing. Preserve all ⟦lit:...⟧ and ⟦box:...⟧ handles verbatim. "
+            "Use prior conversation turns and attached document/image context accurately. "
             "When calling a tool without native tool_calls, emit <tool_call>{\"name\": \"...\", \"arguments\": {...}}</tool_call>."
         )
+        if enable_openui_hint:
+            sys_prompt += (
+                "\nWhen presenting structured comparisons, KPIs, or tables, you may include a ```openui block "
+                "using: Card(title, subtitle, [children]), Grid(columns, [children]), "
+                "StatCard(label, value, delta, tone), DataTable(title, columns, rows), "
+                "BarChart(title, labels, [Series(name, values)]), LineChart(title, labels, [Series(name, values)]), "
+                "Callout(title, text, tone), ActionRow([@ToAssistant(label, prompt)]) — with `root = Card(...)`."
+            )
         if tool_list_hint:
             sys_prompt += f"\nExposed Tools: {tool_list_hint}"
         if req.active_rule_conclusion:
@@ -198,10 +217,24 @@ def make_http_hg_brain_callable(
         if req.prior_verification_errors:
             sys_prompt += "\nFix prior verification failure(s): " + "; ".join(req.prior_verification_errors)
 
-        messages: list[dict[str, Any]] = [
-            {"role": "system", "content": sys_prompt},
-            {"role": "user", "content": req.encoded_goal},
-        ]
+        messages: list[dict[str, Any]] = [{"role": "system", "content": sys_prompt}]
+        for turn in req.conversation_history:
+            role = turn.get("role", "user")
+            if role in ("user", "assistant") and turn.get("content"):
+                messages.append({"role": role, "content": str(turn["content"])})
+
+        if supports_vision and req.multimodal_images:
+            user_blocks: list[dict[str, Any]] = [{"type": "text", "text": req.encoded_goal}]
+            for im in req.multimodal_images[:4]:
+                mime = im.get("mime", "image/png")
+                b64 = im.get("data_base64", "")
+                if b64:
+                    user_blocks.append(
+                        {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}
+                    )
+            messages.append({"role": "user", "content": user_blocks})
+        else:
+            messages.append({"role": "user", "content": req.encoded_goal})
         for idx, obs in enumerate(req.tool_observations):
             call_id = f"call_{idx}"
             messages.append(
@@ -335,17 +368,25 @@ class _ActiveTapeProxy:
         return getattr(active, name)
 
 
-def _collect_raw_text_leaves(obj: Any, out: list[str]) -> None:
+def _collect_raw_text_leaves(
+    obj: Any, out: list[str], *, include_float_roundings: bool = False
+) -> None:
     if isinstance(obj, str):
         out.append(obj)
-    elif isinstance(obj, (int, float)) and not isinstance(obj, bool):
+    elif isinstance(obj, float) and not isinstance(obj, bool):
+        if math.isfinite(obj):
+            out.append(str(obj))
+            if include_float_roundings:
+                for places in (1, 2, 3, 4):
+                    out.append(f"{obj:.{places}f}")
+    elif isinstance(obj, int) and not isinstance(obj, bool):
         out.append(str(obj))
     elif isinstance(obj, dict):
         for v in obj.values():
-            _collect_raw_text_leaves(v, out)
+            _collect_raw_text_leaves(v, out, include_float_roundings=include_float_roundings)
     elif isinstance(obj, (list, tuple)):
         for item in obj:
-            _collect_raw_text_leaves(item, out)
+            _collect_raw_text_leaves(item, out, include_float_roundings=include_float_roundings)
 
 
 def _safe_task_filename(task_id: str) -> str:
@@ -437,6 +478,7 @@ class CloverCoordinatorBrain:
         *,
         approved: bool,
         steered_goal: str = "",
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         """Consume a one-time `pause_id` checkpoint after human Approve / Steer / Reject."""
         steered_clean = steered_goal.strip()
@@ -457,6 +499,10 @@ class CloverCoordinatorBrain:
                 scope=ckpt["scope"],
                 human_approved=False,
                 oracle_fn=ckpt["oracle_fn"],
+                conversation_history=ckpt.get("conversation_history", ()),
+                grounding_sources=ckpt.get("grounding_sources", ()),
+                multimodal_images=ckpt.get("multimodal_images", ()),
+                event_cb=event_cb,
             )
 
         if not approved:
@@ -467,6 +513,8 @@ class CloverCoordinatorBrain:
                 "cycles": 0,
                 "components_used": ["boundary_gate_0b"],
                 "tape_entries": [],
+                "openui_surfaces": [],
+                "spoken_summary": "Action cancelled.",
             }
 
         if ckpt["stage"] == "gate_a":
@@ -480,6 +528,10 @@ class CloverCoordinatorBrain:
                 all_tools_preapproved=False,
                 oracle_fn=ckpt["oracle_fn"],
                 resume_state=None,
+                conversation_history=ckpt.get("conversation_history", ()),
+                grounding_sources=ckpt.get("grounding_sources", ()),
+                multimodal_images=ckpt.get("multimodal_images", ()),
+                event_cb=event_cb,
             )
 
         # Choke-point resume: approve ONLY the exact paused tool call and continue from saved state!
@@ -492,6 +544,10 @@ class CloverCoordinatorBrain:
             all_tools_preapproved=False,
             oracle_fn=ckpt["oracle_fn"],
             resume_state=ckpt,
+            conversation_history=ckpt.get("conversation_history", ()),
+            grounding_sources=ckpt.get("grounding_sources", ()),
+            multimodal_images=ckpt.get("multimodal_images", ()),
+            event_cb=event_cb,
         )
 
     def run_task(
@@ -503,6 +559,10 @@ class CloverCoordinatorBrain:
         scope: str = "*",
         human_approved: bool = False,
         oracle_fn: Callable[[str, list[dict[str, Any]]], tuple[bool, str]] | None = None,
+        conversation_history: Sequence[dict[str, str]] = (),
+        grounding_sources: Sequence[str] = (),
+        multimodal_images: Sequence[dict[str, str]] = (),
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         return self._execute_task_loop(
             task_id=task_id,
@@ -513,6 +573,10 @@ class CloverCoordinatorBrain:
             all_tools_preapproved=human_approved,
             oracle_fn=oracle_fn,
             resume_state=None,
+            conversation_history=tuple(conversation_history),
+            grounding_sources=tuple(grounding_sources),
+            multimodal_images=tuple(multimodal_images),
+            event_cb=event_cb,
         )
 
     def _execute_task_loop(
@@ -526,14 +590,32 @@ class CloverCoordinatorBrain:
         all_tools_preapproved: bool,
         oracle_fn: Callable[[str, list[dict[str, Any]]], tuple[bool, str]] | None,
         resume_state: dict[str, Any] | None,
+        conversation_history: tuple[dict[str, str], ...] = (),
+        grounding_sources: tuple[str, ...] = (),
+        multimodal_images: tuple[dict[str, str], ...] = (),
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
+
+        def _emit(ev_type: str, **fields: Any) -> None:
+            if event_cb is not None:
+                try:
+                    event_cb({"type": ev_type, "task_id": task_id, **fields})
+                except Exception:
+                    pass
+
+        all_grounding_sources: list[str] = [
+            goal,
+            *grounding_sources,
+            *(str(m.get("content", "")) for m in conversation_history if m.get("content")),
+        ]
 
         if resume_state is None:
             task_tape = ExactSymbolTape(scoped_nonce=True) if self.scoped_tape_per_task else self.tape
             components_used: set[str] = {"boundary_gate_0b"}
             models_used: set[str] = set()
 
+            _emit("GATE_CHECK", gate="Gate A (Boundary Safety)", message="Checking execution safety boundary...")
             boundary = evaluate_boundary_gate(goal, human_approved=gate_a_approved)
             if not boundary["allowed"]:
                 pause_id = self._save_pause_checkpoint(
@@ -544,8 +626,12 @@ class CloverCoordinatorBrain:
                         "domain_facts": facts_tuple,
                         "scope": scope,
                         "oracle_fn": oracle_fn,
+                        "conversation_history": conversation_history,
+                        "grounding_sources": grounding_sources,
+                        "multimodal_images": multimodal_images,
                     }
                 )
+                _emit("APPROVAL_REQUIRED", pause_id=pause_id, boundary=boundary)
                 wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                 self.metrics.record(
                     TaskRunMetric(
@@ -576,10 +662,30 @@ class CloverCoordinatorBrain:
             active_conclusion = rule_res.get("conclusion")
 
             components_used.update({"symbol_tape_0b", "topk_router_0b"})
+            encoded_history = tuple(
+                {
+                    "role": str(m.get("role", "user")),
+                    "content": task_tape.encode_text(str(m.get("content", ""))),
+                }
+                for m in conversation_history
+                if m.get("content")
+            )
+            for gs in grounding_sources:
+                if gs:
+                    task_tape.encode_text(gs)
             encoded_goal = task_tape.encode_text(goal)
-            initial_specs = self.router.select_top_k(encoded_goal, k=self.top_k_tools, tape=task_tape)
+            routing_query = encoded_goal
+            if encoded_history:
+                routing_query = f"{encoded_history[-1]['content']}\n{encoded_goal}"
+            initial_specs = self.router.select_top_k(routing_query, k=self.top_k_tools, tape=task_tape)
             exposed_map: dict[str, ToolSpec] = {s.name: s for s in initial_specs}
             pruning_stats = self.router.prompt_token_savings(list(exposed_map.values()))
+            _emit(
+                "ROUTER_TOPK",
+                selected_tools=list(exposed_map.keys()),
+                reduction_ratio=pruning_stats.get("reduction_ratio", 0.0),
+                message=f"Selected {len(exposed_map)} tools ({pruning_stats.get('reduction_ratio', 0.0):.0%} schema pruning)",
+            )
 
             observations: list[dict[str, Any]] = []
             tool_output_texts: list[str] = []
@@ -598,6 +704,7 @@ class CloverCoordinatorBrain:
             models_used = set(resume_state["models_used"])
             active_conclusion = resume_state["active_conclusion"]
             encoded_goal = resume_state["encoded_goal"]
+            encoded_history = tuple(resume_state.get("encoded_history", ()))
             exposed_map = dict(resume_state["exposed_map"])
             pruning_stats = resume_state["pruning_stats"]
             observations = list(resume_state["observations"])
@@ -616,11 +723,14 @@ class CloverCoordinatorBrain:
         self._tape_proxy.set_thread_tape(task_tape)
         verified = False
         final_expanded = ""
+        verified_openui_surfaces: list[dict[str, Any]] = []
+        spoken_summary = ""
         cycles_run = start_cycle
 
         try:
             for cycle in range(start_cycle, self.max_cycles + 1):
                 cycles_run = cycle
+                _emit("CYCLE_START", cycle=cycle, max_cycles=self.max_cycles, message=f"Coordinator cycle {cycle}/{self.max_cycles}...")
                 resuming_this_cycle = pending_resume_batch is not None
                 if resuming_this_cycle:
                     tool_calls_to_run = pending_resume_batch or ()
@@ -655,12 +765,21 @@ class CloverCoordinatorBrain:
                         exposed_tools=exposed_schemas,
                         tool_observations=tuple(observations),
                         prior_verification_errors=tuple(prior_errors),
+                        conversation_history=encoded_history,
+                        multimodal_images=multimodal_images,
                     )
                     resp = self.brain_fn(step_req)
                     models_used.add(resp.model_id)
                     if resp.decode_tok_s > 0:
                         tok_rates.append(resp.decode_tok_s)
                     max_instances = max(max_instances, resp.parallel_instances)
+                    _emit(
+                        "BRAIN_STEP_DONE",
+                        cycle=cycle,
+                        model_id=resp.model_id,
+                        decode_tok_s=resp.decode_tok_s,
+                        tool_call_count=len(resp.tool_calls),
+                    )
                     tool_calls_to_run = resp.tool_calls
                     resp_final_answer = resp.final_answer
                     resp_parse_errors = resp.parse_errors
@@ -691,6 +810,7 @@ class CloverCoordinatorBrain:
 
                     # Approve ONLY the single paused call (`tc_idx == 0` when `resuming_this_cycle`)
                     approve_this_call = all_tools_preapproved or (resuming_this_cycle and tc_idx == 0)
+                    _emit("TOOL_CALL_START", tool=tc.name, cycle=cycle, message=f"Executing {tc.name}...")
                     inv = self.router.validate_and_invoke(
                         tc.name,
                         tc.arguments,
@@ -707,11 +827,15 @@ class CloverCoordinatorBrain:
                                 "domain_facts": facts_tuple,
                                 "scope": scope,
                                 "oracle_fn": oracle_fn,
+                                "conversation_history": conversation_history,
+                                "grounding_sources": grounding_sources,
+                                "multimodal_images": multimodal_images,
                                 "task_tape": copy.deepcopy(task_tape),
                                 "components_used": set(components_used),
                                 "models_used": set(models_used),
                                 "active_conclusion": active_conclusion,
                                 "encoded_goal": encoded_goal,
+                                "encoded_history": encoded_history,
                                 "exposed_map": dict(exposed_map),
                                 "pruning_stats": pruning_stats,
                                 "observations": copy.deepcopy(observations),
@@ -726,6 +850,12 @@ class CloverCoordinatorBrain:
                                 "pending_final_answer": resp_final_answer,
                                 "pending_cycle_errors": tuple(cycle_errors),
                             }
+                        )
+                        _emit(
+                            "APPROVAL_REQUIRED",
+                            pause_id=pause_id,
+                            blocked_tool=tc.name,
+                            reason=inv.get("error", "Blocked by execution choke-point gate"),
                         )
                         wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                         self.metrics.record(
@@ -762,6 +892,7 @@ class CloverCoordinatorBrain:
                         }
 
                     if not inv["ok"]:
+                        _emit("TOOL_CALL_ERROR", tool=tc.name, error=inv["error"])
                         cycle_errors.append(f"Tool {tc.name} error ({inv.get('error_kind')}): {inv['error']}")
                         if inv.get("error_kind") == "unexposed_tool" and tc.name in self.router.registered_names:
                             for cand in self.router.select_top_k(tc.name, k=1):
@@ -772,18 +903,27 @@ class CloverCoordinatorBrain:
                         observations.append(
                             {"tool": tc.name, "arguments": tc.arguments, "output": inv["output"]}
                         )
+                        _emit("TOOL_CALL_DONE", tool=tc.name, cycle=cycle)
                         if inv.get("grounds_factual_claims", True):
                             arg_leaves: list[str] = []
-                            _collect_raw_text_leaves(inv["validated_args"], arg_leaves)
+                            _collect_raw_text_leaves(tc.arguments, arg_leaves)
+                            schema_defaults: list[str] = []
+                            if tc.name in exposed_map:
+                                props_s = exposed_map[tc.name].input_schema.get("properties", {})
+                                for pv in props_s.values():
+                                    if isinstance(pv, dict) and "default" in pv:
+                                        schema_defaults.append(str(pv["default"]))
                             arg_check = verify_verbatim_quotes_and_numbers(
-                                sources=[goal],
+                                sources=[*all_grounding_sources, *schema_defaults],
                                 tool_outputs=tool_output_texts,
-                                candidate_reply=" ".join(arg_leaves),
+                                candidate_reply=";\n".join(arg_leaves),
                                 tape=task_tape,
                             )
                             if arg_check["verified"]:
                                 raw_leaves: list[str] = []
-                                _collect_raw_text_leaves(inv["output"], raw_leaves)
+                                _collect_raw_text_leaves(
+                                    inv["output"], raw_leaves, include_float_roundings=True
+                                )
                                 tool_output_texts.extend(raw_leaves)
                                 tool_output_texts.append(
                                     json.dumps(inv["output"], ensure_ascii=False, default=str)
@@ -799,15 +939,28 @@ class CloverCoordinatorBrain:
                     continue
 
                 try:
-                    candidate = task_tape.resolve_text(resp_final_answer, strict=True)
+                    candidate_raw = task_tape.resolve_text(resp_final_answer, strict=True)
                 except KeyError as exc:
                     prior_errors = [str(exc)]
                     had_verification_error = True
                     continue
 
+                clean_prose, model_surfaces, openui_gate_errs = extract_and_validate_model_openui_0b(
+                    candidate_raw,
+                    sources=all_grounding_sources,
+                    tool_outputs=tool_output_texts,
+                    tape=task_tape,
+                )
+                if openui_gate_errs:
+                    prior_errors = openui_gate_errs
+                    had_verification_error = True
+                    continue
+
+                candidate = clean_prose if clean_prose else candidate_raw
+
                 components_used.add("verbatim_quote_gate_0b")
                 quote_gate = verify_verbatim_quotes_and_numbers(
-                    sources=[goal],
+                    sources=all_grounding_sources,
                     tool_outputs=tool_output_texts,
                     candidate_reply=candidate,
                     tape=task_tape,
@@ -826,8 +979,28 @@ class CloverCoordinatorBrain:
                         had_verification_error = True
                         continue
 
+                tool_event_records = [
+                    {"tool": o["tool"], "arguments": o.get("arguments", {}), "result": o["output"]}
+                    for o in observations
+                ]
+                auto_surfaces = auto_emit_openui_surfaces_0b(tool_event_records)
+                combined_surfaces = [*auto_surfaces, *model_surfaces]
+                if combined_surfaces:
+                    components_used.add("openui_engine_0b")
+                verified_openui_surfaces = [s.to_dict() for s in combined_surfaces]
+                for s_dict in verified_openui_surfaces:
+                    _emit("OPENUI_SURFACE", surface=s_dict)
+
                 final_expanded = candidate
+                spoken_summary = build_spoken_summary_0b(
+                    final_expanded,
+                    has_visual_surface=bool(verified_openui_surfaces),
+                    sources=all_grounding_sources,
+                    tool_outputs=tool_output_texts,
+                    tape=task_tape,
+                )
                 verified = True
+                _emit("GATE_VERIFIED", cycle=cycle, surfaces_count=len(verified_openui_surfaces))
                 break
         finally:
             self._tape_proxy.set_thread_tape(None)
@@ -881,5 +1054,9 @@ class CloverCoordinatorBrain:
                 {"handle": k, "kind": v.kind, "value": v.value}
                 for k, v in task_tape.entries.items()
             ],
+            "openui_surfaces": verified_openui_surfaces,
+            "spoken_summary": spoken_summary,
+            "decode_tok_s": mean_tok_s,
+            "wall_ms": wall_ms,
             "errors": prior_errors if not verified else [],
         }

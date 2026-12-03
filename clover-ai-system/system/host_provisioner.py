@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass, field
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import shlex
 import socket
@@ -25,7 +26,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 import urllib.request
 
 _VALID_USER_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$")
@@ -94,8 +95,50 @@ class TopologyPlan:
 
 
 def get_minimum_and_scaling_requirements_0b() -> dict[str, Any]:
-    """Return structured minimum requirements and multi-GPU scaling tiers for the Setup UI."""
+    """Return opinionated Primary Recommended, Multi-GPU Parallelism, and Minimal Local/Phone tiers."""
     return {
+        "opinionated_recommendations": {
+            "primary_recommended": {
+                "badge": "★ Recommended Primary Setup",
+                "title": "1× 24 GB GPU (RTX 4090 / RTX 3090 / L4) — or 2× 24 GB for Full-Duplex",
+                "cost_hint": "~$0.28–$0.39/hr rented via SSH, or 1 local 24 GB workstation GPU",
+                "summary": "The sweet spot for Clover AI System: runs all 5 senses at full interactive speed without paying for idle cluster GPUs.",
+                "what_you_get": [
+                    "Qwen3.6-35B-A3B-HG4 Coordinator Brain at 110–155 tok/s (35× faster than CPU)",
+                    "Qwen3.5-27B-HG4 Native Vision (13.4 GiB) + PaddleOCR-VL-1.6 (0.9B) scanned PDF/table OCR",
+                    "Parakeet-TDT-0.6B-v3 instant voice input (34× RTF) + Kokoro-82M natural speech output",
+                    "Model2Vec 5-language router (91.7% Top-1 across 150 tools) + 100% of 0B exact proofs",
+                ],
+                "duplex_upgrade_note": "Add a 2nd 24 GB GPU (2× 4090 / 48 GB) if you want zero stream contention while streaming live camera + voice during long 35B generations.",
+            },
+            "parallelism_scale_out": {
+                "badge": "⚡ Multi-GPU Parallelism & Scale-Out",
+                "title": "4× to 8×+ GPUs (4×/8× RTX 4090, A100, H100, H200, B200, MI300X)",
+                "summary": "Only needed when running parallel sub-agents, team-wide concurrent streams, or 120B–2.8T frontier escalation.",
+                "what_you_get": [
+                    "Dedicated parallel GPUs so Vision, Prover (Goedel-32B), Audio, and Brain run simultaneously with zero queueing",
+                    "32–256+ clubbed concurrent streams (1,226–10,288 tok/s aggregate throughput)",
+                    "4-GPU Nemotron-120B-HG4 (68.5 tok/s) or 8-GPU Kimi-K3.1-Pro 2.8T deep escalation",
+                ],
+                "honest_note": "Not needed for solo single-stream chat — 1× or 2× 24 GB already delivers full single-user token speed at 4×–8× lower hourly cost.",
+            },
+            "minimal_local_setup": {
+                "badge": "💻📱 Minimal Local Setup (Laptop & Phone)",
+                "title": "Laptop (16 GB RAM CPU or 8–12 GB GPU) & Phone Browser",
+                "summary": "Zero cloud cost for exact 0B tools, digital documents, and lightweight use — with clear limits vs. a 24 GB GPU host.",
+                "what_you_get": [
+                    "Instant (<15 ms) 0B Exact BigInt Math, Rational Linear Solver, CSP Scheduler, Conformal Forecaster & Python AST",
+                    "0B born-digital PDF & HTML extraction + local 0B 16×16 camera tile-diff + /direct slash tools",
+                    "Compact LFM3-Omni-2B-HG4 / Qwen3.5-9B-HG4 on 8–12 GB laptop GPUs; 0 GB phone RAM when using phone browser as client",
+                ],
+                "what_you_miss": [
+                    "No 35B / 27B high-speed reasoning (35B on CPU is ~3.5 tok/s vs 110–155 tok/s on 1× 4090; phones cannot host 35B weights offline)",
+                    "No PaddleOCR-VL-1.6 GPU table/handwriting OCR on scanned PDFs & camera photos",
+                    "No 34× RTF instant Parakeet voice transcription or Kokoro-82M neural voice synthesis without a host",
+                    "No 128K long-context KV cache or parallel sub-agent execution",
+                ],
+            },
+        },
         "minimum_floor": {
             "cpu_only": "8+ CPU cores, 16+ GB RAM, 25+ GB free disk (runs LFM3-Omni-2B-HG4 + Kokoro-82M + Moonshine + PP-OCRv4 + all 0B tools)",
             "entry_gpu": "1x 8–12 GB GPU (NVIDIA CUDA or AMD ROCm), 16+ GB RAM, 35+ GB disk (runs Qwen3-8B-HG4 / LFM3-2B-HG4 + full 5-sense converters)",
@@ -536,31 +579,48 @@ disk_free = shutil.disk_usage(probe_dir).free / (1024 ** 3)
 gw_port = 0
 gw_models = []
 gw_key_present = False
-# Detect already-running Clover HG4 gateway on localhost (8790, 8791, 8000)
+# Unified port discovery across gateway.py and clover_hg_serve.py (including :8790, :8791, :8090, :8080, :8000)
 try:
-    ps_out = subprocess.check_output(["pgrep", "-af", "gateway.py"], text=True, timeout=4)
+    import re as _re
+    ps_out = subprocess.check_output(["pgrep", "-af", "gateway.py|clover_hg_serve.py"], text=True, timeout=4)
+    cand_ports = []
+    api_keys = [""]
     for line in ps_out.splitlines():
-        pid_s = line.split()[0]
-        api_key = ""
+        parts = line.split(None, 1)
+        if not parts:
+            continue
+        pid_s = parts[0]
+        m = _re.search(r"--port\s+(\d+)", line)
+        if m:
+            p_num = int(m.group(1))
+            if p_num not in cand_ports:
+                cand_ports.append(p_num)
         try:
             env_raw = open(f"/proc/{pid_s}/environ", "rb").read().decode("utf-8", "ignore")
             for kv in env_raw.split("\0"):
                 if kv.startswith("CLOVER_GATEWAY_API_KEY="):
-                    api_key = kv.split("=", 1)[1]
-                    gw_key_present = bool(api_key)
+                    kval = kv.split("=", 1)[1]
+                    if kval and kval not in api_keys:
+                        api_keys.insert(0, kval)
+                        gw_key_present = True
         except Exception:
             pass
-        for cand_p in (8790, 8791, 8000):
-            if f"--port {cand_p}" in line or cand_p == 8790:
-                try:
-                    hdrs = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-                    req = urllib.request.Request(f"http://127.0.0.1:{cand_p}/v1/models", headers=hdrs)
-                    resp = json.loads(urllib.request.urlopen(req, timeout=3).read())
+    for fallback_p in (8790, 8791, 8090, 8000):
+        if fallback_p not in cand_ports:
+            cand_ports.append(fallback_p)
+    for cand_p in cand_ports:
+        for kcand in api_keys:
+            try:
+                hdrs = {"Authorization": f"Bearer {kcand}"} if kcand else {}
+                req = urllib.request.Request(f"http://127.0.0.1:{cand_p}/v1/models", headers=hdrs)
+                resp = json.loads(urllib.request.urlopen(req, timeout=2.5).read())
+                data_models = [m["id"] for m in resp.get("data", [])]
+                if data_models:
                     gw_port = cand_p
-                    gw_models = [m["id"] for m in resp.get("data", [])]
+                    gw_models = data_models
                     break
-                except Exception:
-                    pass
+            except Exception:
+                pass
         if gw_port:
             break
 except Exception:
@@ -589,7 +649,7 @@ def _pick_free_local_port() -> int:
 
 
 class SSHHostManager:
-    """Thread-safe manager for SSH host probing, Clover runtime provisioning, and `127.0.0.1` tunneling."""
+    """Thread-safe manager for SSH host probing, streaming Clover provisioning, and dual `127.0.0.1` tunneling."""
 
     def __init__(self, *, ssh_dir: Path | None = None) -> None:
         self._ssh_dir = ssh_dir or (Path.home() / ".ssh")
@@ -598,7 +658,10 @@ class SSHHostManager:
         self._tunnel_proc: subprocess.Popen[bytes] | None = None
         self._connected_ssh_argv: list[str] = []
         self._remote_api_key: str = ""
+        self._remote_sense_key: str = ""
+        self._generation: int = 0
         self.local_tunnel_port: int = 0
+        self.local_sense_port: int = 0
         self.target: SSHTarget | None = None
         self.hardware: DiscoveredHardware | None = None
         self.plan: TopologyPlan | None = None
@@ -606,16 +669,24 @@ class SSHHostManager:
             "phase": "unconfigured",
             "step_index": 0,
             "steps_total": 4,
+            "progress_pct": 0,
+            "substep": "",
             "message": "Paste an SSH host command to inspect hardware and deploy Clover AI System.",
             "connected": False,
             "logs": [],
         }
+
+    @property
+    def generation(self) -> int:
+        with self._lock:
+            return self._generation
 
     def close(self) -> None:
         with self._lock:
             self._stop_tunnel_locked()
 
     def _stop_tunnel_locked(self) -> None:
+        self._generation += 1
         if self._tunnel_proc is not None:
             try:
                 self._tunnel_proc.terminate()
@@ -628,13 +699,57 @@ class SSHHostManager:
             self._tunnel_proc = None
         self._connected_ssh_argv = []
         self.local_tunnel_port = 0
+        self.local_sense_port = 0
 
-    def _log(self, msg: str) -> None:
+    def check_tunnel_health(self) -> bool:
+        """Verify the SSH tunnel process is still alive; mark disconnected if pipe dropped."""
+        with self._lock:
+            if not self.status.get("connected") or self._tunnel_proc is None:
+                return False
+            if self._tunnel_proc.poll() is not None:
+                self._tunnel_proc = None
+                self.local_tunnel_port = 0
+                self.local_sense_port = 0
+                self.status["connected"] = False
+                self.status["phase"] = "disconnected"
+                self.status["message"] = "SSH tunnel disconnected — click Reconnect to restore."
+                return False
+            return True
+
+    def _log(
+        self,
+        msg: str,
+        *,
+        progress_pct: int | None = None,
+        substep: str | None = None,
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+    ) -> None:
+        stamped = f"[{time.strftime('%H:%M:%S')}] {msg}"
         with self._lock:
             logs = list(self.status.get("logs", []))
-            logs.append(f"[{time.strftime('%H:%M:%S')}] {msg}")
+            logs.append(stamped)
             self.status["logs"] = logs[-40:]
             self.status["message"] = msg
+            if progress_pct is not None:
+                self.status["progress_pct"] = max(0, min(100, int(progress_pct)))
+            if substep is not None:
+                self.status["substep"] = substep
+            step_idx = int(self.status.get("step_index", 1))
+            pct_val = int(self.status.get("progress_pct", 0))
+        if event_cb is not None:
+            try:
+                event_cb(
+                    {
+                        "type": "STEP_PROGRESS",
+                        "step_index": step_idx,
+                        "steps_total": 4,
+                        "progress_pct": pct_val,
+                        "message": msg,
+                        "log_line": stamped,
+                    }
+                )
+            except Exception:
+                pass
 
     def _build_ssh_argv_candidates(self, target: SSHTarget) -> list[list[str]]:
         """Build safe `ssh` argv candidates (only passing `-p` when explicitly specified!)."""
@@ -655,16 +770,14 @@ class SSHHostManager:
                 base.extend(["-i", target.identity_file])
             return [[*base, "--", target.destination]]
 
-        key_paths: list[str] = []
-        if target.identity_file:
-            key_paths.append(target.identity_file)
-        else:
-            for kname in list_local_ssh_keys(self._ssh_dir):
-                key_paths.append(str((self._ssh_dir / kname).resolve()))
-
         null_cfg = "NUL" if sys.platform == "win32" else "/dev/null"
+        if target.identity_file:
+            # User explicitly chose a key -> do NOT enumerate other keys against unknown host
+            return [["ssh", "-F", null_cfg, *common_opts, "-i", target.identity_file, "--", target.destination]]
+
         candidates: list[list[str]] = []
-        for kp in key_paths:
+        for kname in list_local_ssh_keys(self._ssh_dir):
+            kp = str((self._ssh_dir / kname).resolve())
             candidates.append(["ssh", "-F", null_cfg, *common_opts, "-i", kp, "--", target.destination])
         candidates.append(["ssh", *common_opts, "--", target.destination])
         return candidates
@@ -684,6 +797,8 @@ class SSHHostManager:
                     [*base_argv, remote_cmd],
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=18,
                     check=False,
                 )
@@ -751,8 +866,15 @@ class SSHHostManager:
             "plan": asdict(plan),
         }
 
-    def provision_and_connect_sync(self, raw_ssh: str, *, key_name: str = "") -> dict[str, Any]:
-        """Serialized 4-step probe -> deploy/attach -> model verify -> `127.0.0.1` SSH tunnel setup."""
+    def provision_and_connect_sync(
+        self,
+        raw_ssh: str,
+        *,
+        key_name: str = "",
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        """Serialized 4-step streaming probe -> detached bootstrap -> sense daemon -> dual `127.0.0.1` SSH tunnel."""
         with self._provision_lock:
             with self._lock:
                 self._stop_tunnel_locked()
@@ -760,132 +882,243 @@ class SSHHostManager:
                     "phase": "provisioning",
                     "step_index": 1,
                     "steps_total": 4,
+                    "progress_pct": 8,
+                    "substep": "Probing SSH hardware",
                     "message": "Step 1/4: Probing remote host hardware via SSH...",
                     "connected": False,
                     "logs": [],
                 }
 
-            self._log("Step 1/4: Probing remote CPU, RAM, NVMe, and GPU topology over SSH...")
-            target, hw, plan, base_argv = self._probe_internal(raw_ssh, key_name=key_name)
-            if not plan.meets_minimum:
-                with self._lock:
-                    self.status["phase"] = "error"
-                raise RuntimeError(f"Host does not meet minimum requirements: {plan.tier_title}")
-
-            with self._lock:
-                self.target = target
-                self.hardware = hw
-                self.plan = plan
-                self.status["step_index"] = 2
-            self._log(f"Step 2/4: Preparing Clover runtime on {hw.hostname} ({plan.tier_title})...")
-
-            remote_gw_port = hw.existing_gateway_port or 8791
-            serve_model = (
-                "qwen3.6-35b-a3b"
-                if "35b" in plan.brain_model
-                else ("nemotron-3.5-super-vl" if "120b" in plan.brain_model else "lfm3-omni-2b")
-            )
-            setup_script = _build_remote_attach_or_bootstrap_script(remote_gw_port, serve_model)
-            proc = subprocess.run(
-                [*base_argv, "tr -d '\\r' | bash -s"],
-                input=setup_script,
-                capture_output=True,
-                text=True,
-                timeout=300,
-                check=False,
-            )
-            remote_info: dict[str, Any] | None = None
-            for ln in proc.stdout.splitlines():
-                if ln.startswith("CLOVER_READY_JSON:"):
-                    remote_info = json.loads(ln[len("CLOVER_READY_JSON:") :])
-            if remote_info is None:
-                err_tail = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()[-400:]
-                with self._lock:
-                    self.status["phase"] = "error"
-                    self.status["message"] = f"Provisioning failed: {err_tail}"
-                raise RuntimeError(f"Remote provisioning failed: {err_tail}")
-
-            actual_remote_port = int(remote_info["gateway_port"])
-            remote_key = str(remote_info.get("api_key", ""))
-
-            with self._lock:
-                self.status["step_index"] = 3
-            self._log(
-                f"Step 3/4: Verified remote HG gateway on 127.0.0.1:{actual_remote_port} "
-                f"(models={remote_info.get('models', [])})..."
-            )
-
-            local_port = _pick_free_local_port()
-            dest_idx = base_argv.index("--")
-            tunnel_argv = [
-                *base_argv[:dest_idx],
-                "-N",
-                "-o",
-                "ExitOnForwardFailure=yes",
-                "-L",
-                f"127.0.0.1:{local_port}:127.0.0.1:{actual_remote_port}",
-                *base_argv[dest_idx:],
-            ]
-            with self._lock:
-                self.status["step_index"] = 4
-            self._log(
-                f"Step 4/4: Opening secure SSH tunnel 127.0.0.1:{local_port} -> remote:{actual_remote_port}..."
-            )
-
-            # Use DEVNULL on stdout/stderr so long-lived ssh -N never deadlocks on a full OS pipe!
-            tun_proc = subprocess.Popen(
-                tunnel_argv,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            tunnel_ok = False
-            hdrs = {"Authorization": f"Bearer {remote_key}"} if remote_key else {}
-            for _ in range(30):
-                if tun_proc.poll() is not None:
-                    break
-                try:
-                    req = urllib.request.Request(f"http://127.0.0.1:{local_port}/v1/models", headers=hdrs)
-                    with urllib.request.urlopen(req, timeout=2) as resp:
-                        if resp.status == 200:
-                            tunnel_ok = True
-                            break
-                except Exception:
-                    time.sleep(0.35)
-
-            if not tunnel_ok:
-                try:
-                    tun_proc.terminate()
-                except Exception:
-                    pass
-                with self._lock:
-                    self.status["phase"] = "error"
-                    self.status["message"] = "SSH tunnel failed to establish"
-                raise RuntimeError("SSH tunnel failed to establish")
-
-            with self._lock:
-                self._tunnel_proc = tun_proc
-                self._connected_ssh_argv = list(base_argv)
-                self._remote_api_key = remote_key
-                self.local_tunnel_port = local_port
-                self.status.update(
-                    {
-                        "phase": "ready",
-                        "step_index": 4,
-                        "connected": True,
-                        "local_tunnel_endpoint": f"http://127.0.0.1:{local_port}/v1/chat/completions",
-                        "active_models": remote_info.get("models", []),
-                        "selected_brain_model": remote_info.get("selected_brain", plan.brain_model),
-                        "message": f"Connected to {hw.hostname} ({plan.tier_title})",
-                    }
+            try:
+                self._log(
+                    "Step 1/4: Probing remote CPU, RAM, NVMe, and GPU topology over SSH...",
+                    progress_pct=10,
+                    substep="SSH hardware probe",
+                    event_cb=event_cb,
                 )
-            self._log(f"Clover AI System READY on {hw.hostname} via 127.0.0.1:{local_port}!")
-            return {
-                "target": asdict(target),
-                "hardware": asdict(hw),
-                "plan": asdict(plan),
-                "status": self.get_status_snapshot(),
-            }
+                target, hw, plan, base_argv = self._probe_internal(raw_ssh, key_name=key_name)
+                if cancel_event is not None and cancel_event.is_set():
+                    raise RuntimeError("Provisioning cancelled by user.")
+                if not plan.meets_minimum:
+                    raise RuntimeError(f"Host does not meet minimum requirements: {plan.tier_title}")
+
+                with self._lock:
+                    self.target = target
+                    self.hardware = hw
+                    self.plan = plan
+                    self.status["step_index"] = 2
+                self._log(
+                    f"Step 2/4: Preparing Clover runtime on {hw.hostname} ({plan.tier_title})...",
+                    progress_pct=22,
+                    substep="Checking or starting remote HG4 Brain & Sense daemon",
+                    event_cb=event_cb,
+                )
+
+                remote_gw_port = hw.existing_gateway_port or 8791
+                serve_model = (
+                    "qwen3.6-35b-a3b"
+                    if "35b" in plan.brain_model
+                    else ("nemotron-3.5-super-vl" if "120b" in plan.brain_model else "lfm3-omni-2b")
+                )
+                setup_script = _build_remote_attach_or_bootstrap_script(remote_gw_port, serve_model)
+
+                # Stream remote bootstrap stdout line-by-line so HF downloads & model load report live progress!
+                proc = subprocess.Popen(
+                    [*base_argv, "tr -d '\\r' | python3 -u -"],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    bufsize=1,
+                )
+                assert proc.stdin is not None and proc.stdout is not None
+                proc.stdin.write(setup_script)
+                proc.stdin.close()
+
+                line_q: queue.Queue[str | None] = queue.Queue()
+
+                def _stdout_reader(pipe: Any) -> None:
+                    try:
+                        for raw_line in pipe:
+                            line_q.put(raw_line)
+                    except Exception:
+                        pass
+                    finally:
+                        line_q.put(None)
+
+                threading.Thread(target=_stdout_reader, args=(proc.stdout,), daemon=True).start()
+
+                remote_info: dict[str, Any] | None = None
+                tail_lines: list[str] = []
+                last_activity = time.monotonic()
+
+                try:
+                    while True:
+                        if cancel_event is not None and cancel_event.is_set():
+                            raise RuntimeError("Provisioning cancelled by user.")
+                        if time.monotonic() - last_activity > 180.0:
+                            raise RuntimeError("Remote bootstrap stalled without progress for >180s.")
+                        try:
+                            raw_ln = line_q.get(timeout=0.5)
+                        except queue.Empty:
+                            continue
+                        if raw_ln is None:
+                            break
+                        last_activity = time.monotonic()
+                        ln = raw_ln.strip()
+                        if not ln:
+                            continue
+                        if ln.startswith("CLOVER_PROGRESS_JSON:"):
+                            try:
+                                prog = json.loads(ln[len("CLOVER_PROGRESS_JSON:") :])
+                                pct = int(prog.get("pct", 35))
+                                detail = str(prog.get("detail", "Preparing runtime..."))
+                                self._log(
+                                    f"Step 2/4: {detail}",
+                                    progress_pct=max(22, min(78, pct)),
+                                    substep=detail,
+                                    event_cb=event_cb,
+                                )
+                            except Exception:
+                                pass
+                        elif ln.startswith("CLOVER_READY_JSON:"):
+                            remote_info = json.loads(ln[len("CLOVER_READY_JSON:") :])
+                        else:
+                            tail_lines.append(ln)
+                            if len(tail_lines) > 20:
+                                tail_lines = tail_lines[-20:]
+                    proc.wait(timeout=10)
+                finally:
+                    if proc.poll() is None:
+                        try:
+                            proc.terminate()
+                            proc.wait(timeout=2)
+                        except Exception:
+                            try:
+                                proc.kill()
+                            except Exception:
+                                pass
+
+                if remote_info is None:
+                    err_tail = "\n".join(tail_lines[-6:]) or f"exit {proc.returncode}"
+                    raise RuntimeError(f"Remote provisioning failed: {err_tail[-400:]}")
+
+                actual_remote_port = int(remote_info["gateway_port"])
+                remote_key = str(remote_info.get("api_key", ""))
+                remote_sense_port = int(remote_info.get("sense_port", 0))
+                remote_sense_key = str(remote_info.get("sense_key", ""))
+
+                with self._lock:
+                    self.status["step_index"] = 3
+                self._log(
+                    f"Step 3/4: Verified HG4 Brain (:{actual_remote_port}, models={remote_info.get('models', [])})"
+                    + (f" + Warm Sense Daemon (:{remote_sense_port})" if remote_sense_port else "")
+                    + "...",
+                    progress_pct=84,
+                    substep="Models verified",
+                    event_cb=event_cb,
+                )
+
+                local_port = _pick_free_local_port()
+                local_sense = _pick_free_local_port() if remote_sense_port else 0
+                dest_idx = base_argv.index("--")
+                forward_flags = [
+                    "-N",
+                    "-o",
+                    "ExitOnForwardFailure=yes",
+                    "-o",
+                    "ServerAliveInterval=15",
+                    "-o",
+                    "ServerAliveCountMax=3",
+                    "-L",
+                    f"127.0.0.1:{local_port}:127.0.0.1:{actual_remote_port}",
+                ]
+                if remote_sense_port and local_sense:
+                    forward_flags.extend(
+                        ["-L", f"127.0.0.1:{local_sense}:127.0.0.1:{remote_sense_port}"]
+                    )
+                tunnel_argv = [*base_argv[:dest_idx], *forward_flags, *base_argv[dest_idx:]]
+
+                with self._lock:
+                    self.status["step_index"] = 4
+                self._log(
+                    f"Step 4/4: Opening encrypted SSH tunnel 127.0.0.1:{local_port} -> remote:{actual_remote_port}...",
+                    progress_pct=92,
+                    substep="Opening local SSH tunnel",
+                    event_cb=event_cb,
+                )
+
+                tun_proc = subprocess.Popen(
+                    tunnel_argv,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                tunnel_ok = False
+                hdrs = {"Authorization": f"Bearer {remote_key}"} if remote_key else {}
+                for _ in range(35):
+                    if tun_proc.poll() is not None:
+                        break
+                    try:
+                        req = urllib.request.Request(
+                            f"http://127.0.0.1:{local_port}/v1/models", headers=hdrs
+                        )
+                        with urllib.request.urlopen(req, timeout=2) as resp:
+                            if resp.status == 200:
+                                tunnel_ok = True
+                                break
+                    except Exception:
+                        time.sleep(0.35)
+
+                if not tunnel_ok:
+                    try:
+                        tun_proc.terminate()
+                    except Exception:
+                        pass
+                    raise RuntimeError("SSH tunnel failed to establish")
+
+                with self._lock:
+                    self._tunnel_proc = tun_proc
+                    self._connected_ssh_argv = list(base_argv)
+                    self._remote_api_key = remote_key
+                    self._remote_sense_key = remote_sense_key
+                    self.local_tunnel_port = local_port
+                    self.local_sense_port = local_sense
+                    self.status.update(
+                        {
+                            "phase": "ready",
+                            "step_index": 4,
+                            "progress_pct": 100,
+                            "substep": "Ready",
+                            "connected": True,
+                            "local_tunnel_endpoint": f"http://127.0.0.1:{local_port}/v1/chat/completions",
+                            "active_models": remote_info.get("models", []),
+                            "selected_brain_model": remote_info.get("selected_brain", plan.brain_model),
+                            "message": f"Connected to {hw.hostname} ({plan.tier_title})",
+                        }
+                    )
+                self._log(
+                    f"Clover AI System READY on {hw.hostname} via 127.0.0.1:{local_port}!",
+                    progress_pct=100,
+                    substep="Connected",
+                    event_cb=event_cb,
+                )
+                return {
+                    "target": asdict(target),
+                    "hardware": asdict(hw),
+                    "plan": asdict(plan),
+                    "status": self.get_status_snapshot(),
+                }
+            except Exception as exc:
+                err_msg = str(exc)
+                with self._lock:
+                    self.status["phase"] = "cancelled" if "cancelled" in err_msg.lower() else "error"
+                    self.status["connected"] = False
+                    self.status["message"] = f"Provisioning error: {err_msg}"
+                self._log(f"ERROR: {err_msg}", substep="Failed", event_cb=event_cb)
+                raise
 
     @property
     def remote_api_key(self) -> str:
@@ -893,6 +1126,7 @@ class SSHHostManager:
             return self._remote_api_key
 
     def get_status_snapshot(self) -> dict[str, Any]:
+        self.check_tunnel_health()
         with self._lock:
             snap = dict(self.status)
             if self.hardware is not None:
@@ -904,13 +1138,34 @@ class SSHHostManager:
             return snap
 
     def invoke_remote_sense(self, sense_op: str, payload: dict[str, Any]) -> dict[str, Any]:
-        """Execute `speak`, `hear`, or `see_ocr` strictly on the connected session's SSH host."""
+        """Execute `speak`, `hear`, or `see_ocr` via persistent warm sense tunnel (with SSH fallback)."""
+        self.check_tunnel_health()
         with self._lock:
             if not self.status.get("connected") or not self._connected_ssh_argv:
                 raise RuntimeError("No SSH host connected yet; complete Setup first.")
             base_argv = list(self._connected_ssh_argv)
+            sense_port = self.local_sense_port
+            sense_key = self._remote_sense_key
 
         req_json = json.dumps({"op": sense_op, "payload": payload})
+        if sense_port > 0:
+            try:
+                hdrs = {"Content-Type": "application/json"}
+                if sense_key:
+                    hdrs["X-Clover-Sense-Key"] = sense_key
+                http_req = urllib.request.Request(
+                    f"http://127.0.0.1:{sense_port}/sense",
+                    data=req_json.encode("utf-8"),
+                    headers=hdrs,
+                    method="POST",
+                )
+                with urllib.request.urlopen(http_req, timeout=90) as resp:
+                    out = json.loads(resp.read().decode("utf-8"))
+                    if out.get("ok"):
+                        return out
+            except Exception:
+                pass
+
         remote_py = _REMOTE_SENSE_WORKER_PY
         remote_sh = (
             "PYBIN=$( [ -x /mnt/nvme1/clover-system-live/venv/bin/python ] && echo /mnt/nvme1/clover-system-live/venv/bin/python "
@@ -922,6 +1177,8 @@ class SSHHostManager:
             input=req_json,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=90,
             check=False,
         )
@@ -932,6 +1189,110 @@ class SSHHostManager:
         raise RuntimeError(f"Remote {sense_op} execution failed: {err}")
 
 
+_REMOTE_SENSE_DAEMON_PY = r"""
+import base64, json, os, secrets, sys, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+for r_cand in (
+    "/mnt/nvme1/clover-system-live/repo/clover-ai-system",
+    "/workspace/clover-framework/clover-ai-system",
+    "/opt/clover-k3/clover-framework/clover-ai-system",
+):
+    if os.path.isdir(r_cand) and r_cand not in sys.path:
+        sys.path.insert(0, r_cand)
+
+MODELS_DIRS = ["/mnt/nvme1/clover-system-live/models", "/workspace/models"]
+MDIR = next((d for d in MODELS_DIRS if os.path.isdir(d)), "/tmp/clover-models")
+EXPECTED_KEY = os.environ.get("CLOVER_SENSE_KEY", "")
+GPU_LOCK = threading.Lock()
+CACHE = {}
+
+def _run_op(op, payload):
+    with GPU_LOCK:
+        if op == "speak":
+            if "voice" not in CACHE:
+                from system.live_converters import load_live_kokoro_voice_converter
+                CACHE["voice"] = load_live_kokoro_voice_converter(os.path.join(MDIR, "kokoro-82m"))
+            from system.sense_hear_speak import write_wav_pcm16_0b
+            out = CACHE["voice"].synthesize_clauses(str(payload["text"]))
+            wav_bytes = write_wav_pcm16_0b(out["audio"], sample_rate=out["sample_rate"])
+            return {
+                "ok": True,
+                "converter_id": out["converter_id"],
+                "clauses_spoken": out["clauses_spoken"],
+                "sample_rate": out["sample_rate"],
+                "duration_sec": round(out["audio_samples"] / max(1, out["sample_rate"]), 2),
+                "wav_base64": base64.b64encode(wav_bytes).decode("ascii"),
+            }
+        if op == "hear":
+            if "ear" not in CACHE:
+                from system.live_converters import load_live_sherpa_ear_converter
+                pk_dir = os.path.join(MDIR, "parakeet/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8")
+                ms_dir = os.path.join(MDIR, "moonshine/sherpa-onnx-moonshine-base-en-int8")
+                if os.path.isdir(pk_dir):
+                    CACHE["ear"] = load_live_sherpa_ear_converter(pk_dir, arch="parakeet", license_spdx="CC-BY-4.0")
+                else:
+                    CACHE["ear"] = load_live_sherpa_ear_converter(ms_dir, arch="moonshine", license_spdx="MIT")
+            from system.sense_hear_speak import read_wav_pcm_0b
+            wav_raw = base64.b64decode(payload["wav_base64"])
+            pcm, sr = read_wav_pcm_0b(wav_raw)
+            res = CACHE["ear"].transcribe_with_telemetry(pcm, sr)
+            return {"ok": True, **res}
+        if op == "see_ocr":
+            if "ocr" not in CACHE:
+                from system.live_converters import load_live_paddleocr_vl_converter, load_live_rapidocr_vision_converter
+                pvl_dir = os.path.join(MDIR, "paddleocr-vl-1.6")
+                if os.path.isdir(pvl_dir):
+                    CACHE["ocr"] = load_live_paddleocr_vl_converter(pvl_dir)
+                else:
+                    CACHE["ocr"] = load_live_rapidocr_vision_converter(os.path.join(MDIR, "rapidocr-ppocrv4"))
+            raw_bytes = base64.b64decode(payload["file_base64"])
+            conv = CACHE["ocr"]
+            if "page_indices" in payload and isinstance(payload["page_indices"], list):
+                pages_out = {}
+                for pidx in payload["page_indices"]:
+                    pages_out[str(int(pidx))] = conv.ocr_page(raw_bytes, int(pidx))
+                return {"ok": True, "converter_id": conv.manifest.converter_id, "pages": pages_out}
+            page_idx = int(payload.get("page_index", 0))
+            txt = conv.ocr_page(raw_bytes, page_idx)
+            return {"ok": True, "converter_id": conv.manifest.converter_id, "text": txt}
+        raise ValueError(f"Unknown sense op: {op}")
+
+class _H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        return
+    def do_GET(self):
+        if self.path == "/health":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"ok":true}')
+            return
+        self.send_response(404)
+        self.end_headers()
+    def do_POST(self):
+        if EXPECTED_KEY and not secrets.compare_digest(self.headers.get("X-Clover-Sense-Key", ""), EXPECTED_KEY):
+            self.send_response(403)
+            self.end_headers()
+            return
+        n = int(self.headers.get("Content-Length", "0"))
+        body = json.loads(self.rfile.read(n).decode("utf-8"))
+        try:
+            res = _run_op(body["op"], body.get("payload", {}))
+            raw = json.dumps(res).encode("utf-8")
+            self.send_response(200)
+        except Exception as exc:
+            raw = json.dumps({"ok": False, "error": str(exc)}).encode("utf-8")
+            self.send_response(500)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+port = int(sys.argv[1])
+ThreadingHTTPServer(("127.0.0.1", port), _H).serve_forever()
+"""
+
+
 _REMOTE_SENSE_WORKER_PY = r"""
 import base64, io, json, os, sys
 
@@ -939,7 +1300,6 @@ req = json.loads(sys.stdin.read())
 op = req["op"]
 payload = req["payload"]
 
-# Add Clover repo to sys.path
 for r_cand in (
     "/mnt/nvme1/clover-system-live/repo/clover-ai-system",
     "/workspace/clover-framework/clover-ai-system",
@@ -981,50 +1341,121 @@ elif op == "hear":
 elif op == "see_ocr":
     from system.live_converters import load_live_paddleocr_vl_converter, load_live_rapidocr_vision_converter
     raw_bytes = base64.b64decode(payload["file_base64"])
-    page_idx = int(payload.get("page_index", 0))
     pvl_dir = os.path.join(mdir, "paddleocr-vl-1.6")
     if os.path.isdir(pvl_dir):
         conv = load_live_paddleocr_vl_converter(pvl_dir)
     else:
         conv = load_live_rapidocr_vision_converter(os.path.join(mdir, "rapidocr-ppocrv4"))
-    txt = conv.ocr_page(raw_bytes, page_idx)
-    print("CLOVER_SENSE_OUT:" + json.dumps({"ok": True, "converter_id": conv.manifest.converter_id, "text": txt}))
+    if "page_indices" in payload and isinstance(payload["page_indices"], list):
+        pages_out = {str(int(i)): conv.ocr_page(raw_bytes, int(i)) for i in payload["page_indices"]}
+        print("CLOVER_SENSE_OUT:" + json.dumps({"ok": True, "converter_id": conv.manifest.converter_id, "pages": pages_out}))
+    else:
+        page_idx = int(payload.get("page_index", 0))
+        txt = conv.ocr_page(raw_bytes, page_idx)
+        print("CLOVER_SENSE_OUT:" + json.dumps({"ok": True, "converter_id": conv.manifest.converter_id, "text": txt}))
 else:
     raise ValueError(f"Unknown sense op: {op}")
 """
 
 
 def _build_remote_attach_or_bootstrap_script(preferred_port: int, serve_model: str) -> str:
-    """Bash script that attaches to an active Clover HG4 gateway or boots a REAL `clover_hg_serve.py` engine."""
-    return f"""set -e
-python3 - <<'PY'
-import json, os, shutil, subprocess, time, urllib.request
+    """Python bootstrap script executed over `python3 -u -` on the remote SSH host.
+
+    Streams real-time `CLOVER_PROGRESS_JSON:{...}` lines (`flush=True`), reuses any healthy
+    existing Clover HG4 server, launches detached `start_new_session=True` processes with `0600`
+    auth keys, and starts the persistent `clover_sense_daemon` HTTP worker.
+    """
+    sense_daemon_src = json.dumps(_REMOTE_SENSE_DAEMON_PY)
+    return f"""import json, os, re, secrets, shutil, subprocess, sys, time, urllib.request
+
+def emit_prog(pct, detail):
+    print("CLOVER_PROGRESS_JSON:" + json.dumps({{"pct": pct, "detail": detail}}), flush=True)
 
 def check_port(p, key=""):
     hdrs = {{"Authorization": f"Bearer {{key}}"}} if key else {{}}
     req = urllib.request.Request(f"http://127.0.0.1:{{p}}/v1/models", headers=hdrs)
-    data = json.loads(urllib.request.urlopen(req, timeout=3).read())
+    data = json.loads(urllib.request.urlopen(req, timeout=2.5).read())
     return [m["id"] for m in data.get("data", [])]
 
-# 1. Reuse already-running real Clover HG4 server if healthy
+work = "/workspace" if os.path.isdir("/workspace") else ("/mnt/nvme1/clover-autohost" if os.path.isdir("/mnt/nvme1") else "/tmp/clover-host")
+os.makedirs(work, exist_ok=True)
+
+def ensure_sense_daemon():
+    sense_port = 8794
+    key_path = os.path.join(work, ".clover_sense_key")
+    if os.path.isfile(key_path):
+        s_key = open(key_path).read().strip()
+    else:
+        s_key = secrets.token_hex(24)
+        fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        os.write(fd, s_key.encode("utf-8"))
+        os.close(fd)
+    try:
+        if urllib.request.urlopen(f"http://127.0.0.1:{{sense_port}}/health", timeout=1.5).status == 200:
+            return sense_port, s_key
+    except Exception:
+        pass
+    daemon_py = os.path.join(work, "clover_sense_daemon.py")
+    with open(daemon_py, "w", encoding="utf-8") as fh:
+        fh.write({sense_daemon_src})
+    py_cand = next((p for p in ("/mnt/nvme1/clover-system-live/venv/bin/python", "/venv/main/bin/python", os.path.join(work, "venv/bin/python")) if os.path.isfile(p)), "python3")
+    env = dict(os.environ, CLOVER_SENSE_KEY=s_key, PYTHONUNBUFFERED="1")
+    subprocess.Popen(
+        [py_cand, "-u", daemon_py, str(sense_port)],
+        stdin=subprocess.DEVNULL,
+        stdout=open(os.path.join(work, "sense_daemon.log"), "a"),
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+        close_fds=True,
+        env=env,
+    )
+    for _ in range(15):
+        try:
+            if urllib.request.urlopen(f"http://127.0.0.1:{{sense_port}}/health", timeout=1.0).status == 200:
+                return sense_port, s_key
+        except Exception:
+            time.sleep(0.25)
+    return 0, ""
+
+emit_prog(25, "Scanning remote host for active Clover HG4 engine...")
 try:
     ps_out = subprocess.check_output(["pgrep", "-af", "gateway.py|clover_hg_serve.py"], text=True)
+    cands = []
+    keys = [""]
+    gw_key_file = os.path.join(work, ".clover_gateway_key")
+    if os.path.isfile(gw_key_file):
+        kf = open(gw_key_file).read().strip()
+        if kf:
+            keys.insert(0, kf)
     for line in ps_out.splitlines():
-        pid_s = line.split()[0]
-        key = ""
+        parts = line.split(None, 1)
+        if not parts:
+            continue
+        pid_s = parts[0]
+        m = re.search(r"--port\\s+(\\d+)", line)
+        if m and int(m.group(1)) not in cands:
+            cands.append(int(m.group(1)))
         try:
             env_s = open(f"/proc/{{pid_s}}/environ", "rb").read().decode("utf-8", "ignore")
             for kv in env_s.split("\\0"):
                 if kv.startswith("CLOVER_GATEWAY_API_KEY="):
-                    key = kv.split("=", 1)[1]
+                    kv_v = kv.split("=", 1)[1]
+                    if kv_v and kv_v not in keys:
+                        keys.insert(0, kv_v)
         except Exception:
             pass
-        for cand in (8790, 8791, {preferred_port}, 8000):
+    for fp in ({preferred_port}, 8790, 8791, 8090, 8000):
+        if fp not in cands:
+            cands.append(fp)
+    for cand in cands:
+        for kcand in keys:
             try:
-                models = check_port(cand, key)
+                models = check_port(cand, kcand)
                 if models:
+                    emit_prog(75, f"Attached to running HG4 engine on :{{cand}} ({{models[0]}}) - warming Sense daemon...")
+                    sp, sk = ensure_sense_daemon()
                     sel = "clover-35b-a3b" if "clover-35b-a3b" in models else models[0]
-                    print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": cand, "api_key": key, "models": models, "selected_brain": sel}}))
+                    print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": cand, "api_key": kcand, "models": models, "selected_brain": sel, "sense_port": sp, "sense_key": sk}}), flush=True)
                     raise SystemExit(0)
             except SystemExit:
                 raise
@@ -1035,37 +1466,75 @@ except SystemExit:
 except Exception:
     pass
 
-# 2. Fresh host: clone repo, ensure huggingface_hub/numpy/tokenizers, and boot REAL C11/CUDA clover_hg_serve.py
-work = "/workspace" if os.path.isdir("/workspace") else ("/mnt/nvme1/clover-autohost" if os.path.isdir("/mnt/nvme1") else "/tmp/clover-host")
-os.makedirs(work, exist_ok=True)
 repo = os.path.join(work, "clover-framework")
 if not os.path.isdir(repo):
-    subprocess.check_call(["git", "clone", "--depth", "1", "--branch", "feat/clover-ai-system", "https://github.com/santhoshsathish94/clover-framework.git", repo])
+    emit_prog(30, "Cloning Clover AI System repository (depth=1)...")
+    subprocess.check_call(["git", "clone", "--depth", "1", "--branch", "feat/clover-ai-system", "https://github.com/santhoshsathish94/clover-framework.git", repo], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 py_bin = "/venv/main/bin/python" if os.path.isfile("/venv/main/bin/python") else "python3"
 if py_bin == "python3" and not os.path.isfile(os.path.join(work, "venv/bin/python")):
-    subprocess.check_call(["python3", "-m", "venv", os.path.join(work, "venv")])
+    emit_prog(36, "Creating isolated Python virtual environment...")
+    subprocess.check_call(["python3", "-m", "venv", os.path.join(work, "venv")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 if os.path.isfile(os.path.join(work, "venv/bin/python")):
     py_bin = os.path.join(work, "venv/bin/python")
-subprocess.check_call([py_bin, "-m", "pip", "install", "-q", "numpy", "huggingface_hub", "tokenizers"])
 
+emit_prog(40, "Verifying Python runtime packages (numpy, huggingface_hub, tokenizers)...")
+subprocess.check_call([py_bin, "-m", "pip", "install", "-q", "numpy", "huggingface_hub", "tokenizers"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+gw_key_file = os.path.join(work, ".clover_gateway_key")
+if os.path.isfile(gw_key_file):
+    gw_key = open(gw_key_file).read().strip()
+else:
+    gw_key = secrets.token_hex(24)
+    fd = os.open(gw_key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.write(fd, gw_key.encode("utf-8"))
+    os.close(fd)
+
+log_file = os.path.join(work, "clover_autohost.log")
 serve_script = os.path.join(repo, "clover-ai-system/src/tools/clover_hg_serve.py")
-subprocess.Popen(
+emit_prog(45, f"Booting detached HG4 engine ({{{serve_model!r}}} on 127.0.0.1:{preferred_port})...")
+env = dict(os.environ, CLOVER_GATEWAY_API_KEY=gw_key, PYTHONUNBUFFERED="1")
+srv_proc = subprocess.Popen(
     [py_bin, "-u", serve_script, "--model", {serve_model!r}, "--host", "127.0.0.1", "--port", "{preferred_port}"],
-    stdout=open("/tmp/clover_autohost.log", "w"),
+    stdin=subprocess.DEVNULL,
+    stdout=open(log_file, "w"),
     stderr=subprocess.STDOUT,
+    start_new_session=True,
+    close_fds=True,
+    env=env,
 )
-for _ in range(240):
-    try:
-        models = check_port({preferred_port}, "")
-        if models:
-            sel = "clover-35b-a3b" if "clover-35b-a3b" in models else models[0]
-            print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": {preferred_port}, "api_key": "", "models": models, "selected_brain": sel}}))
-            raise SystemExit(0)
-    except SystemExit:
-        raise
-    except Exception:
-        time.sleep(1.0)
-raise RuntimeError("Timed out starting real remote Clover HG4 server; check /tmp/clover_autohost.log")
-PY
+with open(os.path.join(work, "clover_serve.pid"), "w") as pf:
+    pf.write(str(srv_proc.pid))
+
+last_detail = ""
+for tick in range(600):
+    if srv_proc.poll() is not None:
+        tail_txt = open(log_file, errors="replace").read()[-500:] if os.path.isfile(log_file) else "process exited"
+        raise RuntimeError(f"clover_hg_serve exited early: {{tail_txt}}")
+    for k_try in (gw_key, ""):
+        try:
+            models = check_port({preferred_port}, k_try)
+            if models:
+                emit_prog(78, "HG4 Brain online - starting persistent Sense daemon...")
+                sp, sk = ensure_sense_daemon()
+                sel = "clover-35b-a3b" if "clover-35b-a3b" in models else models[0]
+                print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": {preferred_port}, "api_key": k_try, "models": models, "selected_brain": sel, "sense_port": sp, "sense_key": sk}}), flush=True)
+                raise SystemExit(0)
+        except SystemExit:
+            raise
+        except Exception:
+            pass
+    if os.path.isfile(log_file):
+        raw_tail = open(log_file, "rb").read()[-2048:].decode("utf-8", "ignore")
+        parts = [p.strip() for p in re.split(r"[\\r\\n]+", raw_tail) if p.strip()]
+        if parts:
+            latest = parts[-1][:140]
+            if latest != last_detail:
+                last_detail = latest
+                m_pct = re.search(r"(\\d+)%", latest)
+                est_pct = 45 + int(int(m_pct.group(1)) * 0.30) if m_pct else min(75, 46 + tick // 8)
+                emit_prog(est_pct, latest)
+    time.sleep(1.0)
+raise RuntimeError("Timed out starting remote Clover HG4 server; inspect " + log_file)
 """
+
