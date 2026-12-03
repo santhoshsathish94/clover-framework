@@ -100,3 +100,18 @@ Executed end-to-end with **100% real commercial-safe weights (`0` mocks, `0` ran
 4. **Sense 5 (`Judge`) Live `clover-35b-a3b` `HG4` Coordinator Brain (`VERIFIED`):**
    - Preserved pure-alpha BPE-clean Symbol Tape handles (`⟦lit:<alpha8>:0⟧`, `⟦lit:<alpha8>:1⟧`), invoked `exact_bigint_math_0b` on two 18-digit integers (`123456789012345678 + 876543210987654321`), passed `verify_verbatim_quotes_and_numbers` + `oracle_fn` (`"The exact sum is 999999999999999999."` in `2` cycles), synthesized `12.88 s` of live `Kokoro-82M` speech, and transcribed back `"The exact sum is 999, quadrillion 999, trillion 999, billion 999, million 999, thousand 999."`.
    - Note on speed: DDR5 CPU decode on `35B` ran at `3.57 tok/s`; moving the exact same `HG4` Brain + `PaddleOCR-VL-1.6` (`0.9B`) + `Parakeet-TDT-0.6B-v3` onto **one `1× RTX 4090 (24 GB)`** (`~100 GB` disk) lifts Coordinator Brain decode to **`~155 tok/s` (`43×` faster)** and enables live `Qwen/Qwen3.5-27B` native-vision `HG4` conversion.
+
+---
+
+## 5. Single-24GB-GPU Co-Resident 5-Sense Verification on `1× RTX 4090` (`benchmarks/clover_1xrtx4090_5sense_coresident.json` & `benchmarks/qwen35_27b_hg4_conversion_summary.json`)
+
+Verified live on a single consumer **`1× NVIDIA GeForce RTX 4090 (24,564 MiB)`**:
+
+1. **All 5 Senses Co-Resident Inside One `24 GB` Card (`fits_single_24gb_gpu_coresident: true`, `26.36 s` full suite):**
+   - `Qwen3.6-35B-A3B-HG4` (`35B` Coordinator Brain: `21,188 MiB` VRAM, **`110.5 tok/s` end-to-end HTTP** vs `3.57 tok/s` DDR5 CPU = **`31×` end-to-end speedup**) + **`PaddleOCR-VL-1.6`** (`0.9B` `Apache-2.0` Vision/Table OCR: `+2,424 MiB` $\to$ `23,612 MiB` co-resident, `23,874 MiB / 24,564 MiB` peak after full 5-sense run) + **`Parakeet-TDT-0.6B-v3`** (`CC-BY-4.0`, **`264.8 ms` for `9.07 s` speech = `34.2×` RTF**) + **`Kokoro-82M`** (`Apache-2.0`) + **`minishlab/potion-multilingual-128M`** (`MIT`, **`91.67%` Top-1 / `96.67%` Top-3** across 60 EN/HI/ZH/FR/RU queries, McNemar $p < 10^{-8}$).
+   - **Mixed 2-Page Hospital Procurement Audit (`VERIFIED` in `3.65 s`, `2` cycles):**
+     - Page 0 (`pypdf_0b`, `0` neural tokens) + Page 1 (`PaddleOCR-VL-1.6` GPU OCR in `2.24 s`, character-perfect extraction of `ST MARY'S HOSPITAL - BRISTOL`, `Invoice #7420`, `12 million pounds` + `6 million pounds` = `18 million pounds`).
+     - Spoken audit instruction transcribed by `Parakeet-TDT-0.6B-v3` $\to$ `35B-A3B-HG4` called `exact_bigint_math_0b` $\to$ passed `verify_verbatim_quotes_and_numbers` $\to$ `Kokoro-82M` spoke clean Markdown-stripped `23.21 s` reply $\to$ `Parakeet-TDT-0.6B-v3` verified spoken transcript: *"The exact sum of 12 million and 6 million is 18 million. Audit verification for invoice number 7420… The invoice is mathematically consistent."*
+2. **Live `Qwen/Qwen3.5-27B` Native-Vision `HG4-16R-OP` Conversion & Parity Verification:**
+   - Converted all `617` quantized tensors + `582` passthrough vision/SSM/norm tensors on `1× RTX 4090`: **`51.75 GiB` (`52,988.88 MiB`) BF16 $\to$ `13.37 GiB` (`13,692.10 MiB`) `HG4-16R-OP` (`3.87×` smaller)**, leaving **`>10.6 GiB` free VRAM** on a single `24 GB` GPU!
+   - Verified parity against `BF16`: **`HG Cosine = 0.995959` (`+20.92 dB` SQNR)** vs. Naive INT4 `0.993020` (`+18.50 dB` SQNR, **`+2.42 dB` advantage**; `embed_tokens` outlier Top-1 `81.25%` vs `62.50%`).

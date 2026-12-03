@@ -1,0 +1,159 @@
+{
+  "timestamp_utc": "2026-12-03T00:48:22Z",
+  "hardware": {
+    "vram_brain_35b_only": {
+      "gpu_name": "NVIDIA GeForce RTX 4090",
+      "vram_total_mib": 24564,
+      "vram_used_mib": 21188,
+      "vram_free_mib": 2922
+    },
+    "vram_35b_plus_paddleocr_vl_coresident": {
+      "gpu_name": "NVIDIA GeForce RTX 4090",
+      "vram_total_mib": 24564,
+      "vram_used_mib": 23612,
+      "vram_free_mib": 499
+    },
+    "vram_after_full_5sense_e2e": {
+      "gpu_name": "NVIDIA GeForce RTX 4090",
+      "vram_total_mib": 24564,
+      "vram_used_mib": 23874,
+      "vram_free_mib": 237
+    },
+    "fits_single_24gb_gpu_coresident": true
+  },
+  "converters_verified": {
+    "see_ocr": {
+      "id": "paddleocr-vl-1.6-0.9b",
+      "license": "Apache-2.0",
+      "sha256": "85a479d506a11e724e7285d395c551be69f41dbc16b6342d3cacfb189aed71db",
+      "load_sec": 7.06
+    },
+    "hear_ear": {
+      "id": "parakeet-tdt-0.6b-v3-onnx",
+      "license": "CC-BY-4.0",
+      "sha256": "1afbe69c1ffdabee94755f42e4daf1d93549131a3da11356bda84fcef0f2c479",
+      "asr_ms": 264.8,
+      "audio_sec": 9.067,
+      "rtfx": 34.2
+    },
+    "speak_voice": {
+      "id": "kokoro-82m-onnx-v1.0",
+      "license": "Apache-2.0",
+      "sha256": "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5"
+    },
+    "act_multilingual_embed": {
+      "id": "potion-multilingual-128m",
+      "license": "MIT",
+      "sha256": "14b5eb39cb4ce5666da8ad1f3dc6be4346e9b2d601c073302fa0a31bf7943397"
+    }
+  },
+  "mixed_2page_pdf_see": {
+    "clean_0b_pages": 1,
+    "ocr_converter_pages": 1,
+    "total_ms": 2242.8,
+    "page0_engine": "pypdf_0b",
+    "page1_engine": "converter:paddleocr-vl-1.6-0.9b",
+    "page1_paddleocr_vl_text": "ST MARY'S HOSPITAL - BRISTOL\nInvoice #7420 | Date: 14 March 2026\n\n1. Pediatric Monitors (45 units) : 12 million pounds\n2. Operating Theatre Suites (4 units) : 6 million pounds\n\nTotal Project Cost: 18 million pounds\nProject Director: Dr Elena Vance (Duration: 3 years)"
+  },
+  "full_5sense_e2e_audit": {
+    "heard_instruction": "Audit Hospital Invoy 7420. Add 12 million and 6 million using exact Bidget Math and verify the total.",
+    "heard_prosody": {
+      "f0_median_hz": 197.04,
+      "f0_slope_semitones_per_sec": -0.379,
+      "voiced_fraction": 0.6199,
+      "rms_dbfs": -22.47,
+      "peak_dbfs": -3.11,
+      "pause_spans_ms": [
+        {
+          "start_sec": 1.4,
+          "end_sec": 1.74,
+          "duration_ms": 340.0
+        },
+        {
+          "start_sec": 3.5,
+          "end_sec": 3.96,
+          "duration_ms": 460.0
+        },
+        {
+          "start_sec": 5.3,
+          "end_sec": 5.32,
+          "duration_ms": 20.0
+        },
+        {
+          "start_sec": 7.52,
+          "end_sec": 7.86,
+          "duration_ms": 340.0
+        }
+      ],
+      "speech_sec": 7.88,
+      "skipped_silence_ratio": 0.1309
+    },
+    "brain_status": "VERIFIED",
+    "brain_cycles": 2,
+    "brain_wall_ms": 3649.7,
+    "brain_final_answer": "The exact sum of 12,000,000 and 6,000,000 is **18,000,000**.\n\n**Audit Verification for Invoice #7420:**\n*   **Line Item 1:** 12,000,000\n*   **Line Item 2:** 6,000,000\n*   **Calculated Total:** 18,000,000\n*   **Invoice Stated Total:** 18,000,000\n\nThe line-item sums match the stated total exactly. The invoice is mathematically consistent.",
+    "spoken_reply_duration_sec": 23.21,
+    "parakeet_verified_reply_transcript": "The exact sum of 12 million and 6 million is 18 million. Audit verification for invoice number 7420. Line item 1. 12 million line item 2. 6 million calculated total. 18 million invoice stated total. 18 million the line item sums match the stated total exactly. The invoice is mathematically consistent.",
+    "telemetry_ledger": {
+      "total_runs": 1,
+      "verified_runs": 1,
+      "components_used": {
+        "boundary_gate_0b": 1,
+        "defeasible_rules_0b": 1,
+        "exact_bigint_math_0b": 1,
+        "symbol_tape_0b": 1,
+        "topk_router_0b": 1,
+        "verbatim_quote_gate_0b": 1
+      },
+      "components_unused": [
+        "conformal_forecast_0b",
+        "hear_wav_telemetry_0b",
+        "inspect_code_ast_0b",
+        "see_desktop_windows_0b",
+        "see_html_ui_boxes_0b",
+        "see_pdf_document_0b",
+        "solve_finite_csp_0b",
+        "solve_rational_linear_0b",
+        "speak_normalize_clauses_0b"
+      ],
+      "models_used": {
+        "clover-35b-a3b": 1
+      },
+      "models_unused": [
+        "goedel-prover-v2-32b-hg4",
+        "qwen3.6-35b-a3b-hg4",
+        "qwen3.8-27b-hg4"
+      ],
+      "decode_tok_s": {
+        "mean": 56.77,
+        "p50": 56.77,
+        "p95": 56.77,
+        "max": 56.77
+      },
+      "parallel_instances_max": 1,
+      "cycles_mean": 2,
+      "cycle2_plus_repairs": 0
+    }
+  },
+  "multilingual_150tool_60query_router": {
+    "eval_queries": 60,
+    "bm25_0b_top1": 0.3833,
+    "bm25_0b_top3": 0.45,
+    "bm25_coverage": 0.5,
+    "ncm_top1": 0.9167,
+    "ncm_top3": 0.9667,
+    "rrf_top1": 0.85,
+    "rrf_top3": 0.95,
+    "mcnemar_ncm_wins": 33,
+    "mcnemar_bm25_wins": 1,
+    "mcnemar_p_value": 0.0,
+    "fit_stats": {
+      "svd_rank": 48,
+      "loo_mse": 0.006667,
+      "shuffled_control_loo_mse": 0.013394,
+      "shuffled_spike_ratio": 2.009
+    },
+    "promote_ncm_over_0b": true
+  },
+  "suite_total_wall_sec": 26.36
+}
