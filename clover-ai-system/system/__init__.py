@@ -40,6 +40,17 @@ from .foveated_jepa_ncm import (
     TrajectoryAttempt,
     benchmark_ncm_vs_bm25_0b,
 )
+from .host_provisioner import (
+    DiscoveredHardware,
+    GPUDeviceInfo,
+    SSHHostManager,
+    SSHTarget,
+    TopologyPlan,
+    get_minimum_and_scaling_requirements_0b,
+    list_local_ssh_keys,
+    parse_ssh_target_0b,
+    plan_optimal_topology_0b,
+)
 from .live_converters import (
     load_live_kokoro_voice_converter,
     load_live_model2vec_embedder,
@@ -78,6 +89,7 @@ from .symbol_tape import (
     verify_verbatim_quotes_and_numbers,
 )
 from .tool_router import ToolSpec, TopKToolRouter, validate_json_schema_0b
+from .web_studio_server import CloverStudioRuntime, create_web_studio_server
 
 __all__ = [
     "ALLOWED_COMMERCIAL_LICENSES",

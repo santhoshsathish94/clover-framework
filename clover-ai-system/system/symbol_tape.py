@@ -56,8 +56,23 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 
-HANDLE_RE = re.compile(r"⟦(lit|box):(?:([a-z0-9]{4,16}):)?(\d+)⟧")
+HANDLE_RE = re.compile(r"⟦(lit|box):(?:([a-z0-9]{4,16}):)?([a-z]+|\d+)⟧")
 _ALPHA_NONCE_ALPHABET = "abcdefghijklmnopqrstuvwxyz"
+
+
+def _int_to_base26_alpha(idx: int) -> str:
+    """Encode 0->'a', 1->'b', ..., 25->'z', 26->'aa' so scoped handles contain ZERO digits."""
+    if idx < 0:
+        raise ValueError("idx must be >= 0")
+    chars: list[str] = []
+    n = idx
+    while True:
+        n, rem = divmod(n, 26)
+        chars.append(_ALPHA_NONCE_ALPHABET[rem])
+        if n == 0:
+            break
+        n -= 1
+    return "".join(reversed(chars))
 
 _SCALE_FACTORS: dict[str, Decimal] = {
     "thousand": Decimal("1000"),
@@ -145,7 +160,7 @@ class ExactSymbolTape:
 
     def _format_handle(self, slot_type: str, idx: int) -> str:
         if self._nonce:
-            return f"⟦{slot_type}:{self._nonce}:{idx}⟧"
+            return f"⟦{slot_type}:{self._nonce}:{_int_to_base26_alpha(idx)}⟧"
         return f"⟦{slot_type}:{idx}⟧"
 
     def register_literal(self, value: str, kind: str = "literal", **meta: Any) -> str:

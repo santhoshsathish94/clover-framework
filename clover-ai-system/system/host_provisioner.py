@@ -1,0 +1,1071 @@
+"""Piece 8.1 — Injection-Safe SSH Host Provisioner & Vendor-Neutral GPU/CPU Topology Planner.
+
+Allows any user on any client machine (laptop, desktop, Chromebook) to paste an SSH connection
+string (`ssh -p 11966 root@89.92.37.93`, `ssh k3`, `ubuntu@host`) in the Clover Web UI:
+  1. `parse_ssh_target_0b`: Parses SSH commands safely into validated fields while hard-blocking
+     OpenSSH option injection (`-oProxyCommand`, `-oLocalCommand`, `-F`, `-J`, `-R`, `-D`, or
+     leading-dash hostnames).
+  2. `plan_optimal_topology_0b`: Maps Clover's 5 senses (`Judge` Brain, `See` Vision/OCR,
+     `Hear` Ear, `Speak` Voice, and `0B` `Act` Spine) onto **any** discovered hardware — from
+     CPU-only or a single 8–12 GB GPU up to 1×/2×/4×/8× 24–192 GB NVIDIA CUDA or AMD ROCm nodes.
+  3. `SSHHostManager`: Probes remote hardware over SSH, provisions or attaches to the remote
+     Clover runtime, and manages a local-only `127.0.0.1` SSH tunnel.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import socket
+import subprocess
+import sys
+import threading
+import time
+from typing import Any
+import urllib.request
+
+_VALID_USER_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$")
+_VALID_HOST_RE = re.compile(
+    r"^(?:[A-Za-z0-9](?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])?|[A-Za-z0-9]|\[[0-9a-fA-F:]+\])$"
+)
+_DISALLOWED_SSH_FLAGS = frozenset(
+    {"-o", "-F", "-J", "-W", "-R", "-D", "-S", "-w", "-b", "-c", "-e", "-m", "-B", "-I", "-PKCS11Provider"}
+)
+
+
+@dataclass(frozen=True)
+class SSHTarget:
+    host: str
+    user: str = ""
+    port: int | None = None
+    identity_file: str = ""
+    uses_ssh_config_alias: bool = False
+
+    @property
+    def effective_port(self) -> int:
+        return 22 if self.port is None else self.port
+
+    @property
+    def destination(self) -> str:
+        return f"{self.user}@{self.host}" if self.user else self.host
+
+
+@dataclass(frozen=True)
+class GPUDeviceInfo:
+    index: int
+    name: str
+    vram_total_mib: int
+    vram_free_mib: int
+    vendor: str = "nvidia"  # "nvidia" | "amd"
+
+
+@dataclass(frozen=True)
+class DiscoveredHardware:
+    hostname: str
+    os_arch: str
+    cpu_cores: int
+    ram_total_gib: float
+    ram_avail_gib: float
+    disk_free_gib: float
+    gpu_vendor: str  # "nvidia" | "amd" | "none"
+    gpus: tuple[GPUDeviceInfo, ...] = ()
+    existing_gateway_port: int = 0
+    existing_models: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TopologyPlan:
+    meets_minimum: bool
+    tier_id: str
+    tier_title: str
+    brain_model: str
+    vision_ocr_model: str
+    ear_model: str
+    voice_model: str
+    router_model: str
+    estimated_brain_tok_s: str
+    total_vram_gib: float
+    device_assignments: tuple[dict[str, str], ...]
+    warnings: tuple[str, ...] = ()
+
+
+def get_minimum_and_scaling_requirements_0b() -> dict[str, Any]:
+    """Return structured minimum requirements and multi-GPU scaling tiers for the Setup UI."""
+    return {
+        "minimum_floor": {
+            "cpu_only": "8+ CPU cores, 16+ GB RAM, 25+ GB free disk (runs LFM3-Omni-2B-HG4 + Kokoro-82M + Moonshine + PP-OCRv4 + all 0B tools)",
+            "entry_gpu": "1x 8–12 GB GPU (NVIDIA CUDA or AMD ROCm), 16+ GB RAM, 35+ GB disk (runs Qwen3-8B-HG4 / LFM3-2B-HG4 + full 5-sense converters)",
+        },
+        "scaling_tiers": [
+            {
+                "hardware": "1x 16–24 GB GPU (RTX 3090 / 4080 / 4090 / L4 / A10G)",
+                "what_runs": "Qwen3.5-27B-HG4 (13.4 GiB native vision) or Qwen3.6-35B-A3B-HG4 + PaddleOCR-VL-1.6 + Parakeet-0.6B + Kokoro-82M",
+                "benefit": "75–155 tok/s single-GPU 5-sense workstation (~$0.25–$0.40/hr)",
+            },
+            {
+                "hardware": "2x 24 GB GPUs or 1x 48 GB GPU (2x 4090 / 2x 3090 / L40S / A6000)",
+                "what_runs": "GPU 0: Uninterrupted 35B-HG4 Brain (128K KV) | GPU 1: 27B Vision + PaddleOCR-VL-1.6 + Duplex Parakeet/Kokoro",
+                "benefit": "Zero stream contention: live vision & voice never pause Brain tokens",
+            },
+            {
+                "hardware": "4x 24 GB GPUs or 1x 80+ GB GPU (4x 4090 / A100 / H100 / MI300X)",
+                "what_runs": "Dedicated GPUs for 35B Brain + 27B Vision/OCR + Goedel-32B Prover + Duplex Audio — OR 4-GPU Nemotron-120B-HG4 (68.5 tok/s)",
+                "benefit": "All specialist petals hot in VRAM simultaneously with instant 120B escalation",
+            },
+            {
+                "hardware": "8x 24+ GB GPUs (8x 3090 / 8x 4090 / 8x H200 / 8x B200 / 8x MI300X)",
+                "what_runs": "4-GPU Nemotron-120B-HG4 + 4-GPU Specialist Constellation (or 8-GPU Kimi-K3.1-Pro 2.8T on H200/B200/MI300X)",
+                "benefit": "Zero-swap multi-user team cluster (up to 256+ clubbed streams)",
+            },
+        ],
+    }
+
+
+def list_local_ssh_keys(ssh_dir: Path | None = None) -> list[str]:
+    """Return safe filenames (never secret contents) of candidate private keys in `~/.ssh`."""
+    base = (ssh_dir or (Path.home() / ".ssh")).resolve()
+    if not base.is_dir():
+        return []
+    skip = {"config", "known_hosts", "known_hosts.old", "authorized_keys", "environment"}
+    out: list[str] = []
+    for p in sorted(base.iterdir()):
+        if not p.is_file() or p.name in skip or p.name.endswith(".pub") or p.name.startswith("."):
+            continue
+        out.append(p.name)
+    return out
+
+
+def _ssh_config_aliases(ssh_dir: Path | None = None) -> set[str]:
+    cfg = (ssh_dir or (Path.home() / ".ssh")) / "config"
+    if not cfg.is_file():
+        return set()
+    aliases: set[str] = set()
+    try:
+        for line in cfg.read_text(encoding="utf-8", errors="ignore").splitlines():
+            stripped = line.strip()
+            if stripped.lower().startswith("host ") and "*" not in stripped and "?" not in stripped:
+                for tok in stripped.split()[1:]:
+                    aliases.add(tok)
+    except OSError:
+        pass
+    return aliases
+
+
+def _resolve_safe_identity_file(raw_key: str, ssh_dir: Path | None = None) -> str:
+    if not raw_key.strip():
+        return ""
+    base = (ssh_dir or (Path.home() / ".ssh")).resolve()
+    expanded = Path(os.path.expanduser(raw_key.strip()))
+    cand = expanded.resolve() if expanded.is_absolute() else (base / raw_key.strip()).resolve()
+    if cand.parent != base or not cand.is_file() or cand.name.endswith(".pub"):
+        raise ValueError(
+            f"SSH identity key must be an existing private key directly inside {base}: {raw_key!r}"
+        )
+    return str(cand)
+
+
+def parse_ssh_target_0b(
+    raw_input: str,
+    *,
+    key_name: str = "",
+    ssh_dir: Path | None = None,
+) -> SSHTarget:
+    """Safely parse a pasted SSH command or `user@host[:port]` string without option injection."""
+    cleaned = (raw_input or "").strip()
+    if not cleaned:
+        raise ValueError("SSH target cannot be empty")
+    if any(ch in cleaned for ch in ("\n", "\r", "\x00", ";", "&", "|", "`", "$")):
+        raise ValueError("Invalid shell metacharacter in SSH connection string")
+
+    tokens = shlex.split(cleaned, posix=True)
+    if not tokens:
+        raise ValueError("SSH target cannot be empty")
+    if tokens[0] in ("ssh", "ssh.exe"):
+        tokens = tokens[1:]
+
+    port: int | None = None
+    user = ""
+    inline_key = ""
+    dest_token = ""
+
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        # Block any dangerous OpenSSH options (`-oProxyCommand=...`, `-F`, `-J`, etc.)
+        for bad_prefix in _DISALLOWED_SSH_FLAGS:
+            if tok == bad_prefix or (len(bad_prefix) == 2 and tok.startswith(bad_prefix)):
+                raise ValueError(f"Disallowed SSH option {tok!r} for security")
+
+        if tok == "-p":
+            if idx + 1 >= len(tokens):
+                raise ValueError("Missing port number after -p")
+            port = int(tokens[idx + 1])
+            idx += 2
+        elif tok.startswith("-p") and len(tok) > 2 and tok[2:].isdigit():
+            port = int(tok[2:])
+            idx += 1
+        elif tok == "-l":
+            if idx + 1 >= len(tokens):
+                raise ValueError("Missing username after -l")
+            user = tokens[idx + 1]
+            idx += 2
+        elif tok == "-i":
+            if idx + 1 >= len(tokens):
+                raise ValueError("Missing key path after -i")
+            inline_key = tokens[idx + 1]
+            idx += 2
+        elif tok in ("-L", "-q", "-v", "-vv", "-N", "-T", "-4", "-6"):
+            # Ignore user's `-L <spec>` cleanly; Clover manages its own safe 127.0.0.1 tunnel
+            idx += 2 if tok == "-L" else 1
+        elif tok.startswith("-"):
+            raise ValueError(f"Unsupported SSH flag: {tok!r}")
+        else:
+            if not dest_token:
+                dest_token = tok
+                idx += 1
+            else:
+                raise ValueError(f"Unexpected extra positional argument in SSH string: {tok!r}")
+
+    if not dest_token:
+        raise ValueError("Missing SSH host in connection string")
+
+    if "@" in dest_token:
+        u_part, h_part = dest_token.rsplit("@", 1)
+        user = u_part
+    else:
+        h_part = dest_token
+
+    # Support `user@host:11966` shorthand (when not bracketed IPv6)
+    if ":" in h_part and not h_part.startswith("[") and h_part.count(":") == 1:
+        host_only, port_s = h_part.split(":", 1)
+        if port_s.isdigit():
+            h_part = host_only
+            port = int(port_s)
+
+    if h_part.startswith("-") or not _VALID_HOST_RE.fullmatch(h_part):
+        raise ValueError(f"Invalid SSH hostname: {h_part!r}")
+    if user and (user.startswith("-") or not _VALID_USER_RE.fullmatch(user)):
+        raise ValueError(f"Invalid SSH username: {user!r}")
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError(f"SSH port out of range (1..65535): {port}")
+
+    chosen_key = _resolve_safe_identity_file(key_name or inline_key, ssh_dir=ssh_dir)
+    is_alias = (h_part in _ssh_config_aliases(ssh_dir=ssh_dir)) and (port is None)
+    return SSHTarget(
+        host=h_part,
+        user=user,
+        port=port,
+        identity_file=chosen_key,
+        uses_ssh_config_alias=is_alias,
+    )
+
+
+def plan_optimal_topology_0b(hw: DiscoveredHardware) -> TopologyPlan:
+    """Deterministically map Clover's 5 senses onto ANY discovered CPU / single-GPU / multi-GPU host."""
+    warnings: list[str] = []
+    gpus = sorted(hw.gpus, key=lambda g: (-g.vram_total_mib, g.index))
+    n_gpus = len(gpus)
+    total_vram_gib = round(sum(g.vram_total_mib for g in gpus) / 1024.0, 2)
+    max_single_gib = round((gpus[0].vram_total_mib / 1024.0), 2) if gpus else 0.0
+
+    if hw.disk_free_gib < 20.0:
+        warnings.append(
+            f"Low free disk ({hw.disk_free_gib:.1f} GiB < 20 GiB recommended); large model downloads may fail."
+        )
+
+    # Case 0: CPU-only host (e.g. Hetzner k3 or cloud CPU VM)
+    if n_gpus == 0:
+        if hw.cpu_cores < 4 or hw.ram_total_gib < 12.0:
+            return TopologyPlan(
+                meets_minimum=False,
+                tier_id="insufficient_cpu",
+                tier_title="Below Minimum Spec (Needs >= 8 CPU / 16 GiB RAM or >= 8 GiB GPU)",
+                brain_model="none",
+                vision_ocr_model="pp-ocrv4-rapidocr-onnx",
+                ear_model="moonshine-base-en-int8",
+                voice_model="kokoro-82m-onnx-v1.0",
+                router_model="potion-multilingual-128m",
+                estimated_brain_tok_s="0 tok/s",
+                total_vram_gib=0.0,
+                device_assignments=(),
+                warnings=("Host has no GPU and < 12 GiB RAM.", *warnings),
+            )
+        brain_m = (
+            "clover-35b-a3b"
+            if (hw.ram_total_gib >= 48.0 and "clover-35b-a3b" in hw.existing_models)
+            else "lfm3-omni-2b"
+        )
+        est = "3.5–8 tok/s (35B CPU)" if brain_m == "clover-35b-a3b" else "25–40 tok/s (2B CPU SIMD)"
+        return TopologyPlan(
+            meets_minimum=True,
+            tier_id="cpu_host_tier",
+            tier_title=f"CPU Host Mode ({hw.cpu_cores} Cores, {hw.ram_total_gib:.0f} GiB RAM)",
+            brain_model=brain_m,
+            vision_ocr_model="pp-ocrv4-rapidocr-onnx",
+            ear_model="moonshine-base-en-int8",
+            voice_model="kokoro-82m-onnx-v1.0",
+            router_model="potion-multilingual-128m",
+            estimated_brain_tok_s=est,
+            total_vram_gib=0.0,
+            device_assignments=(
+                {
+                    "device": f"CPU ({hw.cpu_cores} cores)",
+                    "role": f"0B Deterministic Spine + {brain_m} + Kokoro-82M + Moonshine + PP-OCRv4 + Model2Vec",
+                },
+            ),
+            warnings=tuple(warnings),
+        )
+
+    # Case 1: Entry GPU (8 - 15.5 GiB single GPU, e.g. RTX 3060 12GB, T4 16GB tight)
+    if n_gpus == 1 and max_single_gib < 15.5:
+        meets = max_single_gib >= 7.5
+        return TopologyPlan(
+            meets_minimum=meets,
+            tier_id="entry_1gpu",
+            tier_title=f"Compact Single-GPU Tier (1x {gpus[0].name}, {max_single_gib:.1f} GiB)",
+            brain_model="lfm3-omni-2b" if max_single_gib < 10.0 else "qwen3-8b-hg4",
+            vision_ocr_model="pp-ocrv4-rapidocr-onnx",
+            ear_model="parakeet-tdt-0.6b-v3-onnx",
+            voice_model="kokoro-82m-onnx-v1.0",
+            router_model="potion-multilingual-128m",
+            estimated_brain_tok_s="110–190 tok/s",
+            total_vram_gib=total_vram_gib,
+            device_assignments=(
+                {
+                    "device": f"GPU {gpus[0].index} ({gpus[0].name}, {max_single_gib:.1f} GiB)",
+                    "role": "Compact HG4 Coordinator Brain (0.83–4.4 GiB) + KV Cache",
+                },
+                {
+                    "device": f"Host CPU ({hw.cpu_cores} cores)",
+                    "role": "0B Truth/Math Spine + PP-OCRv4 + Parakeet-0.6B + Kokoro-82M + Model2Vec",
+                },
+            ),
+            warnings=tuple(warnings),
+        )
+
+    # Case 2: Single 16–36 GiB GPU (e.g. 1x RTX 4080 16GB, 1x RTX 3090/4090 24GB, 1x RTX 5090 32GB, L4)
+    if n_gpus == 1 and max_single_gib < 44.0:
+        use_35b = max_single_gib >= 22.5
+        brain_m = "qwen3.6-35b-a3b-hg4" if use_35b else "qwen3.5-27b-hg4"
+        ocr_m = "paddleocr-vl-1.6-0.9b" if max_single_gib >= 18.0 else "pp-ocrv4-rapidocr-onnx"
+        if use_35b and max_single_gib < 25.0:
+            warnings.append(
+                "35B-HG4 + PaddleOCR-VL-1.6 uses ~23.6 / 24.0 GiB on 1x 24 GB GPU; switch to 27B-HG4 (13.4 GiB) for >64K long context or add a 2nd GPU for zero stream contention."
+            )
+        return TopologyPlan(
+            meets_minimum=True,
+            tier_id="single_24gb_all_in_one",
+            tier_title=f"Single-GPU 5-Sense Workstation (1x {gpus[0].name}, {max_single_gib:.1f} GiB)",
+            brain_model=brain_m,
+            vision_ocr_model=ocr_m,
+            ear_model="parakeet-tdt-0.6b-v3-onnx",
+            voice_model="kokoro-82m-onnx-v1.0",
+            router_model="potion-multilingual-128m",
+            estimated_brain_tok_s="110–155 tok/s" if use_35b else "70–95 tok/s",
+            total_vram_gib=total_vram_gib,
+            device_assignments=(
+                {
+                    "device": f"GPU {gpus[0].index} ({gpus[0].name}, {max_single_gib:.1f} GiB)",
+                    "role": f"Co-resident {brain_m} + {ocr_m}",
+                },
+                {
+                    "device": f"Host CPU ({hw.cpu_cores} cores)",
+                    "role": "0B Truth/Math Spine + Parakeet-TDT-0.6B-v3 + Kokoro-82M + Model2Vec",
+                },
+            ),
+            warnings=tuple(warnings),
+        )
+
+    # Case 3: Single Large Datacenter GPU (48–192 GiB: L40S, A6000, A100-80G, H100, H200, B200, MI300X)
+    if n_gpus == 1 and max_single_gib >= 44.0:
+        brain_m = "nemotron-3.5-super-vl-120b-hg4" if max_single_gib >= 72.0 else "qwen3.6-35b-a3b-hg4"
+        return TopologyPlan(
+            meets_minimum=True,
+            tier_id="single_large_vram_gpu",
+            tier_title=f"Large-VRAM Single-GPU Host (1x {gpus[0].name}, {max_single_gib:.1f} GiB)",
+            brain_model=brain_m,
+            vision_ocr_model="paddleocr-vl-1.6-0.9b",
+            ear_model="parakeet-tdt-0.6b-v3-onnx",
+            voice_model="kokoro-82m-onnx-v1.0",
+            router_model="potion-multilingual-128m",
+            estimated_brain_tok_s="53–165 tok/s solo / 280–1,040 clubbed",
+            total_vram_gib=total_vram_gib,
+            device_assignments=(
+                {
+                    "device": f"GPU {gpus[0].index} ({gpus[0].name}, {max_single_gib:.1f} GiB)",
+                    "role": f"{brain_m} + PaddleOCR-VL-1.6 + Large 128K–262K KV Cache",
+                },
+                {
+                    "device": f"Host CPU ({hw.cpu_cores} cores)",
+                    "role": "0B Truth/Math Spine + Parakeet-TDT-0.6B-v3 + Kokoro-82M + Model2Vec",
+                },
+            ),
+            warnings=tuple(warnings),
+        )
+
+    # Case 4: 2–3 GPUs (Personal Full-Duplex Zero-Contention Sweet Spot, including heterogeneous mixes!)
+    if n_gpus in (2, 3):
+        g0, g1 = gpus[0], gpus[1]
+        assignments = [
+            {
+                "device": f"GPU {g0.index} ({g0.name}, {g0.vram_total_mib/1024:.1f} GiB)",
+                "role": "Dedicated Uninterrupted Coordinator Brain (Qwen3.6-35B-A3B-HG4 + 128K KV)",
+            },
+            {
+                "device": f"GPU {g1.index} ({g1.name}, {g1.vram_total_mib/1024:.1f} GiB)",
+                "role": "Dedicated Full-Duplex Senses (Qwen3.5-27B Vision + PaddleOCR-VL-1.6 + Parakeet-0.6B + Kokoro-82M)",
+            },
+        ]
+        if n_gpus == 3:
+            g2 = gpus[2]
+            assignments.append(
+                {
+                    "device": f"GPU {g2.index} ({g2.name}, {g2.vram_total_mib/1024:.1f} GiB)",
+                    "role": "Dedicated Formal Verifier / Specialist Petal (Goedel-Prover-V2-32B-HG4)",
+                }
+            )
+        return TopologyPlan(
+            meets_minimum=True,
+            tier_id=f"duplex_{n_gpus}gpu_sweet_spot",
+            tier_title=f"Full-Duplex {n_gpus}-GPU Studio ({total_vram_gib:.0f} GiB Total VRAM, Zero Stream Contention)",
+            brain_model="qwen3.6-35b-a3b-hg4",
+            vision_ocr_model="paddleocr-vl-1.6-0.9b",
+            ear_model="parakeet-tdt-0.6b-v3-onnx",
+            voice_model="kokoro-82m-onnx-v1.0",
+            router_model="potion-multilingual-128m",
+            estimated_brain_tok_s="155 tok/s uninterrupted Brain + parallel Vision/Audio",
+            total_vram_gib=total_vram_gib,
+            device_assignments=tuple(assignments),
+            warnings=tuple(warnings),
+        )
+
+    # Case 5: 4+ GPUs (Specialist Constellation + 120B / 2.8T Escalation!)
+    assignments_4p = [
+        {
+            "device": f"GPU {gpus[0].index} ({gpus[0].name}, {gpus[0].vram_total_mib/1024:.1f} GiB)",
+            "role": "Fast Cycle-1 Coordinator Brain (Qwen3.6-35B-A3B-HG4, 155 tok/s)",
+        },
+        {
+            "device": f"GPU {gpus[1].index} ({gpus[1].name}, {gpus[1].vram_total_mib/1024:.1f} GiB)",
+            "role": "Multimodal Vision & Document Engine (Qwen3.5-27B-HG4 + PaddleOCR-VL-1.6 + V-JEPA 2.1)",
+        },
+        {
+            "device": f"GPU {gpus[2].index} ({gpus[2].name}, {gpus[2].vram_total_mib/1024:.1f} GiB)",
+            "role": "Formal Math & Code Specialist (Goedel-Prover-V2-32B-HG4)",
+        },
+        {
+            "device": f"GPU {gpus[3].index} ({gpus[3].name}, {gpus[3].vram_total_mib/1024:.1f} GiB)",
+            "role": "Duplex Multilingual Voice & Ear (Parakeet-0.6B + IndicConformer-600M + Kokoro-82M)",
+        },
+    ]
+    if n_gpus >= 8:
+        esc_devs = ", ".join(str(g.index) for g in gpus[4:8])
+        esc_role = (
+            "Kimi-K3.1-Pro 2.8T HG4/K31H All-VRAM"
+            if total_vram_gib >= 1050.0
+            else "4-GPU Pipeline-Sharded Nemotron-120B-HG4 Deep Escalation (68.5 tok/s)"
+        )
+        assignments_4p.append({"device": f"GPUs {esc_devs}", "role": esc_role})
+        if len(gpus) > 8:
+            extra_devs = ", ".join(str(g.index) for g in gpus[8:])
+            assignments_4p.append(
+                {"device": f"GPUs {extra_devs}", "role": "Horizontal Multi-Instance Clubbing Pool"}
+            )
+    elif n_gpus > 4:
+        extra_devs = ", ".join(str(g.index) for g in gpus[4:])
+        assignments_4p.append(
+            {"device": f"GPUs {extra_devs}", "role": "Horizontal Multi-User Clubbing Replicas"}
+        )
+
+    return TopologyPlan(
+        meets_minimum=True,
+        tier_id=f"constellation_{n_gpus}gpu",
+        tier_title=f"{n_gpus}-GPU Specialist Constellation ({total_vram_gib:.0f} GiB Total VRAM)",
+        brain_model="qwen3.6-35b-a3b-hg4",
+        vision_ocr_model="paddleocr-vl-1.6-0.9b",
+        ear_model="parakeet-tdt-0.6b-v3-onnx",
+        voice_model="kokoro-82m-onnx-v1.0",
+        router_model="potion-multilingual-128m",
+        estimated_brain_tok_s="155 tok/s solo / 1,226–10,288 tok/s multi-stream",
+        total_vram_gib=total_vram_gib,
+        device_assignments=tuple(assignments_4p),
+        warnings=tuple(warnings),
+    )
+
+
+_REMOTE_PROBE_PY = r"""
+import json, os, platform, shutil, subprocess, urllib.request
+
+gpus = []
+gpu_vendor = "none"
+if shutil.which("nvidia-smi"):
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=index,name,memory.total,memory.free", "--format=csv,noheader,nounits"],
+            text=True, timeout=8
+        ).strip()
+        for line in out.splitlines():
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) >= 4:
+                gpus.append({"index": int(parts[0]), "name": parts[1], "vram_total_mib": int(parts[2]), "vram_free_mib": int(parts[3]), "vendor": "nvidia"})
+        if gpus:
+            gpu_vendor = "nvidia"
+    except Exception:
+        pass
+elif shutil.which("rocm-smi"):
+    gpu_vendor = "amd"
+
+mem_total_kib = 0
+mem_avail_kib = 0
+try:
+    for ln in open("/proc/meminfo"):
+        if ln.startswith("MemTotal:"):
+            mem_total_kib = int(ln.split()[1])
+        elif ln.startswith("MemAvailable:"):
+            mem_avail_kib = int(ln.split()[1])
+except Exception:
+    pass
+
+probe_dir = "/workspace" if os.path.isdir("/workspace") else ("/mnt/nvme1" if os.path.isdir("/mnt/nvme1") else "/")
+disk_free = shutil.disk_usage(probe_dir).free / (1024 ** 3)
+
+gw_port = 0
+gw_models = []
+gw_key_present = False
+# Detect already-running Clover HG4 gateway on localhost (8790, 8791, 8000)
+try:
+    ps_out = subprocess.check_output(["pgrep", "-af", "gateway.py"], text=True, timeout=4)
+    for line in ps_out.splitlines():
+        pid_s = line.split()[0]
+        api_key = ""
+        try:
+            env_raw = open(f"/proc/{pid_s}/environ", "rb").read().decode("utf-8", "ignore")
+            for kv in env_raw.split("\0"):
+                if kv.startswith("CLOVER_GATEWAY_API_KEY="):
+                    api_key = kv.split("=", 1)[1]
+                    gw_key_present = bool(api_key)
+        except Exception:
+            pass
+        for cand_p in (8790, 8791, 8000):
+            if f"--port {cand_p}" in line or cand_p == 8790:
+                try:
+                    hdrs = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+                    req = urllib.request.Request(f"http://127.0.0.1:{cand_p}/v1/models", headers=hdrs)
+                    resp = json.loads(urllib.request.urlopen(req, timeout=3).read())
+                    gw_port = cand_p
+                    gw_models = [m["id"] for m in resp.get("data", [])]
+                    break
+                except Exception:
+                    pass
+        if gw_port:
+            break
+except Exception:
+    pass
+
+print("CLOVER_PROBE_JSON:" + json.dumps({
+    "hostname": platform.node(),
+    "os_arch": f"{platform.system()} {platform.machine()}",
+    "cpu_cores": os.cpu_count() or 1,
+    "ram_total_gib": round(mem_total_kib / (1024 * 1024), 2),
+    "ram_avail_gib": round(mem_avail_kib / (1024 * 1024), 2),
+    "disk_free_gib": round(disk_free, 2),
+    "gpu_vendor": gpu_vendor,
+    "gpus": gpus,
+    "existing_gateway_port": gw_port,
+    "existing_models": gw_models,
+    "gw_key_present": gw_key_present,
+}))
+"""
+
+
+def _pick_free_local_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+class SSHHostManager:
+    """Thread-safe manager for SSH host probing, Clover runtime provisioning, and `127.0.0.1` tunneling."""
+
+    def __init__(self, *, ssh_dir: Path | None = None) -> None:
+        self._ssh_dir = ssh_dir or (Path.home() / ".ssh")
+        self._lock = threading.Lock()
+        self._provision_lock = threading.Lock()
+        self._tunnel_proc: subprocess.Popen[bytes] | None = None
+        self._connected_ssh_argv: list[str] = []
+        self._remote_api_key: str = ""
+        self.local_tunnel_port: int = 0
+        self.target: SSHTarget | None = None
+        self.hardware: DiscoveredHardware | None = None
+        self.plan: TopologyPlan | None = None
+        self.status: dict[str, Any] = {
+            "phase": "unconfigured",
+            "step_index": 0,
+            "steps_total": 4,
+            "message": "Paste an SSH host command to inspect hardware and deploy Clover AI System.",
+            "connected": False,
+            "logs": [],
+        }
+
+    def close(self) -> None:
+        with self._lock:
+            self._stop_tunnel_locked()
+
+    def _stop_tunnel_locked(self) -> None:
+        if self._tunnel_proc is not None:
+            try:
+                self._tunnel_proc.terminate()
+                self._tunnel_proc.wait(timeout=3)
+            except Exception:
+                try:
+                    self._tunnel_proc.kill()
+                except Exception:
+                    pass
+            self._tunnel_proc = None
+        self._connected_ssh_argv = []
+        self.local_tunnel_port = 0
+
+    def _log(self, msg: str) -> None:
+        with self._lock:
+            logs = list(self.status.get("logs", []))
+            logs.append(f"[{time.strftime('%H:%M:%S')}] {msg}")
+            self.status["logs"] = logs[-40:]
+            self.status["message"] = msg
+
+    def _build_ssh_argv_candidates(self, target: SSHTarget) -> list[list[str]]:
+        """Build safe `ssh` argv candidates (only passing `-p` when explicitly specified!)."""
+        common_opts = [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            "-o",
+            "ConnectTimeout=10",
+        ]
+        if target.port is not None:
+            common_opts.extend(["-p", str(target.port)])
+
+        if target.uses_ssh_config_alias:
+            base = ["ssh", *common_opts]
+            if target.identity_file:
+                base.extend(["-i", target.identity_file])
+            return [[*base, "--", target.destination]]
+
+        key_paths: list[str] = []
+        if target.identity_file:
+            key_paths.append(target.identity_file)
+        else:
+            for kname in list_local_ssh_keys(self._ssh_dir):
+                key_paths.append(str((self._ssh_dir / kname).resolve()))
+
+        null_cfg = "NUL" if sys.platform == "win32" else "/dev/null"
+        candidates: list[list[str]] = []
+        for kp in key_paths:
+            candidates.append(["ssh", "-F", null_cfg, *common_opts, "-i", kp, "--", target.destination])
+        candidates.append(["ssh", *common_opts, "--", target.destination])
+        return candidates
+
+    def _probe_internal(
+        self, raw_ssh: str, *, key_name: str = ""
+    ) -> tuple[SSHTarget, DiscoveredHardware, TopologyPlan, list[str]]:
+        target = parse_ssh_target_0b(raw_ssh, key_name=key_name, ssh_dir=self._ssh_dir)
+        remote_cmd = "python3 -c " + shlex.quote(_REMOTE_PROBE_PY)
+        last_err = "SSH connection failed"
+        matched_argv: list[str] = []
+        probe_data: dict[str, Any] | None = None
+
+        for base_argv in self._build_ssh_argv_candidates(target):
+            try:
+                proc = subprocess.run(
+                    [*base_argv, remote_cmd],
+                    capture_output=True,
+                    text=True,
+                    timeout=18,
+                    check=False,
+                )
+            except Exception as exc:
+                last_err = str(exc)
+                continue
+
+            marker_line = ""
+            for ln in proc.stdout.splitlines():
+                if ln.startswith("CLOVER_PROBE_JSON:"):
+                    marker_line = ln[len("CLOVER_PROBE_JSON:") :]
+                    break
+            if marker_line:
+                probe_data = json.loads(marker_line)
+                matched_argv = base_argv
+                break
+            last_err = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()[-300:]
+
+        if probe_data is None:
+            raise RuntimeError(f"Could not probe {target.destination} — {last_err}")
+
+        gpus = tuple(
+            GPUDeviceInfo(
+                index=int(g["index"]),
+                name=str(g["name"]),
+                vram_total_mib=int(g["vram_total_mib"]),
+                vram_free_mib=int(g["vram_free_mib"]),
+                vendor=str(g.get("vendor", "nvidia")),
+            )
+            for g in probe_data.get("gpus", [])
+        )
+        hw = DiscoveredHardware(
+            hostname=str(probe_data["hostname"]),
+            os_arch=str(probe_data["os_arch"]),
+            cpu_cores=int(probe_data["cpu_cores"]),
+            ram_total_gib=float(probe_data["ram_total_gib"]),
+            ram_avail_gib=float(probe_data["ram_avail_gib"]),
+            disk_free_gib=float(probe_data["disk_free_gib"]),
+            gpu_vendor=str(probe_data["gpu_vendor"]),
+            gpus=gpus,
+            existing_gateway_port=int(probe_data.get("existing_gateway_port", 0)),
+            existing_models=tuple(str(m) for m in probe_data.get("existing_models", [])),
+        )
+        plan = plan_optimal_topology_0b(hw)
+        return target, hw, plan, matched_argv
+
+    def probe_host(self, raw_ssh: str, *, key_name: str = "") -> dict[str, Any]:
+        """Read-only probe: NEVER mutates an already-connected session's active SSH host!"""
+        target, hw, plan, _argv = self._probe_internal(raw_ssh, key_name=key_name)
+        with self._lock:
+            if not self.status.get("connected"):
+                self.target = target
+                self.hardware = hw
+                self.plan = plan
+                self.status.update(
+                    {
+                        "phase": "probed",
+                        "step_index": 1,
+                        "message": f"Discovered {hw.hostname}: {plan.tier_title}",
+                    }
+                )
+        return {
+            "target": asdict(target),
+            "hardware": asdict(hw),
+            "plan": asdict(plan),
+        }
+
+    def provision_and_connect_sync(self, raw_ssh: str, *, key_name: str = "") -> dict[str, Any]:
+        """Serialized 4-step probe -> deploy/attach -> model verify -> `127.0.0.1` SSH tunnel setup."""
+        with self._provision_lock:
+            with self._lock:
+                self._stop_tunnel_locked()
+                self.status = {
+                    "phase": "provisioning",
+                    "step_index": 1,
+                    "steps_total": 4,
+                    "message": "Step 1/4: Probing remote host hardware via SSH...",
+                    "connected": False,
+                    "logs": [],
+                }
+
+            self._log("Step 1/4: Probing remote CPU, RAM, NVMe, and GPU topology over SSH...")
+            target, hw, plan, base_argv = self._probe_internal(raw_ssh, key_name=key_name)
+            if not plan.meets_minimum:
+                with self._lock:
+                    self.status["phase"] = "error"
+                raise RuntimeError(f"Host does not meet minimum requirements: {plan.tier_title}")
+
+            with self._lock:
+                self.target = target
+                self.hardware = hw
+                self.plan = plan
+                self.status["step_index"] = 2
+            self._log(f"Step 2/4: Preparing Clover runtime on {hw.hostname} ({plan.tier_title})...")
+
+            remote_gw_port = hw.existing_gateway_port or 8791
+            serve_model = (
+                "qwen3.6-35b-a3b"
+                if "35b" in plan.brain_model
+                else ("nemotron-3.5-super-vl" if "120b" in plan.brain_model else "lfm3-omni-2b")
+            )
+            setup_script = _build_remote_attach_or_bootstrap_script(remote_gw_port, serve_model)
+            proc = subprocess.run(
+                [*base_argv, "tr -d '\\r' | bash -s"],
+                input=setup_script,
+                capture_output=True,
+                text=True,
+                timeout=300,
+                check=False,
+            )
+            remote_info: dict[str, Any] | None = None
+            for ln in proc.stdout.splitlines():
+                if ln.startswith("CLOVER_READY_JSON:"):
+                    remote_info = json.loads(ln[len("CLOVER_READY_JSON:") :])
+            if remote_info is None:
+                err_tail = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()[-400:]
+                with self._lock:
+                    self.status["phase"] = "error"
+                    self.status["message"] = f"Provisioning failed: {err_tail}"
+                raise RuntimeError(f"Remote provisioning failed: {err_tail}")
+
+            actual_remote_port = int(remote_info["gateway_port"])
+            remote_key = str(remote_info.get("api_key", ""))
+
+            with self._lock:
+                self.status["step_index"] = 3
+            self._log(
+                f"Step 3/4: Verified remote HG gateway on 127.0.0.1:{actual_remote_port} "
+                f"(models={remote_info.get('models', [])})..."
+            )
+
+            local_port = _pick_free_local_port()
+            dest_idx = base_argv.index("--")
+            tunnel_argv = [
+                *base_argv[:dest_idx],
+                "-N",
+                "-o",
+                "ExitOnForwardFailure=yes",
+                "-L",
+                f"127.0.0.1:{local_port}:127.0.0.1:{actual_remote_port}",
+                *base_argv[dest_idx:],
+            ]
+            with self._lock:
+                self.status["step_index"] = 4
+            self._log(
+                f"Step 4/4: Opening secure SSH tunnel 127.0.0.1:{local_port} -> remote:{actual_remote_port}..."
+            )
+
+            # Use DEVNULL on stdout/stderr so long-lived ssh -N never deadlocks on a full OS pipe!
+            tun_proc = subprocess.Popen(
+                tunnel_argv,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            tunnel_ok = False
+            hdrs = {"Authorization": f"Bearer {remote_key}"} if remote_key else {}
+            for _ in range(30):
+                if tun_proc.poll() is not None:
+                    break
+                try:
+                    req = urllib.request.Request(f"http://127.0.0.1:{local_port}/v1/models", headers=hdrs)
+                    with urllib.request.urlopen(req, timeout=2) as resp:
+                        if resp.status == 200:
+                            tunnel_ok = True
+                            break
+                except Exception:
+                    time.sleep(0.35)
+
+            if not tunnel_ok:
+                try:
+                    tun_proc.terminate()
+                except Exception:
+                    pass
+                with self._lock:
+                    self.status["phase"] = "error"
+                    self.status["message"] = "SSH tunnel failed to establish"
+                raise RuntimeError("SSH tunnel failed to establish")
+
+            with self._lock:
+                self._tunnel_proc = tun_proc
+                self._connected_ssh_argv = list(base_argv)
+                self._remote_api_key = remote_key
+                self.local_tunnel_port = local_port
+                self.status.update(
+                    {
+                        "phase": "ready",
+                        "step_index": 4,
+                        "connected": True,
+                        "local_tunnel_endpoint": f"http://127.0.0.1:{local_port}/v1/chat/completions",
+                        "active_models": remote_info.get("models", []),
+                        "selected_brain_model": remote_info.get("selected_brain", plan.brain_model),
+                        "message": f"Connected to {hw.hostname} ({plan.tier_title})",
+                    }
+                )
+            self._log(f"Clover AI System READY on {hw.hostname} via 127.0.0.1:{local_port}!")
+            return {
+                "target": asdict(target),
+                "hardware": asdict(hw),
+                "plan": asdict(plan),
+                "status": self.get_status_snapshot(),
+            }
+
+    @property
+    def remote_api_key(self) -> str:
+        with self._lock:
+            return self._remote_api_key
+
+    def get_status_snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            snap = dict(self.status)
+            if self.hardware is not None:
+                snap["hardware"] = asdict(self.hardware)
+            if self.plan is not None:
+                snap["plan"] = asdict(self.plan)
+            if self.target is not None:
+                snap["target"] = asdict(self.target)
+            return snap
+
+    def invoke_remote_sense(self, sense_op: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Execute `speak`, `hear`, or `see_ocr` strictly on the connected session's SSH host."""
+        with self._lock:
+            if not self.status.get("connected") or not self._connected_ssh_argv:
+                raise RuntimeError("No SSH host connected yet; complete Setup first.")
+            base_argv = list(self._connected_ssh_argv)
+
+        req_json = json.dumps({"op": sense_op, "payload": payload})
+        remote_py = _REMOTE_SENSE_WORKER_PY
+        remote_sh = (
+            "PYBIN=$( [ -x /mnt/nvme1/clover-system-live/venv/bin/python ] && echo /mnt/nvme1/clover-system-live/venv/bin/python "
+            "|| ( [ -x /venv/main/bin/python ] && echo /venv/main/bin/python || echo python3 ) ); "
+            'exec "$PYBIN" -c ' + shlex.quote(remote_py)
+        )
+        proc = subprocess.run(
+            [*base_argv, remote_sh],
+            input=req_json,
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
+        for ln in proc.stdout.splitlines():
+            if ln.startswith("CLOVER_SENSE_OUT:"):
+                return json.loads(ln[len("CLOVER_SENSE_OUT:") :])
+        err = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()[-350:]
+        raise RuntimeError(f"Remote {sense_op} execution failed: {err}")
+
+
+_REMOTE_SENSE_WORKER_PY = r"""
+import base64, io, json, os, sys
+
+req = json.loads(sys.stdin.read())
+op = req["op"]
+payload = req["payload"]
+
+# Add Clover repo to sys.path
+for r_cand in (
+    "/mnt/nvme1/clover-system-live/repo/clover-ai-system",
+    "/workspace/clover-framework/clover-ai-system",
+    "/opt/clover-k3/clover-framework/clover-ai-system",
+):
+    if os.path.isdir(r_cand) and r_cand not in sys.path:
+        sys.path.insert(0, r_cand)
+
+models_dirs = ["/mnt/nvme1/clover-system-live/models", "/workspace/models"]
+mdir = next((d for d in models_dirs if os.path.isdir(d)), "/tmp/clover-models")
+
+if op == "speak":
+    from system.live_converters import load_live_kokoro_voice_converter
+    from system.sense_hear_speak import write_wav_pcm16_0b
+    voice = load_live_kokoro_voice_converter(os.path.join(mdir, "kokoro-82m"))
+    out = voice.synthesize_clauses(str(payload["text"]))
+    wav_bytes = write_wav_pcm16_0b(out["audio"], sample_rate=out["sample_rate"])
+    print("CLOVER_SENSE_OUT:" + json.dumps({
+        "ok": True,
+        "converter_id": out["converter_id"],
+        "clauses_spoken": out["clauses_spoken"],
+        "sample_rate": out["sample_rate"],
+        "duration_sec": round(out["audio_samples"] / max(1, out["sample_rate"]), 2),
+        "wav_base64": base64.b64encode(wav_bytes).decode("ascii"),
+    }))
+elif op == "hear":
+    from system.live_converters import load_live_sherpa_ear_converter
+    from system.sense_hear_speak import read_wav_pcm_0b
+    wav_raw = base64.b64decode(payload["wav_base64"])
+    pcm, sr = read_wav_pcm_0b(wav_raw)
+    pk_dir = os.path.join(mdir, "parakeet/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8")
+    ms_dir = os.path.join(mdir, "moonshine/sherpa-onnx-moonshine-base-en-int8")
+    if os.path.isdir(pk_dir):
+        ear = load_live_sherpa_ear_converter(pk_dir, arch="parakeet", license_spdx="CC-BY-4.0")
+    else:
+        ear = load_live_sherpa_ear_converter(ms_dir, arch="moonshine", license_spdx="MIT")
+    res = ear.transcribe_with_telemetry(pcm, sr)
+    print("CLOVER_SENSE_OUT:" + json.dumps({"ok": True, **res}))
+elif op == "see_ocr":
+    from system.live_converters import load_live_paddleocr_vl_converter, load_live_rapidocr_vision_converter
+    raw_bytes = base64.b64decode(payload["file_base64"])
+    page_idx = int(payload.get("page_index", 0))
+    pvl_dir = os.path.join(mdir, "paddleocr-vl-1.6")
+    if os.path.isdir(pvl_dir):
+        conv = load_live_paddleocr_vl_converter(pvl_dir)
+    else:
+        conv = load_live_rapidocr_vision_converter(os.path.join(mdir, "rapidocr-ppocrv4"))
+    txt = conv.ocr_page(raw_bytes, page_idx)
+    print("CLOVER_SENSE_OUT:" + json.dumps({"ok": True, "converter_id": conv.manifest.converter_id, "text": txt}))
+else:
+    raise ValueError(f"Unknown sense op: {op}")
+"""
+
+
+def _build_remote_attach_or_bootstrap_script(preferred_port: int, serve_model: str) -> str:
+    """Bash script that attaches to an active Clover HG4 gateway or boots a REAL `clover_hg_serve.py` engine."""
+    return f"""set -e
+python3 - <<'PY'
+import json, os, shutil, subprocess, time, urllib.request
+
+def check_port(p, key=""):
+    hdrs = {{"Authorization": f"Bearer {{key}}"}} if key else {{}}
+    req = urllib.request.Request(f"http://127.0.0.1:{{p}}/v1/models", headers=hdrs)
+    data = json.loads(urllib.request.urlopen(req, timeout=3).read())
+    return [m["id"] for m in data.get("data", [])]
+
+# 1. Reuse already-running real Clover HG4 server if healthy
+try:
+    ps_out = subprocess.check_output(["pgrep", "-af", "gateway.py|clover_hg_serve.py"], text=True)
+    for line in ps_out.splitlines():
+        pid_s = line.split()[0]
+        key = ""
+        try:
+            env_s = open(f"/proc/{{pid_s}}/environ", "rb").read().decode("utf-8", "ignore")
+            for kv in env_s.split("\\0"):
+                if kv.startswith("CLOVER_GATEWAY_API_KEY="):
+                    key = kv.split("=", 1)[1]
+        except Exception:
+            pass
+        for cand in (8790, 8791, {preferred_port}, 8000):
+            try:
+                models = check_port(cand, key)
+                if models:
+                    sel = "clover-35b-a3b" if "clover-35b-a3b" in models else models[0]
+                    print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": cand, "api_key": key, "models": models, "selected_brain": sel}}))
+                    raise SystemExit(0)
+            except SystemExit:
+                raise
+            except Exception:
+                pass
+except SystemExit:
+    raise
+except Exception:
+    pass
+
+# 2. Fresh host: clone repo, ensure huggingface_hub/numpy/tokenizers, and boot REAL C11/CUDA clover_hg_serve.py
+work = "/workspace" if os.path.isdir("/workspace") else ("/mnt/nvme1/clover-autohost" if os.path.isdir("/mnt/nvme1") else "/tmp/clover-host")
+os.makedirs(work, exist_ok=True)
+repo = os.path.join(work, "clover-framework")
+if not os.path.isdir(repo):
+    subprocess.check_call(["git", "clone", "--depth", "1", "--branch", "feat/clover-ai-system", "https://github.com/santhoshsathish94/clover-framework.git", repo])
+
+py_bin = "/venv/main/bin/python" if os.path.isfile("/venv/main/bin/python") else "python3"
+if py_bin == "python3" and not os.path.isfile(os.path.join(work, "venv/bin/python")):
+    subprocess.check_call(["python3", "-m", "venv", os.path.join(work, "venv")])
+if os.path.isfile(os.path.join(work, "venv/bin/python")):
+    py_bin = os.path.join(work, "venv/bin/python")
+subprocess.check_call([py_bin, "-m", "pip", "install", "-q", "numpy", "huggingface_hub", "tokenizers"])
+
+serve_script = os.path.join(repo, "clover-ai-system/src/tools/clover_hg_serve.py")
+subprocess.Popen(
+    [py_bin, "-u", serve_script, "--model", {serve_model!r}, "--host", "127.0.0.1", "--port", "{preferred_port}"],
+    stdout=open("/tmp/clover_autohost.log", "w"),
+    stderr=subprocess.STDOUT,
+)
+for _ in range(240):
+    try:
+        models = check_port({preferred_port}, "")
+        if models:
+            sel = "clover-35b-a3b" if "clover-35b-a3b" in models else models[0]
+            print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": {preferred_port}, "api_key": "", "models": models, "selected_brain": sel}}))
+            raise SystemExit(0)
+    except SystemExit:
+        raise
+    except Exception:
+        time.sleep(1.0)
+raise RuntimeError("Timed out starting real remote Clover HG4 server; check /tmp/clover_autohost.log")
+PY
+"""

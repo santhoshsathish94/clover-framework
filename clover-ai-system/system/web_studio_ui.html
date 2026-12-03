@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="clover-csrf" content="__CLOVER_CSRF_TOKEN__">
+<title>Clover AI System — 5-Sense Studio &amp; Cloud Host</title>
+<style>
+  :root {
+    --bg: #fbfaf7;
+    --surface: #ffffff;
+    --surface-soft: #f4f2ec;
+    --ink: #14181d;
+    --muted: #55606b;
+    --line: #e2ddd2;
+    --green: #0a6a5f;
+    --green-dark: #075048;
+    --green-bg: #eef7f4;
+    --blue: #1d4ed8;
+    --blue-bg: #eff6ff;
+    --amber: #8a5607;
+    --amber-bg: #fdf7e9;
+    --red: #b42318;
+    --red-bg: #fef3f2;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    line-height: 1.5;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+
+  /* Top Navigation Bar */
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(251, 250, 247, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+    padding: 10px 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 16px; letter-spacing: -0.02em; }
+  .brand svg { width: 24px; height: 24px; color: var(--green); flex-shrink: 0; }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .host-pill {
+    font-size: 12px; font-weight: 700; padding: 4px 11px; border-radius: 99px;
+    background: var(--surface-soft); border: 1px solid var(--line); color: var(--muted);
+  }
+  .host-pill.is-live { background: var(--green-bg); border-color: #b7dfd6; color: var(--green); }
+
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    padding: 7px 13px; border-radius: 8px; font-size: 12.8px; font-weight: 700;
+    cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-soft); }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn--primary { background: var(--green); border-color: var(--green); color: #fff; }
+  .btn--primary:hover:not(:disabled) { background: var(--green-dark); }
+  .btn--danger { background: var(--red-bg); border-color: #f5c2be; color: var(--red); }
+
+  /* Views */
+  .hidden { display: none !important; }
+
+  /* VIEW 1: Setup Wizard */
+  .setup-wrap {
+    max-width: 1080px; width: 100%; margin: 0 auto; padding: 28px 20px 56px;
+    display: flex; flex-direction: column; gap: 22px;
+  }
+  .hero-kicker {
+    display: inline-block; font-size: 11.5px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--green); margin-bottom: 4px;
+  }
+  .setup-hero h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 6px; }
+  .setup-hero p { font-size: 14.5px; color: var(--muted); max-width: 760px; }
+
+  .setup-grid {
+    display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; align-items: start;
+  }
+  @media (max-width: 860px) { .setup-grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius); padding: 18px 20px;
+  }
+  .card h2 { font-size: 16px; font-weight: 800; margin-bottom: 4px; }
+  .card-sub { font-size: 12.8px; color: var(--muted); margin-bottom: 14px; }
+
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+  .field label { font-size: 12px; font-weight: 700; color: var(--ink); }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 9px 11px; border: 1px solid #cfc9bc; border-radius: 8px;
+    background: #fff; font-size: 13.5px;
+  }
+  .field input:focus, .field textarea:focus, .field select:focus {
+    outline: 2px solid rgba(10, 106, 95, 0.25); border-color: var(--green);
+  }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+
+  /* Stepper */
+  .stepper {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0 10px;
+  }
+  @media (max-width: 560px) { .stepper { grid-template-columns: repeat(2, 1fr); } }
+  .step-pill {
+    padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--surface-soft); font-size: 11.5px; font-weight: 700; color: var(--muted);
+  }
+  .step-pill.is-active { border-color: var(--blue); background: var(--blue-bg); color: var(--blue); }
+  .step-pill.is-done { border-color: #b7dfd6; background: var(--green-bg); color: var(--green); }
+
+  .plan-box {
+    margin-top: 12px; padding: 13px 14px; border-radius: 10px;
+    background: var(--green-bg); border: 1px solid #b7dfd6; font-size: 12.6px;
+  }
+  .plan-box h3 { font-size: 14px; color: var(--green); margin-bottom: 6px; }
+  .assign-list { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+  .assign-row {
+    background: #fff; border: 1px solid #d3ebe5; border-radius: 7px; padding: 6px 9px; font-size: 12px;
+  }
+  .log-box {
+    margin-top: 10px; background: #14181d; color: #dbe5ec; border-radius: 8px;
+    padding: 10px 12px; font-family: Consolas, monospace; font-size: 11.5px;
+    max-height: 150px; overflow-y: auto; white-space: pre-wrap;
+  }
+
+  .req-tier {
+    border-top: 1px solid var(--line); padding: 9px 0; font-size: 12.3px;
+  }
+  .req-tier:first-of-type { border-top: none; padding-top: 0; }
+  .req-tier b { display: block; font-size: 12.8px; color: var(--ink); }
+  .req-tier span { color: var(--muted); display: block; }
+  .req-gain { color: var(--green) !important; font-weight: 700; font-size: 11.6px; margin-top: 2px; }
+
+  /* VIEW 2: 5-Sense Workspace */
+  .workspace {
+    flex: 1; display: grid; grid-template-columns: 1fr 340px; max-width: 1440px;
+    width: 100%; margin: 0 auto; min-height: calc(100dvh - 53px);
+  }
+  @media (max-width: 960px) {
+    .workspace { grid-template-columns: 1fr; }
+    .telemetry-pane {
+      position: fixed; right: 0; top: 53px; bottom: 0; width: min(340px, 92vw);
+      z-index: 25; box-shadow: -8px 0 24px rgba(0,0,0,0.12);
+    }
+    .telemetry-pane.is-collapsed-mobile { display: none; }
+  }
+
+  .chat-col {
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 18px 20px; gap: 14px; min-width: 0;
+  }
+  .sense-strip {
+    display: flex; gap: 7px; flex-wrap: wrap;
+  }
+  .sense-badge {
+    font-size: 11.3px; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+    background: var(--surface); border: 1px solid var(--line); color: var(--muted);
+  }
+  .sense-badge b { color: var(--green); }
+
+  .feed {
+    flex: 1; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-bottom: 8px;
+  }
+  .msg {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 13px 15px; font-size: 13.8px; max-width: 880px;
+  }
+  .msg--user { align-self: flex-end; background: var(--green-bg); border-color: #b7dfd6; }
+  .msg-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 11.5px; font-weight: 700; color: var(--muted); margin-bottom: 6px;
+  }
+  .msg-body { white-space: pre-wrap; word-break: break-word; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+  .mini-chip {
+    font-family: Consolas, monospace; font-size: 11px; padding: 2px 7px;
+    border-radius: 5px; background: var(--surface-soft); border: 1px solid var(--line);
+  }
+  .status-tag {
+    padding: 2px 8px; border-radius: 99px; font-size: 10.8px; font-weight: 800;
+  }
+  .status-tag--ok { background: var(--green-bg); color: var(--green); }
+  .status-tag--stop { background: var(--amber-bg); color: var(--amber); }
+  .status-tag--err { background: var(--red-bg); color: var(--red); }
+
+  /* STOP_AND_ASK Approval Card */
+  .gate-card {
+    margin-top: 10px; padding: 12px 13px; border-radius: 10px;
+    background: var(--amber-bg); border: 1.5px solid #ebcb8b; font-size: 12.8px;
+  }
+  .gate-card b { color: var(--amber); display: block; margin-bottom: 4px; }
+  .gate-steer {
+    width: 100%; margin: 8px 0; padding: 7px 9px; border: 1px solid #dec082; border-radius: 6px; background: #fff;
+  }
+
+  /* Composer */
+  .composer {
+    background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius);
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .attach-preview {
+    font-size: 12px; padding: 7px 10px; border-radius: 8px;
+    background: var(--blue-bg); color: var(--blue); display: flex; justify-content: space-between; align-items: center;
+  }
+  .composer textarea {
+    width: 100%; border: none; resize: vertical; min-height: 58px; font-size: 14px; outline: none; background: transparent;
+  }
+  .composer-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    border-top: 1px solid var(--line); padding-top: 9px;
+  }
+  .sense-controls { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .chk-lbl { font-size: 12px; font-weight: 700; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+
+  /* Telemetry Sidebar */
+  .telemetry-pane {
+    border-left: 1px solid var(--line); background: var(--surface); padding: 16px;
+    display: flex; flex-direction: column; gap: 14px; overflow-y: auto; font-size: 12.3px;
+  }
+  .t-sec h3 { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 7px; }
+  .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .m-box { background: var(--surface-soft); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .m-val { font-size: 16px; font-weight: 800; color: var(--green); }
+  .m-lbl { font-size: 11px; color: var(--muted); }
+  code { font-family: Consolas, monospace; font-size: 11.4px; background: rgba(0,0,0,0.06); padding: 1px 4px; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <circle cx="16" cy="7.5" r="5" fill="currentColor" opacity="0.9"/>
+      <circle cx="24.2" cy="13.5" r="5" fill="currentColor" opacity="0.82"/>
+      <circle cx="21" cy="23" r="5" fill="currentColor" opacity="0.76"/>
+      <circle cx="11" cy="23" r="5" fill="currentColor" opacity="0.82"/>
+      <circle cx="7.8" cy="13.5" r="5" fill="currentColor" opacity="0.9"/>
+      <circle cx="16" cy="16" r="2.8" fill="#fbfaf7"/>
+    </svg>
+    <span>AI System</span>
+  </div>
+  <div class="top-actions">
+    <span id="host-pill" class="host-pill">Host: Not Connected</span>
+    <button id="btn-switch-host" class="btn hidden" type="button">Host Setup</button>
+    <button id="btn-toggle-telemetry" class="btn hidden" type="button">Telemetry</button>
+  </div>
+</header>
+
+<!-- ==================== VIEW 1: HOST SETUP WIZARD ==================== -->
+<main id="view-setup" class="setup-wrap">
+  <section class="setup-hero">
+    <span class="hero-kicker">Step-by-Step Host Setup</span>
+    <h1>Connect Any SSH Host to Run Your 5-Sense AI System</h1>
+    <p>Use this Web UI from any laptop, desktop, or browser while offloading neural compute to your own cloud or on-prem SSH machine. Clover inspects your host&rsquo;s exact GPUs/CPUs and maps all five senses automatically.</p>
+  </section>
+
+  <div class="setup-grid">
+    <section class="card">
+      <h2>1. Connect &amp; Deploy via SSH</h2>
+      <p class="card-sub">Paste the SSH command from Vast.ai, RunPod, Lambda, AWS, Hetzner, or your <code>~/.ssh/config</code> alias.</p>
+
+      <div class="field">
+        <label for="inp-ssh">SSH Command or <code>user@host:port</code></label>
+        <input id="inp-ssh" type="text" placeholder="e.g. ssh -p 11966 root@89.92.37.93   or   ssh k3" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <label for="sel-ssh-key">SSH Private Key (<code>~/.ssh</code>)</label>
+        <select id="sel-ssh-key">
+          <option value="">Auto-detect matching key in ~/.ssh</option>
+        </select>
+      </div>
+
+      <div class="btn-row">
+        <button id="btn-probe" class="btn" type="button">1. Inspect Host Hardware</button>
+        <button id="btn-connect" class="btn btn--primary" type="button">2. Deploy &amp; Open AI System &rarr;</button>
+        <button id="btn-local-0b" class="btn" type="button" title="Use 0B deterministic tools locally before connecting a GPU host">Open Local 0B Mode</button>
+      </div>
+
+      <div class="stepper" aria-label="Provisioning steps">
+        <div id="step-1" class="step-pill">1. Probe Hardware</div>
+        <div id="step-2" class="step-pill">2. Runtime &amp; HG</div>
+        <div id="step-3" class="step-pill">3. Verify Models</div>
+        <div id="step-4" class="step-pill">4. Secure Tunnel</div>
+      </div>
+
+      <div id="probe-result" class="plan-box hidden"></div>
+      <div id="setup-logs" class="log-box hidden"></div>
+    </section>
+
+    <aside class="card">
+      <h2>Minimum Spec &amp; Adaptive GPU Scaling</h2>
+      <p class="card-sub">Provide any GPU size or count &mdash; Clover puts 100% of available VRAM and CPU cores to work:</p>
+      <div id="req-container"></div>
+    </aside>
+  </div>
+</main>
+
+<!-- ==================== VIEW 2: 5-SENSE WORKSPACE ==================== -->
+<div id="view-workspace" class="workspace hidden">
+  <section class="chat-col">
+    <div class="sense-strip">
+      <span class="sense-badge"><b>See:</b> 0B PDF/DOM + OCR Fallback</span>
+      <span class="sense-badge"><b>Hear:</b> 0B VAD/RAPT + ASR</span>
+      <span class="sense-badge"><b>Speak:</b> Clause TTS + 60ms Barge-In</span>
+      <span class="sense-badge"><b>Act:</b> 0B Math/Linear/CSP/TS/AST</span>
+      <span class="sense-badge"><b>Judge:</b> Symbol Tape + Verbatim + STOP_AND_ASK</span>
+    </div>
+
+    <div id="chat-feed" class="feed" role="log" aria-live="polite"></div>
+
+    <form id="composer-form" class="composer">
+      <div id="attach-bar" class="attach-preview hidden">
+        <span id="attach-text"></span>
+        <button id="btn-clear-attach" class="btn" type="button">Remove</button>
+      </div>
+      <textarea id="inp-goal" placeholder="Ask anything across all 5 senses — e.g. multiply 30-digit numbers, audit an attached PDF/scan, forecast a series, or inspect code..."></textarea>
+      <div class="composer-bar">
+        <div class="sense-controls">
+          <input id="file-see" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.html" class="hidden">
+          <button id="btn-see" class="btn" type="button">Attach PDF / Image (See)</button>
+          <button id="btn-mic" class="btn" type="button">Record Voice (Hear)</button>
+          <button id="btn-stop-audio" class="btn btn--danger hidden" type="button">Stop Audio</button>
+          <label class="chk-lbl">
+            <input id="chk-autospeak" type="checkbox">
+            Speak Reply
+          </label>
+        </div>
+        <button id="btn-send" class="btn btn--primary" type="submit">Run Verified Solve &rarr;</button>
+      </div>
+    </form>
+  </section>
+
+  <aside id="telemetry-pane" class="telemetry-pane is-collapsed-mobile">
+    <div class="t-sec">
+      <h3>Connected Host Topology</h3>
+      <div id="side-topology">Local 0B Deterministic Mode</div>
+    </div>
+    <div class="t-sec">
+      <h3>Live System Metrics</h3>
+      <div class="metric-grid">
+        <div class="m-box"><div id="m-toks" class="m-val">0.0</div><div class="m-lbl">Decode tok/s</div></div>
+        <div class="m-box"><div id="m-ver" class="m-val">0 / 0</div><div class="m-lbl">Verified Runs</div></div>
+        <div class="m-box"><div id="m-cyc" class="m-val">0.0</div><div class="m-lbl">Mean Cycles</div></div>
+        <div class="m-box"><div id="m-rep" class="m-val">0</div><div class="m-lbl">Cycle-2+ Repairs</div></div>
+      </div>
+    </div>
+    <div class="t-sec">
+      <h3>Components Used vs Unused</h3>
+      <div id="side-components"></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+(() => {
+  const CSRF = document.querySelector('meta[name="clover-csrf"]').getAttribute('content');
+  let attachedDocContext = '';
+  let activeAudio = null;
+  let mediaRecorder = null;
+  let audioCtx = null;
+  let micStream = null;
+  let pcmChunks = [];
+
+  const el = (id) => document.getElementById(id);
+
+  async function apiPost(path, body) {
+    const resp = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Clover-Token': CSRF },
+      body: JSON.stringify(body || {}),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.ok === false) {
+      throw new Error(data.error || `HTTP ${resp.status}`);
+    }
+    return data;
+  }
+
+  function stopSpeakingBargeIn() {
+    if (activeAudio) {
+      activeAudio.pause();
+      activeAudio.currentTime = 0;
+      activeAudio = null;
+    }
+    el('btn-stop-audio').classList.add('hidden');
+  }
+
+  function setStepper(stepIdx, isDoneAll) {
+    for (let i = 1; i <= 4; i++) {
+      const node = el(`step-${i}`);
+      node.classList.remove('is-active', 'is-done');
+      if (isDoneAll || i < stepIdx) node.classList.add('is-done');
+      else if (i === stepIdx) node.classList.add('is-active');
+    }
+  }
+
+  function renderPlanBox(hardware, plan) {
+    const box = el('probe-result');
+    box.textContent = '';
+    box.classList.remove('hidden');
+    const h3 = document.createElement('h3');
+    h3.textContent = `${hardware.hostname} — ${plan.tier_title}`;
+    box.appendChild(h3);
+
+    const meta = document.createElement('div');
+    meta.textContent = `CPU: ${hardware.cpu_cores} cores · RAM: ${hardware.ram_avail_gib}/${hardware.ram_total_gib} GiB · Free Disk: ${hardware.disk_free_gib} GiB · Est. Brain Speed: ${plan.estimated_brain_tok_s}`;
+    box.appendChild(meta);
+
+    const list = document.createElement('div');
+    list.className = 'assign-list';
+    for (const a of (plan.device_assignments || [])) {
+      const row = document.createElement('div');
+      row.className = 'assign-row';
+      const b = document.createElement('b');
+      b.textContent = `${a.device}: `;
+      row.appendChild(b);
+      row.appendChild(document.createTextNode(a.role));
+      list.appendChild(row);
+    }
+    box.appendChild(list);
+
+    for (const w of (plan.warnings || [])) {
+      const warn = document.createElement('div');
+      warn.style.marginTop = '6px';
+      warn.style.color = '#8a5607';
+      warn.textContent = `Note: ${w}`;
+      box.appendChild(warn);
+    }
+  }
+
+  function updateSidebar(telemetry, statusSnap) {
+    if (statusSnap && statusSnap.plan) {
+      const sideTop = el('side-topology');
+      sideTop.textContent = '';
+      const title = document.createElement('b');
+      title.textContent = statusSnap.plan.tier_title;
+      sideTop.appendChild(title);
+      for (const a of (statusSnap.plan.device_assignments || [])) {
+        const d = document.createElement('div');
+        d.style.marginTop = '4px';
+        d.textContent = `• ${a.device}: ${a.role}`;
+        sideTop.appendChild(d);
+      }
+    }
+    if (!telemetry) return;
+    el('m-toks').textContent = (telemetry.decode_tok_s?.mean || 0).toFixed(1);
+    el('m-ver').textContent = `${telemetry.verified_runs || 0} / ${telemetry.total_runs || 0}`;
+    el('m-cyc').textContent = (telemetry.cycles_mean || 0).toFixed(1);
+    el('m-rep').textContent = String(telemetry.cycle2_plus_repairs || 0);
+
+    const compBox = el('side-components');
+    compBox.textContent = '';
+    const used = Object.entries(telemetry.components_used || {});
+    const usedDiv = document.createElement('div');
+    usedDiv.textContent = used.length
+      ? 'Used: ' + used.map(([k, v]) => `${k} (${v})`).join(', ')
+      : 'Used: none yet';
+    compBox.appendChild(usedDiv);
+
+    const unusedDiv = document.createElement('div');
+    unusedDiv.style.marginTop = '6px';
+    unusedDiv.style.color = '#55606b';
+    unusedDiv.textContent = 'Standby (0B): ' + (telemetry.components_unused || []).slice(0, 8).join(', ');
+    compBox.appendChild(unusedDiv);
+  }
+
+  function openWorkspaceView(statusSnap) {
+    el('view-setup').classList.add('hidden');
+    el('view-workspace').classList.remove('hidden');
+    el('btn-switch-host').classList.remove('hidden');
+    el('btn-toggle-telemetry').classList.remove('hidden');
+    const pill = el('host-pill');
+    if (statusSnap && statusSnap.connected && statusSnap.hardware) {
+      pill.textContent = `SSH Live · ${statusSnap.hardware.hostname} · ${statusSnap.selected_brain_model}`;
+      pill.classList.add('is-live');
+    } else {
+      pill.textContent = 'Local 0B Mode (No SSH GPU Host)';
+      pill.classList.remove('is-live');
+    }
+    if (!el('chat-feed').children.length) {
+      appendSystemWelcome(statusSnap);
+    }
+  }
+
+  function appendSystemWelcome(statusSnap) {
+    const feed = el('chat-feed');
+    const card = document.createElement('div');
+    card.className = 'msg';
+    const h = document.createElement('div');
+    h.className = 'msg-head';
+    h.textContent = 'Clover AI System Ready';
+    const b = document.createElement('div');
+    b.className = 'msg-body';
+    b.textContent = statusSnap && statusSnap.connected
+      ? `Connected via SSH tunnel to ${statusSnap.hardware.hostname} (${statusSnap.plan.tier_title}). All 5 senses (See, Hear, Speak, Act, Judge) and 0B deterministic verifiers are active.`
+      : 'Running in Local 0B Deterministic Mode. Connect an SSH GPU/CPU host anytime via "Host Setup" in the top bar.';
+    card.append(h, b);
+    feed.appendChild(card);
+  }
+
+  function appendUserMessage(text) {
+    const feed = el('chat-feed');
+    const card = document.createElement('div');
+    card.className = 'msg msg--user';
+    const h = document.createElement('div');
+    h.className = 'msg-head';
+    h.textContent = 'You (Goal & Direction)';
+    const b = document.createElement('div');
+    b.className = 'msg-body';
+    b.textContent = text;
+    card.append(h, b);
+    feed.appendChild(card);
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  async function speakText(text) {
+    stopSpeakingBargeIn();
+    const res = await apiPost('/api/sense/speak', { text });
+    const audio = new Audio('data:audio/wav;base64,' + res.wav_base64);
+    activeAudio = audio;
+    el('btn-stop-audio').classList.remove('hidden');
+    audio.onended = () => el('btn-stop-audio').classList.add('hidden');
+    await audio.play();
+  }
+
+  function appendResultCard(res) {
+    const feed = el('chat-feed');
+    const card = document.createElement('div');
+    card.className = 'msg';
+
+    const head = document.createElement('div');
+    head.className = 'msg-head';
+    const left = document.createElement('span');
+    left.textContent = `Clover Coordinator · ${res.cycles || 0} cycle(s)`;
+    const badge = document.createElement('span');
+    badge.className = 'status-tag ' + (
+      res.status === 'VERIFIED' ? 'status-tag--ok' :
+      res.status === 'STOP_AND_ASK' ? 'status-tag--stop' : 'status-tag--err'
+    );
+    badge.textContent = res.status;
+    head.append(left, badge);
+    card.appendChild(head);
+
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+    body.textContent = res.final_answer || (res.errors && res.errors.join('; ')) || '';
+    card.appendChild(body);
+
+    if (res.status === 'STOP_AND_ASK' && res.pause_id) {
+      const gate = document.createElement('div');
+      gate.className = 'gate-card';
+      const title = document.createElement('b');
+      title.textContent = 'STOP_AND_ASK — Human Direction Required';
+      const reason = document.createElement('div');
+      reason.textContent = res.boundary?.reason || 'High-blast-radius operation intercepted at choke point.';
+      const steerInput = document.createElement('input');
+      steerInput.type = 'text';
+      steerInput.className = 'gate-steer';
+      steerInput.placeholder = 'Optional: type a safer steered instruction instead...';
+
+      const actions = document.createElement('div');
+      actions.className = 'btn-row';
+      const btnApprove = document.createElement('button');
+      btnApprove.type = 'button';
+      btnApprove.className = 'btn btn--primary';
+      btnApprove.textContent = 'Approve & Execute';
+      const btnSteer = document.createElement('button');
+      btnSteer.type = 'button';
+      btnSteer.className = 'btn';
+      btnSteer.textContent = 'Steer Safer Direction';
+      const btnReject = document.createElement('button');
+      btnReject.type = 'button';
+      btnReject.className = 'btn btn--danger';
+      btnReject.textContent = 'Reject';
+
+      const handleResume = async (approved, steered) => {
+        btnApprove.disabled = btnSteer.disabled = btnReject.disabled = true;
+        try {
+          const r2 = await apiPost('/api/solve/resume', {
+            pause_id: res.pause_id,
+            approved,
+            steered_goal: steered || '',
+          });
+          updateSidebar(r2.telemetry, null);
+          appendResultCard(r2.result);
+        } catch (err) {
+          alert(err.message);
+        }
+      };
+      btnApprove.onclick = () => handleResume(true, '');
+      btnSteer.onclick = () => handleResume(false, steerInput.value);
+      btnReject.onclick = () => handleResume(false, '');
+
+      actions.append(btnApprove, btnSteer, btnReject);
+      gate.append(title, reason, steerInput, actions);
+      card.appendChild(gate);
+    }
+
+    const chips = document.createElement('div');
+    chips.className = 'chip-row';
+    for (const c of (res.components_used || [])) {
+      const sp = document.createElement('span');
+      sp.className = 'mini-chip';
+      sp.textContent = c;
+      chips.appendChild(sp);
+    }
+    for (const t of (res.tape_entries || []).slice(0, 5)) {
+      const sp = document.createElement('span');
+      sp.className = 'mini-chip';
+      sp.textContent = `${t.handle} = ${t.value.slice(0, 24)}`;
+      chips.appendChild(sp);
+    }
+    if (res.final_answer) {
+      const btnSpk = document.createElement('button');
+      btnSpk.type = 'button';
+      btnSpk.className = 'btn';
+      btnSpk.style.padding = '2px 8px';
+      btnSpk.style.fontSize = '11.2px';
+      btnSpk.textContent = 'Speak';
+      btnSpk.onclick = () => speakText(res.final_answer).catch((e) => alert(e.message));
+      chips.appendChild(btnSpk);
+    }
+    card.appendChild(chips);
+
+    feed.appendChild(card);
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  // Encode Float32 WebAudio frames to 16-bit mono PCM WAV in browser
+  function encodeWavPcm16(samples, sampleRate) {
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+    let offset = 44;
+    for (let i = 0; i < samples.length; i++, offset += 2) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    }
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+
+  // Event bindings
+  el('btn-probe').onclick = async () => {
+    const ssh = el('inp-ssh').value.trim();
+    const key = el('sel-ssh-key').value;
+    if (!ssh) return alert('Enter an SSH command or host first.');
+    el('btn-probe').disabled = true;
+    setStepper(1, false);
+    try {
+      const out = await apiPost('/api/host/probe', { ssh, key_name: key });
+      renderPlanBox(out.hardware, out.plan);
+      setStepper(2, false);
+    } catch (err) {
+      alert(err.message);
+      setStepper(0, false);
+    } finally {
+      el('btn-probe').disabled = false;
+    }
+  };
+
+  el('btn-connect').onclick = async () => {
+    const ssh = el('inp-ssh').value.trim();
+    const key = el('sel-ssh-key').value;
+    if (!ssh) return alert('Enter an SSH command or host first.');
+    el('btn-connect').disabled = el('btn-probe').disabled = true;
+    const logBox = el('setup-logs');
+    logBox.classList.remove('hidden');
+    logBox.textContent = 'Connecting via SSH and provisioning Clover AI System...';
+    setStepper(1, false);
+    const pollTimer = setInterval(async () => {
+      try {
+        const r = await fetch('/api/host/status');
+        const st = await r.json();
+        setStepper(st.step_index || 1, st.phase === 'ready');
+        if (st.logs && st.logs.length) logBox.textContent = st.logs.join('\n');
+      } catch (_) {}
+    }, 600);
+    try {
+      const out = await apiPost('/api/host/connect', { ssh, key_name: key });
+      clearInterval(pollTimer);
+      setStepper(4, true);
+      renderPlanBox(out.hardware, out.plan);
+      updateSidebar(out.telemetry, out.status);
+      openWorkspaceView(out.status);
+    } catch (err) {
+      clearInterval(pollTimer);
+      logBox.textContent += '\nERROR: ' + err.message;
+      alert(err.message);
+    } finally {
+      el('btn-connect').disabled = el('btn-probe').disabled = false;
+    }
+  };
+
+  el('btn-local-0b').onclick = () => openWorkspaceView({ connected: false });
+  el('btn-switch-host').onclick = () => {
+    el('view-workspace').classList.add('hidden');
+    el('view-setup').classList.remove('hidden');
+  };
+  el('btn-toggle-telemetry').onclick = () => {
+    el('telemetry-pane').classList.toggle('is-collapsed-mobile');
+  };
+  el('btn-stop-audio').onclick = stopSpeakingBargeIn;
+
+  el('btn-see').onclick = () => el('file-see').click();
+  el('btn-clear-attach').onclick = () => {
+    attachedDocContext = '';
+    el('attach-bar').classList.add('hidden');
+    el('file-see').value = '';
+  };
+  el('file-see').onchange = async (ev) => {
+    const file = ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const b64 = String(reader.result).split(',')[1] || '';
+      el('attach-text').textContent = `Inspecting ${file.name} (See)...`;
+      el('attach-bar').classList.remove('hidden');
+      try {
+        const res = await apiPost('/api/sense/see', { filename: file.name, data_base64: b64 });
+        attachedDocContext = `[Attached Document ${file.name} via ${res.engine_summary}]:\n${res.extracted_text}`;
+        el('attach-text').textContent = `${file.name} ready (${res.engine_summary}, ${res.extracted_text.length} chars)`;
+      } catch (err) {
+        attachedDocContext = '';
+        el('attach-bar').classList.add('hidden');
+        alert(err.message);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  el('btn-mic').onclick = async () => {
+    // Barge-in immediately halts any ongoing TTS playback!
+    stopSpeakingBargeIn();
+    if (!audioCtx) {
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        const src = audioCtx.createMediaStreamSource(micStream);
+        const proc = audioCtx.createScriptProcessor(4096, 1, 1);
+        pcmChunks = [];
+        proc.onaudioprocess = (e) => pcmChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+        src.connect(proc);
+        proc.connect(audioCtx.destination);
+        mediaRecorder = { proc, src };
+        el('btn-mic').textContent = 'Stop & Transcribe';
+      } catch (err) {
+        alert('Microphone access error: ' + err.message);
+      }
+    } else {
+      mediaRecorder.proc.disconnect();
+      mediaRecorder.src.disconnect();
+      micStream.getTracks().forEach((t) => t.stop());
+      const sr = audioCtx.sampleRate;
+      await audioCtx.close();
+      audioCtx = null;
+      el('btn-mic').textContent = 'Record Voice (Hear)';
+      const total = pcmChunks.reduce((acc, c) => acc + c.length, 0);
+      const merged = new Float32Array(total);
+      let off = 0;
+      for (const c of pcmChunks) { merged.set(c, off); off += c.length; }
+      try {
+        const wavB64 = encodeWavPcm16(merged, sr);
+        const res = await apiPost('/api/sense/hear', { wav_base64: wavB64 });
+        if (res.transcript) {
+          el('inp-goal').value = (el('inp-goal').value + ' ' + res.transcript).trim();
+        }
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+  };
+
+  el('composer-form').onsubmit = async (ev) => {
+    ev.preventDefault();
+    stopSpeakingBargeIn();
+    const rawGoal = el('inp-goal').value.trim();
+    if (!rawGoal && !attachedDocContext) return;
+    const fullGoal = attachedDocContext ? `${attachedDocContext}\n\nUser Goal: ${rawGoal}` : rawGoal;
+    appendUserMessage(rawGoal || '[Analyze attached file]');
+    el('inp-goal').value = '';
+    el('btn-send').disabled = true;
+    try {
+      const out = await apiPost('/api/solve', { goal: fullGoal });
+      updateSidebar(out.telemetry, null);
+      appendResultCard(out.result);
+      if (el('chk-autospeak').checked && out.result.final_answer) {
+        await speakText(out.result.final_answer);
+      }
+    } catch (err) {
+      appendResultCard({ status: 'ERROR', cycles: 0, final_answer: err.message });
+    } finally {
+      el('btn-send').disabled = false;
+    }
+  };
+
+  // Bootstrap initial requirements, SSH keys, and existing connection state
+  fetch('/api/bootstrap')
+    .then((r) => r.json())
+    .then((data) => {
+      const sel = el('sel-ssh-key');
+      for (const k of (data.ssh_keys || [])) {
+        const opt = document.createElement('option');
+        opt.value = k;
+        opt.textContent = k;
+        sel.appendChild(opt);
+      }
+      const reqBox = el('req-container');
+      const floorDiv = document.createElement('div');
+      floorDiv.className = 'req-tier';
+      const fb = document.createElement('b');
+      fb.textContent = 'Minimum Floor (CPU or Entry 8–12 GB GPU)';
+      const fs1 = document.createElement('span');
+      fs1.textContent = '• CPU-Only: ' + data.requirements.minimum_floor.cpu_only;
+      const fs2 = document.createElement('span');
+      fs2.textContent = '• Entry GPU: ' + data.requirements.minimum_floor.entry_gpu;
+      floorDiv.append(fb, fs1, fs2);
+      reqBox.appendChild(floorDiv);
+
+      for (const t of (data.requirements.scaling_tiers || [])) {
+        const row = document.createElement('div');
+        row.className = 'req-tier';
+        const b = document.createElement('b');
+        b.textContent = t.hardware;
+        const s = document.createElement('span');
+        s.textContent = t.what_runs;
+        const g = document.createElement('span');
+        g.className = 'req-gain';
+        g.textContent = '→ ' + t.benefit;
+        row.append(b, s, g);
+        reqBox.appendChild(row);
+      }
+      updateSidebar(data.telemetry, data.host_status);
+      if (data.host_status && data.host_status.connected) {
+        openWorkspaceView(data.host_status);
+      }
+    });
+})();
+</script>
+</body>
+</html>

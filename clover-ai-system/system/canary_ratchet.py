@@ -6,6 +6,7 @@ import dataclasses
 import json
 import sqlite3
 import statistics
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -34,7 +35,8 @@ class SystemMetricsLedger:
         registered_components: Iterable[str] = (),
         registered_models: Iterable[str] = (),
     ) -> None:
-        self._conn = sqlite3.connect(str(db_path))
+        self._db_lock = threading.Lock()
+        self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self._registered_components: set[str] = set(registered_components)
         self._registered_models: set[str] = set(registered_models)
         self._conn.execute(
@@ -57,43 +59,46 @@ class SystemMetricsLedger:
         self._conn.commit()
 
     def close(self) -> None:
-        self._conn.close()
+        with self._db_lock:
+            self._conn.close()
 
     def register_inventory(self, *, components: Iterable[str] = (), models: Iterable[str] = ()) -> None:
-        self._registered_components.update(components)
-        self._registered_models.update(models)
+        with self._db_lock:
+            self._registered_components.update(components)
+            self._registered_models.update(models)
 
     def record(self, run: TaskRunMetric) -> None:
-        self._registered_components.update(run.components_used)
-        self._registered_models.update(run.models_used)
-        self._conn.execute(
-            """
-            INSERT INTO task_runs
-            (ts, task_id, components_json, models_json, decode_tok_s, parallel_instances, cycles, repaired, verified, wall_ms)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                time.time(),
-                run.task_id,
-                json.dumps(list(run.components_used)),
-                json.dumps(list(run.models_used)),
-                float(run.decode_tok_s),
-                int(run.parallel_instances),
-                int(run.cycles),
-                1 if run.repaired_in_cycle2_plus else 0,
-                1 if run.verified_outcome else 0,
-                float(run.wall_ms),
-            ),
-        )
-        self._conn.commit()
+        with self._db_lock:
+            self._registered_components.update(run.components_used)
+            self._registered_models.update(run.models_used)
+            self._conn.execute(
+                """
+                INSERT INTO task_runs
+                (ts, task_id, components_json, models_json, decode_tok_s, parallel_instances, cycles, repaired, verified, wall_ms)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    time.time(),
+                    run.task_id,
+                    json.dumps(list(run.components_used)),
+                    json.dumps(list(run.models_used)),
+                    float(run.decode_tok_s),
+                    int(run.parallel_instances),
+                    int(run.cycles),
+                    1 if run.repaired_in_cycle2_plus else 0,
+                    1 if run.verified_outcome else 0,
+                    float(run.wall_ms),
+                ),
+            )
+            self._conn.commit()
 
     def summary(self) -> dict[str, Any]:
-        rows = self._conn.execute(
-            "SELECT components_json, models_json, decode_tok_s, parallel_instances, cycles, repaired, verified, wall_ms FROM task_runs"
-        ).fetchall()
-
-        comp_counts: dict[str, int] = {c: 0 for c in sorted(self._registered_components)}
-        model_counts: dict[str, int] = {m: 0 for m in sorted(self._registered_models)}
+        with self._db_lock:
+            rows = self._conn.execute(
+                "SELECT components_json, models_json, decode_tok_s, parallel_instances, cycles, repaired, verified, wall_ms FROM task_runs"
+            ).fetchall()
+            comp_counts: dict[str, int] = {c: 0 for c in sorted(self._registered_components)}
+            model_counts: dict[str, int] = {m: 0 for m in sorted(self._registered_models)}
         tok_rates: list[float] = []
         cycles_list: list[int] = []
         instances_list: list[int] = []

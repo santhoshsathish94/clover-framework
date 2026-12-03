@@ -115,3 +115,25 @@ Verified live on a single consumer **`1× NVIDIA GeForce RTX 4090 (24,564 MiB)`*
 2. **Live `Qwen/Qwen3.5-27B` Native-Vision `HG4-16R-OP` Conversion & Parity Verification:**
    - Converted all `617` quantized tensors + `582` passthrough vision/SSM/norm tensors on `1× RTX 4090`: **`51.75 GiB` (`52,988.88 MiB`) BF16 $\to$ `13.37 GiB` (`13,692.10 MiB`) `HG4-16R-OP` (`3.87×` smaller)**, leaving **`>10.6 GiB` free VRAM** on a single `24 GB` GPU!
    - Verified parity against `BF16`: **`HG Cosine = 0.995959` (`+20.92 dB` SQNR)** vs. Naive INT4 `0.993020` (`+18.50 dB` SQNR, **`+2.42 dB` advantage**; `embed_tokens` outlier Top-1 `81.25%` vs `62.50%`).
+
+---
+
+## 6. Piece 8: Any-Machine 5-Sense Web Studio UI & Any-SSH-Host Provisioner (`host_provisioner.py`, `web_studio_server.py`, `web_studio_ui.html`)
+
+Built so **any laptop/desktop** runs a lightweight `0B` local Web UI (`python -m system --port 8765`) while connecting **any remote SSH host** (CPU-only or any single/multi-GPU box) as its compute backend:
+
+1. **Injection-Safe SSH Target Parser & Hardware-Adaptive Topology Planner (`host_provisioner.py`):**
+   - `parse_ssh_target_0b` parses `ssh -p PORT user@host [-i key]` or `~/.ssh/config` aliases (`ssh k3`), rejecting `-oProxyCommand`, `-F`, `-J`, leading-dash hostnames, shell metacharacters, and remote commands; omits `-p` when no explicit port was given so SSH config `Port` directives apply.
+   - `plan_optimal_topology_0b` inspects live GPU count, per-GPU VRAM, vendor (`NVIDIA` / `AMD ROCm` / `CPU`), RAM, and disk, then assigns every GPU a concrete non-idle role across **7 tiers**:
+     - `Tier 0` (`CPU-only`, $\ge 24\text{ GiB}$ RAM): `Qwen3.6-35B-A3B-HG4` CPU + `Moonshine-Base` + `Kokoro-82M` + `PP-OCRv4`.
+     - `Tier 1` (`8–15 GB` GPU): `Qwen3.5-9B-HG4` (`~5.1 GiB`) + compact 5-sense stack.
+     - `Tier 2` (`1× 16–22 GB` GPU): `Qwen3.5-27B-HG4` (`13.37 GiB` native vision) + `Parakeet` + `Kokoro` + `Potion-128M`.
+     - `Tier 3` (`1× 24–36 GB` GPU): `Qwen3.6-35B-A3B-HG4` + co-resident `PaddleOCR-VL-1.6` + `Parakeet-TDT-0.6B` + `Kokoro-82M` (`23.3 GiB / 24 GiB`).
+     - `Tier 4` (`1× 48–192 GB` GPU): `Qwen3.6-35B-A3B-HG4` (`128K` KV) + co-resident `Qwen3.5-27B-HG4` Vision + full audio/OCR.
+     - `Tier 5` (`2–3 GPUs`, $\ge 40\text{ GB}$ total): **Zero-Contention Full-Duplex Split** (`GPU 0` dedicated `35B` Brain; `GPU 1` dedicated `27B` Vision + `PaddleOCR-VL-1.6` + `Parakeet` + `Kokoro`).
+     - `Tier 6/7` (`4–8+ GPUs`): **Full Specialist Constellation** (`35B` Brain + `27B` Vision + `Goedel-Prover-V2-32B` + Duplex Audio, plus `Nemotron-3-Super-120B-HG4` or `Clover-2.8T` on `8+` GPUs).
+2. **2-Stage Responsive Web Studio & Stateful Exact-Call `STOP_AND_ASK` Continuation (`web_studio_server.py`, `web_studio_ui.html`, `coordinator_brain.py`):**
+   - Loopback-bound `ThreadingHTTPServer` protected by per-boot `X-Clover-Token` CSRF + `Origin` verification, serialized `_provision_lock`, thread-local `_ActiveTapeProxy`, and thread-safe SQLite `SystemMetricsLedger`.
+   - Bijective zero-digit base-26 Symbol Tape handles (`⟦lit:<8alpha>:<base26>⟧`) + initial-call `goal_bigint_handles` check eliminate BPE digit-slot confusion on live `35B` models.
+   - Exact-call scoped `STOP_AND_ASK` checkpoints (`stage="gate_a"` vs `"choke_point"`) preserve prior `tool_outputs` and `pending_cycle_errors` without re-executing earlier mutating calls or auto-approving unseen destructive tools (`33/33` tests green under `python -W error`, `Claude Opus 5.5` **`READY TO COMMIT`**).
+

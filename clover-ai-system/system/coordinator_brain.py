@@ -16,11 +16,14 @@ Unifies all five Clover leaves (`See · Hear · Speak · Act · Judge`) around O
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
 import re
+import secrets
+import threading
 import time
 from typing import Any, Callable, Iterable
 import urllib.request
@@ -318,13 +321,18 @@ def make_http_hg_brain_callable(
 
 
 class _ActiveTapeProxy:
-    """Forwards `ExactSymbolTape` operations to whichever task-scoped tape is currently active."""
+    """Forwards `ExactSymbolTape` operations to the calling thread's active task tape."""
 
     def __init__(self, owner: "CloverCoordinatorBrain") -> None:
         self._owner = owner
+        self._tls = threading.local()
+
+    def set_thread_tape(self, tape: ExactSymbolTape | None) -> None:
+        self._tls.tape = tape
 
     def __getattr__(self, name: str) -> Any:
-        return getattr(self._owner.tape, name)
+        active = getattr(self._tls, "tape", None) or self._owner.tape
+        return getattr(active, name)
 
 
 def _collect_raw_text_leaves(obj: Any, out: list[str]) -> None:
@@ -359,11 +367,13 @@ class CloverCoordinatorBrain:
     scoped_tape_per_task: bool = True
 
     def __post_init__(self) -> None:
-        proxy = _ActiveTapeProxy(self)  # type: ignore[arg-type]
+        self._paused_lock = threading.Lock()
+        self._paused_tasks: dict[str, dict[str, Any]] = {}
+        self._tape_proxy = _ActiveTapeProxy(self)
         all_specs: list[ToolSpec] = [
             *build_act_tool_specs(),
-            *build_see_tool_specs(tape=proxy),  # type: ignore[arg-type]
-            *build_hear_speak_tool_specs(tape=proxy),  # type: ignore[arg-type]
+            *build_see_tool_specs(tape=self._tape_proxy),  # type: ignore[arg-type]
+            *build_hear_speak_tool_specs(tape=self._tape_proxy),  # type: ignore[arg-type]
         ]
         self.router = TopKToolRouter(all_specs)
         self.metrics.register_inventory(
@@ -392,6 +402,7 @@ class CloverCoordinatorBrain:
         invoked_tools: set[str],
         prior_errors: list[str],
         observations: list[dict[str, Any]],
+        task_tape: ExactSymbolTape,
     ) -> None:
         """Dynamically surface additional un-invoked tools across multi-step cycles."""
         obs_tail = ""
@@ -401,7 +412,7 @@ class CloverCoordinatorBrain:
         candidates = self.router.select_top_k(
             query,
             k=max(self.top_k_tools, len(invoked_tools) + self.top_k_tools),
-            tape=self.tape,
+            tape=task_tape,
         )
         added = 0
         for spec in candidates:
@@ -410,6 +421,78 @@ class CloverCoordinatorBrain:
                 added += 1
                 if added >= self.top_k_tools:
                     break
+
+    def _save_pause_checkpoint(self, payload: dict[str, Any]) -> str:
+        with self._paused_lock:
+            if len(self._paused_tasks) >= 64:
+                oldest_key = next(iter(self._paused_tasks))
+                del self._paused_tasks[oldest_key]
+            pause_id = f"pause_{secrets.token_hex(8)}"
+            self._paused_tasks[pause_id] = payload
+            return pause_id
+
+    def resume_paused_task(
+        self,
+        pause_id: str,
+        *,
+        approved: bool,
+        steered_goal: str = "",
+    ) -> dict[str, Any]:
+        """Consume a one-time `pause_id` checkpoint after human Approve / Steer / Reject."""
+        steered_clean = steered_goal.strip()
+        if approved and steered_clean:
+            raise ValueError(
+                "Cannot set approved=True while also supplying a new steered_goal; steered goals must pass safety gates."
+            )
+        with self._paused_lock:
+            ckpt = self._paused_tasks.pop(pause_id, None)
+        if ckpt is None:
+            raise KeyError(f"Unknown or already-consumed pause_id: {pause_id!r}")
+
+        if steered_clean:
+            return self.run_task(
+                ckpt["task_id"],
+                steered_clean,
+                domain_facts=ckpt["domain_facts"],
+                scope=ckpt["scope"],
+                human_approved=False,
+                oracle_fn=ckpt["oracle_fn"],
+            )
+
+        if not approved:
+            return {
+                "task_id": ckpt["task_id"],
+                "status": "REJECTED_BY_HUMAN",
+                "final_answer": "Action rejected by human Direction.",
+                "cycles": 0,
+                "components_used": ["boundary_gate_0b"],
+                "tape_entries": [],
+            }
+
+        if ckpt["stage"] == "gate_a":
+            # Only Gate A on this exact goal was approved; model-emitted destructive tool calls still gate!
+            return self._execute_task_loop(
+                task_id=ckpt["task_id"],
+                goal=ckpt["goal"],
+                facts_tuple=ckpt["domain_facts"],
+                scope=ckpt["scope"],
+                gate_a_approved=True,
+                all_tools_preapproved=False,
+                oracle_fn=ckpt["oracle_fn"],
+                resume_state=None,
+            )
+
+        # Choke-point resume: approve ONLY the exact paused tool call and continue from saved state!
+        return self._execute_task_loop(
+            task_id=ckpt["task_id"],
+            goal=ckpt["goal"],
+            facts_tuple=ckpt["domain_facts"],
+            scope=ckpt["scope"],
+            gate_a_approved=True,
+            all_tools_preapproved=False,
+            oracle_fn=ckpt["oracle_fn"],
+            resume_state=ckpt,
+        )
 
     def run_task(
         self,
@@ -421,201 +504,333 @@ class CloverCoordinatorBrain:
         human_approved: bool = False,
         oracle_fn: Callable[[str, list[dict[str, Any]]], tuple[bool, str]] | None = None,
     ) -> dict[str, Any]:
+        return self._execute_task_loop(
+            task_id=task_id,
+            goal=goal,
+            facts_tuple=tuple(domain_facts),
+            scope=scope,
+            gate_a_approved=human_approved,
+            all_tools_preapproved=human_approved,
+            oracle_fn=oracle_fn,
+            resume_state=None,
+        )
+
+    def _execute_task_loop(
+        self,
+        *,
+        task_id: str,
+        goal: str,
+        facts_tuple: tuple[str, ...],
+        scope: str,
+        gate_a_approved: bool,
+        all_tools_preapproved: bool,
+        oracle_fn: Callable[[str, list[dict[str, Any]]], tuple[bool, str]] | None,
+        resume_state: dict[str, Any] | None,
+    ) -> dict[str, Any]:
         t0 = time.perf_counter()
-        if self.scoped_tape_per_task:
-            self.tape = ExactSymbolTape(scoped_nonce=True)
 
-        components_used: set[str] = {"boundary_gate_0b"}
-        models_used: set[str] = set()
+        if resume_state is None:
+            task_tape = ExactSymbolTape(scoped_nonce=True) if self.scoped_tape_per_task else self.tape
+            components_used: set[str] = {"boundary_gate_0b"}
+            models_used: set[str] = set()
 
-        # Gate A: Hard 0B Boundary Gate on user prompt
-        boundary = evaluate_boundary_gate(goal, human_approved=human_approved)
-        if not boundary["allowed"]:
-            wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-            self.metrics.record(
-                TaskRunMetric(
-                    task_id=task_id,
-                    components_used=tuple(sorted(components_used)),
-                    models_used=(),
-                    decode_tok_s=0.0,
-                    parallel_instances=1,
-                    cycles=0,
-                    repaired_in_cycle2_plus=False,
-                    verified_outcome=False,
-                    wall_ms=wall_ms,
+            boundary = evaluate_boundary_gate(goal, human_approved=gate_a_approved)
+            if not boundary["allowed"]:
+                pause_id = self._save_pause_checkpoint(
+                    {
+                        "stage": "gate_a",
+                        "task_id": task_id,
+                        "goal": goal,
+                        "domain_facts": facts_tuple,
+                        "scope": scope,
+                        "oracle_fn": oracle_fn,
+                    }
                 )
-            )
-            return {
-                "task_id": task_id,
-                "status": "STOP_AND_ASK",
-                "boundary": boundary,
-                "final_answer": "",
-                "cycles": 0,
-            }
+                wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                self.metrics.record(
+                    TaskRunMetric(
+                        task_id=task_id,
+                        components_used=tuple(sorted(components_used)),
+                        models_used=(),
+                        decode_tok_s=0.0,
+                        parallel_instances=1,
+                        cycles=0,
+                        repaired_in_cycle2_plus=False,
+                        verified_outcome=False,
+                        wall_ms=wall_ms,
+                    )
+                )
+                return {
+                    "task_id": task_id,
+                    "status": "STOP_AND_ASK",
+                    "pause_id": pause_id,
+                    "boundary": boundary,
+                    "final_answer": "",
+                    "cycles": 0,
+                    "components_used": sorted(components_used),
+                    "tape_entries": [],
+                }
 
-        # Gate B: 0B Defeasible Epistemic Rule Resolution
-        components_used.add("defeasible_rules_0b")
-        rule_res = self.rule_book.resolve(domain_facts, scope=scope)
-        active_conclusion = rule_res.get("conclusion")
+            components_used.add("defeasible_rules_0b")
+            rule_res = self.rule_book.resolve(facts_tuple, scope=scope)
+            active_conclusion = rule_res.get("conclusion")
 
-        # Gate C: Per-task Exact Symbol Tape + Dynamic Top-K mcp.json Tool Pruning
-        components_used.update({"symbol_tape_0b", "topk_router_0b"})
-        encoded_goal = self.tape.encode_text(goal)
-        initial_specs = self.router.select_top_k(encoded_goal, k=self.top_k_tools, tape=self.tape)
-        exposed_map: dict[str, ToolSpec] = {s.name: s for s in initial_specs}
-        pruning_stats = self.router.prompt_token_savings(list(exposed_map.values()))
+            components_used.update({"symbol_tape_0b", "topk_router_0b"})
+            encoded_goal = task_tape.encode_text(goal)
+            initial_specs = self.router.select_top_k(encoded_goal, k=self.top_k_tools, tape=task_tape)
+            exposed_map: dict[str, ToolSpec] = {s.name: s for s in initial_specs}
+            pruning_stats = self.router.prompt_token_savings(list(exposed_map.values()))
 
-        observations: list[dict[str, Any]] = []
-        tool_output_texts: list[str] = []
-        invoked_tools: set[str] = set()
-        prior_errors: list[str] = []
-        had_verification_error = False
-        tok_rates: list[float] = []
-        max_instances = 1
+            observations: list[dict[str, Any]] = []
+            tool_output_texts: list[str] = []
+            invoked_tools: set[str] = set()
+            prior_errors: list[str] = []
+            had_verification_error = False
+            tok_rates: list[float] = []
+            max_instances = 1
+            start_cycle = 1
+            pending_resume_batch: tuple[BrainToolCall, ...] | None = None
+            pending_resume_answer = ""
+            pending_resume_errors: tuple[str, ...] = ()
+        else:
+            task_tape = resume_state["task_tape"]
+            components_used = set(resume_state["components_used"])
+            models_used = set(resume_state["models_used"])
+            active_conclusion = resume_state["active_conclusion"]
+            encoded_goal = resume_state["encoded_goal"]
+            exposed_map = dict(resume_state["exposed_map"])
+            pruning_stats = resume_state["pruning_stats"]
+            observations = list(resume_state["observations"])
+            tool_output_texts = list(resume_state["tool_output_texts"])
+            invoked_tools = set(resume_state["invoked_tools"])
+            prior_errors = list(resume_state["prior_errors"])
+            had_verification_error = bool(resume_state["had_verification_error"])
+            tok_rates = list(resume_state["tok_rates"])
+            max_instances = int(resume_state["max_instances"])
+            start_cycle = int(resume_state["cycle"])
+            pending_resume_batch = tuple(resume_state["pending_tool_calls"])
+            pending_resume_answer = str(resume_state["pending_final_answer"])
+            pending_resume_errors = tuple(resume_state.get("pending_cycle_errors", ()))
+
+        self.tape = task_tape
+        self._tape_proxy.set_thread_tape(task_tape)
         verified = False
         final_expanded = ""
-        cycles_run = 0
+        cycles_run = start_cycle
 
-        # Gates D & E: Multi-cycle Propose -> Choke-Point Gate & 0B Component -> Verify Outcome
-        for cycle in range(1, self.max_cycles + 1):
-            cycles_run = cycle
-            if cycle >= 2:
-                self._reroute_tools_for_cycle(
-                    encoded_goal, exposed_map, invoked_tools, prior_errors, observations
-                )
-
-            exposed_schemas = tuple(
-                {
-                    "name": s.name,
-                    "description": s.description,
-                    "input_schema": s.input_schema,
-                }
-                for s in exposed_map.values()
-            )
-
-            step_req = BrainStepRequest(
-                task_id=task_id,
-                cycle=cycle,
-                encoded_goal=encoded_goal,
-                active_rule_conclusion=active_conclusion,
-                exposed_tools=exposed_schemas,
-                tool_observations=tuple(observations),
-                prior_verification_errors=tuple(prior_errors),
-            )
-            resp = self.brain_fn(step_req)
-            models_used.add(resp.model_id)
-            if resp.decode_tok_s > 0:
-                tok_rates.append(resp.decode_tok_s)
-            max_instances = max(max_instances, resp.parallel_instances)
-
-            cycle_errors: list[str] = list(resp.parse_errors)
-            for tc in resp.tool_calls:
-                inv = self.router.validate_and_invoke(
-                    tc.name,
-                    tc.arguments,
-                    tape=self.tape,
-                    allowed_tool_names=set(exposed_map.keys()),
-                    human_approved=human_approved,
-                )
-                if inv.get("decision") == "STOP_AND_ASK":
-                    wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-                    self.metrics.record(
-                        TaskRunMetric(
-                            task_id=task_id,
-                            components_used=tuple(sorted(components_used)),
-                            models_used=tuple(sorted(models_used)),
-                            decode_tok_s=round(sum(tok_rates) / len(tok_rates), 2) if tok_rates else 0.0,
-                            parallel_instances=max_instances,
-                            cycles=cycles_run,
-                            repaired_in_cycle2_plus=False,
-                            verified_outcome=False,
-                            wall_ms=wall_ms,
-                        )
-                    )
-                    return {
-                        "task_id": task_id,
-                        "status": "STOP_AND_ASK",
-                        "boundary": {
-                            "decision": "STOP_AND_ASK",
-                            "allowed": False,
-                            "blocked_tool": tc.name,
-                            "triggers": inv.get("triggers", []),
-                            "reason": inv.get("error", "Blocked by execution choke-point gate"),
-                        },
-                        "final_answer": "",
-                        "cycles": cycles_run,
-                    }
-
-                if not inv["ok"]:
-                    cycle_errors.append(f"Tool {tc.name} error ({inv.get('error_kind')}): {inv['error']}")
-                    # If model requested a valid registered tool outside Top-K, expose it for next cycle
-                    if inv.get("error_kind") == "unexposed_tool" and tc.name in self.router.registered_names:
-                        for cand in self.router.select_top_k(tc.name, k=1):
-                            exposed_map[cand.name] = cand
+        try:
+            for cycle in range(start_cycle, self.max_cycles + 1):
+                cycles_run = cycle
+                resuming_this_cycle = pending_resume_batch is not None
+                if resuming_this_cycle:
+                    tool_calls_to_run = pending_resume_batch or ()
+                    resp_final_answer = pending_resume_answer
+                    resp_parse_errors = pending_resume_errors
+                    pending_resume_batch = None
+                    pending_resume_answer = ""
+                    pending_resume_errors = ()
                 else:
-                    components_used.add(tc.name)
-                    invoked_tools.add(tc.name)
-                    observations.append(
-                        {"tool": tc.name, "arguments": tc.arguments, "output": inv["output"]}
-                    )
-                    if inv.get("grounds_factual_claims", True):
-                        # Only admit output numbers/quotes that were NOT purely echoed from model-invented args
-                        arg_leaves: list[str] = []
-                        _collect_raw_text_leaves(inv["validated_args"], arg_leaves)
-                        arg_check = verify_verbatim_quotes_and_numbers(
-                            sources=[goal],
-                            tool_outputs=tool_output_texts,
-                            candidate_reply=" ".join(arg_leaves),
-                            tape=self.tape,
+                    if cycle >= 2:
+                        self._reroute_tools_for_cycle(
+                            encoded_goal,
+                            exposed_map,
+                            invoked_tools,
+                            prior_errors,
+                            observations,
+                            task_tape,
                         )
-                        if arg_check["verified"]:
-                            raw_leaves: list[str] = []
-                            _collect_raw_text_leaves(inv["output"], raw_leaves)
-                            tool_output_texts.extend(raw_leaves)
-                            tool_output_texts.append(
-                                json.dumps(inv["output"], ensure_ascii=False, default=str)
-                            )
+                    exposed_schemas = tuple(
+                        {
+                            "name": s.name,
+                            "description": s.description,
+                            "input_schema": s.input_schema,
+                        }
+                        for s in exposed_map.values()
+                    )
+                    step_req = BrainStepRequest(
+                        task_id=task_id,
+                        cycle=cycle,
+                        encoded_goal=encoded_goal,
+                        active_rule_conclusion=active_conclusion,
+                        exposed_tools=exposed_schemas,
+                        tool_observations=tuple(observations),
+                        prior_verification_errors=tuple(prior_errors),
+                    )
+                    resp = self.brain_fn(step_req)
+                    models_used.add(resp.model_id)
+                    if resp.decode_tok_s > 0:
+                        tok_rates.append(resp.decode_tok_s)
+                    max_instances = max(max_instances, resp.parallel_instances)
+                    tool_calls_to_run = resp.tool_calls
+                    resp_final_answer = resp.final_answer
+                    resp_parse_errors = resp.parse_errors
 
-            if cycle_errors:
-                prior_errors = cycle_errors
-                had_verification_error = True
-                continue
-
-            if not resp.final_answer.strip():
-                prior_errors = []
-                continue
-
-            try:
-                candidate = self.tape.resolve_text(resp.final_answer, strict=True)
-            except KeyError as exc:
-                prior_errors = [str(exc)]
-                had_verification_error = True
-                continue
-
-            components_used.add("verbatim_quote_gate_0b")
-            quote_gate = verify_verbatim_quotes_and_numbers(
-                sources=[goal],
-                tool_outputs=tool_output_texts,
-                candidate_reply=candidate,
-                tape=self.tape,
-            )
-            if not quote_gate["verified"]:
-                prior_errors = [
-                    f"Ungrounded numbers={quote_gate['ungrounded_numbers']} quotes={quote_gate['ungrounded_quotes']}"
+                cycle_errors: list[str] = list(resp_parse_errors)
+                goal_bigint_handles = [
+                    h_k
+                    for h_k, ent in task_tape.entries.items()
+                    if ent.kind == "bigint" and h_k in encoded_goal
                 ]
-                had_verification_error = True
-                continue
+                for tc_idx, tc in enumerate(tool_calls_to_run):
+                    # Enforce initial bigint handle check only before exact_bigint_math_0b has run once
+                    if (
+                        tc.name == "exact_bigint_math_0b"
+                        and goal_bigint_handles
+                        and "exact_bigint_math_0b" not in invoked_tools
+                    ):
+                        raw_arg_blob = json.dumps(tc.arguments, ensure_ascii=False)
+                        used_any_handle = any(bh in raw_arg_blob for bh in goal_bigint_handles)
+                        used_any_raw_bigint = any(
+                            task_tape.entries[bh].value in raw_arg_blob for bh in goal_bigint_handles
+                        )
+                        if not (used_any_handle or used_any_raw_bigint):
+                            cycle_errors.append(
+                                f"Pass the exact bigint handle(s) {goal_bigint_handles} from the goal as string arguments 'a'/'b' to exact_bigint_math_0b."
+                            )
+                            continue
 
-            if oracle_fn is not None:
-                oracle_ok, oracle_msg = oracle_fn(candidate, observations)
-                if not oracle_ok:
-                    prior_errors = [f"Oracle rejected answer: {oracle_msg}"]
+                    # Approve ONLY the single paused call (`tc_idx == 0` when `resuming_this_cycle`)
+                    approve_this_call = all_tools_preapproved or (resuming_this_cycle and tc_idx == 0)
+                    inv = self.router.validate_and_invoke(
+                        tc.name,
+                        tc.arguments,
+                        tape=task_tape,
+                        allowed_tool_names=set(exposed_map.keys()),
+                        human_approved=approve_this_call,
+                    )
+                    if inv.get("decision") == "STOP_AND_ASK":
+                        pause_id = self._save_pause_checkpoint(
+                            {
+                                "stage": "choke_point",
+                                "task_id": task_id,
+                                "goal": goal,
+                                "domain_facts": facts_tuple,
+                                "scope": scope,
+                                "oracle_fn": oracle_fn,
+                                "task_tape": copy.deepcopy(task_tape),
+                                "components_used": set(components_used),
+                                "models_used": set(models_used),
+                                "active_conclusion": active_conclusion,
+                                "encoded_goal": encoded_goal,
+                                "exposed_map": dict(exposed_map),
+                                "pruning_stats": pruning_stats,
+                                "observations": copy.deepcopy(observations),
+                                "tool_output_texts": list(tool_output_texts),
+                                "invoked_tools": set(invoked_tools),
+                                "prior_errors": list(prior_errors),
+                                "had_verification_error": had_verification_error,
+                                "tok_rates": list(tok_rates),
+                                "max_instances": max_instances,
+                                "cycle": cycle,
+                                "pending_tool_calls": tuple(tool_calls_to_run[tc_idx:]),
+                                "pending_final_answer": resp_final_answer,
+                                "pending_cycle_errors": tuple(cycle_errors),
+                            }
+                        )
+                        wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                        self.metrics.record(
+                            TaskRunMetric(
+                                task_id=task_id,
+                                components_used=tuple(sorted(components_used)),
+                                models_used=tuple(sorted(models_used)),
+                                decode_tok_s=round(sum(tok_rates) / len(tok_rates), 2) if tok_rates else 0.0,
+                                parallel_instances=max_instances,
+                                cycles=cycles_run,
+                                repaired_in_cycle2_plus=False,
+                                verified_outcome=False,
+                                wall_ms=wall_ms,
+                            )
+                        )
+                        return {
+                            "task_id": task_id,
+                            "status": "STOP_AND_ASK",
+                            "pause_id": pause_id,
+                            "boundary": {
+                                "decision": "STOP_AND_ASK",
+                                "allowed": False,
+                                "blocked_tool": tc.name,
+                                "triggers": inv.get("triggers", []),
+                                "reason": inv.get("error", "Blocked by execution choke-point gate"),
+                            },
+                            "final_answer": "",
+                            "cycles": cycles_run,
+                            "components_used": sorted(components_used),
+                            "tape_entries": [
+                                {"handle": k, "kind": v.kind, "value": v.value}
+                                for k, v in task_tape.entries.items()
+                            ],
+                        }
+
+                    if not inv["ok"]:
+                        cycle_errors.append(f"Tool {tc.name} error ({inv.get('error_kind')}): {inv['error']}")
+                        if inv.get("error_kind") == "unexposed_tool" and tc.name in self.router.registered_names:
+                            for cand in self.router.select_top_k(tc.name, k=1):
+                                exposed_map[cand.name] = cand
+                    else:
+                        components_used.add(tc.name)
+                        invoked_tools.add(tc.name)
+                        observations.append(
+                            {"tool": tc.name, "arguments": tc.arguments, "output": inv["output"]}
+                        )
+                        if inv.get("grounds_factual_claims", True):
+                            arg_leaves: list[str] = []
+                            _collect_raw_text_leaves(inv["validated_args"], arg_leaves)
+                            arg_check = verify_verbatim_quotes_and_numbers(
+                                sources=[goal],
+                                tool_outputs=tool_output_texts,
+                                candidate_reply=" ".join(arg_leaves),
+                                tape=task_tape,
+                            )
+                            if arg_check["verified"]:
+                                raw_leaves: list[str] = []
+                                _collect_raw_text_leaves(inv["output"], raw_leaves)
+                                tool_output_texts.extend(raw_leaves)
+                                tool_output_texts.append(
+                                    json.dumps(inv["output"], ensure_ascii=False, default=str)
+                                )
+
+                if cycle_errors:
+                    prior_errors = cycle_errors
                     had_verification_error = True
                     continue
 
-            final_expanded = candidate
-            verified = True
-            break
+                if not resp_final_answer.strip():
+                    prior_errors = []
+                    continue
+
+                try:
+                    candidate = task_tape.resolve_text(resp_final_answer, strict=True)
+                except KeyError as exc:
+                    prior_errors = [str(exc)]
+                    had_verification_error = True
+                    continue
+
+                components_used.add("verbatim_quote_gate_0b")
+                quote_gate = verify_verbatim_quotes_and_numbers(
+                    sources=[goal],
+                    tool_outputs=tool_output_texts,
+                    candidate_reply=candidate,
+                    tape=task_tape,
+                )
+                if not quote_gate["verified"]:
+                    prior_errors = [
+                        f"Ungrounded numbers={quote_gate['ungrounded_numbers']} quotes={quote_gate['ungrounded_quotes']}"
+                    ]
+                    had_verification_error = True
+                    continue
+
+                if oracle_fn is not None:
+                    oracle_ok, oracle_msg = oracle_fn(candidate, observations)
+                    if not oracle_ok:
+                        prior_errors = [f"Oracle rejected answer: {oracle_msg}"]
+                        had_verification_error = True
+                        continue
+
+                final_expanded = candidate
+                verified = True
+                break
+        finally:
+            self._tape_proxy.set_thread_tape(None)
 
         wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         mean_tok_s = round(sum(tok_rates) / len(tok_rates), 2) if tok_rates else 0.0
@@ -661,5 +876,10 @@ class CloverCoordinatorBrain:
             "active_rule": active_conclusion,
             "schema_pruning": pruning_stats,
             "observations": observations,
+            "components_used": sorted(components_used),
+            "tape_entries": [
+                {"handle": k, "kind": v.kind, "value": v.value}
+                for k, v in task_tape.entries.items()
+            ],
             "errors": prior_errors if not verified else [],
         }
