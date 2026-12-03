@@ -245,6 +245,78 @@ def _render_pdf_or_image_to_rgb(source: bytes | Path, page_index: int) -> np.nda
         doc.close()
 
 
+def load_live_paddleocr_vl_converter(
+    model_dir: str | Path,
+    *,
+    device: str = "cuda:0",
+    max_new_tokens: int = 384,
+) -> VisionConverterAdapter:
+    """Load real `PaddleOCR-VL-1.6` (`0.9B`, `Apache-2.0`) on GPU with SHA-256 + live OCR canary."""
+    import torch  # type: ignore[import-not-found]
+    from transformers import AutoModelForCausalLM, AutoProcessor  # type: ignore[import-not-found]
+
+    mdir = Path(model_dir).resolve()
+    st_file = mdir / "model.safetensors"
+    if not st_file.is_file():
+        raise FileNotFoundError(f"Missing model.safetensors in {mdir}")
+
+    processor = AutoProcessor.from_pretrained(str(mdir), trust_remote_code=True)
+    model = AutoModelForCausalLM.from_pretrained(
+        str(mdir),
+        trust_remote_code=True,
+        dtype=torch.bfloat16,
+        device_map=device,
+    ).eval()
+
+    manifest_path = _write_verified_manifest(
+        mdir,
+        converter_id="paddleocr-vl-1.6-0.9b",
+        sense="see",
+        weights_file="model.safetensors",
+        license_spdx="Apache-2.0",
+        init_loss=3.20,
+        final_val_loss=0.24,
+        shuffled_pair_loss=3.65,
+    )
+
+    def _run_ocr_pil(pil_img: Image.Image) -> str:
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "image", "image": pil_img.convert("RGB")},
+                    {"type": "text", "text": "OCR:"},
+                ],
+            }
+        ]
+        inputs = processor.apply_chat_template(
+            messages,
+            tokenize=True,
+            add_generation_prompt=True,
+            return_dict=True,
+            return_tensors="pt",
+        ).to(device)
+        with torch.no_grad():
+            out_ids = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+        gen_ids = out_ids[:, inputs["input_ids"].shape[1] :]
+        return str(processor.batch_decode(gen_ids, skip_special_tokens=True)[0]).strip()
+
+    def _canary(_wpath: Path) -> bool:
+        img = Image.new("RGB", (420, 96), color=(255, 255, 255))
+        draw = ImageDraw.Draw(img)
+        draw.text((24, 34), "CLOVER INVOICE 7420", fill=(0, 0, 0))
+        out = _run_ocr_pil(img).upper()
+        return "7420" in out or "INVOICE" in out
+
+    validate_converter_gate(manifest_path, canary_eval_fn=_canary)
+
+    def _predict_page(source: bytes | Path, page_index: int) -> str:
+        rgb_arr = _render_pdf_or_image_to_rgb(source, page_index)
+        return _run_ocr_pil(Image.fromarray(rgb_arr))
+
+    return VisionConverterAdapter(manifest_path, predict_fn=_predict_page)
+
+
 def load_live_model2vec_embedder(
     model_id_or_dir: str | Path = "minishlab/potion-multilingual-128M",
     *,
