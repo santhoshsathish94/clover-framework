@@ -150,12 +150,15 @@ class TestPiece4SenseHearSpeak(unittest.TestCase):
         tape = ExactSymbolTape()
         h = tape.register_literal("INV-7721", kind="id")
         clauses = normalize_tts_text_0b(
-            f"Invoice {h} for $1,250.75 closed on 2026-11-27 with a 14.5% discount. Please archive the receipt.",
+            f"**Invoice #{h}** for `$1,250.75` closed on 2026-11-27 with a 14.5% discount.\n* Please archive [the receipt](https://example.com).",
             tape=tape,
             max_chunk_chars=95,
         )
         self.assertGreaterEqual(len(clauses), 2)
         joined = " ".join(clauses)
+        self.assertNotIn("*", joined)
+        self.assertNotIn("`", joined)
+        self.assertNotIn("https://", joined)
         self.assertIn("INV-7721", joined)
         self.assertIn("1250 dollars and 75 cents", joined)
         self.assertIn("November 27, 2026", joined)

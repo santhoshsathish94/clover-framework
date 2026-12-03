@@ -444,14 +444,26 @@ _MONTHS = (
 )
 
 
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_MD_HEADING_BULLET_RE = re.compile(r"(?m)^\s*(?:#{1,6}\s+|[*+-]\s+)")
+_MD_DECOR_RE = re.compile(r"(\*{1,3}|_{1,3}|`+)")
+_HASH_NUM_RE = re.compile(r"#(\d+)")
+
+
 def normalize_tts_text_0b(
     text: str,
     *,
     tape: ExactSymbolTape | None = None,
     max_chunk_chars: int = 160,
 ) -> list[str]:
-    """Deterministically normalize symbols/currencies/dates and split into low-latency TTS clauses."""
+    """Deterministically strip Markdown, normalize currencies/dates/#IDs, and split into TTS clauses."""
     expanded = tape.resolve_text(text, strict=False) if tape is not None else text
+
+    # Strip Markdown links, headings, bullet markers, bold/italic asterisks, and backticks
+    expanded = _MD_LINK_RE.sub(r"\1", expanded)
+    expanded = _MD_HEADING_BULLET_RE.sub("", expanded)
+    expanded = _MD_DECOR_RE.sub("", expanded)
+    expanded = _HASH_NUM_RE.sub(r"number \1", expanded)
 
     # Expand `$1.5 million` BEFORE plain `$X.YY` so `1.5` is never misread as `1 dollar and 5 cents`
     expanded = _USD_SCALE_RE.sub(
