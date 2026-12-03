@@ -222,19 +222,19 @@
     font-size: 9.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
   }
 
-  /* Left Collapsible Nested File Explorer (VS Code Explorer Style) */
+  /* Left Mode-Specific Sidebar (228px: Files tree in Files mode, Changed files in Diff mode, Visual list in Visuals mode, Logs list in Logs mode!) */
   .explorer-pane {
-    width: 248px; min-width: 190px; max-width: 340px; flex-shrink: 0;
+    width: 228px; min-width: 185px; max-width: 300px; flex-shrink: 0;
     background: var(--surface); border-right: 1px solid var(--line);
     display: flex; flex-direction: column; min-height: 0; user-select: none;
   }
   .explorer-head {
-    padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--line);
+    padding: 9px 12px 9px 14px; border-bottom: 1px solid var(--line);
     display: flex; align-items: center; justify-content: space-between;
-    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted);
+    font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted);
   }
   .explorer-tree {
-    flex: 1; overflow-y: auto; padding: 6px 0; font-size: 12.6px;
+    flex: 1; overflow-y: auto; padding: 8px 6px; font-size: 13px;
   }
   .tree-row {
     width: 100%; border: none; background: transparent; color: var(--ink-2);
@@ -328,6 +328,36 @@
   .app-shell.has-workbench .feed {
     padding: 12px 14px 6px;
   }
+  .chat-head {
+    padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface-tint);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted);
+  }
+
+  /* Full-Screen Expand & Push-Back for ALL THREE Panes (Left, Center, Right Chat) */
+  .app-shell.max-left .explorer-pane {
+    flex: 1 !important; width: auto !important; max-width: none !important; border-right: none;
+  }
+  .app-shell.max-left .stage-pane,
+  .app-shell.max-left .chat-sash,
+  .app-shell.max-left .chat-pane { display: none !important; }
+
+  .app-shell.max-center .stage-pane {
+    flex: 1 !important; border-right: none;
+  }
+  .app-shell.max-center .explorer-pane,
+  .app-shell.max-center .chat-sash,
+  .app-shell.max-center .chat-pane { display: none !important; }
+
+  .app-shell.max-right .chat-pane {
+    flex: 1 !important; width: auto !important; max-width: none !important;
+  }
+  .app-shell.max-right .feed {
+    padding: 14px max(14px, calc((100% - 820px) / 2)) 6px;
+  }
+  .app-shell.max-right .explorer-pane,
+  .app-shell.max-right .stage-pane,
+  .app-shell.max-right .chat-sash { display: none !important; }
 
   /* Gemini / Copilot Thinking & Clean Action Timeline */
   .tl-row {
@@ -364,12 +394,17 @@
     display: inline-flex; align-items: center; gap: 4px;
   }
   .mode-pill-btn.is-ask { background: var(--amber-bg); color: var(--amber); }
+  .md-pre {
+    margin: 6px 0; padding: 10px 12px; border-radius: 8px;
+    background: #fcfbf8; border: 1px solid var(--line);
+    font-family: var(--mono); font-size: 12px; line-height: 1.5;
+    overflow-x: auto; white-space: pre; color: var(--ink);
+  }
 
   @media (max-width: 960px) {
-    .explorer-pane { position: fixed; left: 44px; top: 54px; bottom: 0; z-index: 34; box-shadow: var(--shadow-md); }
-    .app-shell.has-workbench .stage-pane {
-      position: fixed; left: 44px; right: 0; bottom: 0; top: 12dvh; z-index: 32;
-      border-top: 2px solid var(--line); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.14);
+    .explorer-pane, .app-shell.has-workbench .stage-pane {
+      position: fixed; left: 44px; right: 0; bottom: 0; top: 54px; z-index: 32;
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.14);
     }
     .app-shell.has-workbench .chat-pane { flex: 1; width: 100%; max-width: 100%; }
     .chat-sash { display: none !important; }
@@ -769,49 +804,55 @@
 </aside>
 
 <div id="app-shell" class="app-shell">
-  <!-- 1. FAR-LEFT VS CODE ACTIVITY BAR -->
-  <nav id="activity-bar" class="activity-bar" aria-label="Activity Bar">
-    <button id="act-explorer" class="act-btn" type="button" title="Explorer — Workspace Files" aria-label="Explorer">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+  <!-- 1. FAR-LEFT MODE RAIL (4 Pure Modes — Never Mixed!) -->
+  <nav id="activity-bar" class="activity-bar" aria-label="Workspace Modes">
+    <button id="act-explorer" class="act-btn" type="button" title="Files — Workspace Folders & File Viewer" aria-label="Files">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
     </button>
-    <button id="act-diff" class="act-btn" type="button" title="Source Control — Git Changes & Diff" aria-label="Source Control Diff">
+    <button id="act-diff" class="act-btn" type="button" title="Changes — Modified Files & Git Diff" aria-label="Changes">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>
       <span id="act-diff-badge" class="act-badge hidden">0</span>
     </button>
-    <button id="act-visuals" class="act-btn" type="button" title="Visuals — OpenUI Charts, Docs & Camera" aria-label="Visuals">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+    <button id="act-visuals" class="act-btn" type="button" title="Visuals — Charts, Diagrams, Documents & Camera" aria-label="Visuals">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.6"/><polyline points="21 15 16 10 5 21"/></svg>
     </button>
-    <button id="act-context" class="act-btn" type="button" title="Feature Context, Todos & GPU Specialists" aria-label="Feature Context and Todos">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+    <button id="act-context" class="act-btn" type="button" title="Logs — Execution Logs, Feature Context & Tasks" aria-label="Logs">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2.5"/><polyline points="6 9 10 12 6 15"/><line x1="12" y1="15" x2="17" y2="15"/></svg>
     </button>
   </nav>
 
-  <!-- 2. LEFT COLLAPSIBLE NESTED FILE EXPLORER (VS CODE STYLE) -->
-  <aside id="explorer-pane" class="explorer-pane hidden" aria-label="Workspace Explorer">
+  <!-- 2. LEFT PANE — MODE-SPECIFIC ITEM LIST (Folders in Files mode | Changed files in Changes mode | Visual items in Visuals mode | Log features in Logs mode) -->
+  <aside id="explorer-pane" class="explorer-pane hidden" aria-label="Mode Sidebar">
     <div class="explorer-head">
-      <span>EXPLORER</span>
-      <div style="display:flex;gap:4px;">
-        <button id="btn-refresh-tree" class="sym-btn" type="button" title="Refresh Explorer" style="width:24px;height:24px;">↻</button>
-        <button id="btn-close-explorer" class="sym-btn" type="button" title="Hide Explorer" style="width:24px;height:24px;">✕</button>
+      <span id="explorer-mode-title">FILES</span>
+      <div style="display:flex;gap:3px;align-items:center;">
+        <button id="btn-refresh-tree" class="sym-btn" type="button" title="Refresh" style="width:24px;height:24px;">↻</button>
+        <button id="btn-max-explorer" class="sym-btn" type="button" title="Expand Left Pane Full Screen" aria-label="Expand Left Pane" style="width:24px;height:24px;">⤢</button>
+        <button id="btn-close-explorer" class="sym-btn" type="button" title="Hide List" style="width:24px;height:24px;">✕</button>
       </div>
     </div>
     <div id="explorer-tree" class="explorer-tree" role="tree"></div>
   </aside>
 
-  <!-- 3. CENTER WORKBENCH: CODE EDITOR, GIT DIFF, OPENUI VISUALS, DOCS & CAMERA -->
-  <aside id="stage-pane" class="stage-pane hidden" aria-label="Workbench">
+  <!-- 3. CENTER PANE — MODE-PURE VIEWER (Shows ONLY Files OR ONLY Diff OR ONLY Visuals OR ONLY Logs — Zero Mixed Tabs!) -->
+  <aside id="stage-pane" class="stage-pane hidden" aria-label="Center Viewer">
     <div id="open-file-tabs" class="open-tabs-bar hidden"></div>
     <div class="stage-head">
-      <div class="stage-tabs">
-        <button id="tab-code" class="stage-tab" type="button" title="Code Viewer">Code</button>
-        <button id="tab-diff" class="stage-tab" type="button" title="Git Diff">Diff</button>
-        <button id="tab-openui" class="stage-tab is-active" type="button" title="Interactive OpenUI Charts & Tables">Visuals</button>
-        <button id="tab-workspace" class="stage-tab" type="button" title="Feature context.md, todo.md & GPUs">Context &amp; Todo</button>
-        <button id="tab-doc" class="stage-tab" type="button" title="Grounded Document Viewer">Doc</button>
-        <button id="tab-img" class="stage-tab" type="button" title="Image Bounding Boxes">Image</button>
-        <button id="tab-cam" class="stage-tab" type="button" title="Live Camera & Screen">Camera</button>
+      <span id="stage-view-title" style="font-size:11.5px;font-weight:700;letter-spacing:0.06em;color:var(--muted);">FILES</span>
+      <!-- Hidden compatibility buttons -->
+      <div class="hidden">
+        <button id="tab-code" type="button">Code</button>
+        <button id="tab-diff" type="button">Diff</button>
+        <button id="tab-openui" type="button">Visuals</button>
+        <button id="tab-workspace" type="button">Logs</button>
+        <button id="tab-doc" type="button">Doc</button>
+        <button id="tab-img" type="button">Image</button>
+        <button id="tab-cam" type="button">Camera</button>
       </div>
-      <button id="btn-close-stage" class="sym-btn" type="button" title="Close Workbench" aria-label="Close Workbench" style="width:28px;height:28px;">✕</button>
+      <div style="display:flex;gap:3px;align-items:center;">
+        <button id="btn-max-stage" class="sym-btn" type="button" title="Expand Center Pane Full Screen" aria-label="Expand Center Pane" style="width:26px;height:26px;">⤢</button>
+        <button id="btn-close-stage" class="sym-btn" type="button" title="Close Center View" aria-label="Close Center View" style="width:26px;height:26px;">✕</button>
+      </div>
     </div>
 
     <div id="panel-code" class="stage-body hidden"></div>
@@ -855,6 +896,10 @@
 
   <!-- 5. RIGHT PANEL: COPILOT-STYLE CHAT, GEMINI THINKING TIMELINE & LIVE VOICE -->
   <main id="chat-pane" class="chat-pane">
+    <div id="chat-head" class="chat-head hidden">
+      <span>CHAT</span>
+      <button id="btn-max-chat" class="sym-btn" type="button" title="Expand Chat Full Screen" aria-label="Expand Chat Pane" style="width:24px;height:24px;">⤢</button>
+    </div>
     <div class="chat-inner">
       <div id="chat-feed" class="feed" role="log" aria-live="polite"></div>
 
@@ -1349,32 +1394,142 @@
       : 'Auto Mode (Allow All inside sandboxed workspace) — click to switch to Ask Mode';
   }
 
+  let activeMode = ''; // '' | 'files' | 'diff' | 'visuals' | 'logs'
+  let maximizedPane = ''; // '' | 'left' | 'center' | 'right'
+
+  function setMaximizedPane(target) {
+    maximizedPane = (maximizedPane === target) ? '' : target;
+    syncWorkbenchLayout();
+  }
+
   function syncWorkbenchLayout() {
     const shell = el('app-shell');
-    const expOpen = !el('explorer-pane').classList.contains('hidden');
     const stgOpen = !el('stage-pane').classList.contains('hidden');
-    const hasWb = stgOpen;
+    const expOpen = !el('explorer-pane').classList.contains('hidden');
+    if (!stgOpen && !expOpen) {
+      activeMode = '';
+      maximizedPane = '';
+    }
+    const hasWb = stgOpen || expOpen;
     shell.classList.toggle('has-workbench', hasWb);
-    el('chat-sash').classList.toggle('hidden', !stgOpen);
-    el('act-explorer').classList.toggle('is-active', expOpen);
-    el('act-diff').classList.toggle('is-active', stgOpen && el('tab-diff').classList.contains('is-active'));
-    el('act-visuals').classList.toggle('is-active', stgOpen && (
-      el('tab-openui').classList.contains('is-active') ||
-      el('tab-doc').classList.contains('is-active') ||
-      el('tab-img').classList.contains('is-active') ||
-      el('tab-cam').classList.contains('is-active')
-    ));
-    el('act-context').classList.toggle('is-active', stgOpen && el('tab-workspace').classList.contains('is-active'));
+    shell.classList.toggle('max-left', maximizedPane === 'left');
+    shell.classList.toggle('max-center', maximizedPane === 'center');
+    shell.classList.toggle('max-right', maximizedPane === 'right');
+
+    const updateMaxBtn = (id, paneKey, label) => {
+      const b = el(id);
+      if (!b) return;
+      const isMax = maximizedPane === paneKey;
+      b.textContent = isMax ? '⤡' : '⤢';
+      b.title = isMax ? `Restore ${label} back to its place` : `Expand ${label} Full Screen`;
+    };
+    updateMaxBtn('btn-max-explorer', 'left', 'Left Pane');
+    updateMaxBtn('btn-max-stage', 'center', 'Center Pane');
+    updateMaxBtn('btn-max-chat', 'right', 'Chat Pane');
+
+    el('chat-head').classList.toggle('hidden', !hasWb && maximizedPane !== 'right');
+    el('chat-sash').classList.toggle('hidden', !stgOpen || !!maximizedPane);
+    // Strictly ONE active icon on the far-left rail so it is 100% clear what mode is open!
+    el('act-explorer').classList.toggle('is-active', hasWb && activeMode === 'files');
+    el('act-diff').classList.toggle('is-active', hasWb && activeMode === 'diff');
+    el('act-visuals').classList.toggle('is-active', hasWb && activeMode === 'visuals');
+    el('act-context').classList.toggle('is-active', hasWb && activeMode === 'logs');
     const savedW = Number(localStorage.getItem('clover.chatRightW') || 0);
-    if (hasWb && savedW >= 340 && savedW <= 860) {
+    if (stgOpen && !maximizedPane && savedW >= 340 && savedW <= 860) {
       el('chat-pane').style.width = `${savedW}px`;
-    } else if (!hasWb) {
+    } else if (!stgOpen || maximizedPane) {
       el('chat-pane').style.width = '';
     }
   }
 
-  // --- Stage Tabs & Surface Management ---
-  function selectStageTab(tabName) {
+  function renderVisualsLeftSidebar(currentTab) {
+    el('explorer-mode-title').textContent = 'VISUALS';
+    el('btn-refresh-tree').classList.add('hidden');
+    const root = el('explorer-tree');
+    root.textContent = '';
+    const addRow = (ico, label, selected, onClick) => {
+      const r = mk('div', 'tree-row' + (selected ? ' is-selected' : ''));
+      r.append(mk('span', 'tree-chev', ''), mk('span', '', ico), mk('span', 'tree-name', label));
+      r.onclick = onClick;
+      root.appendChild(r);
+    };
+    addRow('📊', `Charts & Diagrams (${openUISurfaces.length})`, currentTab === 'openui', () => selectStageTab('openui'));
+    for (const [aid, rec] of mediaMap.entries()) {
+      const isImg = rec.kind === 'image';
+      addRow(isImg ? '🖼️' : '📄', rec.filename || aid, false, () => {
+        if (isImg) openImageInStage(aid);
+        else openDocumentInStage(aid, 0);
+      });
+    }
+    addRow('📷', 'Live Camera & Screen', currentTab === 'cam', () => selectStageTab('cam'));
+  }
+
+  async function renderDiffLeftSidebar(selectedRelPath = '') {
+    el('explorer-mode-title').textContent = 'CHANGES';
+    el('btn-refresh-tree').classList.remove('hidden');
+    const root = el('explorer-tree');
+    root.textContent = '';
+    try {
+      const r = await fetch('/api/workspace/diff?path=');
+      const d = await r.json();
+      const files = (d.summary && d.summary.files) || [];
+      const allRow = mk('div', 'tree-row' + (!selectedRelPath ? ' is-selected' : ''));
+      allRow.append(mk('span', 'tree-chev', ''), mk('span', '', '🔀'), mk('span', 'tree-name', `All Changes (${files.length})`));
+      allRow.onclick = () => openDiffInWorkbench('');
+      root.appendChild(allRow);
+      for (const f of files) {
+        const row = mk('div', 'tree-row' + (selectedRelPath === f.path ? ' is-selected' : ''));
+        const g = String(f.status || 'M').charAt(0).toUpperCase();
+        const cls = g === 'M' ? 'tree-git--M' : (g === 'D' ? 'tree-git--D' : 'tree-git--U');
+        row.append(mk('span', 'tree-chev', ''), mk('span', '', '📄'), mk('span', 'tree-name', f.path), mk('span', `tree-git ${cls}`, g));
+        row.onclick = () => openDiffInWorkbench(f.path);
+        root.appendChild(row);
+      }
+    } catch (_) {
+      root.appendChild(mk('div', 'tree-row', 'No git changes detected.'));
+    }
+  }
+
+  async function renderLogsLeftSidebar(selectedFeat = '') {
+    el('explorer-mode-title').textContent = 'LOGS & TASKS';
+    el('btn-refresh-tree').classList.remove('hidden');
+    const root = el('explorer-tree');
+    root.textContent = '';
+    try {
+      const r = await fetch(`/api/workspace?conversation_id=${encodeURIComponent(activeConvId)}`);
+      const snap = await r.json();
+      const feats = snap.features || [];
+      const activeF = selectedFeat || snap.active_feature || '';
+      const sysRow = mk('div', 'tree-row' + (!activeF ? ' is-selected' : ''));
+      sysRow.append(mk('span', 'tree-chev', ''), mk('span', '', '⚡'), mk('span', 'tree-name', `Workspace & GPUs (${snap.gpu_constellation_workers || 0})`));
+      sysRow.onclick = () => refreshWorkspacePanel(snap, '');
+      root.appendChild(sysRow);
+      for (const fName of feats) {
+        const row = mk('div', 'tree-row' + (fName === activeF ? ' is-selected' : ''));
+        row.append(mk('span', 'tree-chev', ''), mk('span', '', '📋'), mk('span', 'tree-name', fName));
+        row.onclick = () => {
+          renderLogsLeftSidebar(fName);
+          refreshWorkspacePanel(null, fName);
+        };
+        root.appendChild(row);
+      }
+    } catch (_) {
+      root.appendChild(mk('div', 'tree-row', 'Session logs & tasks'));
+    }
+  }
+
+  function openFilesMode() {
+    stageUserCollapsed = false;
+    activeMode = 'files';
+    el('explorer-mode-title').textContent = 'FILES';
+    el('btn-refresh-tree').classList.remove('hidden');
+    el('explorer-pane').classList.remove('hidden');
+    loadExplorerTree();
+    selectStageTab('code', true);
+  }
+
+  // --- Mode-Pure 3-Pane Management (Left = Mode List, Center = Mode Content ONLY, Right = Chat) ---
+  function selectStageTab(tabName, keepSidebar = false) {
     const names = ['code', 'diff', 'openui', 'workspace', 'doc', 'img', 'cam'];
     for (const n of names) {
       const t = el(`tab-${n}`);
@@ -1382,8 +1537,49 @@
       if (t) t.classList.toggle('is-active', n === tabName);
       if (p) p.classList.toggle('hidden', n !== tabName);
     }
+    if (tabName === 'code') activeMode = 'files';
+    else if (tabName === 'diff') activeMode = 'diff';
+    else if (tabName === 'workspace') activeMode = 'logs';
+    else activeMode = 'visuals';
+
+    const titles = {
+      code: 'FILES',
+      diff: 'CHANGES (GIT DIFF)',
+      openui: 'VISUALS',
+      doc: 'VISUALS · DOCUMENT',
+      img: 'VISUALS · IMAGE',
+      cam: 'VISUALS · LIVE CAMERA',
+      workspace: 'LOGS & TASKS',
+    };
+    const titleEl = el('stage-view-title');
+    if (titleEl) titleEl.textContent = titles[tabName] || 'VIEW';
+
+    // Ensure Left Sidebar matches the active mode (NEVER leave Workspace Folders open during Visuals or Logs!)
+    if (!keepSidebar) {
+      el('explorer-pane').classList.remove('hidden');
+      if (activeMode === 'files') {
+        el('explorer-mode-title').textContent = 'FILES';
+        el('btn-refresh-tree').classList.remove('hidden');
+        loadExplorerTree(true);
+      } else if (activeMode === 'visuals') {
+        renderVisualsLeftSidebar(tabName);
+      } else if (activeMode === 'logs') {
+        renderLogsLeftSidebar('');
+      }
+    }
+
     el('open-file-tabs').classList.toggle('hidden', tabName !== 'code' || openFileTabs.length === 0);
     el('stage-pane').classList.remove('hidden');
+    if (tabName === 'code' && !openFileTabs.length) {
+      const pCode = el('panel-code');
+      pCode.textContent = '';
+      const emptyCard = mk('div', 'oui-card');
+      emptyCard.append(
+        mk('div', 'oui-card-title', 'Select a file from the left Files tree'),
+        mk('div', 'oui-card-sub', 'Click any file in the left sidebar to open it here in the center editor.')
+      );
+      pCode.appendChild(emptyCard);
+    }
     updateStageToggleBadge();
     syncWorkbenchLayout();
     if (tabName === 'workspace') refreshWorkspacePanel();
@@ -1581,10 +1777,13 @@
 
   async function openDiffInWorkbench(relPath = '') {
     stageUserCollapsed = false;
+    activeMode = 'diff';
     const panel = el('panel-diff');
     panel.textContent = '';
     panel.appendChild(mk('div', 'oui-card', 'Loading git diff…'));
-    selectStageTab('diff');
+    el('explorer-pane').classList.remove('hidden');
+    renderDiffLeftSidebar(relPath);
+    selectStageTab('diff', true);
     try {
       const r = await fetch(`/api/workspace/diff?path=${encodeURIComponent(relPath || '')}`);
       const d = await r.json();
@@ -1732,6 +1931,8 @@
     stageUserCollapsed = true;
     stopCameraAndScreen();
     el('stage-pane').classList.add('hidden');
+    el('explorer-pane').classList.add('hidden');
+    activeMode = '';
     syncWorkbenchLayout();
   }
 
@@ -3219,11 +3420,11 @@
           steps.appendChild(buildTimelineActionRow(item));
           sumLeft.textContent = `✓ ${ev.tool}${ev.path ? ' · ' + ev.path : ''}`;
           if (ev.tool === 'workspace_write_file' || ev.tool === 'workspace_edit_file' || ev.tool === 'workspace_git_prepare') {
-            if (el('explorer-pane').classList.contains('hidden') && !stageUserCollapsed) {
-              el('explorer-pane').classList.remove('hidden');
-              syncWorkbenchLayout();
+            if (el('stage-pane').classList.contains('hidden') && !stageUserCollapsed) {
+              openFilesMode();
+            } else if (activeMode === 'files') {
+              loadExplorerTree(true);
             }
-            loadExplorerTree(true);
           }
         } else if (ev.type === 'OPENUI_SURFACE' && ev.surface) {
           const row = mk('div', 'tl-row');
@@ -3311,8 +3512,28 @@
     root.style.whiteSpace = 'normal';
     const lines = String(rawText || '').split(/\r?\n/);
     let curList = null;
+    let inFence = false;
+    let fenceLines = [];
     for (const ln of lines) {
       const t = ln.trim();
+      if (t.startsWith('```')) {
+        curList = null;
+        if (inFence) {
+          const pre = mk('pre', 'md-pre');
+          pre.appendChild(mk('code', '', sanitizeCodeLine(fenceLines.join('\n'))));
+          root.appendChild(pre);
+          fenceLines = [];
+          inFence = false;
+        } else {
+          inFence = true;
+          fenceLines = [];
+        }
+        continue;
+      }
+      if (inFence) {
+        fenceLines.push(ln);
+        continue;
+      }
       if (!t) {
         curList = null;
         continue;
@@ -3345,6 +3566,11 @@
       p.style.marginBottom = '6px';
       appendInlineMarkdown(p, t);
       root.appendChild(p);
+    }
+    if (inFence && fenceLines.length) {
+      const pre = mk('pre', 'md-pre');
+      pre.appendChild(mk('code', '', sanitizeCodeLine(fenceLines.join('\n'))));
+      root.appendChild(pre);
     }
     return root;
   }
@@ -3751,38 +3977,47 @@
   el('btn-close-modal').onclick = () => el('host-modal').classList.add('hidden');
   el('btn-local-0b').onclick = () => el('host-modal').classList.add('hidden');
 
-  // Top-left 3-lines icon toggles Left Workspace & Visuals (Explorer + Workbench) cleanly!
+  // Top-left 3-lines icon toggles Left + Center workspace cleanly!
   el('btn-toggle-workbench').onclick = () => {
-    const exp = el('explorer-pane');
     const stg = el('stage-pane');
-    const anyOpen = !exp.classList.contains('hidden') || !stg.classList.contains('hidden');
-    if (anyOpen) {
-      exp.classList.add('hidden');
+    const exp = el('explorer-pane');
+    if (!stg.classList.contains('hidden') || !exp.classList.contains('hidden')) {
       closeStagePane();
-    } else {
-      exp.classList.remove('hidden');
-      loadExplorerTree();
+    } else if (openUISurfaces.length > 0) {
       stageUserCollapsed = false;
-      stg.classList.remove('hidden');
-      syncWorkbenchLayout();
+      selectStageTab('openui');
+    } else {
+      openFilesMode();
     }
   };
 
-  // Activity Bar & Explorer & Resizable Right-Chat Sash
-  el('act-explorer').onclick = () => {
-    const exp = el('explorer-pane');
-    const nowHidden = exp.classList.toggle('hidden');
-    if (!nowHidden) loadExplorerTree();
-    syncWorkbenchLayout();
+  // Far-Left Mode Rail — 4 Pure Modes (Left = Mode List, Center = Mode Content ONLY, Right = Chat!)
+  const toggleMode = (modeKey, openFn) => {
+    maximizedPane = '';
+    if (activeMode === modeKey && !el('stage-pane').classList.contains('hidden')) {
+      closeStagePane();
+    } else {
+      stageUserCollapsed = false;
+      openFn();
+    }
   };
+  el('btn-max-explorer').onclick = () => setMaximizedPane('left');
+  el('btn-max-stage').onclick = () => setMaximizedPane('center');
+  el('btn-max-chat').onclick = () => setMaximizedPane('right');
+  el('act-explorer').onclick = () => toggleMode('files', openFilesMode);
   el('btn-close-explorer').onclick = () => {
     el('explorer-pane').classList.add('hidden');
     syncWorkbenchLayout();
   };
-  el('btn-refresh-tree').onclick = () => loadExplorerTree();
-  el('act-diff').onclick = () => openDiffInWorkbench('');
-  el('act-visuals').onclick = () => { stageUserCollapsed = false; selectStageTab('openui'); };
-  el('act-context').onclick = () => { stageUserCollapsed = false; selectStageTab('workspace'); };
+  el('btn-refresh-tree').onclick = () => {
+    if (activeMode === 'files') loadExplorerTree();
+    else if (activeMode === 'diff') renderDiffLeftSidebar('');
+    else if (activeMode === 'logs') renderLogsLeftSidebar('');
+    else if (activeMode === 'visuals') renderVisualsLeftSidebar('openui');
+  };
+  el('act-diff').onclick = () => toggleMode('diff', () => openDiffInWorkbench(''));
+  el('act-visuals').onclick = () => toggleMode('visuals', () => selectStageTab('openui'));
+  el('act-context').onclick = () => toggleMode('logs', () => selectStageTab('workspace'));
 
   el('btn-exec-mode').onclick = () => {
     currentExecMode = currentExecMode === 'auto' ? 'ask' : 'auto';
@@ -3850,7 +4085,10 @@
   el('btn-live-cam').onclick = () => toggleLiveVideoSource('webcam');
   el('btn-live-screen').onclick = () => toggleLiveVideoSource('screen');
   window.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && liveSession.open) stopLiveConversation();
+    if (ev.key === 'Escape') {
+      if (liveSession.open) stopLiveConversation();
+      else if (maximizedPane) setMaximizedPane('');
+    }
   });
 
   // Drag-and-drop & Ctrl+V clipboard paste on composer/window

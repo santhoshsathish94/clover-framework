@@ -18,7 +18,10 @@ from collections import deque
 from dataclasses import dataclass, field
 import argparse
 import base64
+import hashlib
+import hmac
 import http.client
+import http.cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
@@ -2246,12 +2249,230 @@ def _json_safe_dumps(obj: Any) -> str:
     return json.dumps(_sanitize_for_json(obj), ensure_ascii=False, allow_nan=False, default=str)
 
 
-def _is_loopback_origin(origin_or_host: str, *, allow_empty: bool = False) -> bool:
+def _is_loopback_origin(
+    origin_or_host: str,
+    *,
+    allow_empty: bool = False,
+    extra_allowed_hosts: frozenset[str] = frozenset(),
+) -> bool:
     if not origin_or_host or not origin_or_host.strip():
         return allow_empty
     parsed = urlparse(origin_or_host if "://" in origin_or_host else f"http://{origin_or_host}")
     hostname = (parsed.hostname or "").lower()
-    return hostname in ("127.0.0.1", "localhost", "::1")
+    if hostname in ("127.0.0.1", "localhost", "::1"):
+        return True
+    return hostname in extra_allowed_hosts
+
+
+class ScryptPasswordGate:
+    """Zero-database server-side salted `scrypt` password gate + `HttpOnly` signed session cookie."""
+
+    COOKIE_NAME = "clover_session"
+    MAX_FAILED_TRIES = 5
+    WINDOW_SECONDS = 600.0
+    SESSION_TTL_SECONDS = 86400
+
+    def __init__(
+        self,
+        *,
+        salt: bytes,
+        scrypt_digest: bytes,
+        cookie_secret: bytes,
+        allowed_hosts: frozenset[str] = frozenset(),
+    ) -> None:
+        self._salt = salt
+        self._scrypt_digest = scrypt_digest
+        self._cookie_secret = cookie_secret
+        self.allowed_hosts = frozenset(h.strip().lower() for h in allowed_hosts if h.strip())
+        self.unlock_csrf_nonce = secrets.token_urlsafe(24)
+        self._lock = threading.Lock()
+        self._failed_by_ip: dict[str, list[float]] = {}
+
+    @staticmethod
+    def derive_scrypt(password: str, salt: bytes) -> bytes:
+        return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
+
+    @classmethod
+    def create_config_dict(cls, password: str, allowed_hosts: list[str] | tuple[str, ...] = ()) -> dict[str, Any]:
+        salt = secrets.token_bytes(16)
+        digest = cls.derive_scrypt(password, salt)
+        return {
+            "kdf": "scrypt-n16384-r8-p1",
+            "salt_hex": salt.hex(),
+            "scrypt_hex": digest.hex(),
+            "cookie_secret_hex": secrets.token_hex(32),
+            "allowed_hosts": [h.strip().lower() for h in allowed_hosts if h.strip()],
+        }
+
+    @classmethod
+    def from_dict(cls, cfg: dict[str, Any]) -> ScryptPasswordGate:
+        return cls(
+            salt=bytes.fromhex(str(cfg["salt_hex"])),
+            scrypt_digest=bytes.fromhex(str(cfg["scrypt_hex"])),
+            cookie_secret=bytes.fromhex(str(cfg["cookie_secret_hex"])),
+            allowed_hosts=frozenset(str(x).lower() for x in (cfg.get("allowed_hosts") or [])),
+        )
+
+    @classmethod
+    def from_env(cls) -> ScryptPasswordGate | None:
+        cfg_file = os.environ.get("CLOVER_AUTH_CONFIG_FILE", "").strip()
+        if not cfg_file:
+            return None
+        p = Path(cfg_file)
+        if not p.is_file():
+            raise FileNotFoundError(f"CLOVER_AUTH_CONFIG_FILE not found: {cfg_file}")
+        return cls.from_dict(json.loads(p.read_text(encoding="utf-8")))
+
+    def check_and_verify_password(self, password: str, client_ip: str) -> tuple[bool, str]:
+        now = time.monotonic()
+        ip_key = (client_ip or "unknown").strip()[:64]
+        with self._lock:
+            recent = [t for t in self._failed_by_ip.get(ip_key, []) if now - t < self.WINDOW_SECONDS]
+            if len(recent) >= self.MAX_FAILED_TRIES:
+                self._failed_by_ip[ip_key] = recent
+                return False, "Too many failed attempts. Please wait 10 minutes before trying again."
+        cand = self.derive_scrypt(password or "", self._salt)
+        if hmac.compare_digest(cand, self._scrypt_digest):
+            with self._lock:
+                self._failed_by_ip.pop(ip_key, None)
+            return True, ""
+        with self._lock:
+            recent2 = [t for t in self._failed_by_ip.get(ip_key, []) if now - t < self.WINDOW_SECONDS]
+            recent2.append(now)
+            self._failed_by_ip[ip_key] = recent2
+        return False, "Incorrect password."
+
+    def mint_session_token(self, *, now_unix: int | None = None) -> str:
+        exp = int(time.time() if now_unix is None else now_unix) + self.SESSION_TTL_SECONDS
+        sig = hmac.new(self._cookie_secret, f"clover_studio_v1:{exp}".encode("ascii"), hashlib.sha256).hexdigest()
+        return f"{exp}.{sig}"
+
+    def has_valid_cookie(self, cookie_header: str) -> bool:
+        if not cookie_header:
+            return False
+        jar = http.cookies.SimpleCookie()
+        try:
+            jar.load(cookie_header)
+        except Exception:
+            return False
+        morsel = jar.get(self.COOKIE_NAME)
+        if morsel is None:
+            return False
+        raw = morsel.value.strip()
+        if "." not in raw:
+            return False
+        exp_s, sig_s = raw.split(".", 1)
+        if not exp_s.isdigit():
+            return False
+        exp = int(exp_s)
+        if exp < int(time.time()):
+            return False
+        expected = hmac.new(self._cookie_secret, f"clover_studio_v1:{exp}".encode("ascii"), hashlib.sha256).hexdigest()
+        return hmac.compare_digest(sig_s, expected)
+
+
+def _build_robo_clover_unlock_html(csp_nonce: str, unlock_csrf: str) -> bytes:
+    """Botanical password gate page centered on Official Robo Clover (`/assets/robo-clover.png`), zero innerHTML."""
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="clover-unlock-token" content="{unlock_csrf}">
+<title>Unlock Clover — 5-Sense AI System</title>
+<style>
+  :root {{
+    --bg: #faf8f2; --surface: #fffefb; --ink: #132018; --muted: #596a5f;
+    --line: #dfd8c8; --line-2: #c9c0ad; --accent: #1b5e46; --accent-hover: #124331;
+    --serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    min-height: 100dvh; display: grid; place-items: center; padding: 20px;
+    background: var(--bg); color: var(--ink); font-family: var(--sans);
+    background-image: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(41, 122, 93, 0.08), transparent 70%);
+  }}
+  .card {{
+    width: min(410px, 100%); background: var(--surface); border: 1px solid var(--line-2);
+    border-radius: 20px; padding: 32px 28px 26px; display: flex; flex-direction: column;
+    align-items: center; text-align: center; gap: 12px;
+    box-shadow: 0 20px 48px -12px rgba(18, 32, 24, 0.11);
+  }}
+  .mascot {{
+    width: 112px; height: 112px; object-fit: contain;
+    filter: drop-shadow(0 8px 18px rgba(27, 94, 70, 0.14));
+  }}
+  h1 {{ font-family: var(--serif); font-size: 24px; font-weight: 650; letter-spacing: -0.01em; }}
+  p {{ font-size: 13.8px; color: var(--muted); line-height: 1.55; max-width: 34ch; }}
+  form {{ width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }}
+  input {{
+    width: 100%; padding: 11px 14px; border-radius: 11px; border: 1px solid var(--line-2);
+    background: var(--bg); color: var(--ink); font-size: 15px; outline: none;
+  }}
+  input:focus {{ border-color: var(--accent); box-shadow: 0 0 0 3px rgba(27, 94, 70, 0.12); }}
+  button {{
+    width: 100%; padding: 11px 16px; border-radius: 11px; border: none;
+    background: var(--accent); color: #fffefb; font-size: 14.5px; font-weight: 650;
+    cursor: pointer; transition: background 0.15s;
+  }}
+  button:hover {{ background: var(--accent-hover); }}
+  button:disabled {{ opacity: 0.6; cursor: default; }}
+  .err {{ font-size: 12.6px; color: #b91c1c; min-height: 18px; }}
+  .back {{ font-size: 12.5px; color: var(--muted); text-decoration: none; margin-top: 2px; }}
+  .back:hover {{ color: var(--accent); }}
+</style>
+</head>
+<body>
+  <main class="card">
+    <img class="mascot" src="/assets/robo-clover.png" alt="Robo Clover">
+    <h1>Try Clover</h1>
+    <p>Enter your access password to open Clover AI System Studio.</p>
+    <form id="unlock-form">
+      <input id="inp-pw" type="password" placeholder="Access password" autocomplete="current-password" autofocus required>
+      <button id="btn-go" type="submit">Unlock Clover →</button>
+      <div id="err-msg" class="err" role="alert"></div>
+    </form>
+    <a class="back" href="https://cloverframework.com/">← Back to cloverframework.com</a>
+  </main>
+<script nonce="{csp_nonce}">
+(function() {{
+  const form = document.getElementById('unlock-form');
+  const inp = document.getElementById('inp-pw');
+  const btn = document.getElementById('btn-go');
+  const err = document.getElementById('err-msg');
+  const tok = document.querySelector('meta[name="clover-unlock-token"]').content;
+  form.addEventListener('submit', async (ev) => {{
+    ev.preventDefault();
+    err.textContent = '';
+    btn.disabled = true;
+    btn.textContent = 'Verifying…';
+    try {{
+      const r = await fetch('/api/auth/unlock', {{
+        method: 'POST',
+        headers: {{ 'Content-Type': 'application/json', 'X-Clover-Unlock-Token': tok }},
+        body: JSON.stringify({{ password: inp.value }}),
+      }});
+      const d = await r.json();
+      if (!r.ok || !d.ok) {{
+        err.textContent = d.error || 'Access denied.';
+        btn.disabled = false;
+        btn.textContent = 'Unlock Clover →';
+        inp.select();
+        return;
+      }}
+      window.location.reload();
+    }} catch (e) {{
+      err.textContent = 'Network error — please try again.';
+      btn.disabled = false;
+      btn.textContent = 'Unlock Clover →';
+    }}
+  }});
+}})();
+</script>
+</body>
+</html>"""
+    return html.encode("utf-8")
 
 
 def create_web_studio_server(
@@ -2259,7 +2480,15 @@ def create_web_studio_server(
     *,
     host: str = "127.0.0.1",
     port: int = 8765,
+    auth_gate: ScryptPasswordGate | None = None,
 ) -> ThreadingHTTPServer:
+    effective_gate = auth_gate if auth_gate is not None else ScryptPasswordGate.from_env()
+    extra_hosts = effective_gate.allowed_hosts if effective_gate is not None else frozenset()
+    unlock_html_bytes = (
+        _build_robo_clover_unlock_html(runtime.csp_nonce, effective_gate.unlock_csrf_nonce)
+        if effective_gate is not None
+        else b""
+    )
     ui_template = UI_HTML_PATH.read_text(encoding="utf-8")
     rendered_html = (
         ui_template.replace("__CLOVER_CSRF_TOKEN__", runtime.csrf_token)
@@ -2315,18 +2544,46 @@ def create_web_studio_server(
             self.end_headers()
             self.wfile.write(raw)
 
-        def _verify_local_security(self, *, require_csrf: bool, require_human: bool = False) -> bool:
-            if not _is_loopback_origin(
-                self.headers.get("Origin", ""), allow_empty=True
-            ) or not _is_loopback_origin(self.headers.get("Host", ""), allow_empty=False):
-                self._send_json(403, {"ok": False, "error": "Loopback Origin/Host required"})
-                return False
+        def _client_ip(self) -> str:
+            peer = str(self.client_address[0] if self.client_address else "")
+            if peer in ("127.0.0.1", "::1"):
+                cf_ip = self.headers.get("CF-Connecting-IP", "").strip()
+                if cf_ip:
+                    return cf_ip
+                xff = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+                if xff:
+                    return xff
+            return peer or "unknown"
 
+        def _is_https_request(self) -> bool:
+            if self.headers.get("X-Forwarded-Proto", "").lower() == "https":
+                return True
+            return self.headers.get("Origin", "").lower().startswith("https://")
+
+        def _has_daemon_bearer(self) -> bool:
             auth_hdr = self.headers.get("Authorization", "")
-            has_daemon_bearer = bool(
+            return bool(
                 auth_hdr.startswith("Bearer ")
                 and secrets.compare_digest(auth_hdr[7:].strip(), runtime.daemon_token)
             )
+
+        def _is_gate_unlocked(self) -> bool:
+            if effective_gate is None:
+                return True
+            if self._has_daemon_bearer():
+                return True
+            return effective_gate.has_valid_cookie(self.headers.get("Cookie", ""))
+
+        def _verify_local_security(self, *, require_csrf: bool, require_human: bool = False) -> bool:
+            if not _is_loopback_origin(
+                self.headers.get("Origin", ""), allow_empty=True, extra_allowed_hosts=extra_hosts
+            ) or not _is_loopback_origin(
+                self.headers.get("Host", ""), allow_empty=False, extra_allowed_hosts=extra_hosts
+            ):
+                self._send_json(403, {"ok": False, "error": "Loopback or authorized Host/Origin required"})
+                return False
+
+            has_daemon_bearer = self._has_daemon_bearer()
             csrf_hdr = self.headers.get("X-Clover-Token", "")
             has_valid_csrf = bool(csrf_hdr and secrets.compare_digest(csrf_hdr, runtime.csrf_token))
             human_hdr = self.headers.get("X-Clover-Human-Token", "")
@@ -2454,14 +2711,6 @@ def create_web_studio_server(
                 return
             parsed_u = urlparse(self.path)
             path = parsed_u.path
-            if path in ("/", "/index.html"):
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(rendered_html)))
-                self._send_security_headers()
-                self.end_headers()
-                self.wfile.write(rendered_html)
-                return
 
             if path == "/assets/robo-clover.png" and robo_clover_bytes:
                 self.send_response(200)
@@ -2472,6 +2721,27 @@ def create_web_studio_server(
                 self.send_header("Content-Security-Policy", csp_header)
                 self.end_headers()
                 self.wfile.write(robo_clover_bytes)
+                return
+
+            if not self._is_gate_unlocked():
+                if path in ("/", "/index.html", "/try", "/try/", "/studio", "/studio/"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(unlock_html_bytes)))
+                    self._send_security_headers()
+                    self.end_headers()
+                    self.wfile.write(unlock_html_bytes)
+                    return
+                self._send_json(401, {"ok": False, "error": "Password authentication required"})
+                return
+
+            if path in ("/", "/index.html", "/try", "/try/", "/studio", "/studio/"):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(rendered_html)))
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(rendered_html)
                 return
 
             if path == "/assets/clover-worklet.js":
@@ -2536,7 +2806,7 @@ def create_web_studio_server(
                     {
                         "ok": True,
                         "requirements": get_minimum_and_scaling_requirements_0b(),
-                        "ssh_keys": list_local_ssh_keys(runtime.ssh_mgr._ssh_dir),
+                        "ssh_keys": [] if effective_gate is not None else list_local_ssh_keys(runtime.ssh_mgr._ssh_dir),
                         "host_status": runtime.get_combined_host_status(),
                         "telemetry": telemetry,
                         **conv_state,
@@ -2575,6 +2845,57 @@ def create_web_studio_server(
         def do_POST(self) -> None:
             parsed_u = urlparse(self.path)
             path = parsed_u.path
+
+            if effective_gate is not None and path == "/api/auth/unlock":
+                if not self._verify_local_security(require_csrf=False):
+                    return
+                u_tok = self.headers.get("X-Clover-Unlock-Token", "")
+                if not (u_tok and secrets.compare_digest(u_tok, effective_gate.unlock_csrf_nonce)):
+                    self._send_json(403, {"ok": False, "error": "Invalid unlock token — refresh page and try again."})
+                    return
+                body_u = self._read_json_body()
+                if body_u is None:
+                    return
+                ok_pw, err_pw = effective_gate.check_and_verify_password(
+                    str(body_u.get("password") or ""), self._client_ip()
+                )
+                if not ok_pw:
+                    code_pw = 429 if "Too many" in err_pw else 401
+                    self._send_json(code_pw, {"ok": False, "error": err_pw})
+                    return
+                sess_tok = effective_gate.mint_session_token()
+                sec_flag = "; Secure" if self._is_https_request() else ""
+                cookie_val = (
+                    f"{effective_gate.COOKIE_NAME}={sess_tok}; Path=/; "
+                    f"Max-Age={effective_gate.SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax{sec_flag}"
+                )
+                raw_ok = b'{"ok":true}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw_ok)))
+                self.send_header("Set-Cookie", cookie_val)
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(raw_ok)
+                return
+
+            if effective_gate is not None and path == "/api/auth/logout":
+                if not self._verify_local_security(require_csrf=True):
+                    return
+                raw_bye = b'{"ok":true}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw_bye)))
+                self.send_header("Set-Cookie", f"{effective_gate.COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(raw_bye)
+                return
+
+            if not self._is_gate_unlocked():
+                self._send_json(401, {"ok": False, "error": "Password authentication required"})
+                return
+
             needs_human = path == "/api/solve/resume"
             if not self._verify_local_security(require_csrf=True, require_human=needs_human):
                 return
@@ -2589,6 +2910,14 @@ def create_web_studio_server(
             except Exception as exc:
                 self._send_json(400, {"ok": False, "error": f"Invalid JSON: {exc}"})
                 return
+
+            # On public password-gated deployments, lock SSH host management so visitors use the pre-connected GPU host safely!
+            if effective_gate is not None and not self._has_daemon_bearer():
+                if path in ("/api/host/probe", "/api/host/connect") or (
+                    path == "/api/jobs/start" and str(body.get("kind", "")) in ("host_connect", "host_connect_secondary")
+                ):
+                    self._send_json(403, {"ok": False, "error": "SSH host configuration is managed by the server administrator."})
+                    return
 
             if path == "/api/jobs/start" and str(body.get("kind", "")) == "resume":
                 if not self._verify_local_security(require_csrf=True, require_human=True):
@@ -2781,6 +3110,17 @@ def main() -> None:
     args = ap.parse_args()
 
     runtime = CloverStudioRuntime(host_native=args.host_native)
+    auto_ssh = os.environ.get("CLOVER_AUTO_CONNECT_SSH", "").strip()
+    auto_key = os.environ.get("CLOVER_AUTO_CONNECT_KEY", "").strip()
+    if auto_ssh and not args.host_native:
+        def _bg_connect() -> None:
+            try:
+                runtime.connect_ssh_host(auto_ssh, key_name=auto_key)
+                print(f"[clover-studio] Auto-connected SSH compute host: {auto_ssh}", flush=True)
+            except Exception as exc:
+                print(f"[clover-studio] Warning: auto-connect to {auto_ssh} failed: {exc}", flush=True)
+        threading.Thread(target=_bg_connect, daemon=True).start()
+
     srv = create_web_studio_server(runtime, host=args.host, port=args.port)
     print(f"Clover AI System Web UI listening on http://{args.host}:{args.port} (host_native={runtime.host_native})")
     try:

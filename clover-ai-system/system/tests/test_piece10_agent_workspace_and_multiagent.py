@@ -1185,6 +1185,97 @@ def test_xml_tool_call_parser_thought_extraction_and_subagent_critic(tmp_path: P
         rt.close()
 
 
+def test_scrypt_password_gate_robo_clover_unlock_and_three_pane_expand(tmp_path: Path) -> None:
+    import urllib.error
+    import urllib.request
+    from system.web_studio_server import ScryptPasswordGate
+
+    ui_html = (Path(__file__).resolve().parents[1] / "web_studio_ui.html").read_text(encoding="utf-8")
+    for max_id in ('id="btn-max-explorer"', 'id="btn-max-stage"', 'id="btn-max-chat"'):
+        assert max_id in ui_html
+
+    test_pw = "test-only-gate-secret-99!"
+    cfg = ScryptPasswordGate.create_config_dict(test_pw, allowed_hosts=["api.cloverframework.com"])
+    cfg_json = json.dumps(cfg)
+    assert test_pw not in cfg_json
+    gate = ScryptPasswordGate.from_dict(cfg)
+
+    rt = CloverStudioRuntime(workspace_root=tmp_path / "gate_ws", state_root=tmp_path / "gate_state")
+    srv = create_web_studio_server(rt, host="127.0.0.1", port=0, auth_gate=gate)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        # 1. Unauthenticated GET / serves Official Robo Clover unlock HTML (`/assets/robo-clover.png`)
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as r_gate:
+            gate_html = r_gate.read().decode("utf-8")
+        assert '/assets/robo-clover.png' in gate_html
+        assert 'id="unlock-form"' in gate_html
+        assert 'id="app-shell"' not in gate_html
+
+        # 2. Unauthenticated API call gets 401 before touching runtime
+        req_unauth = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/solve",
+            data=b'{"goal":"/math 2 + 2"}',
+            headers={"Content-Type": "application/json", "X-Clover-Token": rt.csrf_token},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_401:
+            urllib.request.urlopen(req_unauth, timeout=5)
+        assert exc_401.value.code == 401
+        exc_401.value.close()
+
+        # 3. Valid password unlock sets HttpOnly session cookie -> unlocks Studio UI and /api/solve!
+        req_unlock = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/auth/unlock",
+            data=json.dumps({"password": test_pw}).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "X-Clover-Unlock-Token": gate.unlock_csrf_nonce,
+                "X-Forwarded-Proto": "https",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req_unlock, timeout=5) as r_ok:
+            set_cookie = r_ok.headers.get("Set-Cookie", "")
+            unlock_res = json.loads(r_ok.read().decode("utf-8"))
+        assert unlock_res["ok"] is True
+        assert "HttpOnly" in set_cookie
+        assert "Secure" in set_cookie
+        cookie_kv = set_cookie.split(";", 1)[0]
+
+        req_authed_root = urllib.request.Request(
+            f"http://127.0.0.1:{port}/",
+            headers={"Cookie": cookie_kv},
+        )
+        with urllib.request.urlopen(req_authed_root, timeout=5) as r_app:
+            app_html = r_app.read().decode("utf-8")
+        assert 'id="app-shell"' in app_html
+
+        # 4. 5 wrong attempts from another IP trigger 429 brute-force lockout
+        for attempt in range(6):
+            bad_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/auth/unlock",
+                data=b'{"password":"wrong"}',
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Clover-Unlock-Token": gate.unlock_csrf_nonce,
+                    "X-Forwarded-For": "203.0.113.77",
+                },
+                method="POST",
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc_bad:
+                urllib.request.urlopen(bad_req, timeout=5)
+            expected_code = 401 if attempt < 5 else 429
+            assert exc_bad.value.code == expected_code
+            exc_bad.value.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        rt.close()
+
+
+
 
 
 
