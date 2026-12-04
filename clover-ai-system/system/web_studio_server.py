@@ -15,6 +15,7 @@ Serves the adaptive 5-Modality Clover AI System Studio (`Text + OpenUI`, `Voice`
 from __future__ import annotations
 
 from collections import deque
+import contextvars
 from dataclasses import dataclass, field
 import argparse
 import base64
@@ -40,6 +41,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 import urllib.error
 import urllib.request
+import zlib
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -48,8 +50,10 @@ from .agent_workspace import (
     AgentSandboxRunner,
     SAFE_GIT_FLAGS,
     ScopedCustomToolManager,
+    _chown_single_no_symlink,
     build_workspace_tool_specs,
 )
+from .mcp_hub import validate_mcp_config_safety
 from .canary_ratchet import SystemMetricsLedger
 from .coordinator_brain import (
     BrainStepRequest,
@@ -82,9 +86,10 @@ from .sense_see import (
 from .ws_live_socket import serve_host_websocket_session, splice_websocket_to_upstream
 
 MAX_REQUEST_BYTES = 25 * 1024 * 1024
-MAX_RING_EVENTS = 2000
+MAX_RING_EVENTS = 10000
 MAX_MEDIA_PER_CONV = 24
-MAX_CONVERSATIONS = 32
+MAX_CONVERSATIONS = 256
+_CURRENT_TESTER_CVAR: contextvars.ContextVar[str] = contextvars.ContextVar("_CURRENT_TESTER_CVAR", default="project")
 UI_HTML_PATH = Path(__file__).resolve().parent / "web_studio_ui.html"
 ROBO_CLOVER_LOCAL_PNG = Path(__file__).resolve().parent / "robo_clover.png"
 ROBO_CLOVER_MASTER_PNG = (
@@ -309,6 +314,7 @@ class AttachmentRecord:
 class ConversationThread:
     conversation_id: str
     title: str = "New Conversation"
+    owner_id: str = field(default_factory=lambda: _CURRENT_TESTER_CVAR.get())
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
     turns: list[dict[str, Any]] = field(default_factory=list)
@@ -356,6 +362,27 @@ class JobRegistry:
         with self._cond:
             return self._seq
 
+    @property
+    def oldest_seq(self) -> int:
+        with self._cond:
+            return int(self._events[0]["seq"]) if self._events else 0
+
+    def get_job_status(self, job_id: str, *, owner_id: str = "") -> dict[str, Any] | None:
+        with self._cond:
+            info = self._jobs.get(job_id)
+            if info is None:
+                return None
+            j_owner = str(info.get("owner_id") or "")
+            if owner_id and j_owner and j_owner != owner_id:
+                return None
+            return {
+                "job_id": info["job_id"],
+                "kind": info["kind"],
+                "status": info["status"],
+                "result": info.get("result"),
+                "error": info.get("error"),
+            }
+
     def has_running_local_connect(self) -> bool:
         with self._cond:
             return any(
@@ -364,24 +391,35 @@ class JobRegistry:
             )
 
     def publish(self, event: dict[str, Any]) -> dict[str, Any]:
+        cur_owner = _CURRENT_TESTER_CVAR.get()
+        is_global = event.get("type") in ("HOST_STATUS", "STEP_PROGRESS") or event.get("job_kind") in ("host_connect", "host_connect_secondary")
         with self._cond:
             self._seq += 1
             stamped = {
                 "seq": self._seq,
                 "ts": round(time.time(), 3),
                 "v": 1,
+                **({} if (is_global or "_owner_id" in event) else {"_owner_id": cur_owner}),
                 **event,
             }
             self._events.append(stamped)
             self._cond.notify_all()
             return stamped
 
-    def wait_for_events(self, after_seq: int, timeout: float = 1.0) -> list[dict[str, Any]]:
+    def wait_for_events(self, after_seq: int, timeout: float = 1.0, *, owner_id: str = "") -> list[dict[str, Any]]:
+        def _match(ev: dict[str, Any]) -> bool:
+            if int(ev["seq"]) <= after_seq:
+                return False
+            ev_owner = str(ev.get("_owner_id") or "")
+            if owner_id and ev_owner and ev_owner != owner_id:
+                return False
+            return True
+
         with self._cond:
-            ready = [ev for ev in self._events if int(ev["seq"]) > after_seq]
+            ready = [ev for ev in self._events if _match(ev)]
             if not ready:
                 self._cond.wait(timeout=timeout)
-                ready = [ev for ev in self._events if int(ev["seq"]) > after_seq]
+                ready = [ev for ev in self._events if _match(ev)]
             return ready
 
     def start_job(
@@ -391,6 +429,7 @@ class JobRegistry:
         *,
         requested_job_id: str = "",
     ) -> str:
+        caller_owner = _CURRENT_TESTER_CVAR.get()
         cancel_ev = threading.Event()
         with self._cond:
             if (
@@ -401,49 +440,55 @@ class JobRegistry:
                 job_id = requested_job_id
             else:
                 job_id = f"job_{int(time.time() * 1000)}_{secrets.token_hex(4)}"
-            if len(self._jobs) >= 256:
+            if len(self._jobs) >= 512:
                 done_ids = [k for k, v in self._jobs.items() if v.get("status") in ("done", "error")]
-                for k in done_ids[:64]:
+                for k in done_ids[:128]:
                     del self._jobs[k]
             self._jobs[job_id] = {
                 "job_id": job_id,
                 "kind": kind,
+                "owner_id": caller_owner,
                 "status": "running",
                 "cancel_event": cancel_ev,
                 "started_at": time.time(),
             }
 
         def _emit(payload: dict[str, Any]) -> None:
-            self.publish({"job_id": job_id, "job_kind": kind, **payload})
+            self.publish({"job_id": job_id, "job_kind": kind, "_owner_id": caller_owner, **payload})
 
         def _worker() -> None:
-            self.publish({"type": "JOB_START", "job_id": job_id, "job_kind": kind})
+            _CURRENT_TESTER_CVAR.set(caller_owner)
+            self.publish({"type": "JOB_START", "job_id": job_id, "job_kind": kind, "_owner_id": caller_owner})
             try:
                 res = runner(job_id, cancel_ev, _emit)
                 with self._cond:
                     if job_id in self._jobs:
                         self._jobs[job_id]["status"] = "done"
                         self._jobs[job_id]["result"] = res
-                self.publish({"type": "JOB_DONE", "job_id": job_id, "job_kind": kind, "result": res})
+                self.publish({"type": "JOB_DONE", "job_id": job_id, "job_kind": kind, "_owner_id": caller_owner, "result": res})
             except Exception as exc:
                 err_s = str(exc)
                 with self._cond:
                     if job_id in self._jobs:
                         self._jobs[job_id]["status"] = "error"
                         self._jobs[job_id]["error"] = err_s
-                self.publish({"type": "JOB_ERROR", "job_id": job_id, "job_kind": kind, "error": err_s})
+                self.publish({"type": "JOB_ERROR", "job_id": job_id, "job_kind": kind, "_owner_id": caller_owner, "error": err_s})
 
         threading.Thread(target=_worker, name=f"clover-{job_id}", daemon=True).start()
         return job_id
 
     def cancel_job(self, job_id: str) -> bool:
+        caller_owner = _CURRENT_TESTER_CVAR.get()
         with self._cond:
             info = self._jobs.get(job_id)
             if not info:
                 return False
+            j_owner = str(info.get("owner_id") or "")
+            if j_owner and caller_owner and j_owner != caller_owner:
+                return False
             info["cancel_event"].set()
             info["status"] = "cancelling"
-        self.publish({"type": "JOB_CANCELLING", "job_id": job_id})
+        self.publish({"type": "JOB_CANCELLING", "job_id": job_id, "_owner_id": caller_owner})
         return True
 
 
@@ -470,6 +515,7 @@ RELAY_ALLOWED_GET_PATHS = frozenset(
         "/api/mcp/status",
         "/api/terminal/state",
         "/api/browser/state",
+        "/api/jobs/status",
     }
 )
 RELAY_ALLOWED_POST_PATHS = frozenset(
@@ -484,6 +530,7 @@ RELAY_ALLOWED_POST_PATHS = frozenset(
         "/api/workspace/create",
         "/api/workspace/save",
         "/api/workspace/delete",
+        "/api/workspace/delete-feature",
         "/api/git/action",
         "/api/mcp/sync",
         "/api/terminal/exec",
@@ -551,6 +598,7 @@ class CloverStudioRuntime:
         self._mounted_procs: list[subprocess.Popen[Any]] = []
         self._secondary_brain_fn: Callable[[BrainStepRequest], BrainStepResponse] | None = None
         self._rr_counter: int = 0
+        self._worker_inflight: dict[int, int] = {}
         self._active_model_supports_vision: bool = False
         self._local_sense_port: int = int(os.environ.get("CLOVER_LOCAL_SENSE_PORT") or "0")
         self._local_sense_key: str = _read_secret_file("CLOVER_SENSE_KEY_FILE")
@@ -571,9 +619,10 @@ class CloverStudioRuntime:
         self._sandboxes: dict[str, AgentSandboxRunner] = {}
 
         self._conv_lock = threading.Lock()
-        default_conv = ConversationThread(conversation_id=f"conv_{secrets.token_hex(6)}")
+        default_conv = ConversationThread(conversation_id=f"conv_{secrets.token_hex(6)}", owner_id="project")
         self._conversations: dict[str, ConversationThread] = {default_conv.conversation_id: default_conv}
         self._active_conv_id: str = default_conv.conversation_id
+        self._active_conv_by_owner: dict[str, str] = {"project": default_conv.conversation_id}
         self._staging_media: dict[str, AttachmentRecord] = {}
         self._pause_to_conv: dict[str, str] = {}
         self._paused_brains: dict[
@@ -653,21 +702,42 @@ class CloverStudioRuntime:
 
     @property
     def active_relay_config(self) -> tuple[str, str, str] | None:
-        """Return `(upstream_url, daemon_token, human_token)` when Pure Host Relay Mode is active."""
+        """Return `(upstream_url, daemon_token, human_token)` sticky-sharded across all healthy GPU Host nodes!"""
+        return self.active_relay_for_tester(_CURRENT_TESTER_CVAR.get())
+
+    def active_relay_for_tester(self, tester_id: str = "project") -> tuple[str, str, str] | None:
+        """Sticky-shard testers 50/50 across Primary & Secondary `4× RTX 4090` SSH Hosts with instant health failover!"""
         with self._relay_lock:
             if self._relay_upstream_url:
                 return (self._relay_upstream_url, self._relay_daemon_token, self._relay_human_token)
+        healthy_nodes: list[tuple[str, str, str]] = []
         if self.ssh_mgr.check_tunnel_health() and self.ssh_mgr.local_studio_port > 0:
-            return (
-                f"http://127.0.0.1:{self.ssh_mgr.local_studio_port}",
-                self.ssh_mgr.remote_daemon_token,
-                self.ssh_mgr.remote_human_token,
+            healthy_nodes.append(
+                (
+                    f"http://127.0.0.1:{self.ssh_mgr.local_studio_port}",
+                    self.ssh_mgr.remote_daemon_token,
+                    self.ssh_mgr.remote_human_token,
+                )
             )
-        return None
+        if self.secondary_ssh_mgr.check_tunnel_health() and self.secondary_ssh_mgr.local_studio_port > 0:
+            healthy_nodes.append(
+                (
+                    f"http://127.0.0.1:{self.secondary_ssh_mgr.local_studio_port}",
+                    self.secondary_ssh_mgr.remote_daemon_token,
+                    self.secondary_ssh_mgr.remote_human_token,
+                )
+            )
+        if not healthy_nodes:
+            return None
+        if len(healthy_nodes) == 1 or not tester_id or tester_id == "project":
+            return healthy_nodes[0]
+        shard_idx = zlib.crc32(tester_id.encode("utf-8")) % len(healthy_nodes)
+        return healthy_nodes[shard_idx]
 
     def get_project_sandbox(self, project_id: str = "project") -> AgentSandboxRunner:
-        """Shared project workspace on the Host (features are isolated under `features/<feature_slug>/`, NOT per-conversation silos!)."""
-        safe_pid = re.sub(r"[^A-Za-z0-9_.-]+", "_", project_id).strip("._") or "project"
+        """Per-tester isolated sandbox (`workspaces/<tester_id>/` + `state/<tester_id>/`) so testers never collide!"""
+        effective_pid = _CURRENT_TESTER_CVAR.get() if project_id == "project" else project_id
+        safe_pid = re.sub(r"[^A-Za-z0-9_.-]+", "_", effective_pid).strip("._") or "project"
         with self._conv_lock:
             sb = self._sandboxes.get(safe_pid)
             if sb is None:
@@ -860,36 +930,22 @@ class CloverStudioRuntime:
         if k == "folder":
             d_p = sb.guard.resolve_inside_workspace(target_s.strip("/"))
             d_p.mkdir(parents=True, exist_ok=True)
-            if sb._agent_uid_gid is not None:
-                try:
-                    os.chown(d_p, *sb._agent_uid_gid)
-                except OSError:
-                    pass
+            _chown_single_no_symlink(d_p, sb._agent_uid_gid)
             return {"ok": True, "path": d_p.relative_to(sb.workspace_root).as_posix()}
 
         if k == "file":
             f_p = sb.guard.resolve_inside_workspace(target_s.lstrip("/"))
-            if f_p.exists():
+            if f_p.exists() or f_p.is_symlink():
                 return {"ok": False, "error": f"File already exists: {target_s}"}
-            f_p.parent.mkdir(parents=True, exist_ok=True)
             data = content.encode("utf-8")
             sb.check_quota_available(len(data))
-            f_p.write_bytes(data)
-            if sb._agent_uid_gid is not None and f_p.name != "mcp.json" and ".vscode" not in f_p.parts:
-                try:
-                    os.chown(f_p, *sb._agent_uid_gid)
-                except OSError:
-                    pass
-            return {"ok": True, "path": f_p.relative_to(sb.workspace_root).as_posix()}
+            written_f = sb.guard.safe_write_bytes(target_s.lstrip("/"), data, owner_uid_gid=sb._agent_uid_gid)
+            return {"ok": True, "path": written_f.relative_to(sb.workspace_root).as_posix()}
 
         if k == "init_repo":
             r_p = sb.guard.resolve_inside_workspace(target_s.strip("/"))
             r_p.mkdir(parents=True, exist_ok=True)
-            if sb._agent_uid_gid is not None:
-                try:
-                    os.chown(r_p, *sb._agent_uid_gid)
-                except OSError:
-                    pass
+            _chown_single_no_symlink(r_p, sb._agent_uid_gid)
             res = sb.run_command(self._safe_git_argv(git_bin, r_p, "init", "-b", "main"), cwd=r_p, timeout_sec=10.0)
             if not res.ok:
                 return {"ok": False, "error": res.stderr or res.stdout}
@@ -928,18 +984,16 @@ class CloverStudioRuntime:
             return {"ok": False, "error": "config/AGENTS.md is Clover's read-only constitutional file and cannot be modified."}
         if target.is_dir():
             return {"ok": False, "error": f"Cannot overwrite directory: {rel_path}"}
+        is_mcp_file = rel_low in ("config/mcp.json", "mcp.json", ".vscode/mcp.json")
+        if is_mcp_file:
+            try:
+                validate_mcp_config_safety(content)
+            except Exception as exc:
+                return {"ok": False, "error": f"Unsafe mcp.json rejected: {exc}"}
         data = content.encode("utf-8")
         sb.check_quota_available(len(data))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        tmp_f = target.parent / f".clover_save_{secrets.token_hex(6)}.tmp"
-        tmp_f.write_bytes(data)
-        os.replace(tmp_f, target)
-        if sb._agent_uid_gid is not None and ".vscode" not in target.parts:
-            try:
-                os.chown(target, *sb._agent_uid_gid)
-            except OSError:
-                pass
-        mcp_st = sb.mcp_hub.approve_current_config() if rel_low in ("config/mcp.json", "mcp.json", ".vscode/mcp.json") else None
+        sb.guard.safe_write_bytes(rel_saved, data, owner_uid_gid=sb._agent_uid_gid)
+        mcp_st = sb.mcp_hub.approve_current_config() if is_mcp_file else None
         return {
             "ok": True,
             "path": rel_saved,
@@ -1265,7 +1319,11 @@ class CloverStudioRuntime:
                 if not res.ok:
                     return {"ok": False, "error": res.stderr or res.stdout}
             else:
-                abs_u = sb.guard.resolve_inside_workspace(f"{prefix}{sub_rel}")
+                rel_u = f"{prefix}{sub_rel}".lstrip("/")
+                abs_u = sb.guard.resolve_inside_workspace(rel_u)
+                is_prot, _cat = sb.guard.classify_protection(abs_u)
+                if is_prot:
+                    return {"ok": False, "error": f"Protected workspace file cannot be discarded: {rel_u}"}
                 if abs_u.is_file() and not abs_u.is_symlink():
                     abs_u.unlink(missing_ok=True)
         elif act == "commit":
@@ -1288,6 +1346,21 @@ class CloverStudioRuntime:
             return {"ok": False, "error": f"Unsupported git action: {action!r}"}
 
         return {"ok": True, **self.get_git_source_control()}
+
+    def human_workspace_delete_feature(self, slug: str) -> dict[str, Any]:
+        clean = re.sub(r"[^a-zA-Z0-9._-]+", "", slug.strip())
+        if not clean or clean in (".", ".."):
+            return {"ok": False, "error": "Invalid feature name"}
+        sb = self.get_project_sandbox("project")
+        raw_state_f = sb.state_root / "features" / clean
+        if not sb.state_root.is_symlink() and not (sb.state_root / "features").is_symlink() and raw_state_f.exists() and not raw_state_f.is_symlink():
+            shutil.rmtree(raw_state_f, ignore_errors=True)
+        cl_dir = sb.workspace_root / ".clover"
+        cl_feat = cl_dir / "features"
+        raw_ws_f = cl_feat / clean
+        if not cl_dir.is_symlink() and not cl_feat.is_symlink() and raw_ws_f.exists() and not raw_ws_f.is_symlink():
+            shutil.rmtree(raw_ws_f, ignore_errors=True)
+        return {"ok": True, **self.get_workspace_snapshot()}
 
     def get_workspace_snapshot(self, conversation_id: str = "", *, feature: str = "") -> dict[str, Any]:
         conv = self.get_or_create_conversation(conversation_id)
@@ -1330,6 +1403,76 @@ class CloverStudioRuntime:
             {"name": s.name, "description": s.description}
             for s in self.custom_tools.get_scoped_specs(conv.conversation_id)
         ]
+
+        # Build structured Execution Logs across THIS tester's recent conversation turns + terminal commands!
+        cur_owner = _CURRENT_TESTER_CVAR.get()
+        execution_logs: list[dict[str, Any]] = []
+        with self._conv_lock:
+            all_convs = sorted(
+                (c for c in self._conversations.values() if c.owner_id == cur_owner),
+                key=lambda c: -c.updated_at,
+            )[:12]
+            for c_item in all_convs:
+                pending_user_text = ""
+                for t in c_item.turns:
+                    if t.get("role") == "user":
+                        pending_user_text = str(t.get("text") or "")[:180]
+                    elif t.get("role") == "assistant":
+                        execution_logs.append(
+                            {
+                                "conversation_id": c_item.conversation_id,
+                                "conversation_title": c_item.title,
+                                "goal": pending_user_text,
+                                "status": t.get("status", "VERIFIED"),
+                                "decode_tok_s": float(t.get("decode_tok_s") or 0.0),
+                                "model_ms": float(t.get("model_ms") or 0.0),
+                                "tool_ms": float(t.get("tool_ms") or 0.0),
+                                "cycles": int(t.get("cycles") or 1),
+                                "tools_invoked": list(t.get("tools_invoked") or []),
+                                "timeline_events": list(t.get("timeline_events") or []),
+                                "feature_slug": str(t.get("feature_slug") or ""),
+                                "ts": float(t.get("ts") or c_item.updated_at),
+                            }
+                        )
+                        pending_user_text = ""
+        execution_logs.sort(key=lambda e: -float(e.get("ts") or 0.0))
+
+        # Parse structured Tasks / Todo items across all features so Logs & Tasks shows a real checklist!
+        parsed_tasks: list[dict[str, Any]] = []
+        todo_line_re = re.compile(r"^\s*-\s*\[([ xX~!])\]\s*(?:\*\*([^*]+)\*\*[:\s—-]*)?(.*)$")
+        for f_slug in features:
+            td_p = sb.state_root / "features" / f_slug / "todo.md"
+            if not td_p.is_file():
+                continue
+            for raw_ln in td_p.read_text(encoding="utf-8", errors="replace").splitlines():
+                m_td = todo_line_re.match(raw_ln)
+                if not m_td:
+                    continue
+                mark = m_td.group(1).lower()
+                st_lbl = "done" if mark == "x" else ("in_progress" if mark == "~" else ("blocked" if mark == "!" else "pending"))
+                tid_lbl = (m_td.group(2) or "").strip()
+                title_lbl = (m_td.group(3) or "").strip()
+                parsed_tasks.append(
+                    {
+                        "feature": f_slug,
+                        "todo_id": tid_lbl,
+                        "title": title_lbl or tid_lbl,
+                        "status": st_lbl,
+                    }
+                )
+
+        terminal_history: list[dict[str, Any]] = []
+        with sb.terminal_mgr._lock:
+            for h_ent in list(sb.terminal_mgr._entries)[-20:]:
+                terminal_history.append(
+                    {
+                        "command": str(h_ent.get("command") or ""),
+                        "returncode": int(h_ent.get("exit_code", 0)),
+                        "duration_ms": float(h_ent.get("duration_ms", 0.0)),
+                        "cwd": str(h_ent.get("cwd") or "."),
+                    }
+                )
+
         return {
             "ok": True,
             "conversation_id": conv.conversation_id,
@@ -1342,6 +1485,10 @@ class CloverStudioRuntime:
             "active_feature": active_feat,
             "context_md": ctx_md,
             "todo_md": todo_md,
+            "execution_logs": execution_logs[:40],
+            "tasks": parsed_tasks[:100],
+            "terminal_history": terminal_history[-20:],
+            "telemetry": self.metrics.summary(),
             "files": files,
             "git_badges": badges,
             "diff_summary": diff_sum,
@@ -1354,6 +1501,7 @@ class CloverStudioRuntime:
             return _local_0b_fallback_brain(req)
         with self._brain_fn_lock:
             primary_fn = self._active_brain_fn
+            local_workers = list(self._worker_brain_fns)
             sec_fn = self._secondary_brain_fn
             self._rr_counter += 1
             idx = self._rr_counter
@@ -1362,15 +1510,39 @@ class CloverStudioRuntime:
                 raise RuntimeError(
                     "SSH tunnel to remote GPU host is reconnecting — check network or click Host Status to reconnect."
                 )
+        # Sticky + Least-Busy Multi-GPU Load Balancer across all warm Brain replicas (`GPU 0 :8791` + `GPU 1 :8792` + optional 2nd Host)!
+        pool: list[Callable[[BrainStepRequest], BrainStepResponse]] = (
+            list(local_workers) if (len(local_workers) >= 2 and primary_fn is not _local_0b_fallback_brain) else [primary_fn]
+        )
         if sec_fn is not None and primary_fn is not _local_0b_fallback_brain and self.secondary_ssh_mgr.check_tunnel_health():
-            chosen = primary_fn if (idx % 2 == 1) else sec_fn
-            resp = chosen(req)
+            pool.append(sec_fn)
+        if len(pool) >= 2:
+            affinity = sum(ord(ch) for ch in (req.task_id or "")) % len(pool)
+            with self._brain_fn_lock:
+                min_inf = min(self._worker_inflight.get(s, 0) for s in range(len(pool)))
+                # Opus 5.5 Prefix-Cache Affinity: keep task sticky to its warm GPU unless that GPU is >1 request behind!
+                if self._worker_inflight.get(affinity, 0) <= min_inf + 1:
+                    chosen_slot = affinity
+                else:
+                    chosen_slot = min(
+                        range(len(pool)),
+                        key=lambda s: (self._worker_inflight.get(s, 0), (s - idx) % len(pool)),
+                    )
+                self._worker_inflight[chosen_slot] = self._worker_inflight.get(chosen_slot, 0) + 1
+            try:
+                resp = pool[chosen_slot](req)
+            finally:
+                with self._brain_fn_lock:
+                    self._worker_inflight[chosen_slot] = max(0, self._worker_inflight.get(chosen_slot, 1) - 1)
             return BrainStepResponse(
                 model_id=resp.model_id,
                 tool_calls=resp.tool_calls,
                 final_answer=resp.final_answer,
+                thought_text=resp.thought_text,
                 decode_tok_s=resp.decode_tok_s,
-                parallel_instances=2,
+                model_ms=resp.model_ms,
+                gpu_worker=chosen_slot if resp.gpu_worker < 0 else resp.gpu_worker,
+                parallel_instances=len(pool),
                 parse_errors=resp.parse_errors,
             )
         return primary_fn(req)
@@ -1643,68 +1815,107 @@ class CloverStudioRuntime:
         self.brain.close()
         self.metrics.close()
 
-    # --- Conversation management ---
+    # --- Conversation management (Per-Tester Isolated!) ---
+    def _ensure_owner_active_conv_locked(self, owner: str) -> ConversationThread:
+        act_id = self._active_conv_by_owner.get(owner, "")
+        if act_id and act_id in self._conversations and self._conversations[act_id].owner_id == owner:
+            return self._conversations[act_id]
+        owned = [c for c in self._conversations.values() if c.owner_id == owner]
+        if owned:
+            newest = max(owned, key=lambda c: c.updated_at)
+            self._active_conv_by_owner[owner] = newest.conversation_id
+            if owner == "project":
+                self._active_conv_id = newest.conversation_id
+            return newest
+        cid = f"conv_{secrets.token_hex(6)}"
+        if len(self._conversations) >= MAX_CONVERSATIONS:
+            oldest = min(self._conversations.values(), key=lambda c: c.updated_at)
+            del self._conversations[oldest.conversation_id]
+        fresh = ConversationThread(conversation_id=cid, owner_id=owner)
+        self._conversations[cid] = fresh
+        self._active_conv_by_owner[owner] = cid
+        if owner == "project":
+            self._active_conv_id = cid
+        return fresh
+
     def get_or_create_conversation(self, conversation_id: str = "") -> ConversationThread:
+        owner = _CURRENT_TESTER_CVAR.get()
         with self._conv_lock:
             if conversation_id and conversation_id in self._conversations:
-                self._active_conv_id = conversation_id
-                return self._conversations[conversation_id]
-            if not conversation_id and self._active_conv_id in self._conversations:
-                return self._conversations[self._active_conv_id]
-            cid = conversation_id or f"conv_{secrets.token_hex(6)}"
+                existing = self._conversations[conversation_id]
+                if existing.owner_id != owner:
+                    raise PermissionError("Conversation belongs to a different session.")
+                self._active_conv_by_owner[owner] = conversation_id
+                if owner == "project":
+                    self._active_conv_id = conversation_id
+                return existing
+            if not conversation_id:
+                return self._ensure_owner_active_conv_locked(owner)
+            cid = conversation_id
             if len(self._conversations) >= MAX_CONVERSATIONS:
                 oldest = min(self._conversations.values(), key=lambda c: c.updated_at)
                 del self._conversations[oldest.conversation_id]
-            conv = ConversationThread(conversation_id=cid)
+            conv = ConversationThread(conversation_id=cid, owner_id=owner)
             self._conversations[cid] = conv
-            self._active_conv_id = cid
+            self._active_conv_by_owner[owner] = cid
+            if owner == "project":
+                self._active_conv_id = cid
             return conv
 
     def create_new_conversation(self, title: str = "New Conversation") -> dict[str, Any]:
+        owner = _CURRENT_TESTER_CVAR.get()
         with self._conv_lock:
             cid = f"conv_{secrets.token_hex(6)}"
             if len(self._conversations) >= MAX_CONVERSATIONS:
                 oldest = min(self._conversations.values(), key=lambda c: c.updated_at)
                 del self._conversations[oldest.conversation_id]
-            conv = ConversationThread(conversation_id=cid, title=title[:80] or "New Conversation")
+            conv = ConversationThread(conversation_id=cid, title=title[:80] or "New Conversation", owner_id=owner)
             self._conversations[cid] = conv
-            self._active_conv_id = cid
+            self._active_conv_by_owner[owner] = cid
+            if owner == "project":
+                self._active_conv_id = cid
             return conv.full_dict()
 
     def list_conversations(self) -> dict[str, Any]:
+        owner = _CURRENT_TESTER_CVAR.get()
         with self._conv_lock:
-            items = sorted(self._conversations.values(), key=lambda c: -c.updated_at)
-            active = self._conversations.get(self._active_conv_id)
+            active = self._ensure_owner_active_conv_locked(owner)
+            items = sorted(
+                (c for c in self._conversations.values() if c.owner_id == owner),
+                key=lambda c: -c.updated_at,
+            )
             return {
-                "active_conversation_id": self._active_conv_id,
+                "active_conversation_id": active.conversation_id,
                 "conversations": [c.summary_dict() for c in items],
-                "active_conversation": active.full_dict() if active else None,
+                "active_conversation": active.full_dict(),
             }
 
     def clear_conversation(self, conversation_id: str = "") -> dict[str, Any]:
+        owner = _CURRENT_TESTER_CVAR.get()
         with self._conv_lock:
-            cid = conversation_id or self._active_conv_id
-            conv = ConversationThread(conversation_id=cid)
+            cur_act = self._ensure_owner_active_conv_locked(owner)
+            cid = conversation_id or cur_act.conversation_id
+            if cid in self._conversations and self._conversations[cid].owner_id != owner:
+                raise PermissionError("Cannot clear another tester's conversation.")
+            conv = ConversationThread(conversation_id=cid, owner_id=owner)
             self._conversations[cid] = conv
-            self._active_conv_id = cid
+            self._active_conv_by_owner[owner] = cid
+            if owner == "project":
+                self._active_conv_id = cid
             return conv.full_dict()
 
     def delete_conversation(self, conversation_id: str = "", *, delete_all: bool = False) -> dict[str, Any]:
+        owner = _CURRENT_TESTER_CVAR.get()
         with self._conv_lock:
             if delete_all:
-                self._conversations.clear()
+                for k in [cid for cid, c in self._conversations.items() if c.owner_id == owner]:
+                    del self._conversations[k]
             else:
-                cid = conversation_id or self._active_conv_id
-                self._conversations.pop(cid, None)
-            if not self._conversations:
-                fresh_id = f"conv_{secrets.token_hex(6)}"
-                fresh = ConversationThread(conversation_id=fresh_id, title="New Conversation")
-                self._conversations[fresh_id] = fresh
-                self._active_conv_id = fresh_id
-            elif self._active_conv_id not in self._conversations:
-                newest = max(self._conversations.values(), key=lambda c: c.updated_at)
-                self._active_conv_id = newest.conversation_id
-            active = self._conversations[self._active_conv_id]
+                cur_act = self._ensure_owner_active_conv_locked(owner)
+                cid = conversation_id or cur_act.conversation_id
+                if cid in self._conversations and self._conversations[cid].owner_id == owner:
+                    del self._conversations[cid]
+            active = self._ensure_owner_active_conv_locked(owner)
             return active.full_dict()
 
     # --- SSH Host Connection ---
@@ -1876,7 +2087,15 @@ class CloverStudioRuntime:
             "status": "mounted_hg4_ready",
         }
 
-    def _run_subagent(self, role: str, prompt: str, sandbox: AgentSandboxRunner) -> dict[str, Any]:
+    def _run_subagent(
+        self,
+        role: str,
+        prompt: str,
+        sandbox: AgentSandboxRunner,
+        *,
+        scope_id: str = "default",
+        is_auto: bool = False,
+    ) -> dict[str, Any]:
         """Run an isolated subagent (`research`, `coder` on GPU 2, or independent `critic_debate` on GPU 1 / external API)."""
         with self._brain_fn_lock:
             workers = list(self._worker_brain_fns)
@@ -1931,14 +2150,19 @@ class CloverStudioRuntime:
             workspace_mirror_dir=sandbox.workspace_root,
             scoped_tape_per_task=True,
         )
-        for sp in build_workspace_tool_specs(sandbox, custom_tools=self.custom_tools, builder_writes_preauthorized=True):
+        for sp in build_workspace_tool_specs(
+            sandbox,
+            custom_tools=self.custom_tools,
+            scope_id=scope_id,
+            builder_writes_preauthorized=is_auto,
+        ):
             if role == "research" and sp.name not in ("web_search_live", "web_fetch_live", "workspace_read_file", "workspace_search", "workspace_list_files", "clover_model_search_hf"):
                 continue
-            if sp.name == "clover_spawn_subagent":
+            if sp.name in ("clover_spawn_subagent", "workspace_register_tool", "workspace_github_create_pr"):
                 continue
             sub_b.register_tool(sp)
         try:
-            r = sub_b.run_task(f"sub_{role}_{secrets.token_hex(3)}", prompt, human_approved=True)
+            r = sub_b.run_task(f"sub_{role}_{secrets.token_hex(3)}", prompt, scope=scope_id, human_approved=is_auto)
             return {
                 "ok": r.get("status") == "VERIFIED",
                 "role": role,
@@ -2210,17 +2434,24 @@ class CloverStudioRuntime:
         is_short_followup = bool(
             prev_feat
             and re.search(
-                r"(?i)^\s*(?:continue|proceed|go\s+ahead|keep\s+going|finish|resume|do\s+it|looks\s+(?:good|great)|yes|ok|okay)\b"
+                r"(?i)^\s*(?:continue|proceed|go\s+ahead|keep\s+going|finish|resume|do\s+it|looks\s+(?:good|great)|yes|ok|okay|then\b|now\b|next\b|also\b)"
                 r"|(?i:\b(?:raise|open|submit|create)\s+(?:a\s+|the\s+)?(?:pr|pull\s+request)\b)",
                 clean_goal,
             )
         )
+        is_standalone_media_prompt = bool(
+            re.search(
+                r"(?i)^\s*(?:please\s+|can\s+you\s+)?(?:generate|create|draw|make|render)\s+(?:an?\s+|am\s+|the\s+|some\s+|short\s+)*(?:image|picture|photo|video|clip|animation)\b",
+                clean_goal,
+            )
+            and not re.search(r"(?i)\b(?:repo|git|code|python|app|website|test|pytest|bug|fix|file)\b", clean_goal)
+        )
         if is_short_followup and turn_intent == "direct_conversational":
             turn_intent = "real_work_agentic"
 
-        # Feature-scoped context.md & todo.md ONLY for real feature work (`real_work_agentic`);
-        # pass-by conversations (`primes under 50?`, `/math`, Q&A) create ZERO context/todo files!
-        if turn_intent == "real_work_agentic":
+        # Feature-scoped context.md & todo.md ONLY for real engineering work (`real_work_agentic` excluding standalone image/video prompts);
+        # pass-by conversations (`primes under 50?`, `/math`, Q&A, quick image/video prompts) create ZERO context/todo clutter!
+        if turn_intent == "real_work_agentic" and not is_standalone_media_prompt:
             feature_slug = prev_feat if is_short_followup else derive_feature_slug_0b(clean_goal, self.list_feature_slugs())
         else:
             feature_slug = ""
@@ -2246,7 +2477,9 @@ class CloverStudioRuntime:
             # Prefer GPU 2 if it hosts a dedicated Coder model (or distribute to GPU 2 SWE slot)
             pref_worker = 2
 
-        sub_cb = lambda r_role, r_prompt: self._run_subagent(r_role, r_prompt, sandbox)
+        sub_cb = lambda r_role, r_prompt: self._run_subagent(
+            r_role, r_prompt, sandbox, scope_id=conv.conversation_id, is_auto=is_auto
+        )
         mount_cb = lambda repo_id, m_role, g_idx: self._port_and_mount_hf_model(repo_id, m_role, g_idx)
         media_cb = lambda m_op, m_pay: (self._invoke_sense(m_op, m_pay) or {"ok": False, "error": "GPU media sense offline"})
 
@@ -2584,15 +2817,21 @@ class CloverStudioRuntime:
         conversation_id: str = "",
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
+        if approved and steered_goal.strip():
+            raise ValueError("Cannot set approved=True while also supplying a new steered_goal.")
+        owner = _CURRENT_TESTER_CVAR.get()
         with self._conv_lock:
             mapped_conv = self._pause_to_conv.get(pause_id)
             if mapped_conv is None:
-                conv_id = conversation_id or self._active_conv_id
+                conv_id = conversation_id or self._ensure_owner_active_conv_locked(owner).conversation_id
             else:
                 if conversation_id and conversation_id != mapped_conv:
                     raise PermissionError(
                         f"pause_id {pause_id!r} belongs to conversation {mapped_conv!r}, not {conversation_id!r}"
                     )
+                mapped_thread = self._conversations.get(mapped_conv)
+                if mapped_thread is not None and mapped_thread.owner_id != owner:
+                    raise PermissionError("Cannot resume another tester's paused task.")
                 conv_id = self._pause_to_conv.pop(pause_id)
             target_brain, cleanup_cb = self._paused_brains.pop(pause_id, (self.brain, None))
 
@@ -2665,36 +2904,35 @@ class CloverStudioRuntime:
         att_id = f"att_{int(time.time() * 1000)}_{secrets.token_hex(3)}"
         ext = Path(filename).suffix.lower()
         conv = self.get_or_create_conversation(conversation_id) if conversation_id else None
-
-        # Also persist uploaded documents & media directly in Workspace like regular files (so user/agent can view or delete!)
-        ws_saved_rel = ""
-        try:
-            sb_up = self.get_project_sandbox("project")
-            sb_up.check_quota_available(len(raw))
-            raw_base = Path(filename).name
-            stem_clean = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(raw_base).stem).strip(".-_") or "document"
-            if stem_clean.lower() == "config":
-                stem_clean = "doc-config"
-            ext_clean = re.sub(r"[^.A-Za-z0-9]+", "", ext)[:10] or ".bin"
-            cand_rel = f"{stem_clean}{ext_clean}"
-            cand_abs = sb_up.workspace_root / cand_rel
-            if cand_abs.exists():
-                try:
-                    same_bytes = cand_abs.is_file() and cand_abs.stat().st_size == len(raw) and cand_abs.read_bytes() == raw
-                except OSError:
-                    same_bytes = False
-                if not same_bytes:
-                    cand_rel = f"{stem_clean}-{secrets.token_hex(2)}{ext_clean}"
-            written_up = sb_up.guard.safe_write_bytes(cand_rel, raw, owner_uid_gid=sb_up._agent_uid_gid)
-            ws_saved_rel = written_up.relative_to(sb_up.workspace_root).as_posix()
-        except Exception:
-            ws_saved_rel = ""
+        _ALLOWED_WS_UPLOAD_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".html", ".htm", ".wav"}
 
         def _store(rec: AttachmentRecord) -> dict[str, Any]:
-            if ws_saved_rel and not rec.workspace_path:
-                rec.workspace_path = ws_saved_rel
+            # Persist validated media/document directly in Workspace (ONLY after format validation succeeds!)
+            if not rec.workspace_path:
+                try:
+                    sb_up = self.get_project_sandbox("project")
+                    sb_up.check_quota_available(len(raw))
+                    raw_base = Path(filename).name
+                    stem_clean = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(raw_base).stem).strip(".-_") or "document"
+                    if stem_clean.lower() == "config":
+                        stem_clean = "doc-config"
+                    default_ext = {"pdf": ".pdf", "html": ".html", "audio": ".wav", "image": ".png"}.get(rec.kind, ".bin")
+                    ext_clean = ext if ext in _ALLOWED_WS_UPLOAD_EXTS else default_ext
+                    cand_rel = f"{stem_clean}{ext_clean}"
+                    cand_abs = sb_up.workspace_root / cand_rel
+                    if cand_abs.exists():
+                        try:
+                            same_bytes = cand_abs.is_file() and cand_abs.stat().st_size == len(raw) and cand_abs.read_bytes() == raw
+                        except OSError:
+                            same_bytes = False
+                        if not same_bytes:
+                            cand_rel = f"{stem_clean}-{secrets.token_hex(2)}{ext_clean}"
+                    written_up = sb_up.guard.safe_write_bytes(cand_rel, raw, owner_uid_gid=sb_up._agent_uid_gid)
+                    rec.workspace_path = written_up.relative_to(sb_up.workspace_root).as_posix()
+                except Exception:
+                    pass
             with self._conv_lock:
-                target_conv = conv or self._conversations.get(self._active_conv_id)
+                target_conv = conv or self._ensure_owner_active_conv_locked(_CURRENT_TESTER_CVAR.get())
                 if target_conv is not None:
                     if len(target_conv.media_vault) >= MAX_MEDIA_PER_CONV:
                         oldest_k = next(iter(target_conv.media_vault))
@@ -3001,7 +3239,9 @@ def _gh_api_json(method: str, url: str, token: str, payload: dict[str, Any] | No
 
 
 def _fulfill_deferred_github_prs_locally(result_dict: dict[str, Any]) -> None:
-    """Publish any human-approved `workspace_github_create_pr` git bundle from `127.0.0.1` so zero tokens touch remote GPU hosts."""
+    """Publish any human-approved `workspace_github_create_pr` git bundle from `127.0.0.1` (disabled on shared password-gated hosts!)."""
+    if os.environ.get("CLOVER_AUTH_CONFIG_FILE", "").strip():
+        return
     obs_list = result_dict.get("observations")
     if not isinstance(obs_list, list):
         return
@@ -3018,7 +3258,9 @@ def _fulfill_deferred_github_prs_locally(result_dict: dict[str, Any]) -> None:
             gh_login, gh_tok = _resolve_local_github_credentials()
             upstream_repo = str(out["upstream_repo"])
             up_owner, repo_name = upstream_repo.split("/", 1)
-            head_branch = str(out["head_branch"])
+            head_branch = str(out["head_branch"]).strip()
+            if head_branch.lower() in ("main", "master", "production", "release"):
+                raise PermissionError(f"Refusing to push PR bundle directly onto protected branch {head_branch!r}")
             base_branch = str(out.get("base_branch") or "main")
             title = str(out["title"])
             body = str(out["body"])
@@ -3093,7 +3335,7 @@ def _fulfill_deferred_github_prs_locally(result_dict: dict[str, Any]) -> None:
                         "credential.helper=",
                         "push",
                         f"https://github.com/{push_repo}.git",
-                        f"+refs/heads/{head_branch}:refs/heads/{head_branch}",
+                        f"refs/heads/{head_branch}:refs/heads/{head_branch}",
                     ],
                     env=push_env,
                     capture_output=True,
@@ -3257,33 +3499,47 @@ class ScryptPasswordGate:
             self._failed_by_ip[ip_key] = recent2
         return False, "Incorrect password."
 
-    def mint_session_token(self, *, now_unix: int | None = None) -> str:
+    def mint_session_token(self, *, now_unix: int | None = None, tester_id: str = "") -> str:
+        tid = re.sub(r"[^A-Za-z0-9_-]+", "", tester_id)[:24] or f"t_{secrets.token_hex(8)}"
         exp = int(time.time() if now_unix is None else now_unix) + self.SESSION_TTL_SECONDS
-        sig = hmac.new(self._cookie_secret, f"clover_studio_v1:{exp}".encode("ascii"), hashlib.sha256).hexdigest()
-        return f"{exp}.{sig}"
+        sig = hmac.new(self._cookie_secret, f"clover_studio_v2:{tid}:{exp}".encode("ascii"), hashlib.sha256).hexdigest()
+        return f"{tid}.{exp}.{sig}"
 
-    def has_valid_cookie(self, cookie_header: str) -> bool:
+    def extract_tester_id(self, cookie_header: str) -> str | None:
         if not cookie_header:
-            return False
+            return None
         jar = http.cookies.SimpleCookie()
         try:
             jar.load(cookie_header)
         except Exception:
-            return False
+            return None
         morsel = jar.get(self.COOKIE_NAME)
         if morsel is None:
-            return False
+            return None
         raw = morsel.value.strip()
-        if "." not in raw:
-            return False
-        exp_s, sig_s = raw.split(".", 1)
-        if not exp_s.isdigit():
-            return False
-        exp = int(exp_s)
-        if exp < int(time.time()):
-            return False
-        expected = hmac.new(self._cookie_secret, f"clover_studio_v1:{exp}".encode("ascii"), hashlib.sha256).hexdigest()
-        return hmac.compare_digest(sig_s, expected)
+        parts = raw.split(".")
+        now_i = int(time.time())
+        if len(parts) == 3:
+            tid_s, exp_s, sig_s = parts
+            if not exp_s.isdigit() or int(exp_s) < now_i or not re.fullmatch(r"[A-Za-z0-9_-]{2,32}", tid_s):
+                return None
+            expected = hmac.new(
+                self._cookie_secret, f"clover_studio_v2:{tid_s}:{int(exp_s)}".encode("ascii"), hashlib.sha256
+            ).hexdigest()
+            return tid_s if hmac.compare_digest(sig_s, expected) else None
+        if len(parts) == 2:
+            exp_s, sig_s = parts
+            if not exp_s.isdigit() or int(exp_s) < now_i:
+                return None
+            expected = hmac.new(
+                self._cookie_secret, f"clover_studio_v1:{int(exp_s)}".encode("ascii"), hashlib.sha256
+            ).hexdigest()
+            if hmac.compare_digest(sig_s, expected):
+                return f"t_{hashlib.sha256(sig_s.encode('ascii')).hexdigest()[:12]}"
+        return None
+
+    def has_valid_cookie(self, cookie_header: str) -> bool:
+        return self.extract_tester_id(cookie_header) is not None
 
 
 def _build_robo_clover_unlock_html(csp_nonce: str, unlock_csrf: str) -> bytes:
@@ -3399,17 +3655,7 @@ def create_web_studio_server(
 ) -> ThreadingHTTPServer:
     effective_gate = auth_gate if auth_gate is not None else ScryptPasswordGate.from_env()
     extra_hosts = effective_gate.allowed_hosts if effective_gate is not None else frozenset()
-    unlock_html_bytes = (
-        _build_robo_clover_unlock_html(runtime.csp_nonce, effective_gate.unlock_csrf_nonce)
-        if effective_gate is not None
-        else b""
-    )
     ui_template = UI_HTML_PATH.read_text(encoding="utf-8")
-    rendered_html = (
-        ui_template.replace("__CLOVER_CSRF_TOKEN__", runtime.csrf_token)
-        .replace("__CLOVER_CSP_NONCE__", runtime.csp_nonce)
-        .encode("utf-8")
-    )
     robo_clover_bytes = b""
     if ROBO_CLOVER_LOCAL_PNG.is_file():
         robo_clover_bytes = ROBO_CLOVER_LOCAL_PNG.read_bytes()
@@ -3434,20 +3680,24 @@ def create_web_studio_server(
         b"registerProcessor('clover-capture', CloverCapture);\n"
         b"registerProcessor('clover-live-duplex', CloverLiveDuplex);\n"
     )
-    csp_header = (
-        f"default-src 'self'; "
-        f"script-src 'self' 'nonce-{runtime.csp_nonce}'; "
-        f"style-src 'self' 'unsafe-inline'; "
-        f"img-src 'self' data: blob:; "
-        f"media-src 'self' data: blob:; "
-        f"connect-src 'self' ws: wss:; "
-        f"worker-src 'self' blob:; "
-        f"object-src 'none'; "
-        f"frame-src 'self' blob:; "
-        f"base-uri 'none'; "
-        f"form-action 'none'; "
-        f"frame-ancestors 'none'"
-    )
+
+    def _make_csp_header(nonce_val: str) -> str:
+        return (
+            f"default-src 'self'; "
+            f"script-src 'self' 'nonce-{nonce_val}'; "
+            f"style-src 'self' 'unsafe-inline'; "
+            f"img-src 'self' data: blob:; "
+            f"media-src 'self' data: blob:; "
+            f"connect-src 'self' ws: wss:; "
+            f"worker-src 'self' blob:; "
+            f"object-src 'none'; "
+            f"frame-src 'self' blob:; "
+            f"base-uri 'none'; "
+            f"form-action 'none'; "
+            f"frame-ancestors 'none'"
+        )
+
+    default_csp_header = _make_csp_header(runtime.csp_nonce)
 
     relay_pool_lock = threading.Lock()
     relay_conn_pool: dict[tuple[str, int], list[http.client.HTTPConnection]] = {}
@@ -3458,12 +3708,24 @@ def create_web_studio_server(
         def log_message(self, fmt: str, *args: Any) -> None:
             return
 
-        def _send_security_headers(self) -> None:
+        def _send_security_headers(self, custom_csp: str = "") -> None:
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-            self.send_header("Content-Security-Policy", csp_header)
+            self.send_header("Content-Security-Policy", custom_csp or default_csp_header)
+
+        def _resolve_tester_id(self) -> str:
+            if self._has_daemon_bearer():
+                raw_tid = self.headers.get("X-Clover-Tester-Id", "").strip()
+                clean_tid = re.sub(r"[^A-Za-z0-9_-]+", "", raw_tid)[:24]
+                if clean_tid:
+                    return clean_tid
+            if effective_gate is not None:
+                gate_tid = effective_gate.extract_tester_id(self.headers.get("Cookie", ""))
+                if gate_tid:
+                    return gate_tid
+            return "project"
 
         def _send_json(self, code: int, payload: dict[str, Any]) -> None:
             if code >= 400 and not getattr(self, "_body_consumed", False):
@@ -3570,6 +3832,7 @@ def create_web_studio_server(
             u_host = u_parsed.hostname or "127.0.0.1"
             u_port = u_parsed.port or 8080
             pool_key = (u_host, u_port)
+            cur_tid = _CURRENT_TESTER_CVAR.get()
 
             if is_stream:
                 conn = http.client.HTTPConnection(u_host, u_port, timeout=75.0)
@@ -3581,6 +3844,8 @@ def create_web_studio_server(
                     }
                     if d_tok:
                         hdrs_s["Authorization"] = f"Bearer {d_tok}"
+                    if cur_tid:
+                        hdrs_s["X-Clover-Tester-Id"] = cur_tid
                     if include_human_token and h_tok:
                         hdrs_s["X-Clover-Human-Token"] = h_tok
                     if raw_body is not None:
@@ -3599,7 +3864,7 @@ def create_web_studio_server(
                         line = resp.readline(2 * 1024 * 1024)
                         if not line:
                             break
-                        if b"deferred_local_publish" in line:
+                        if effective_gate is None and b"deferred_local_publish" in line:
                             try:
                                 ev_obj = json.loads(line.decode("utf-8"))
                                 inner_res = (ev_obj.get("result") or {}).get("result")
@@ -3624,6 +3889,8 @@ def create_web_studio_server(
             }
             if d_tok:
                 hdrs["Authorization"] = f"Bearer {d_tok}"
+            if cur_tid:
+                hdrs["X-Clover-Tester-Id"] = cur_tid
             if include_human_token and h_tok:
                 hdrs["X-Clover-Human-Token"] = h_tok
             if raw_body is not None:
@@ -3658,7 +3925,7 @@ def create_web_studio_server(
                     if attempt == 1:
                         return
             try:
-                if b"deferred_local_publish" in resp_bytes:
+                if effective_gate is None and b"deferred_local_publish" in resp_bytes:
                     try:
                         j_obj = json.loads(resp_bytes.decode("utf-8"))
                         if isinstance(j_obj.get("result"), dict):
@@ -3707,6 +3974,8 @@ def create_web_studio_server(
         def do_GET(self) -> None:
             if not self._verify_local_security(require_csrf=False):
                 return
+            req_tid = self._resolve_tester_id()
+            _CURRENT_TESTER_CVAR.set(req_tid)
             parsed_u = urlparse(self.path)
             path = parsed_u.path
 
@@ -3716,30 +3985,38 @@ def create_web_studio_server(
                 self.send_header("Content-Length", str(len(robo_clover_bytes)))
                 self.send_header("Cache-Control", "public, max-age=3600")
                 self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("Content-Security-Policy", csp_header)
+                self.send_header("Content-Security-Policy", default_csp_header)
                 self.end_headers()
                 self.wfile.write(robo_clover_bytes)
                 return
 
             if not self._is_gate_unlocked():
                 if path in ("/", "/index.html", "/try", "/try/", "/studio", "/studio/"):
+                    req_nonce = secrets.token_hex(16)
+                    unlock_bytes = _build_robo_clover_unlock_html(req_nonce, effective_gate.unlock_csrf_nonce) if effective_gate is not None else b""
                     self.send_response(200)
                     self.send_header("Content-Type", "text/html; charset=utf-8")
-                    self.send_header("Content-Length", str(len(unlock_html_bytes)))
-                    self._send_security_headers()
+                    self.send_header("Content-Length", str(len(unlock_bytes)))
+                    self._send_security_headers(_make_csp_header(req_nonce))
                     self.end_headers()
-                    self.wfile.write(unlock_html_bytes)
+                    self.wfile.write(unlock_bytes)
                     return
                 self._send_json(401, {"ok": False, "error": "Password authentication required"})
                 return
 
             if path in ("/", "/index.html", "/try", "/try/", "/studio", "/studio/"):
+                req_nonce = secrets.token_hex(16) if effective_gate is not None else runtime.csp_nonce
+                page_bytes = (
+                    ui_template.replace("__CLOVER_CSRF_TOKEN__", runtime.csrf_token)
+                    .replace("__CLOVER_CSP_NONCE__", req_nonce)
+                    .encode("utf-8")
+                )
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(rendered_html)))
-                self._send_security_headers()
+                self.send_header("Content-Length", str(len(page_bytes)))
+                self._send_security_headers(_make_csp_header(req_nonce))
                 self.end_headers()
-                self.wfile.write(rendered_html)
+                self.wfile.write(page_bytes)
                 return
 
             if path == "/assets/clover-worklet.js":
@@ -3773,7 +4050,7 @@ def create_web_studio_server(
                     or (has_daemon and human_hdr_ws and secrets.compare_digest(human_hdr_ws, runtime.human_token))
                 )
                 self.close_connection = True
-                relay_ws = runtime.active_relay_config
+                relay_ws = runtime.active_relay_for_tester(req_tid)
                 if relay_ws is not None:
                     try:
                         splice_websocket_to_upstream(
@@ -3782,6 +4059,7 @@ def create_web_studio_server(
                             f"/ws?after_seq={after_seq_ws}",
                             relay_ws,
                             include_human_token=has_human_ws,
+                            tester_id=req_tid,
                         )
                     except Exception:
                         pass
@@ -3793,7 +4071,9 @@ def create_web_studio_server(
                     has_human_auth=has_human_ws,
                     after_seq=after_seq_ws,
                     dumps_fn=_json_safe_dumps,
-                    local_pr_hook=(None if runtime.host_native else _fulfill_deferred_github_prs_locally),
+                    local_pr_hook=(None if (runtime.host_native or effective_gate is not None) else _fulfill_deferred_github_prs_locally),
+                    tester_id=req_tid,
+                    tester_cvar=_CURRENT_TESTER_CVAR,
                 )
                 return
 
@@ -3822,14 +4102,12 @@ def create_web_studio_server(
                     conv_state: dict[str, Any] = {}
                     telemetry: dict[str, Any] = {}
                     try:
+                        b_hdrs = {"Host": urlparse(upstream_base).netloc, "X-Clover-Tester-Id": req_tid}
+                        if d_tok:
+                            b_hdrs["Authorization"] = f"Bearer {d_tok}"
                         req_b = urllib.request.Request(
                             f"{upstream_base}/api/bootstrap",
-                            headers={
-                                "Host": urlparse(upstream_base).netloc,
-                                "Authorization": f"Bearer {d_tok}",
-                            }
-                            if d_tok
-                            else {"Host": urlparse(upstream_base).netloc},
+                            headers=b_hdrs,
                         )
                         with urllib.request.urlopen(req_b, timeout=5.0) as rb:
                             up_boot = json.loads(rb.read().decode("utf-8"))
@@ -3902,6 +4180,12 @@ def create_web_studio_server(
             if path == "/api/browser/state":
                 self._send_json(200, runtime.get_browser_state())
                 return
+            if path == "/api/jobs/status":
+                qs = parse_qs(parsed_u.query)
+                jid_q = str((qs.get("job_id") or [""])[0])
+                info_j = runtime.jobs.get_job_status(jid_q, owner_id=req_tid)
+                self._send_json(200 if info_j else 404, {"ok": bool(info_j), **(info_j or {"error": "Job not found"})})
+                return
             self._send_json(404, {"ok": False, "error": f"Not found: {path}"})
 
         def do_POST(self) -> None:
@@ -3957,12 +4241,15 @@ def create_web_studio_server(
             if not self._is_gate_unlocked():
                 self._send_json(401, {"ok": False, "error": "Password authentication required"})
                 return
+            req_tid = self._resolve_tester_id()
+            _CURRENT_TESTER_CVAR.set(req_tid)
 
             needs_human = path in (
                 "/api/solve/resume",
                 "/api/workspace/create",
                 "/api/workspace/save",
                 "/api/workspace/delete",
+                "/api/workspace/delete-feature",
                 "/api/git/action",
                 "/api/mcp/sync",
                 "/api/terminal/exec",
@@ -3993,21 +4280,28 @@ def create_web_studio_server(
                     self._send_json(403, {"ok": False, "error": "SSH host configuration is managed by the server administrator."})
                     return
 
-            if path == "/api/jobs/start" and str(body.get("kind", "")) == "resume":
-                if not self._verify_local_security(require_csrf=True, require_human=True):
-                    return
+            if path in ("/api/jobs/start", "/api/solve"):
+                req_exec_m = str(body.get("execution_mode", "ask")).strip().lower()
+                if path == "/api/jobs/start" and str(body.get("kind", "")) == "resume":
+                    if not self._verify_local_security(require_csrf=True, require_human=True):
+                        return
+                elif req_exec_m == "auto":
+                    if not self._verify_local_security(require_csrf=True, require_human=True):
+                        return
 
             # Pure Byte / Streaming Relay to Host `:8080` Daemon (`Opus F12`: zero laptop compute when connected!)
-            relay_cfg = runtime.active_relay_config
+            relay_cfg = runtime.active_relay_for_tester(req_tid)
             is_local_ssh_mgmt = path in ("/api/host/probe", "/api/host/connect") or (
                 path == "/api/jobs/start" and str(body.get("kind", "")) in ("host_connect", "host_connect_secondary")
             )
             if relay_cfg is not None and not is_local_ssh_mgmt and path in RELAY_ALLOWED_POST_PATHS:
                 inc_human = path in (
+                    "/api/solve",
                     "/api/solve/resume",
                     "/api/workspace/create",
                     "/api/workspace/save",
                     "/api/workspace/delete",
+                    "/api/workspace/delete-feature",
                     "/api/git/action",
                     "/api/mcp/sync",
                     "/api/terminal/exec",
@@ -4016,7 +4310,7 @@ def create_web_studio_server(
                     "/api/browser/interact",
                     "/api/browser/share",
                 ) or (
-                    path == "/api/jobs/start" and str(body.get("kind", "")) == "resume"
+                    path == "/api/jobs/start" and str(body.get("kind", "")) in ("solve", "resume")
                 )
                 self._relay_to_host(
                     "POST",
@@ -4040,19 +4334,21 @@ def create_web_studio_server(
                 self.close_connection = True
                 deadline = time.monotonic() + max_seconds
                 latest_now = runtime.jobs.current_seq
+                oldest_now = runtime.jobs.oldest_seq
                 cur_seq = min(max(0, after_seq), latest_now)
                 try:
                     init_line = json.dumps(
-                        {"type": "STREAM_OPEN", "after_seq": cur_seq, "latest_seq": latest_now}
+                        {"type": "STREAM_OPEN", "after_seq": cur_seq, "oldest_seq": oldest_now, "latest_seq": latest_now}
                     ) + "\n"
                     self.wfile.write(init_line.encode("utf-8"))
                     self.wfile.flush()
                     while time.monotonic() < deadline:
-                        batch = runtime.jobs.wait_for_events(cur_seq, timeout=1.0)
+                        batch = runtime.jobs.wait_for_events(cur_seq, timeout=1.0, owner_id=req_tid)
                         if batch:
                             for ev in batch:
                                 cur_seq = max(cur_seq, int(ev["seq"]))
-                                self.wfile.write((_json_safe_dumps(ev) + "\n").encode("utf-8"))
+                                wire_ev = {k: v for k, v in ev.items() if k != "_owner_id"}
+                                self.wfile.write((_json_safe_dumps(wire_ev) + "\n").encode("utf-8"))
                             self.wfile.flush()
                         else:
                             if not runtime.host_native and runtime.active_relay_config is not None and not runtime.jobs.has_running_local_connect():
@@ -4158,6 +4454,9 @@ def create_web_studio_server(
                     self._send_json(200 if out.get("ok") else 400, out)
                 elif path == "/api/workspace/delete":
                     out = runtime.human_workspace_delete(str(body.get("path", "")))
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/workspace/delete-feature":
+                    out = runtime.human_workspace_delete_feature(str(body.get("feature", "")))
                     self._send_json(200 if out.get("ok") else 400, out)
                 elif path == "/api/git/action":
                     out = runtime.human_git_action(
@@ -4271,15 +4570,23 @@ def main() -> None:
     args = ap.parse_args()
 
     runtime = CloverStudioRuntime(host_native=args.host_native)
-    auto_ssh = os.environ.get("CLOVER_AUTO_CONNECT_SSH", "").strip()
-    auto_key = os.environ.get("CLOVER_AUTO_CONNECT_KEY", "").strip()
+    auto_ssh = (os.environ.get("CLOVER_AUTO_CONNECT_SSH") or os.environ.get("CLOVER_AUTO_SSH_HOST") or "").strip()
+    auto_key = (os.environ.get("CLOVER_AUTO_CONNECT_KEY") or os.environ.get("CLOVER_AUTO_SSH_KEY") or "").strip()
+    auto_sec_ssh = (os.environ.get("CLOVER_AUTO_CONNECT_SECONDARY_SSH") or os.environ.get("CLOVER_AUTO_SECONDARY_SSH_HOST") or "").strip()
+    auto_sec_key = (os.environ.get("CLOVER_AUTO_CONNECT_SECONDARY_KEY") or auto_key).strip()
     if auto_ssh and not args.host_native:
         def _bg_connect() -> None:
             try:
                 runtime.connect_ssh_host(auto_ssh, key_name=auto_key)
-                print(f"[clover-studio] Auto-connected SSH compute host: {auto_ssh}", flush=True)
+                print(f"[clover-studio] Auto-connected Primary SSH host: {auto_ssh}", flush=True)
             except Exception as exc:
                 print(f"[clover-studio] Warning: auto-connect to {auto_ssh} failed: {exc}", flush=True)
+            if auto_sec_ssh:
+                try:
+                    runtime.connect_secondary_ssh_host(auto_sec_ssh, key_name=auto_sec_key)
+                    print(f"[clover-studio] Auto-connected Secondary SSH host: {auto_sec_ssh}", flush=True)
+                except Exception as exc2:
+                    print(f"[clover-studio] Warning: secondary auto-connect to {auto_sec_ssh} failed: {exc2}", flush=True)
         threading.Thread(target=_bg_connect, daemon=True).start()
 
     srv = create_web_studio_server(runtime, host=args.host, port=args.port)

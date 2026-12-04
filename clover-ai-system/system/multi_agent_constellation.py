@@ -354,10 +354,20 @@ def ensure_workspace_git_initialized(ws_root: Path) -> bool:
     is_root_posix = subprocess.os.name != "nt" and hasattr(subprocess.os, "geteuid") and subprocess.os.geteuid() == 0
     uid_gid = _ensure_linux_agent_user() if is_root_posix else None
     if uid_gid is not None:
-        _chown_single_no_symlink(ws_root, uid_gid)
-        for child in ws_root.rglob("*"):
-            if not child.is_symlink() and ".clover" not in child.parts:
-                _chown_single_no_symlink(child, uid_gid)
+        # Keep `ws_root`, `config/`, and `.clover/` owned by root (`0o1777` sticky on `ws_root`) so `clover_agent` cannot rename/unlink `config/AGENTS.md`!
+        for dirpath, dirnames, filenames in subprocess.os.walk(ws_root, followlinks=False):
+            dp = Path(dirpath)
+            if dp == ws_root:
+                dirnames[:] = [d for d in dirnames if d not in ("config", ".clover") and not (dp / d).is_symlink()]
+            else:
+                dirnames[:] = [d for d in dirnames if d != ".clover" and not (dp / d).is_symlink()]
+                _chown_single_no_symlink(dp, uid_gid)
+            for fn in filenames:
+                fp = dp / fn
+                if dp == ws_root and fn in (".gitignore",):
+                    _chown_single_no_symlink(fp, uid_gid)
+                elif dp != ws_root and not fp.is_symlink():
+                    _chown_single_no_symlink(fp, uid_gid)
     if not (ws_root / ".git").exists():
         gitignore = ws_root / ".gitignore"
         if not gitignore.exists():

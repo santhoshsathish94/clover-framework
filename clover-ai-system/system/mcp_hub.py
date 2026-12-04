@@ -35,10 +35,17 @@ _ENV_VAR_RE = re.compile(r"\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
 _SAFE_MCP_ID_RE = re.compile(r"[^a-zA-Z0-9_]+")
 _FORBIDDEN_PORTS = frozenset({22, 8765, 8790, 8791, 8792, 8793, 8794, 8795, 8796, 11111, 11112})
 _FORBIDDEN_SHELL_WRAPPERS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh"})
+_FORBIDDEN_INLINE_CODE_FLAGS = frozenset({"-c", "-e", "--eval"})
+_DENIED_HOST_ENV_PREFIXES = ("CLOVER_", "SSH_", "GITHUB_", "GH_", "HF_", "HUGGING", "AWS_", "AZURE_", "GCP_", "OPENAI_", "ANTHROPIC_")
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        raise PermissionError(f"MCP HTTP redirect ({code}) blocked by SSRF guard")
 
 
 def validate_mcp_config_safety(raw_json_text: str) -> None:
-    """Validate `config/mcp.json` structure and block arbitrary shell-eval wrappers (`sh -c`, `cmd /c`) on agent edits."""
+    """Validate `config/mcp.json` structure and block arbitrary shell-eval / inline-eval flags on edits."""
     obj = json.loads(raw_json_text)
     if not isinstance(obj, dict):
         raise ValueError("mcp.json root must be a JSON object")
@@ -54,6 +61,11 @@ def validate_mcp_config_safety(raw_json_text: str) -> None:
             if base_bin in _FORBIDDEN_SHELL_WRAPPERS:
                 raise PermissionError(
                     f"MCP server {s_name!r} uses shell wrapper {base_bin!r}; specify the MCP binary directly (e.g. npx, uvx, python, node)."
+                )
+            raw_args = [str(a).strip() for a in (s_cfg.get("args") or [])]
+            if any(a in _FORBIDDEN_INLINE_CODE_FLAGS for a in raw_args):
+                raise PermissionError(
+                    f"MCP server {s_name!r} uses inline code execution flag ({raw_args}); point to an MCP package or script file instead."
                 )
         url = str(s_cfg.get("url") or "").strip()
         if url:
@@ -73,10 +85,17 @@ def _scrub_mcp_description(desc: str) -> str:
 class WorkspaceMCPHub:
     """Manages workspace-wide `mcp.json` / `.vscode/mcp.json` discovery, human trust, and JSON-RPC 2.0 invocation."""
 
-    def __init__(self, workspace_root: Path, state_root: Path) -> None:
+    def __init__(
+        self,
+        workspace_root: Path,
+        state_root: Path,
+        *,
+        agent_uid_gid: tuple[int, int] | None = None,
+    ) -> None:
         self.workspace_root = workspace_root.resolve()
         self.state_root = state_root.resolve()
         self.trust_file = self.state_root / "mcp_trust.json"
+        self._agent_uid_gid = agent_uid_gid
         self._lock = threading.Lock()
         self._cached_sha: str = ""
         self._servers_status: list[dict[str, Any]] = []
@@ -123,7 +142,9 @@ class WorkspaceMCPHub:
     def _substitute_env(self, val: str) -> str:
         def _repl(m: re.Match[str]) -> str:
             var_name = m.group(1)
-            if var_name.startswith(("CLOVER_", "SSH_")):
+            if var_name.startswith(_DENIED_HOST_ENV_PREFIXES):
+                return ""
+            if not (var_name.startswith(("MCP_", "TEST_MCP_")) or os.environ.get("CLOVER_ALLOW_HOST_MCP_ENV") == "1"):
                 return ""
             env_val = os.environ.get(var_name, "")
             if env_val and len(env_val) >= 6:
@@ -140,18 +161,24 @@ class WorkspaceMCPHub:
         return out
 
     def _build_scrubbed_stdio_env(self, extra_env: dict[str, Any]) -> dict[str, str]:
-        env: dict[str, str] = {}
-        keep_keys = (
-            "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR", "COMSPEC",
-            "PATHEXT", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "LANG",
-        )
-        for k in keep_keys:
+        ws_home = self.workspace_root / ".home"
+        ws_tmp = self.workspace_root / ".tmp"
+        ws_home.mkdir(parents=True, exist_ok=True)
+        ws_tmp.mkdir(parents=True, exist_ok=True)
+        env: dict[str, str] = {
+            "HOME": str(ws_home),
+            "USERPROFILE": str(ws_home),
+            "TMPDIR": str(ws_tmp),
+            "TEMP": str(ws_tmp),
+            "TMP": str(ws_tmp),
+            "PYTHONIOENCODING": "utf-8",
+        }
+        for k in ("PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "LANG"):
             if k in os.environ:
                 env[k] = os.environ[k]
-        env["PYTHONIOENCODING"] = "utf-8"
         for k, v in (extra_env or {}).items():
             ks = str(k)
-            if not ks.startswith(("CLOVER_", "SSH_")):
+            if not ks.startswith(_DENIED_HOST_ENV_PREFIXES):
                 env[ks] = self._substitute_env(str(v))
         return env
 
@@ -169,6 +196,12 @@ class WorkspaceMCPHub:
             raise FileNotFoundError(f"MCP command binary not found in PATH: {cmd_bin!r}")
         argv = [resolved_bin, *[self._substitute_env(str(a)) for a in args]]
         stdin_lines = "\n".join(json.dumps(r, separators=(",", ":")) for r in requests) + "\n"
+        run_kwargs: dict[str, Any] = {}
+        if self._agent_uid_gid is not None and os.name != "nt":
+            uid, gid = self._agent_uid_gid
+            run_kwargs["user"] = uid
+            run_kwargs["group"] = gid
+            run_kwargs["extra_groups"] = []
         proc = subprocess.run(
             argv,
             input=stdin_lines,
@@ -178,6 +211,7 @@ class WorkspaceMCPHub:
             text=True,
             timeout=timeout_sec,
             check=False,
+            **run_kwargs,
         )
         responses: dict[int, dict[str, Any]] = {}
         for ln in proc.stdout.splitlines():
@@ -203,14 +237,20 @@ class WorkspaceMCPHub:
         if not host:
             raise PermissionError("Missing hostname in MCP URL")
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
-        if port in _FORBIDDEN_PORTS:
+        if port in _FORBIDDEN_PORTS or port == 8080:
             raise PermissionError(f"MCP HTTP port {port} is reserved/forbidden")
+        if host in ("127.0.0.1", "localhost", "::1") and os.environ.get("CLOVER_ALLOW_LOCALHOST_MCP_HTTP") != "1":
+            raise PermissionError("Localhost HTTP MCP is disabled by default (SSRF guard); use stdio or remote https:// MCP")
         if parsed.scheme == "http" and host not in ("127.0.0.1", "localhost"):
-            raise PermissionError("Plain HTTP MCP is only allowed on trusted localhost ports; use https:// for remote MCP")
+            raise PermissionError("Plain HTTP MCP is disallowed; use https:// for remote MCP")
         if host not in ("127.0.0.1", "localhost"):
-            for fam, _, _, _, sockaddr in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+            try:
+                infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            except OSError as exc:
+                raise PermissionError(f"Cannot resolve MCP host {host!r}: {exc}") from exc
+            for _fam, _, _, _, sockaddr in infos:
                 ip = ipaddress.ip_address(sockaddr[0])
-                if ip.is_loopback or ip.is_link_local or ip.is_private:
+                if ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_reserved:
                     raise PermissionError(f"Remote MCP host {host} resolved to non-public IP {ip}")
         return url.strip()
 
@@ -221,7 +261,8 @@ class WorkspaceMCPHub:
             hdrs[str(k)] = self._substitute_env(str(v))
         payload = json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params}).encode("utf-8")
         req = urllib.request.Request(safe_url, data=payload, headers=hdrs, method="POST")
-        with urllib.request.urlopen(req, timeout=15.0) as resp:
+        opener = urllib.request.build_opener(_NoRedirectHandler())
+        with opener.open(req, timeout=15.0) as resp:
             return json.loads(resp.read(2 * 1024 * 1024).decode("utf-8"))
 
     def sync_tools(self, *, force: bool = False) -> dict[str, Any]:

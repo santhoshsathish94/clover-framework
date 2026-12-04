@@ -250,13 +250,15 @@ _QUANT_TOOL_INTENT_RE = re.compile(
 
 _FEATURE_STOPWORDS = frozenset(
     {
-        "a", "an", "and", "app", "application", "build", "by", "can", "clean", "code",
-        "create", "develop", "do", "edit", "execute", "file", "files", "fix", "for",
-        "from", "function", "help", "how", "i", "implement", "in", "into", "is", "it",
-        "make", "me", "module", "my", "new", "now", "of", "on", "or", "please", "project",
-        "python", "run", "save", "script", "set", "setup", "simple", "small", "some",
-        "test", "tests", "that", "the", "this", "to", "up", "update", "use", "using",
-        "with", "workspace", "write", "you",
+        "a", "after", "also", "am", "an", "and", "app", "application", "build", "by", "can",
+        "clean", "clip", "clone", "code", "com", "create", "develop", "do", "draw", "edit",
+        "execute", "file", "files", "fix", "for", "from", "function", "generate", "git",
+        "github", "help", "how", "http", "https", "i", "image", "implement", "in", "into",
+        "is", "it", "just", "make", "me", "module", "more", "my", "new", "next", "now", "of",
+        "on", "or", "photo", "picture", "please", "project", "python", "render", "repo",
+        "repository", "run", "save", "script", "set", "setup", "short", "simple", "small",
+        "some", "test", "tests", "that", "the", "then", "this", "to", "up", "update", "use",
+        "using", "video", "with", "workspace", "write", "you",
     }
 )
 
@@ -1735,7 +1737,11 @@ class CloverCoordinatorBrain:
                             )
                             continue
 
-                    approve_this_call = all_tools_preapproved or (resuming_this_cycle and tc_idx == 0)
+                    # Destructive tool registration (`workspace_register_tool`) ALWAYS requires explicit STOP_AND_ASK approval!
+                    approve_this_call = (
+                        (resuming_this_cycle and tc_idx == 0)
+                        or (all_tools_preapproved and tc.name != "workspace_register_tool")
+                    )
                     # Pin SHA-256 on workspace_register_tool BEFORE pausing (`Opus Fix 4.10`)!
                     call_args_for_ckpt = dict(tc.arguments)
                     if tc.name == "workspace_register_tool" and not approve_this_call and "_expected_sha256" not in call_args_for_ckpt:

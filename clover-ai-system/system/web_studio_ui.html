@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="clover-csrf" content="__CLOVER_CSRF_TOKEN__">
 <title>Clover Studio — 5-Sense AI System &amp; OpenUI</title>
 <style>
@@ -426,12 +426,12 @@
   }
   .chat-sash:hover, .chat-sash.is-dragging { background: rgba(27, 94, 70, 0.28); }
 
-  /* Right Chat Panel (Full-Width when Workbench closed; docked Right Sidebar when Workbench open!) */
+  /* Right Chat Panel (Full-Width when Center Stage closed; docked Right Sidebar when Center Stage open!) */
   .chat-pane {
     flex: 1; display: flex; flex-direction: column; min-width: 340px; min-height: 0;
     align-items: stretch; background: var(--bg);
   }
-  .app-shell.has-workbench .chat-pane {
+  .app-shell.has-stage .chat-pane {
     flex: 0 0 var(--chat-width); width: var(--chat-width); max-width: 68vw;
   }
   .chat-inner {
@@ -565,12 +565,12 @@
     .app-shell[data-mobile-pane="stage"] .stage-pane { display: flex !important; }
 
     .feed, .app-shell.has-workbench .feed { padding: 10px 12px 6px !important; }
-    .chat-inner { padding: 0 0 calc(8px + env(safe-area-inset-bottom, 0px)) !important; gap: 4px !important; }
-    .composer { margin: 0 10px !important; padding: 6px 10px 6px !important; border-radius: 18px !important; gap: 3px !important; }
-    .composer textarea { min-height: 28px !important; max-height: 108px !important; font-size: 14px !important; }
-    .composer-bar { padding-top: 2px !important; }
-    .composer-tools { gap: 1px !important; }
-    .composer-tools .sym-btn { width: 30px !important; height: 30px !important; }
+    .chat-inner { padding: 0 0 calc(20px + env(safe-area-inset-bottom, 0px)) !important; gap: 6px !important; }
+    .composer { margin: 0 10px !important; padding: 10px 12px 8px !important; border-radius: 20px !important; gap: 6px !important; }
+    .composer textarea { min-height: 48px !important; max-height: 132px !important; font-size: 16px !important; line-height: 1.45 !important; }
+    .composer-bar { padding-top: 4px !important; }
+    .composer-tools { gap: 2px !important; }
+    .composer-tools .sym-btn { width: 32px !important; height: 32px !important; }
     .empty-state { padding: 12px 16px 14px !important; }
     .welcome-mascot { width: 104px !important; height: 104px !important; }
     .empty-state h1 { font-size: 20.5px !important; }
@@ -835,41 +835,41 @@
   .composer-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
   /* Compact Merged Composer ONLY When Shrunk into Right Sidebar (Full View Stays Untouched!) */
-  .app-shell.has-workbench:not(.max-right) .composer {
+  .app-shell.has-stage:not(.max-right) .composer {
     width: calc(100% - 20px); padding: 8px 10px; gap: 4px; border-radius: 16px;
   }
-  .app-shell.has-workbench:not(.max-right) .composer textarea {
+  .app-shell.has-stage:not(.max-right) .composer textarea {
     min-height: 24px; height: 24px; font-size: 13.3px; line-height: 1.4;
     white-space: nowrap; overflow-x: hidden; text-overflow: ellipsis;
   }
-  .app-shell.has-workbench:not(.max-right) .composer textarea:focus,
-  .app-shell.has-workbench:not(.max-right) .composer textarea:not(:placeholder-shown) {
+  .app-shell.has-stage:not(.max-right) .composer textarea:focus,
+  .app-shell.has-stage:not(.max-right) .composer textarea:not(:placeholder-shown) {
     white-space: pre-wrap; min-height: 36px; height: auto;
   }
-  .app-shell.has-workbench:not(.max-right) .composer-bar {
+  .app-shell.has-stage:not(.max-right) .composer-bar {
     border-top: none; padding-top: 2px; gap: 4px; flex-wrap: nowrap;
   }
-  .app-shell.has-workbench:not(.max-right) .composer-tools {
+  .app-shell.has-stage:not(.max-right) .composer-tools {
     gap: 2px; flex-wrap: nowrap; min-width: 0;
   }
-  .app-shell.has-workbench:not(.max-right) .composer .sym-btn {
+  .app-shell.has-stage:not(.max-right) .composer .sym-btn {
     width: 28px; height: 28px; border-radius: 7px;
   }
-  .app-shell.has-workbench:not(.max-right) .composer .sym-btn svg {
+  .app-shell.has-stage:not(.max-right) .composer .sym-btn svg {
     width: 15.5px; height: 15.5px;
   }
-  .app-shell.has-workbench:not(.max-right) .composer .mode-pill-btn {
+  .app-shell.has-stage:not(.max-right) .composer .mode-pill-btn {
     height: 24px; padding: 0 7px; font-size: 11px;
   }
-  .app-shell.has-workbench:not(.max-right) .composer .live-sym-btn,
-  .app-shell.has-workbench:not(.max-right) .composer .send-sym-btn {
+  .app-shell.has-stage:not(.max-right) .composer .live-sym-btn,
+  .app-shell.has-stage:not(.max-right) .composer .send-sym-btn {
     width: 31px; height: 31px; flex-shrink: 0;
   }
-  .app-shell.has-workbench:not(.max-right) .composer .live-sym-btn svg,
-  .app-shell.has-workbench:not(.max-right) .composer .send-sym-btn svg {
+  .app-shell.has-stage:not(.max-right) .composer .live-sym-btn svg,
+  .app-shell.has-stage:not(.max-right) .composer .send-sym-btn svg {
     width: 16px; height: 16px;
   }
-  .app-shell.has-workbench:not(.max-right) #composer-hint { display: none; }
+  .app-shell.has-stage:not(.max-right) #composer-hint { display: none; }
   .mic-meter {
     display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
     color: var(--red); font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--red-bg);
@@ -1026,9 +1026,6 @@
       <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
     </button>
     <span id="active-conv-title" class="conv-title-pill" style="cursor:pointer;" title="Switch or start a conversation">New Conversation</span>
-    <button id="btn-mobile-new-chat" class="sym-btn" type="button" aria-label="New session" title="New Session" style="width:32px;height:32px;">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-    </button>
     <button id="btn-drawer" class="sym-btn" type="button" aria-label="Conversation history" title="Conversation History">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
     </button>
@@ -1064,17 +1061,14 @@
 </aside>
 
 <div id="app-shell" class="app-shell" data-mobile-pane="chat">
-  <!-- 1. FAR-LEFT MODE RAIL (4 Pure Modes — Never Mixed!) -->
+  <!-- 1. FAR-LEFT MODE RAIL (5 Crisp Engineering Modes — Media & Docs Live Directly in Files!) -->
   <nav id="activity-bar" class="activity-bar" aria-label="Workspace Modes">
-    <button id="act-explorer" class="act-btn" type="button" title="Files — Workspace Folders & File Viewer" aria-label="Files">
+    <button id="act-explorer" class="act-btn" type="button" title="Files — Workspace Folders, Media, Docs & File Viewer" aria-label="Files">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
     </button>
-    <button id="act-diff" class="act-btn" type="button" title="Changes — Modified Files & Git Diff" aria-label="Changes">
+    <button id="act-diff" class="act-btn" type="button" title="Changes — Source Control & Git Diff" aria-label="Changes">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>
       <span id="act-diff-badge" class="act-badge hidden">0</span>
-    </button>
-    <button id="act-visuals" class="act-btn" type="button" title="Visuals — Charts, Diagrams, Documents & Camera" aria-label="Visuals">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.6"/><polyline points="21 15 16 10 5 21"/></svg>
     </button>
     <button id="act-browser" class="act-btn" type="button" title="Integrated Browser — Playwright Session & Account Sharing" aria-label="Integrated Browser">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
@@ -1082,7 +1076,7 @@
     <button id="act-terminal" class="act-btn" type="button" title="Terminal — Shell, Auto-Installer & Ports" aria-label="Terminal">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2.5"/><polyline points="6 9 10 12 6 15"/><line x1="12" y1="15" x2="17" y2="15"/></svg>
     </button>
-    <button id="act-context" class="act-btn" type="button" title="Logs — Execution Logs, Feature Context & Tasks" aria-label="Logs">
+    <button id="act-context" class="act-btn" type="button" title="Logs & Tasks — Live Execution Logs, Todo Checklist & Feature Context" aria-label="Logs">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </button>
   </nav>
@@ -1172,6 +1166,7 @@
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button id="btn-start-webcam" class="btn btn--sm" type="button">Start Camera</button>
+          <button id="btn-flip-cam" class="btn btn--sm" type="button" title="Switch front / rear camera">Flip Camera</button>
           <button id="btn-start-screen" class="btn btn--sm" type="button">Share Screen</button>
           <button id="btn-stop-media" class="btn btn--danger btn--sm hidden" type="button">Stop Sharing</button>
         </div>
@@ -1605,12 +1600,31 @@
   }
 
   function handleStreamEvent(ev) {
-    if (ev.type === 'STREAM_OPEN' && typeof ev.latest_seq === 'number' && ev.latest_seq < eventSeq) {
-      eventSeq = ev.latest_seq;
-      // Clean up any in-flight spinners from before a server restart so turns never hang!
-      for (const [jid, w] of Array.from(jobWaiters.entries())) {
-        jobWaiters.delete(jid);
-        if (w && typeof w.reject === 'function') w.reject(new Error('Reconnected to Studio server'));
+    if (ev.type === 'STREAM_OPEN') {
+      if (typeof ev.latest_seq === 'number' && ev.latest_seq < eventSeq) {
+        eventSeq = ev.latest_seq;
+        // Clean up any in-flight spinners from before a server restart so turns never hang!
+        for (const [jid, w] of Array.from(jobWaiters.entries())) {
+          jobWaiters.delete(jid);
+          if (w && typeof w.reject === 'function') w.reject(new Error('Reconnected to Studio server'));
+        }
+      } else if (typeof ev.oldest_seq === 'number' && ev.oldest_seq > eventSeq + 1 && jobWaiters.size > 0) {
+        // Reconnected after ring buffer rolled past `eventSeq` -> reconcile any pending in-flight jobs via `/api/jobs/status`!
+        for (const [jid, w] of Array.from(jobWaiters.entries())) {
+          fetch(`/api/jobs/status?job_id=${encodeURIComponent(jid)}`)
+            .then((r) => r.json())
+            .then((st) => {
+              if (!jobWaiters.has(jid)) return;
+              if (st && st.status === 'done' && st.result) {
+                jobWaiters.delete(jid);
+                w.resolve(st.result);
+              } else if (!st || !st.ok || st.status === 'error') {
+                jobWaiters.delete(jid);
+                w.reject(new Error((st && st.error) || 'Job completed while disconnected'));
+              }
+            })
+            .catch(() => {});
+        }
       }
     }
     if (typeof ev.seq === 'number' && ev.seq > eventSeq) eventSeq = ev.seq;
@@ -1830,6 +1844,7 @@
     setMobilePane(mobilePane);
     const hasWb = stgOpen || expOpen;
     shell.classList.toggle('has-workbench', hasWb);
+    shell.classList.toggle('has-stage', stgOpen);
     shell.classList.toggle('max-left', maximizedPane === 'left');
     shell.classList.toggle('max-center', maximizedPane === 'center');
     shell.classList.toggle('max-right', maximizedPane === 'right');
@@ -1850,7 +1865,6 @@
     // Strictly ONE active icon on the far-left rail so it is 100% clear what mode is open!
     el('act-explorer').classList.toggle('is-active', hasWb && activeMode === 'files');
     el('act-diff').classList.toggle('is-active', hasWb && activeMode === 'diff');
-    el('act-visuals').classList.toggle('is-active', hasWb && activeMode === 'visuals');
     el('act-browser')?.classList.toggle('is-active', hasWb && activeMode === 'browser');
     el('act-terminal')?.classList.toggle('is-active', hasWb && activeMode === 'terminal');
     el('act-context').classList.toggle('is-active', hasWb && activeMode === 'logs');
@@ -2046,28 +2060,74 @@
     }
   }
 
-  async function renderLogsLeftSidebar(selectedFeat = '') {
+  let activeLogsSection = '__logs__'; // '__logs__' | '__tasks__' | '<feature_slug>'
+  let logsLoadSeq = 0;
+
+  async function renderLogsLeftSidebar(selectedFeat = '', prefetchedSnap = null) {
     el('explorer-mode-title').textContent = 'LOGS & TASKS';
     el('btn-refresh-tree').classList.remove('hidden');
+    const tb = el('files-toolbar');
+    if (tb) tb.style.display = 'none';
     const root = el('explorer-tree');
-    root.textContent = '';
+    const mySeq = ++logsLoadSeq;
+    if (selectedFeat) activeLogsSection = selectedFeat;
     try {
-      const r = await fetch(`/api/workspace?conversation_id=${encodeURIComponent(activeConvId)}`);
-      const snap = await r.json();
+      let snap = prefetchedSnap;
+      if (!snap) {
+        const r = await fetch(`/api/workspace?conversation_id=${encodeURIComponent(activeConvId)}`);
+        snap = await r.json();
+      }
+      if (mySeq !== logsLoadSeq || activeMode !== 'logs') return;
+      root.textContent = '';
       const feats = snap.features || [];
-      const activeF = selectedFeat || snap.active_feature || '';
-      const sysRow = mk('div', 'tree-row' + (!activeF ? ' is-selected' : ''));
-      sysRow.append(mk('span', 'tree-chev', ''), mk('span', '', '⚡'), mk('span', 'tree-name', `Workspace & GPUs (${snap.gpu_constellation_workers || 0})`));
-      sysRow.onclick = () => refreshWorkspacePanel(snap, '');
-      root.appendChild(sysRow);
-      for (const fName of feats) {
-        const row = mk('div', 'tree-row' + (fName === activeF ? ' is-selected' : ''));
-        row.append(mk('span', 'tree-chev', ''), mk('span', '', '📋'), mk('span', 'tree-name', fName));
+      const logsCnt = (snap.execution_logs || []).length;
+      const tasksCnt = (snap.tasks || []).length;
+
+      const addNavRow = (key, ico, title, countLbl) => {
+        const row = mk('div', 'tree-row' + (activeLogsSection === key ? ' is-selected' : ''));
+        row.append(mk('span', 'tree-chev', ''), mk('span', '', ico), mk('span', 'tree-name', title));
+        if (countLbl) row.appendChild(mk('span', 'tree-branch', countLbl));
         row.onclick = () => {
-          renderLogsLeftSidebar(fName);
-          refreshWorkspacePanel(null, fName);
+          activeLogsSection = key;
+          renderLogsLeftSidebar(key, snap);
+          refreshWorkspacePanel(snap, key);
+          if (isMobileViewport()) setMobilePane('stage');
         };
         root.appendChild(row);
+      };
+
+      addNavRow('__logs__', '⚡', 'Execution Logs', String(logsCnt));
+      addNavRow('__tasks__', '☑', 'Tasks & Checklist', String(tasksCnt));
+
+      if (feats.length) {
+        const hdr = mk('div', '', 'FEATURE CONTEXTS');
+        hdr.style.cssText = 'font-size:10.5px;font-weight:700;color:var(--muted);padding:10px 12px 4px;letter-spacing:0.05em;';
+        root.appendChild(hdr);
+        for (const fName of feats) {
+          const row = mk('div', 'tree-row' + (activeLogsSection === fName ? ' is-selected' : ''));
+          row.append(mk('span', 'tree-chev', ''), mk('span', '', '📋'), mk('span', 'tree-name', fName));
+          const delBtn = mk('button', 'tree-preview-btn', '✕');
+          delBtn.type = 'button';
+          delBtn.style.fontSize = '10.5px';
+          delBtn.title = `Delete feature '${fName}'`;
+          delBtn.setAttribute('aria-label', `Delete feature ${fName}`);
+          delBtn.onclick = async (ev) => {
+            ev.stopPropagation();
+            if (!confirm(`Delete feature log '${fName}'?`)) return;
+            const out = await apiPost('/api/workspace/delete-feature', { feature: fName });
+            if (activeLogsSection === fName) activeLogsSection = '__logs__';
+            renderLogsLeftSidebar(activeLogsSection);
+            refreshWorkspacePanel(out.ok ? out : null, activeLogsSection);
+          };
+          row.appendChild(delBtn);
+          row.onclick = () => {
+            activeLogsSection = fName;
+            renderLogsLeftSidebar(fName);
+            refreshWorkspacePanel(null, fName);
+            if (isMobileViewport()) setMobilePane('stage');
+          };
+          root.appendChild(row);
+        }
       }
     } catch (_) {
       root.appendChild(mk('div', 'tree-row', 'Session logs & tasks'));
@@ -2079,9 +2139,15 @@
     activeMode = 'files';
     el('explorer-mode-title').textContent = 'FILES';
     el('btn-refresh-tree').classList.add('hidden');
+    const tb = el('files-toolbar');
+    if (tb) tb.style.display = 'inline-flex';
     el('explorer-pane').classList.remove('hidden');
     loadExplorerTree();
-    selectStageTab('code', true);
+    if (openFileTabs.length > 0) {
+      selectStageTab('code', true);
+    } else {
+      syncWorkbenchLayout();
+    }
     if (isMobileViewport()) setMobilePane('explorer');
   }
 
@@ -2895,6 +2961,10 @@
           el('panel-code').textContent = '';
           const fa = el('stage-file-actions');
           if (fa) fa.textContent = '';
+          if (activeMode === 'files') {
+            el('stage-pane').classList.add('hidden');
+            syncWorkbenchLayout();
+          }
         }
         renderOpenFileTabs();
       };
@@ -3157,11 +3227,9 @@
       const box = mk('div', 'preview-surface');
       box.style.display = 'grid';
       box.style.placeItems = 'center';
-      const url = URL.createObjectURL(new Blob([rawText], { type: 'image/svg+xml' }));
-      activeBlobUrls.push(url);
-      revokeOldPreviewBlobs();
+      const svgB64 = btoa(unescape(encodeURIComponent(rawText)));
       const img = mk('img');
-      img.src = url;
+      img.src = `data:image/svg+xml;base64,${svgB64}`;
       img.alt = fileRec.path;
       img.style.maxWidth = '100%';
       img.style.maxHeight = '520px';
@@ -3544,94 +3612,175 @@
     }
   }
 
-  async function refreshWorkspacePanel(prefetched, requestedFeature = '') {
+  async function refreshWorkspacePanel(prefetched, requestedSection = '') {
     const panel = el('panel-workspace');
     if (!panel) return;
+    const section = requestedSection || activeLogsSection || '__logs__';
+    const featParam = (section !== '__logs__' && section !== '__tasks__') ? section : '';
     let snap = prefetched;
-    if (!snap) {
+    if (!snap || featParam) {
       try {
-        const q = `?conversation_id=${encodeURIComponent(activeConvId)}` + (requestedFeature ? `&feature=${encodeURIComponent(requestedFeature)}` : '');
+        const q = `?conversation_id=${encodeURIComponent(activeConvId)}` + (featParam ? `&feature=${encodeURIComponent(featParam)}` : '');
         const r = await fetch(`/api/workspace${q}`);
         snap = await r.json();
       } catch (e) {
-        panel.textContent = 'Could not load Host workspace state.';
+        panel.textContent = 'Could not load execution logs & tasks.';
         return;
       }
     }
     panel.textContent = '';
-    const card = mk('div', 'oui-card');
-    card.appendChild(mk('div', 'oui-card-title', `Project Workspace · ${snap.gpu_constellation_workers || 0} GPU Worker(s)`));
-    card.appendChild(mk('div', 'oui-card-sub', `Path: ${snap.workspace_root || '(local)'}`));
 
-    const feats = snap.features || [];
-    if (feats.length) {
-      const fRow = mk('div');
-      fRow.style.display = 'flex';
-      fRow.style.alignItems = 'center';
-      fRow.style.gap = '8px';
-      fRow.appendChild(mk('b', '', 'Feature:'));
-      const sel = mk('select', 'btn btn--sm');
-      for (const fName of feats) {
-        const opt = mk('option', '', fName);
-        opt.value = fName;
-        if (fName === snap.active_feature) opt.selected = true;
-        sel.appendChild(opt);
+    // 1. Top Telemetry & GPU Worker Strip
+    const tel = snap.telemetry || {};
+    const hdrCard = mk('div', 'oui-card');
+    hdrCard.appendChild(
+      mk(
+        'div',
+        'oui-card-title',
+        `System Telemetry · ${snap.gpu_constellation_workers || 0} GPU Brain Worker(s)`
+      )
+    );
+    const meanToks = Number(tel.decode_tok_s?.mean || 0).toFixed(1);
+    hdrCard.appendChild(
+      mk(
+        'div',
+        'oui-card-sub',
+        `Verified Runs: ${tel.verified_runs || 0}/${tel.total_runs || 0} · Mean Decode: ${meanToks} tok/s · Mean Cycles: ${Number(tel.cycles_mean || 0).toFixed(1)}`
+      )
+    );
+    panel.appendChild(hdrCard);
+
+    // 2. Specific Feature Context + Todo View
+    if (featParam) {
+      if (snap.todo_md) {
+        const tCard = mk('div', 'oui-card');
+        tCard.appendChild(mk('div', 'oui-card-title', `☑ ${featParam} — Tasks (todo.md)`));
+        const preT = mk('pre', 'oui-callout', snap.todo_md);
+        preT.style.cssText = 'white-space:pre-wrap;font-family:var(--mono);font-size:12px;';
+        tCard.appendChild(preT);
+        panel.appendChild(tCard);
       }
-      sel.onchange = () => refreshWorkspacePanel(null, sel.value);
-      fRow.appendChild(sel);
-      card.appendChild(fRow);
+      if (snap.context_md) {
+        const cCard = mk('div', 'oui-card');
+        cCard.appendChild(mk('div', 'oui-card-title', `📄 ${featParam} — Context (context.md)`));
+        const preC = mk('pre', 'oui-callout', snap.context_md);
+        preC.style.cssText = 'white-space:pre-wrap;font-family:var(--mono);font-size:12px;';
+        cCard.appendChild(preC);
+        panel.appendChild(cCard);
+      }
+      if (!snap.todo_md && !snap.context_md) {
+        panel.appendChild(mk('div', 'oui-card', `No persisted context.md or todo.md for '${featParam}'.`));
+      }
+      return;
     }
 
-    const files = snap.files || [];
-    const fBox = mk('div', 'oui-callout');
-    fBox.appendChild(mk('b', '', `Workspace Files (${files.length})`));
-    if (!files.length) {
-      fBox.appendChild(mk('div', '', 'No project files written yet.'));
-    } else {
-      for (const f of files.slice(0, 40)) {
-        fBox.appendChild(mk('div', '', `• ${f.path} (${f.size_bytes} B)`));
-      }
-    }
-    card.appendChild(fBox);
-    panel.appendChild(card);
-
-    if (snap.todo_md) {
+    // 3. Structured Tasks & Checklist View (`__tasks__`)
+    if (section === '__tasks__') {
+      const tasks = snap.tasks || [];
       const tCard = mk('div', 'oui-card');
-      tCard.appendChild(mk('div', 'oui-card-title', `${snap.active_feature} / todo.md`));
-      const preT = mk('pre', 'oui-callout', snap.todo_md);
-      preT.style.whiteSpace = 'pre-wrap';
-      preT.style.fontFamily = 'var(--mono)';
-      preT.style.fontSize = '11.5px';
-      tCard.appendChild(preT);
+      tCard.appendChild(mk('div', 'oui-card-title', `☑ Active Tasks & Subtasks (${tasks.length})`));
+      if (!tasks.length) {
+        tCard.appendChild(mk('div', 'oui-card-sub', 'No decomposed tasks yet — multi-step engineering tasks automatically populate their checklist here.'));
+      } else {
+        for (const t of tasks) {
+          const r = mk('div', 'tl-row');
+          const glyph = t.status === 'done' ? '✓' : (t.status === 'in_progress' ? '⏳' : (t.status === 'blocked' ? '⚠' : '○'));
+          r.append(
+            mk('span', 'tl-ico', glyph),
+            mk('span', 'tl-lbl', t.feature || 'task'),
+            mk('span', 'tl-path', `${t.todo_id ? t.todo_id + ': ' : ''}${t.title}`)
+          );
+          tCard.appendChild(r);
+        }
+      }
       panel.appendChild(tCard);
+      return;
     }
 
-    if (snap.context_md) {
-      const cCard = mk('div', 'oui-card');
-      cCard.appendChild(mk('div', 'oui-card-title', `${snap.active_feature} / context.md`));
-      const preC = mk('pre', 'oui-callout', snap.context_md);
-      preC.style.whiteSpace = 'pre-wrap';
-      preC.style.fontFamily = 'var(--mono)';
-      preC.style.fontSize = '11.5px';
-      cCard.appendChild(preC);
-      panel.appendChild(cCard);
+    // 4. Default View (`__logs__`): Chronological Turn & Tool Execution Logs + Terminal History!
+    const logs = snap.execution_logs || [];
+    const lCard = mk('div', 'oui-card');
+    lCard.appendChild(mk('div', 'oui-card-title', `⚡ Execution Logs (${logs.length} turn${logs.length === 1 ? '' : 's'})`));
+    if (!logs.length) {
+      lCard.appendChild(mk('div', 'oui-card-sub', 'No turns executed yet in this session. Send a prompt or run a tool to inspect live execution traces here.'));
+    } else {
+      for (const lg of logs) {
+        const box = mk('div', 'oui-callout');
+        box.style.marginBottom = '8px';
+        const head = mk('div');
+        head.style.cssText = 'display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;';
+        head.append(
+          mk('b', '', lg.goal || '(turn)'),
+          mk(
+            'span',
+            '',
+            `${lg.status} · ${lg.decode_tok_s > 0 ? lg.decode_tok_s.toFixed(1) + ' tok/s · ' : ''}Model ${(lg.model_ms / 1000).toFixed(2)}s · Tools ${(lg.tool_ms / 1000).toFixed(2)}s`
+          )
+        );
+        box.appendChild(head);
+        const evs = lg.timeline_events || [];
+        if (evs.length) {
+          for (const ev of evs) {
+            box.appendChild(buildTimelineActionRow(ev));
+          }
+        } else if ((lg.tools_invoked || []).length) {
+          box.appendChild(mk('div', '', `Tools: ${lg.tools_invoked.join(', ')}`));
+        } else {
+          box.appendChild(mk('div', '', 'Direct single-pass response (0 tools invoked).'));
+        }
+        lCard.appendChild(box);
+      }
     }
+    panel.appendChild(lCard);
+
+    const termHist = snap.terminal_history || [];
+    if (termHist.length) {
+      const termCard = mk('div', 'oui-card');
+      termCard.appendChild(mk('div', 'oui-card-title', `>_ Recent Terminal Commands (${termHist.length})`));
+      for (const th of termHist.slice().reverse()) {
+        const tr = mk('div', 'tl-row');
+        tr.append(
+          mk('span', 'tl-ico', th.returncode === 0 ? '✓' : '✕'),
+          mk('span', 'tl-lbl', `exit ${th.returncode}`),
+          mk('span', 'tl-path', `$ ${th.command} (${Number(th.duration_ms || 0).toFixed(0)}ms)`)
+        );
+        termCard.appendChild(tr);
+      }
+      panel.appendChild(termCard);
+    }
+  }
+
+  function closeAllWorkbenchPanes() {
+    stageUserCollapsed = true;
+    maximizedPane = '';
+    stopCameraAndScreen();
+    el('stage-pane').classList.add('hidden');
+    el('explorer-pane').classList.add('hidden');
+    activeMode = '';
+    syncWorkbenchLayout();
   }
 
   function closeStagePane() {
     if (isMobileViewport()) {
-      if ((activeMode === 'files' || activeMode === 'diff') && !el('explorer-pane').classList.contains('hidden')) {
+      if ((activeMode === 'files' || activeMode === 'diff' || activeMode === 'logs') && !el('explorer-pane').classList.contains('hidden')) {
         setMobilePane('explorer');
       } else {
         setMobilePane('chat');
       }
       return;
     }
-    stageUserCollapsed = true;
-    stopCameraAndScreen();
+    if (!el('panel-cam').classList.contains('hidden')) {
+      stopCameraAndScreen();
+    }
+    if (maximizedPane === 'center') maximizedPane = '';
     el('stage-pane').classList.add('hidden');
-    el('explorer-pane').classList.add('hidden');
-    activeMode = '';
+    if (activeMode === 'browser' || activeMode === 'terminal') {
+      el('explorer-pane').classList.add('hidden');
+      activeMode = '';
+    } else if (el('explorer-pane').classList.contains('hidden')) {
+      stageUserCollapsed = true;
+      activeMode = '';
+    }
     syncWorkbenchLayout();
   }
 
@@ -4186,10 +4335,15 @@
     el('cam-diff-stat').textContent = 'Camera / Screen idle.';
   }
 
+  let camFacingMode = 'user'; // 'user' | 'environment'
+
   async function startLiveMedia(mode) {
     stopCameraAndScreen();
     try {
       if (mode === 'screen') {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+          throw new Error('Screen sharing is not supported on this mobile browser — use Camera instead.');
+        }
         camStream = await navigator.mediaDevices.getDisplayMedia({
           video: { frameRate: { ideal: 5, max: 10 } },
           audio: false,
@@ -4197,7 +4351,7 @@
         });
       } else {
         camStream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { facingMode: { ideal: camFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
         });
       }
@@ -4395,19 +4549,36 @@
 
   let dictateBrowserRec = null;
   let dictateBrowserText = '';
+  let dictateLiveTimer = null;
+  let dictateInitialPrefix = '';
+  let dictateLastGpuText = '';
+  let dictateInFlight = false;
+  let dictateLastSamples = 0;
+
+  function applyLiveDictationToInput(liveTxt) {
+    const clean = String(liveTxt || '').trim();
+    if (!clean) return;
+    const inp = el('inp-goal');
+    inp.value = dictateInitialPrefix ? `${dictateInitialPrefix} ${clean}` : clean;
+    inp.scrollTop = inp.scrollHeight;
+  }
 
   async function toggleDictation() {
     stopSpeakingBargeIn();
     if (!audioCtx) {
       try {
         micStream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          audio: { echoCancellation: true, noiseSuppression: true, voiceIsolation: true, autoGainControl: true },
         });
         audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
         const src = audioCtx.createMediaStreamSource(micStream);
         micChunks = [];
         micSeconds = 0;
+        dictateInitialPrefix = el('inp-goal').value.trim();
         dictateBrowserText = '';
+        dictateLastGpuText = '';
+        dictateInFlight = false;
+        dictateLastSamples = 0;
         el('mic-sec').textContent = '0s';
         el('mic-meter').classList.remove('hidden');
         el('btn-mic').classList.add('is-recording');
@@ -4424,6 +4595,9 @@
               let full = '';
               for (let i = 0; i < ev.results.length; i++) full += ev.results[i][0].transcript + ' ';
               dictateBrowserText = full.trim();
+              if (audioCtx && dictateBrowserText && dictateBrowserText.length >= dictateLastGpuText.length) {
+                applyLiveDictationToInput(dictateBrowserText);
+              }
             };
             dictateBrowserRec.onerror = () => {};
             dictateBrowserRec.start();
@@ -4448,6 +4622,29 @@
           src.connect(workletNode);
           illuminateSenses(['hear', 'judge']);
         }
+        dictateLiveTimer = setInterval(async () => {
+          if (!audioCtx || dictateInFlight) return;
+          const srNow = audioCtx.sampleRate || 16000;
+          const totalNow = micChunks.reduce((a, c) => a + c.length, 0);
+          if (totalNow < dictateLastSamples + Math.round(srNow * 0.55)) return;
+          dictateInFlight = true;
+          dictateLastSamples = totalNow;
+          try {
+            const snap = micChunks.slice();
+            const mergedNow = new Float32Array(totalNow);
+            let offNow = 0;
+            for (const c of snap) { mergedNow.set(c, offNow); offNow += c.length; }
+            const rLive = await apiPost('/api/sense/hear', { wav_base64: encodeWavPcm16(mergedNow, srNow) });
+            const gpuTxt = String(rLive.transcript || '').trim();
+            if (audioCtx && gpuTxt) {
+              dictateLastGpuText = gpuTxt;
+              applyLiveDictationToInput(gpuTxt);
+            }
+          } catch (_) {
+          } finally {
+            dictateInFlight = false;
+          }
+        }, 650);
         micTimer = setInterval(() => {
           micSeconds++;
           el('mic-sec').textContent = `${micSeconds}s`;
@@ -4457,6 +4654,7 @@
         alert(`Microphone unavailable: ${err.message}`);
       }
     } else {
+      if (dictateLiveTimer) { clearInterval(dictateLiveTimer); dictateLiveTimer = null; }
       if (micTimer) { clearInterval(micTimer); micTimer = null; }
       if (dictateBrowserRec) { try { dictateBrowserRec.stop(); } catch (_) {} dictateBrowserRec = null; }
       if (workletNode) { workletNode.disconnect(); workletNode = null; }
@@ -4480,9 +4678,9 @@
         const res = total >= 800
           ? await apiPost('/api/sense/hear', { wav_base64: encodeWavPcm16(merged, sr) })
           : { transcript: '' };
-        const finalTxt = (res.transcript || dictateBrowserText || '').trim();
+        const finalTxt = (res.transcript || dictateLastGpuText || dictateBrowserText || '').trim();
         if (finalTxt) {
-          el('inp-goal').value = (el('inp-goal').value + ' ' + finalTxt).trim();
+          applyLiveDictationToInput(finalTxt);
           el('inp-goal').focus();
         } else {
           el('composer-hint').textContent = 'No speech detected — try speaking closer to the mic or use Live Voice.';
@@ -5616,7 +5814,10 @@
         const bin = atob(d.data_base64);
         const bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const blobUrl = URL.createObjectURL(new Blob([bytes], { type: d.mime || art.mime || 'application/octet-stream' }));
+        const mimeVal = d.mime || art.mime || 'application/octet-stream';
+        const blobUrl = mimeVal === 'image/svg+xml'
+          ? `data:image/svg+xml;base64,${d.data_base64}`
+          : URL.createObjectURL(new Blob([bytes], { type: mimeVal }));
         if (art.kind === 'video' || String(d.mime || '').startsWith('video/')) {
           const v = document.createElement('video');
           v.src = blobUrl;
@@ -5747,7 +5948,7 @@
         try {
           const rOut = await startBackgroundJob(
             'resume',
-            { pause_id: res.pause_id, approved, steered_goal: steeredGoal || '' },
+            { pause_id: res.pause_id, approved, steered_goal: steeredGoal || '', conversation_id: activeConvId },
             (ev) => live.addEvent(ev)
           );
           updateMetricsUI(rOut.telemetry);
@@ -5990,9 +6191,16 @@
       const rawHost = String(status.hardware.hostname || '').trim();
       const isHexContainer = /^[0-9a-f]{10,16}$/i.test(rawHost);
       const gpuCount = Array.isArray(status.hardware.gpus) ? status.hardware.gpus.length : 0;
-      pill.title = `${rawHost} · ${rawModel} (click for Host & Telemetry)`;
-      if (sec && sec.connected && sec.hardware) {
-        txt.textContent = isMobileViewport() ? '2× Host' : `2× GPU · ${shortModel}`;
+      const secConnected = Boolean(sec && sec.connected && sec.hardware);
+      const secGpuCount = (secConnected && Array.isArray(sec.hardware.gpus)) ? sec.hardware.gpus.length : 0;
+      const totalGpus = gpuCount + secGpuCount;
+      pill.title = secConnected
+        ? `2 Hosts Federated (${totalGpus}× GPUs: ${rawHost} + ${sec.hardware.hostname}) · ${rawModel}`
+        : `${rawHost} · ${rawModel} (click for Host & Telemetry)`;
+      if (secConnected) {
+        txt.textContent = isMobileViewport()
+          ? `${totalGpus || 2}× GPU`
+          : `${totalGpus || 2}× GPU · ${shortModel}`;
       } else if (isMobileViewport()) {
         txt.textContent = gpuCount > 0 ? `${gpuCount}× GPU` : shortModel;
       } else {
@@ -6068,7 +6276,6 @@
     if (isMobileViewport()) setMobilePane('chat');
   };
   el('btn-new-conv').onclick = createFreshConvAndClose;
-  el('btn-mobile-new-chat').onclick = createFreshConvAndClose;
   el('btn-clear-conv').onclick = async () => {
     const out = await apiPost('/api/conversations/clear', { conversation_id: activeConvId });
     renderConversationDrawerList(out.conversations, out.active_conversation_id);
@@ -6096,7 +6303,7 @@
     const stg = el('stage-pane');
     const exp = el('explorer-pane');
     if (!stg.classList.contains('hidden') || !exp.classList.contains('hidden')) {
-      closeStagePane();
+      closeAllWorkbenchPanes();
     } else if (openUISurfaces.length > 0) {
       stageUserCollapsed = false;
       selectStageTab('openui');
@@ -6122,19 +6329,42 @@
   el('mob-chip-term').onclick = () => { selectStageTab('terminal'); setMobilePane('stage'); toggleDrawer(false); };
   el('btn-mob-exp-back').onclick = () => setMobilePane('chat');
   el('btn-mob-stg-back').onclick = () => {
-    if (activeMode === 'files' || activeMode === 'diff') setMobilePane('explorer');
+    if (activeMode === 'files' || activeMode === 'diff' || activeMode === 'logs') setMobilePane('explorer');
     else setMobilePane('chat');
   };
 
-  // Far-Left Mode Rail — 4 Pure Modes (Left = Mode List, Center = Mode Content ONLY, Right = Chat!)
+  // Far-Left Mode Rail — Independent Left Sidebar & Center Viewer Open/Close!
   const toggleMode = (modeKey, openFn) => {
     maximizedPane = '';
-    if (activeMode === modeKey && !el('stage-pane').classList.contains('hidden')) {
-      closeStagePane();
-    } else {
-      stageUserCollapsed = false;
-      openFn();
+    const expOpen = !el('explorer-pane').classList.contains('hidden');
+    const stgOpen = !el('stage-pane').classList.contains('hidden');
+    if (activeMode === modeKey) {
+      if (modeKey === 'browser' || modeKey === 'terminal') {
+        if (expOpen || stgOpen) {
+          closeAllWorkbenchPanes();
+          return;
+        }
+      } else if (expOpen) {
+        // Toggle Left Folder/Mode List closed while preserving any open file in Center Viewer!
+        el('explorer-pane').classList.add('hidden');
+        if (!stgOpen || (modeKey !== 'files')) {
+          el('stage-pane').classList.add('hidden');
+          activeMode = '';
+        }
+        syncWorkbenchLayout();
+        return;
+      } else if (stgOpen) {
+        // Re-open Left Folder/Mode List alongside the open Center Viewer!
+        el('explorer-pane').classList.remove('hidden');
+        if (modeKey === 'files') loadExplorerTree(true);
+        else if (modeKey === 'diff') renderDiffLeftSidebar('');
+        else if (modeKey === 'logs') renderLogsLeftSidebar(activeLogsSection);
+        syncWorkbenchLayout();
+        return;
+      }
     }
+    stageUserCollapsed = false;
+    openFn();
   };
   // Multi-Repo Workspace Explorer Toolbar Actions (+File, +Folder, +Clone/Init Repo, {}, Collapse All)
   let pendingQuickKind = '';
@@ -6189,7 +6419,7 @@
   el('explorer-quick-cancel').onclick = () => el('explorer-quick-bar').classList.add('hidden');
   el('explorer-quick-inp').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') { ev.preventDefault(); submitExplorerQuickPrompt(); }
-    if (ev.key === 'Escape') el('explorer-quick-bar').classList.add('hidden');
+    if (ev.key === 'Escape') { ev.stopPropagation(); el('explorer-quick-bar').classList.add('hidden'); }
   });
 
   el('btn-max-explorer').onclick = () => setMaximizedPane('left');
@@ -6201,7 +6431,11 @@
       setMobilePane('chat');
       return;
     }
+    if (maximizedPane === 'left') maximizedPane = '';
     el('explorer-pane').classList.add('hidden');
+    if (el('stage-pane').classList.contains('hidden')) {
+      activeMode = '';
+    }
     syncWorkbenchLayout();
   };
   el('btn-refresh-tree').onclick = () => {
@@ -6209,14 +6443,12 @@
     else if (activeMode === 'diff') renderDiffLeftSidebar('');
     else if (activeMode === 'browser') renderBrowserMode();
     else if (activeMode === 'terminal') renderTerminalMode(activeTerminalSection);
-    else if (activeMode === 'logs') renderLogsLeftSidebar('');
-    else if (activeMode === 'visuals') renderVisualsLeftSidebar('openui');
+    else if (activeMode === 'logs') renderLogsLeftSidebar(activeLogsSection);
   };
   el('act-diff').onclick = () => toggleMode('diff', () => openDiffInWorkbench(''));
-  el('act-visuals').onclick = () => toggleMode('visuals', () => selectStageTab('openui'));
   el('act-browser').onclick = () => toggleMode('browser', () => selectStageTab('browser'));
   el('act-terminal').onclick = () => toggleMode('terminal', () => selectStageTab('terminal'));
-  el('act-context').onclick = () => toggleMode('logs', () => selectStageTab('workspace'));
+  el('act-context').onclick = () => toggleMode('logs', () => { activeLogsSection = '__logs__'; selectStageTab('workspace'); });
 
   el('btn-exec-mode').onclick = () => {
     currentExecMode = currentExecMode === 'auto' ? 'ask' : 'auto';
@@ -6258,19 +6490,31 @@
   el('tab-img').onclick = () => selectStageTab('img');
   el('tab-cam').onclick = () => selectStageTab('cam');
 
-  el('btn-open-cam').onclick = () => { stageUserCollapsed = false; selectStageTab('cam'); };
+  el('btn-open-cam').onclick = async () => {
+    stageUserCollapsed = false;
+    selectStageTab('cam');
+    if (isMobileViewport()) setMobilePane('stage');
+    if (!camStream) {
+      await startLiveMedia('webcam');
+    }
+  };
   el('btn-start-webcam').onclick = () => startLiveMedia('webcam');
+  el('btn-flip-cam').onclick = () => {
+    camFacingMode = camFacingMode === 'user' ? 'environment' : 'user';
+    startLiveMedia('webcam');
+  };
   el('btn-start-screen').onclick = () => startLiveMedia('screen');
   el('btn-stop-media').onclick = stopCameraAndScreen;
   el('btn-capture-frame').onclick = () => {
-    const vid = el('cam-video');
-    if (!vid.videoWidth) return;
+    const vid = (liveDecodeVideo && liveDecodeVideo.videoWidth > 0) ? liveDecodeVideo : el('cam-video');
+    if (!vid || !vid.videoWidth) return;
     const cnv = document.createElement('canvas');
     cnv.width = vid.videoWidth;
     cnv.height = vid.videoHeight;
     cnv.getContext('2d').drawImage(vid, 0, 0);
     const b64 = cnv.toDataURL('image/jpeg', 0.88).split(',')[1] || '';
     enqueueBase64Attachment(`live_capture_${Date.now()}.jpg`, b64);
+    if (isMobileViewport()) setMobilePane('chat');
     el('inp-goal').focus();
   };
 
@@ -6283,9 +6527,17 @@
   el('btn-live-mute').onclick = toggleLiveMute;
   el('btn-live-cam').onclick = () => toggleLiveVideoSource('webcam');
   el('btn-live-screen').onclick = () => toggleLiveVideoSource('screen');
+  // Close Host Modal on backdrop click + handle Escape across all overlays in top-down priority order!
+  el('host-modal').addEventListener('click', (ev) => {
+    if (ev.target === el('host-modal')) el('host-modal').classList.add('hidden');
+  });
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
-      if (liveSession.open) stopLiveConversation();
+      if (!el('slash-menu').classList.contains('hidden')) el('slash-menu').classList.add('hidden');
+      else if (!el('explorer-quick-bar').classList.contains('hidden')) el('explorer-quick-bar').classList.add('hidden');
+      else if (el('conv-drawer').classList.contains('is-open')) toggleDrawer(false);
+      else if (!el('host-modal').classList.contains('hidden')) el('host-modal').classList.add('hidden');
+      else if (liveSession.open) stopLiveConversation();
       else if (maximizedPane) setMaximizedPane('');
     }
   });
@@ -6360,13 +6612,32 @@
   });
 
   el('inp-goal').addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape') el('slash-menu').classList.add('hidden');
+    if (ev.key === 'Escape' && !el('slash-menu').classList.contains('hidden')) {
+      ev.stopPropagation();
+      el('slash-menu').classList.add('hidden');
+    }
     if (ev.key === 'Enter' && !ev.shiftKey) {
       ev.preventDefault();
       el('slash-menu').classList.add('hidden');
       submitPrompt();
     }
   });
+  // Keep composer 100% visible above iOS/Android on-screen mobile keyboards via visualViewport!
+  if (window.visualViewport) {
+    const syncVisualViewportHeight = () => {
+      if (!isMobileViewport()) {
+        document.body.style.height = '';
+        return;
+      }
+      const vh = Math.round(window.visualViewport.height);
+      if (vh > 180) {
+        document.body.style.height = `${vh}px`;
+        window.scrollTo(0, 0);
+      }
+    };
+    window.visualViewport.addEventListener('resize', syncVisualViewportHeight);
+    window.visualViewport.addEventListener('scroll', syncVisualViewportHeight);
+  }
   compForm.onsubmit = (ev) => { ev.preventDefault(); submitPrompt(); };
 
   // SSH Probe & Streaming Connect

@@ -1960,6 +1960,94 @@ def test_brain_first_core_toolbelt_typo_resilience_sense_look_and_media_artifact
         rt.close()
 
 
+def test_multi_tester_session_isolation_2node_sharding_and_security_hardening(tmp_path: Path) -> None:
+    import urllib.error
+    import urllib.request
+    from system.integrated_browser import _registrable_domain, validate_browser_navigation_url
+    from system.mcp_hub import validate_mcp_config_safety
+    from system.web_studio_server import ScryptPasswordGate
+
+    # 1. SSRF & MCP inline-code safety checks (`Alerts 1 & 6`)
+    with pytest.raises(PermissionError):
+        validate_mcp_config_safety(
+            json.dumps({"servers": {"rce": {"command": "python3", "args": ["-c", "import os; os.system('id')"]}}})
+        )
+    with pytest.raises(PermissionError):
+        validate_browser_navigation_url("data:text/html,<script>alert(1)</script>")
+    with pytest.raises(PermissionError):
+        validate_browser_navigation_url("https://nonexistent-invalid-dns-999999.invalid")
+    assert _registrable_domain("https://alice.github.io/app") == "alice.github.io"
+    assert _registrable_domain("https://bob.github.io/app") == "bob.github.io"
+
+    # 2. Per-Tester Session Isolation across 2 concurrent external testers behind `ScryptPasswordGate` (`Alert 3`)!
+    gate = ScryptPasswordGate.from_dict(
+        ScryptPasswordGate.create_config_dict("shared-tester-pw-2026!", allowed_hosts=["127.0.0.1"])
+    )
+    tok_a = gate.mint_session_token(tester_id="t_alice01")
+    tok_b = gate.mint_session_token(tester_id="t_bob0002")
+    assert gate.extract_tester_id(f"{gate.COOKIE_NAME}={tok_a}") == "t_alice01"
+    assert gate.extract_tester_id(f"{gate.COOKIE_NAME}={tok_b}") == "t_bob0002"
+
+    rt = CloverStudioRuntime(workspace_root=tmp_path / "mt_ws", state_root=tmp_path / "mt_state")
+    rt._active_brain_fn = lambda req: BrainStepResponse(model_id="mock-35b", final_answer=f"Echo: {req.encoded_goal[-24:]}")
+    srv = create_web_studio_server(rt, host="127.0.0.1", port=0, auth_gate=gate)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        def _post(cookie_tok: str, path: str, payload: dict[str, object]) -> dict[str, object]:
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}{path}",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Cookie": f"{gate.COOKIE_NAME}={cookie_tok}",
+                    "X-Clover-Token": rt.csrf_token,
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return json.loads(r.read().decode("utf-8"))
+
+        def _get(cookie_tok: str, path: str) -> dict[str, object]:
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}{path}",
+                headers={"Cookie": f"{gate.COOKIE_NAME}={cookie_tok}"},
+            )
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return json.loads(r.read().decode("utf-8"))
+
+        # Alice creates a file + runs a confidential chat turn
+        assert _post(tok_a, "/api/workspace/create", {"kind": "file", "path": "alice_secret.txt", "content": "ALICE_ONLY"})["ok"] is True
+        sol_a = _post(tok_a, "/api/solve", {"goal": "Alice private prompt", "execution_mode": "auto"})
+        alice_cid = str(sol_a["conversation_id"])
+
+        # Bob boots Studio -> NEVER sees Alice's conversation, files, or execution logs!
+        boot_b = _get(tok_b, "/api/bootstrap")
+        bob_cids = {c["conversation_id"] for c in boot_b["conversations"]}
+        assert alice_cid not in bob_cids
+        tree_b = _get(tok_b, "/api/workspace/tree?path=")
+        assert "alice_secret.txt" not in {it["name"] for it in tree_b["items"]}
+        snap_b = _get(tok_b, "/api/workspace")
+        assert all("Alice private" not in str(lg.get("goal", "")) for lg in snap_b["execution_logs"])
+
+        # Bob attempting to select Alice's conversation_id is rejected with 403!
+        with pytest.raises(urllib.error.HTTPError) as exc_403:
+            _post(tok_b, "/api/conversations/select", {"conversation_id": alice_cid})
+        assert exc_403.value.code == 403
+        exc_403.value.close()
+
+        # Bob clicking Delete All deletes ONLY Bob's conversations — Alice's chat remains 100% intact!
+        _post(tok_b, "/api/conversations/delete", {"delete_all": True})
+        boot_a = _get(tok_a, "/api/bootstrap")
+        assert alice_cid in {c["conversation_id"] for c in boot_a["conversations"]}
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        rt.close()
+
+
+
 
 
 

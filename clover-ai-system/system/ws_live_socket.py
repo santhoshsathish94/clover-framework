@@ -132,8 +132,12 @@ def serve_host_websocket_session(
     after_seq: int,
     dumps_fn: Callable[[Any], str],
     local_pr_hook: Callable[[dict[str, Any]], None] | None = None,
+    tester_id: str = "project",
+    tester_cvar: Any = None,
 ) -> None:
     """Upgrade `client_sock` to RFC 6455 WebSocket and run full-duplex event push + command dispatch."""
+    if tester_cvar is not None:
+        tester_cvar.set(tester_id)
     set_tcp_nodelay(client_sock)
     client_sock.settimeout(None)
     accept_val = compute_ws_accept(sec_key)
@@ -150,30 +154,40 @@ def serve_host_websocket_session(
     send_lock = threading.Lock()
     stop_ev = threading.Event()
     latest_now = runtime.jobs.current_seq
+    oldest_now = getattr(runtime.jobs, "oldest_seq", 0)
     start_seq = min(max(0, after_seq), latest_now)
 
     ws_send_json(
         client_sock,
         send_lock,
-        {"type": "STREAM_OPEN", "transport": "websocket", "after_seq": start_seq, "latest_seq": latest_now},
+        {
+            "type": "STREAM_OPEN",
+            "transport": "websocket",
+            "after_seq": start_seq,
+            "oldest_seq": oldest_now,
+            "latest_seq": latest_now,
+        },
         dumps_fn,
     )
 
     def _event_pusher() -> None:
+        if tester_cvar is not None:
+            tester_cvar.set(tester_id)
         cur_seq = start_seq
         try:
             while not stop_ev.is_set():
-                batch = runtime.jobs.wait_for_events(cur_seq, timeout=15.0)
+                batch = runtime.jobs.wait_for_events(cur_seq, timeout=15.0, owner_id=tester_id)
                 if stop_ev.is_set():
                     break
                 if batch:
                     for ev in batch:
                         cur_seq = max(cur_seq, int(ev["seq"]))
-                        if local_pr_hook is not None and ev.get("type") == "JOB_DONE":
-                            inner_res = (ev.get("result") or {}).get("result")
+                        wire_ev = {k: v for k, v in ev.items() if k != "_owner_id"}
+                        if local_pr_hook is not None and wire_ev.get("type") == "JOB_DONE":
+                            inner_res = (wire_ev.get("result") or {}).get("result")
                             if isinstance(inner_res, dict) and inner_res.get("deferred_local_publish"):
                                 local_pr_hook(inner_res)
-                        ws_send_json(client_sock, send_lock, ev, dumps_fn)
+                        ws_send_json(client_sock, send_lock, wire_ev, dumps_fn)
                 else:
                     if not runtime.host_native and runtime.active_relay_config is not None and not runtime.jobs.has_running_local_connect():
                         # Trigger clean reconnect so client splices straight onto the newly connected SSH Host!
@@ -216,6 +230,8 @@ def serve_host_websocket_session(
                 aids = list(cmd.get("attachment_ids") or [])
                 orig = str(cmd.get("origin", "user"))
                 exec_m = str(cmd.get("execution_mode", "ask"))
+                if exec_m == "auto" and not has_human_auth:
+                    exec_m = "ask"
                 req_jid = str(cmd.get("job_id", ""))
                 jid = runtime.jobs.start_job(
                     "solve",
@@ -270,6 +286,8 @@ def serve_host_websocket_session(
                 cid_c = str(cmd.get("conversation_id", ""))
                 fb_txt = str(cmd.get("fallback_transcript", ""))
                 exec_mc = str(cmd.get("execution_mode", "auto"))
+                if exec_mc == "auto" and not has_human_auth:
+                    exec_mc = "ask"
                 req_jid = str(cmd.get("job_id", ""))
                 lf_b64 = str(cmd.get("live_frame_b64", ""))
                 lf_src = str(cmd.get("live_frame_source", "webcam"))
@@ -300,6 +318,7 @@ def splice_websocket_to_upstream(
     relay_cfg: tuple[str, str, str],
     *,
     include_human_token: bool,
+    tester_id: str = "project",
 ) -> None:
     """Zero-copy raw TCP WebSocket splice across SSH tunnel (`Browser <-> Relay <-> SSH <-> Host :8795/ws`)."""
     upstream_base, d_tok, h_tok = relay_cfg
@@ -322,6 +341,8 @@ def splice_websocket_to_upstream(
     ]
     if d_tok:
         lines.append(f"Authorization: Bearer {d_tok}")
+    if tester_id:
+        lines.append(f"X-Clover-Tester-Id: {tester_id}")
     if include_human_token and h_tok:
         lines.append(f"X-Clover-Human-Token: {h_tok}")
     up_sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("ascii"))

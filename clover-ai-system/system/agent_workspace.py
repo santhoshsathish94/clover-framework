@@ -463,19 +463,24 @@ def _ensure_loopback_firewall_for_agent(uid: int) -> bool:
             (["-m", "owner", "--uid-owner", str(uid), "-d", "127.0.0.0/8", "-j", "REJECT"], False),
             (["-m", "owner", "--uid-owner", str(uid), "-d", "169.254.0.0/16", "-j", "REJECT"], False),
         ]
+        ok_all = True
         for spec_args, insert_top in rules:
             chk = subprocess.run([ipt, "-C", "OUTPUT", *spec_args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
             if chk.returncode != 0:
                 act = ["-I", "OUTPUT", "1"] if insert_top else ["-A", "OUTPUT"]
-                subprocess.run([ipt, *act, *spec_args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                res_i = subprocess.run([ipt, *act, *spec_args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                if res_i.returncode != 0:
+                    ok_all = False
         ip6t = shutil.which("ip6tables")
         if ip6t:
-            v6_args = ["-m", "owner", "--uid-owner", str(uid), "-d", "::1/128", "-j", "REJECT"]
-            chk6 = subprocess.run([ip6t, "-C", "OUTPUT", *v6_args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-            if chk6.returncode != 0:
-                subprocess.run([ip6t, "-A", "OUTPUT", *v6_args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        _FIREWALL_INSTALLED_UIDS.add(uid)
-        return True
+            for v6_dst in ("::1/128", "::ffff:127.0.0.0/104", "::ffff:169.254.0.0/112"):
+                v6_args = ["-m", "owner", "--uid-owner", str(uid), "-d", v6_dst, "-j", "REJECT"]
+                chk6 = subprocess.run([ip6t, "-C", "OUTPUT", *v6_args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                if chk6.returncode != 0:
+                    subprocess.run([ip6t, "-A", "OUTPUT", *v6_args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        if ok_all:
+            _FIREWALL_INSTALLED_UIDS.add(uid)
+        return ok_all
     except Exception:
         return False
 
@@ -551,7 +556,10 @@ class AgentSandboxRunner:
         self.guard = WorkspaceVerificationGuard(
             self.workspace_root, allow_new_tests=allow_new_tests, audit_cb=audit_cb
         )
-        self.mcp_hub = WorkspaceMCPHub(self.workspace_root, self.state_root)
+        self._agent_uid_gid = _ensure_linux_agent_user() if drop_root_privileges else None
+        if self._agent_uid_gid is not None:
+            _ensure_loopback_firewall_for_agent(self._agent_uid_gid[0])
+        self.mcp_hub = WorkspaceMCPHub(self.workspace_root, self.state_root, agent_uid_gid=self._agent_uid_gid)
         self.terminal_mgr = WorkspaceTerminalManager(self.workspace_root, self.state_root)
         self.browser_mgr = IntegratedBrowserManager(self.state_root, self.terminal_mgr)
         self.allow_gpu = allow_gpu
@@ -562,9 +570,6 @@ class AgentSandboxRunner:
         self._obs_lock = threading.Lock()
         self._cached_usage_bytes: int = 0
         self._cached_usage_ts: float = 0.0
-        self._agent_uid_gid = _ensure_linux_agent_user() if drop_root_privileges else None
-        if self._agent_uid_gid is not None:
-            _ensure_loopback_firewall_for_agent(self._agent_uid_gid[0])
 
         self.home_dir = self.workspace_root / ".home"
         self.tmp_dir = self.workspace_root / ".tmp"
@@ -576,8 +581,14 @@ class AgentSandboxRunner:
             _chown_single_no_symlink(d, self._agent_uid_gid)
         for d_ro in (self.clover_mirror_dir, self.obs_mirror_dir):
             d_ro.mkdir(parents=True, exist_ok=True)
-        _chown_single_no_symlink(self.workspace_root, self._agent_uid_gid)
         if self._agent_uid_gid is not None:
+            # Sticky bit `0o1777` on `root:root` `workspace_root` lets `clover_agent` create/delete its own files & repos
+            # while kernel `may_delete()` hard-blocks renaming/removing `root:root` `config/` or `.clover/`!
+            try:
+                os.chown(self.workspace_root, 0, 0, follow_symlinks=False)
+                os.chmod(self.workspace_root, 0o1777)
+            except OSError:
+                _chown_single_no_symlink(self.workspace_root, self._agent_uid_gid)
             _grant_traverse_only_ancestors(self.workspace_root)
         self._seed_pinned_config_dir()
 
@@ -2109,7 +2120,7 @@ def build_workspace_tool_specs(
 
         if not (repo_dir / ".git").exists():
             cl = sandbox.run_command(
-                [git_bin, "clone", "--filter=blob:none", clone_https, str(repo_dir)],
+                [git_bin, *SAFE_GIT_FLAGS, "clone", "--filter=blob:none", clone_https, str(repo_dir)],
                 timeout_sec=120.0,
             )
             if not cl.ok:
@@ -2117,9 +2128,9 @@ def build_workspace_tool_specs(
 
         author_name = os.environ.get("CLOVER_GIT_AUTHOR_NAME", "Santhosh Narayanan")
         author_email = os.environ.get("CLOVER_GIT_AUTHOR_EMAIL", "santhoshsathish94@gmail.com")
-        sandbox.run_command([git_bin, "config", "user.name", author_name], cwd=repo_dir, timeout_sec=10.0)
-        sandbox.run_command([git_bin, "config", "user.email", author_email], cwd=repo_dir, timeout_sec=10.0)
-        sandbox.run_command([git_bin, "config", "core.autocrlf", "false"], cwd=repo_dir, timeout_sec=10.0)
+        sandbox.run_command([git_bin, *SAFE_GIT_FLAGS, "config", "user.name", author_name], cwd=repo_dir, timeout_sec=10.0)
+        sandbox.run_command([git_bin, *SAFE_GIT_FLAGS, "config", "user.email", author_email], cwd=repo_dir, timeout_sec=10.0)
+        sandbox.run_command([git_bin, *SAFE_GIT_FLAGS, "config", "core.autocrlf", "false"], cwd=repo_dir, timeout_sec=10.0)
 
         excl_file = repo_dir / ".git" / "info" / "exclude"
         if excl_file.parent.is_dir() and not excl_file.is_symlink():
@@ -2130,9 +2141,9 @@ def build_workspace_tool_specs(
 
         target_branch = branch_name.strip() or (f"fix/issue-{int(issue_number)}" if int(issue_number) > 0 else "")
         if target_branch and re.match(r"^[A-Za-z0-9_./-]{1,100}$", target_branch) and ".." not in target_branch:
-            sandbox.run_command([git_bin, "checkout", "-B", target_branch], cwd=repo_dir, timeout_sec=15.0)
+            sandbox.run_command([git_bin, *SAFE_GIT_FLAGS, "checkout", "-B", target_branch], cwd=repo_dir, timeout_sec=15.0)
 
-        cur_br = sandbox.run_command([git_bin, "rev-parse", "--abbrev-ref", "HEAD"], cwd=repo_dir, timeout_sec=10.0).stdout.strip()
+        cur_br = sandbox.run_command([git_bin, *SAFE_GIT_FLAGS, "rev-parse", "--abbrev-ref", "HEAD"], cwd=repo_dir, timeout_sec=10.0).stdout.strip()
         issue_text = ""
         if int(issue_number) > 0:
             try:
@@ -2201,7 +2212,7 @@ def build_workspace_tool_specs(
             return {"ok": False, "error": f"No git repository found at workspace path {repo_dir!r}."}
 
         git_bin = shutil.which("git") or "git"
-        st_res = sandbox.run_command([git_bin, "status", "--porcelain"], cwd=repo_path, timeout_sec=15.0)
+        st_res = sandbox.run_command([git_bin, *SAFE_GIT_FLAGS, "status", "--porcelain"], cwd=repo_path, timeout_sec=15.0)
         if not st_res.ok:
             return {"ok": False, "error": f"git status failed: {st_res.stderr or st_res.stdout}"}
         dirty_tracked = [
@@ -2219,10 +2230,10 @@ def build_workspace_tool_specs(
             }
 
         base_ref = f"origin/{base_branch.strip()}"
-        base_res = sandbox.run_command([git_bin, "rev-parse", "--verify", base_ref], cwd=repo_path, timeout_sec=15.0)
+        base_res = sandbox.run_command([git_bin, *SAFE_GIT_FLAGS, "rev-parse", "--verify", base_ref], cwd=repo_path, timeout_sec=15.0)
         if not base_res.ok:
             return {"ok": False, "error": f"Cannot resolve {base_ref}: {base_res.stderr or base_res.stdout}"}
-        head_res = sandbox.run_command([git_bin, "rev-parse", "--verify", "HEAD"], cwd=repo_path, timeout_sec=15.0)
+        head_res = sandbox.run_command([git_bin, *SAFE_GIT_FLAGS, "rev-parse", "--verify", "HEAD"], cwd=repo_path, timeout_sec=15.0)
         if not head_res.ok:
             return {"ok": False, "error": f"Cannot resolve HEAD: {head_res.stderr or head_res.stdout}"}
         cnt_res = sandbox.run_command(

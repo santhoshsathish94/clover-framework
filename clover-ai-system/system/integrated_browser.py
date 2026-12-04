@@ -54,8 +54,10 @@ def validate_browser_navigation_url(
         u = "https://" + u
     parsed = urlparse(u)
     scheme = (parsed.scheme or "").lower()
-    if scheme in ("data", "blob", "about"):
-        if scheme == "about" and u != "about:blank":
+    if scheme in _BLOCKED_SCHEMES:
+        raise PermissionError(f"Blocked URL scheme {scheme!r} in Integrated Browser")
+    if scheme == "about":
+        if u != "about:blank":
             raise PermissionError(f"Blocked internal browser URL: {u}")
         return u
     if scheme not in ("http", "https"):
@@ -64,7 +66,7 @@ def validate_browser_navigation_url(
     if not host:
         raise PermissionError("Missing hostname in URL")
     port = parsed.port or (443 if scheme == "https" else 80)
-    if port in _BROWSER_FORBIDDEN_PORTS:
+    if port in _BROWSER_FORBIDDEN_PORTS or port == 8080:
         raise PermissionError(f"Port {port} is a protected internal system port")
 
     if host in ("127.0.0.1", "localhost", "::1"):
@@ -74,16 +76,26 @@ def validate_browser_navigation_url(
             )
         return u
 
-    # Check IP literal or DNS against RFC1918 / link-local / metadata (`169.254.169.254`)
+    # Check IP literal or DNS against RFC1918 / link-local / metadata (`169.254.169.254`) — FAIL CLOSED on DNS error!
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError:
-        return u
+    except OSError as exc:
+        raise PermissionError(f"DNS resolution failed for {host!r}: {exc}") from exc
+    if not infos:
+        raise PermissionError(f"No DNS records returned for {host!r}")
     for _fam, _, _, _, sockaddr in infos:
         ip = ipaddress.ip_address(sockaddr[0])
-        if ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_reserved:
+        if ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_reserved or ip.is_multicast:
             raise PermissionError(f"Blocked non-public address {ip} for host {host!r}")
     return u
+
+
+_MULTI_LABEL_PUBLIC_SUFFIXES = frozenset(
+    {
+        "github.io", "vercel.app", "netlify.app", "pages.dev", "workers.dev", "onrender.com",
+        "herokuapp.com", "fly.dev", "railway.app", "co.uk", "org.uk", "ac.uk", "com.au", "co.in", "co.jp",
+    }
+)
 
 
 def _registrable_domain(url: str) -> str:
@@ -91,6 +103,8 @@ def _registrable_domain(url: str) -> str:
     if not host:
         return ""
     parts = host.split(".")
+    if len(parts) >= 3 and ".".join(parts[-2:]) in _MULTI_LABEL_PUBLIC_SUFFIXES:
+        return ".".join(parts[-3:])
     return ".".join(parts[-2:]) if len(parts) >= 2 else host
 
 
@@ -165,12 +179,16 @@ class IntegratedBrowserManager:
 
     def set_sharing(self, enabled: bool, *, all_domains: bool = False, ttl_sec: float = 3600.0) -> dict[str, Any]:
         with self._meta_lock:
-            self._shared_with_agent = bool(enabled)
             if enabled:
-                self._shared_domain = _registrable_domain(self._last_url)
+                dom = _registrable_domain(self._last_url)
+                if not dom and not all_domains:
+                    raise PermissionError("Navigate to a website before enabling Share Session with Agent.")
+                self._shared_with_agent = True
+                self._shared_domain = dom
                 self._shared_all_domains = bool(all_domains)
                 self._shared_until = time.time() + max(60.0, float(ttl_sec))
             else:
+                self._shared_with_agent = False
                 self._shared_domain = ""
                 self._shared_all_domains = False
                 self._shared_until = 0.0
@@ -287,6 +305,21 @@ class IntegratedBrowserManager:
                             route.abort("blockedbyclient")
 
                     ctx.route("**/*", _route_guard)
+                    if hasattr(ctx, "route_web_socket"):
+                        def _ws_guard(ws_route: Any) -> None:
+                            ws_u = str(getattr(ws_route, "url", "") or "")
+                            http_equiv = re.sub(r"(?i)^ws", "http", ws_u, count=1)
+                            try:
+                                validate_browser_navigation_url(
+                                    http_equiv, is_port_approved_fn=self.terminal_mgr.is_local_port_approved
+                                )
+                                ws_route.connect_to_server()
+                            except Exception:
+                                ws_route.close()
+                        try:
+                            ctx.route_web_socket("**/*", _ws_guard)
+                        except Exception:
+                            pass
                     page = ctx.pages[0] if ctx.pages else ctx.new_page()
                     self._pw_ctx = ctx
                     self._pw_page = page
