@@ -303,12 +303,11 @@
     <section class="hero" id="overview">
       <div class="wrap">
         <div>
-          <span class="studio-tag studio-tag--gpu">Architecture &amp; Research Design &middot; Implementation Yet to Start</span>
-          <h1>AI System</h1>
-          <p class="hero__tagline">Five senses, thin converters, deterministic libraries, and right-sized AI models working as one system.</p>
+          <span class="studio-tag studio-tag--ready">Live Today in Clover Studio &middot; 4&times; RTX 4090 Constellation + Multi-Node Scale-Out</span>
+          <h1>AI System &amp; Web Studio</h1>
+          <p class="hero__tagline">Five senses, thin converters, deterministic libraries, and right-sized AI models working as one live system.</p>
           <p class="lede">Humans do not grow billions of extra neurons to multiply a 100-digit number &mdash; we have five senses, nerves that convert signals into one brain, and we learn to use tools.</p>
-          <p style="margin-top:1rem"><strong>An AI system should be built the exact same way.</strong><br>Click any leaf on the Clover to see where deterministic libraries make sense, where thin converters bridge the signal, and where AI models actually belong.</p>
-          <p style="margin-top:0.9rem;font-size:0.93rem;color:var(--warn)"><strong>Disclaimer:</strong> Implementation of this unified five-sense AI System is yet to start &mdash; this page outlines the architecture we are designing next (while the <a href="../">Framework</a> and <a href="../hg-format/">HG Engine</a> are live today).</p>
+          <p style="margin-top:1rem"><strong>Clover Studio is built the exact same way &mdash; and is running live today at <a href="https://api.cloverframework.com/">api.cloverframework.com</a>.</strong><br>Click any leaf on the Clover to see where deterministic libraries make sense, where thin converters bridge the signal, and inspect the live <code>4&times; RTX 4090</code> architecture and model selection matrix below.</p>
         </div>
       </div>
     </section>
@@ -436,27 +435,228 @@
   <section class="band" id="ambitious-research">
     <div class="wrap">
       <span id="model-server-setup"></span><span id="hg-datacenter-ladder"></span><span id="hg-pending-status"></span><span id="complete-system-routing"></span><span id="benchmark-matrix"></span>
-      <h2>Status &mdash; What exists today vs. yet to start</h2>
-      <p class="lede"><strong>Disclaimer:</strong> Implementation of the full five-sense AI System above has not started yet. Here is the exact line between our live building blocks and the upcoming build.</p>
+      <h2>Live Architecture &mdash; <code>4&times; RTX 4090</code> 5-Sense Constellation (<code>96 GiB</code> VRAM, Multi-Node Ready)</h2>
+      <p class="lede">Every layer of Clover Web Studio separates deterministic computation from neural prediction &mdash; delivering <strong><code>61.7 ms</code></strong> full-duplex WebSocket TTFT, <strong><code>154.1 tok/s</code></strong> per-stream reasoning, <strong><code>0.47 s</code></strong> GPU image generation, <strong><code>2.8 s</code></strong> MP4 video synthesis, and <strong><code>34&times; RTF</code></strong> live speech.</p>
 
+      <div class="hw-wrap" style="padding:1rem;background:var(--surface);">
+        <svg viewBox="0 0 1180 540" style="width:100%;min-width:960px;height:auto;display:block;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Clover 5-Sense AI System Live Architecture Diagram">
+          <defs>
+            <marker id="arrMain" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0a6a5f"/>
+            </marker>
+          </defs>
+          <rect x="12" y="14" width="258" height="512" rx="14" fill="#fffefb" stroke="#8bb7a4" stroke-width="2"/>
+          <rect x="12" y="14" width="258" height="38" rx="14" fill="#e3efe8"/>
+          <text x="141" y="38" text-anchor="middle" font-size="12.5" font-weight="800" fill="#064f47">1. WEB &amp; MOBILE STUDIO CLIENT</text>
+
+          <rect x="26" y="66" width="230" height="86" rx="10" fill="#f6f3ea" stroke="#dfd8c8"/>
+          <text x="38" y="87" font-size="12" font-weight="700" fill="#132018">3-Pane Desktop + 1-Pane Mobile</text>
+          <text x="38" y="106" font-size="11" fill="#56675c">&bull; Files, Git SCM, Browser, Terminal</text>
+          <text x="38" y="123" font-size="11" fill="#56675c">&bull; Single-pane mobile (&le;768px)</text>
+          <text x="38" y="140" font-size="11" fill="#56675c">&bull; Inline PNG / MP4 / OpenUI cards</text>
+
+          <rect x="26" y="166" width="230" height="106" rx="10" fill="#eef6f1" stroke="#8bb7a4"/>
+          <text x="38" y="187" font-size="12" font-weight="700" fill="#064f47">2-Branch Sample-Sync WebAudio</text>
+          <text x="38" y="206" font-size="11" fill="#132018">&bull; Ch 0 (VAD): 120&ndash;3850 Hz formant</text>
+          <text x="46" y="221" font-size="10.5" fill="#56675c">ZCR gate rejects fan/AC noise</text>
+          <text x="38" y="239" font-size="11" fill="#132018">&bull; Ch 1 (ASR): 85 Hz rumble cut +</text>
+          <text x="46" y="254" font-size="10.5" fill="#56675c">full 8 kHz bandwidth (/h/, /s/ crisp)</text>
+
+          <rect x="26" y="286" width="230" height="94" rx="10" fill="#eaf2f7" stroke="#b8d4e8"/>
+          <text x="38" y="307" font-size="12" font-weight="700" fill="#1e4d6b">Live Camera &amp; Screen Edge DSP</text>
+          <text x="38" y="326" font-size="11" fill="#132018">&bull; Never-frozen 2&times;2 decode sink</text>
+          <text x="38" y="343" font-size="11" fill="#132018">&bull; 0B 16&times;16 foveated tile-diff</text>
+          <text x="38" y="360" font-size="11" fill="#132018">&bull; Front/Rear flip + instant WS pull</text>
+
+          <rect x="26" y="394" width="230" height="116" rx="10" fill="#fbf3e2" stroke="#dfc48d"/>
+          <text x="38" y="415" font-size="12" font-weight="700" fill="#7d5312">Pinned Governance &amp; MCP</text>
+          <text x="38" y="434" font-size="11" fill="#132018">&bull; 0444 Read-Only config/AGENTS.md</text>
+          <text x="38" y="451" font-size="11" fill="#132018">&bull; Shared config/mcp.json hub</text>
+          <text x="38" y="468" font-size="11" fill="#132018">&bull; Execution Logs &amp; Todo Checklist</text>
+          <text x="38" y="485" font-size="11" fill="#132018">&bull; 650ms Live Parakeet Mic Dictation</text>
+
+          <line x1="272" y1="220" x2="328" y2="220" stroke="#0a6a5f" stroke-width="2.4" marker-end="url(#arrMain)" marker-start="url(#arrMain)"/>
+          <text x="300" y="202" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0a6a5f">WSS /ws</text>
+          <text x="300" y="236" text-anchor="middle" font-size="9.8" fill="#56675c">61.7ms TTFT</text>
+
+          <rect x="332" y="64" width="212" height="412" rx="14" fill="#fffefb" stroke="#0a6a5f" stroke-width="2"/>
+          <rect x="332" y="64" width="212" height="38" rx="14" fill="#0a6a5f"/>
+          <text x="438" y="88" text-anchor="middle" font-size="12" font-weight="800" fill="#fffefb">2. k3 GATEWAY &amp; SHARDER</text>
+
+          <rect x="346" y="116" width="184" height="82" rx="9" fill="#f6f3ea" stroke="#dfd8c8"/>
+          <text x="356" y="136" font-size="11.5" font-weight="700" fill="#132018">scrypt Gate + Tester ID</text>
+          <text x="356" y="154" font-size="10.5" fill="#56675c">&bull; HMAC cookie tester_id</text>
+          <text x="356" y="170" font-size="10.5" fill="#56675c">&bull; Per-request CSP nonce</text>
+          <text x="356" y="186" font-size="10.5" fill="#56675c">&bull; Filtered /ws event streams</text>
+
+          <rect x="346" y="210" width="184" height="84" rx="9" fill="#e3efe8" stroke="#8bb7a4"/>
+          <text x="356" y="230" font-size="11.5" font-weight="700" fill="#064f47">Sticky 50/50 GPU Router</text>
+          <text x="356" y="248" font-size="10.5" fill="#132018">&bull; CRC32(tester_id) sharding</text>
+          <text x="356" y="264" font-size="10.5" fill="#132018">&bull; Zero-copy SSH TCP splice</text>
+          <text x="356" y="280" font-size="10.5" fill="#132018">&bull; Instant node auto-failover</text>
+
+          <rect x="346" y="306" width="184" height="78" rx="9" fill="#eaf2f7" stroke="#b8d4e8"/>
+          <text x="356" y="326" font-size="11.5" font-weight="700" fill="#1e4d6b">Clean-IP Web Search</text>
+          <text x="356" y="344" font-size="10.5" fill="#132018">&bull; ddgs Rust Chrome-131 TLS</text>
+          <text x="356" y="360" font-size="10.5" fill="#132018">&bull; Google News RSS + BM25</text>
+
+          <rect x="346" y="396" width="184" height="66" rx="9" fill="#fbf3e2" stroke="#dfc48d"/>
+          <text x="356" y="416" font-size="11.5" font-weight="700" fill="#7d5312">Persistent Telemetry</text>
+          <text x="356" y="433" font-size="10.5" fill="#132018">&bull; tester_telemetry.jsonl</text>
+          <text x="356" y="449" font-size="10.5" fill="#132018">&bull; Used vs Unused tools/tok/s</text>
+
+          <path d="M 546 225 L 598 148" stroke="#0a6a5f" stroke-width="2.4" fill="none" marker-end="url(#arrMain)"/>
+          <path d="M 546 275 L 598 400" stroke="#0a6a5f" stroke-width="2.4" fill="none" marker-end="url(#arrMain)"/>
+
+          <rect x="602" y="14" width="564" height="244" rx="14" fill="#fffefb" stroke="#0a6a5f" stroke-width="2"/>
+          <rect x="602" y="14" width="564" height="34" rx="14" fill="#e3efe8"/>
+          <text x="884" y="36" text-anchor="middle" font-size="12" font-weight="800" fill="#064f47">NODE 1 &mdash; 4&times; NVIDIA RTX 4090 (96 GiB VRAM) + Per-Tester 0o1770 Linux UID Sandbox</text>
+
+          <rect x="616" y="58" width="262" height="90" rx="10" fill="#e3efe8" stroke="#8bb7a4"/>
+          <text x="628" y="78" font-size="11.5" font-weight="800" fill="#064f47">GPUs 0 &amp; 1 &mdash; 2&times; Qwen3.6-35B-A3B-HG4</text>
+          <text x="628" y="96" font-size="10.5" fill="#132018">&bull; 154.1 tok/s Flash-Decoding CUDA (17.2 GiB)</text>
+          <text x="628" y="113" font-size="10.5" fill="#132018">&bull; Sticky KV-Cache Affinity (&gt;98% prefix hit)</text>
+          <text x="628" y="130" font-size="10.5" fill="#132018">&bull; Fixed 17-Tool Brain-First Core Toolbelt</text>
+
+          <rect x="890" y="58" width="262" height="90" rx="10" fill="#eaf2f7" stroke="#b8d4e8"/>
+          <text x="902" y="78" font-size="11.5" font-weight="800" fill="#1e4d6b">GPU 2 &mdash; Pure BF16 Qwen2.5-VL-7B</text>
+          <text x="902" y="96" font-size="10.5" fill="#132018">&bull; ~1.9s on-demand sense_look_camera</text>
+          <text x="902" y="113" font-size="10.5" fill="#132018">&bull; JEPA Focus ROI (~85% static skip)</text>
+          <text x="902" y="130" font-size="10.5" fill="#132018">&bull; Zero contention with 35B Brain tokens</text>
+
+          <rect x="616" y="158" width="340" height="86" rx="10" fill="#fbf3e2" stroke="#dfc48d"/>
+          <text x="628" y="178" font-size="11.5" font-weight="800" fill="#7d5312">GPU 3 &mdash; Voice, OCR, Media &amp; Fast-Apply</text>
+          <text x="628" y="195" font-size="10.5" fill="#132018">&bull; SDXL-Turbo (0.47s PNG) &middot; Text-to-Video-1.7B (2.8s MP4)</text>
+          <text x="628" y="211" font-size="10.5" fill="#132018">&bull; Parakeet-0.6B (34&times; RTF) &middot; Kokoro-82M Neural TTS</text>
+          <text x="628" y="227" font-size="10.5" fill="#132018">&bull; PaddleOCR-VL-1.6 &middot; Qwen2.5-Coder-7B-HG4 (626ms)</text>
+
+          <rect x="966" y="158" width="186" height="86" rx="10" fill="#f6f3ea" stroke="#c9c0ad"/>
+          <text x="976" y="178" font-size="11.5" font-weight="800" fill="#132018">0B CPU Truth Spine</text>
+          <text x="976" y="195" font-size="10.5" fill="#132018">&bull; Exact BigInt / Fractions</text>
+          <text x="976" y="211" font-size="10.5" fill="#132018">&bull; Conformal Forecast + AST</text>
+          <text x="976" y="227" font-size="10.5" fill="#132018">&bull; ExactSymbolTape (&#x27E6;lit:&hellip;&#x27E7;)</text>
+
+          <rect x="602" y="280" width="564" height="244" rx="14" fill="#fffefb" stroke="#1e4d6b" stroke-width="2"/>
+          <rect x="602" y="280" width="564" height="34" rx="14" fill="#eaf2f7"/>
+          <text x="884" y="302" text-anchor="middle" font-size="12" font-weight="800" fill="#1e4d6b">OPTIONAL NODE 2 SCALE-OUT &mdash; Sticky 50/50 Multi-Host Federation (8&times;+ GPUs on Demand)</text>
+
+          <rect x="616" y="324" width="262" height="90" rx="10" fill="#e3efe8" stroke="#8bb7a4"/>
+          <text x="628" y="344" font-size="11.5" font-weight="800" fill="#064f47">GPUs 0 &amp; 1 &mdash; 2&times; Qwen3.6-35B-A3B-HG4</text>
+          <text x="628" y="362" font-size="10.5" fill="#132018">&bull; Scales cluster to 4&times; 35B replicas (~600 tok/s)</text>
+          <text x="628" y="379" font-size="10.5" fill="#132018">&bull; Token-aligned prefix reuse across replicas</text>
+          <text x="628" y="396" font-size="10.5" fill="#132018">&bull; Independent multi-agent candidate worktrees</text>
+
+          <rect x="890" y="324" width="262" height="90" rx="10" fill="#eaf2f7" stroke="#b8d4e8"/>
+          <text x="902" y="344" font-size="11.5" font-weight="800" fill="#1e4d6b">GPU 2 &mdash; Pure BF16 Qwen2.5-VL-7B</text>
+          <text x="902" y="362" font-size="10.5" fill="#132018">&bull; Dedicated live webcam &amp; screen seeing</text>
+          <text x="902" y="379" font-size="10.5" fill="#132018">&bull; Parallel vision without slowing text decode</text>
+
+          <rect x="616" y="424" width="536" height="86" rx="10" fill="#fbf3e2" stroke="#dfc48d"/>
+          <text x="628" y="444" font-size="11.5" font-weight="800" fill="#7d5312">GPU 3 &mdash; Full Multimodal Sense &amp; Media Replica + Isolated Tester Workspaces</text>
+          <text x="628" y="462" font-size="10.5" fill="#132018">&bull; SDXL-Turbo + Text-to-Video-1.7B + Parakeet-0.6B + Kokoro-82M + PaddleOCR-VL-1.6</text>
+          <text x="628" y="480" font-size="10.5" fill="#132018">&bull; Every tester gets an isolated Linux UID, workspace, Git repos, MCP hub &amp; Playwright browser</text>
+        </svg>
+      </div>
+
+      <h2 style="margin-top:2.4rem">Models &amp; Libraries Used &mdash; Performance &amp; Selection Rationale</h2>
+      <div class="hw-wrap">
+        <table class="hw-table">
+          <thead>
+            <tr>
+              <th>Model / Engine</th>
+              <th>Role</th>
+              <th>How It Is Used</th>
+              <th>Measured Speed</th>
+              <th>Why We Selected It</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong><code>Qwen3.6-35B-A3B-HG4</code></strong></td>
+              <td>Judge &middot; Brain</td>
+              <td>Owns reasoning, coding, and the fixed 17-tool prefix-cached Core Toolbelt across GPUs 0 &amp; 1 (<code>2&times;</code> replicas per node).</td>
+              <td><strong><code>154.1 tok/s</code></strong> solo (<code>61.7ms</code> TTFT); <code>~308 tok/s</code> per node</td>
+              <td>MoE (<code>3B</code> active / <code>35B</code> total) in <code>HG4</code> (<code>17.2 GiB</code>) fits one <code>24 GB</code> 4090 with <code>128K</code> KV headroom while delivering <code>35B</code> agentic intelligence at <code>3B</code> speed.</td>
+            </tr>
+            <tr>
+              <td><strong><code>Qwen2.5-VL-7B</code> (<code>BF16</code>)</strong></td>
+              <td>See &middot; Live Vision</td>
+              <td>Invoked on-demand via <code>sense_look_camera</code> (<code>/ws</code> frame pull) + <code>JEPA</code> focus crops on GPU 2.</td>
+              <td><strong><code>~1.9 s</code></strong> live scene description</td>
+              <td>Pure <code>BF16</code> (<code>16.4 GiB</code>) eliminates <code>NF4</code> dequantization stalls (<code>4.8&times;</code> faster) and keeps raw pixels out of the <code>35B</code> Brain&rsquo;s context window.</td>
+            </tr>
+            <tr>
+              <td><strong><code>PaddleOCR-VL-1.6</code> (<code>0.9B</code>)</strong></td>
+              <td>See &middot; Scanned OCR</td>
+              <td>Runs only on scanned PDF pages flagged by Clover&rsquo;s <code>0B</code> <code>pypdf</code> mojibake gate on GPU 3.</td>
+              <td><strong><code>&lt; 5 ms</code></strong> (<code>0B</code> digital) &middot; <strong><code>~0.6 s/p</code></strong> (OCR)</td>
+              <td>Outperforms <code>72B&ndash;235B</code> general VLMs on skewed camera scans and dense tables in <code>&lt; 2 GiB</code> VRAM.</td>
+            </tr>
+            <tr>
+              <td><strong><code>Parakeet-TDT-0.6B-v3</code></strong></td>
+              <td>Hear &middot; Ear ASR</td>
+              <td>Transcribes Branch 1 full-band <code>8 kHz</code> audio over <code>/ws</code> Live Voice &amp; <code>650ms</code> streaming mic dictation.</td>
+              <td><strong><code>34&times; RTF</code></strong> (<code>120&ndash;420 ms</code>)</td>
+              <td>Token-and-Duration Transducer skips blank frames natively &mdash; <code>4&ndash;6&times;</code> faster than Whisper-Large-v3 with top English WER.</td>
+            </tr>
+            <tr>
+              <td><strong><code>Kokoro-82M-v1.0</code></strong></td>
+              <td>Speak &middot; Neural TTS</td>
+              <td>Clause-pipelined neural speech (<code>LIVE_TTS_CLAUSE</code>) with instant vocal-formant barge-in.</td>
+              <td><strong><code>&lt; 280 ms</code></strong> TTFA</td>
+              <td><code>82M</code> weights deliver <code>1B+</code>-class natural prosody in <code>320 MB</code> with zero diffusion latency or word hallucinations.</td>
+            </tr>
+            <tr>
+              <td><strong><code>SDXL-Turbo</code> (<code>FP16</code>)</strong></td>
+              <td>Act &middot; Image Gen</td>
+              <td>Called via <code>workspace_generate_image</code>; writes PNG to workspace &amp; renders inline in Chat.</td>
+              <td><strong><code>470.5 ms</code></strong> (<code>768&times;768</code> PNG)</td>
+              <td>4-step Adversarial Diffusion Distillation generates crisp images <code>20&times;</code> faster than 30-step diffusion.</td>
+            </tr>
+            <tr>
+              <td><strong><code>Text-to-Video-1.7B</code></strong></td>
+              <td>Act &middot; Video Gen</td>
+              <td>Called via <code>workspace_generate_video</code>; writes H.264 <code>.mp4</code> to workspace &amp; inline <code>&lt;video&gt;</code> Chat card.</td>
+              <td><strong><code>2.8 s</code></strong> (24-frame MP4)</td>
+              <td>Co-resides in <code>3.6 GiB</code> on GPU 3 alongside ASR/TTS/SDXL and finishes in <code>&lt; 3s</code> vs <code>60&ndash;180s</code> for <code>14B</code> video models.</td>
+            </tr>
+            <tr>
+              <td><strong><code>Qwen2.5-Coder-7B-HG4</code></strong></td>
+              <td>Act &middot; Fast-Apply</td>
+              <td>Merges fuzzy indentation/context edits on <code>workspace_edit_file</code> fallback (<code>:8796</code>).</td>
+              <td><strong><code>~626 ms</code></strong> per merge</td>
+              <td>Dedicated <code>4.1 GiB</code> code-merge specialist saves full <code>35B</code> retry cycles on minor whitespace drift.</td>
+            </tr>
+            <tr>
+              <td><strong><code>0B</code> Deterministic Spine</strong></td>
+              <td>Exact Computation</td>
+              <td>Exact BigInt/Fractions, Conformal Forecast, Python AST, <code>JEPA</code> 85% static-frame skip, <code>0444</code> <code>AGENTS.md</code>.</td>
+              <td><strong><code>&lt; 1 ms</code></strong> (<code>100%</code> exact)</td>
+              <td>Deterministic algorithms never hallucinate arithmetic, safety rules, or static pixels &mdash; saving GPUs for true reasoning.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 style="margin-top:2.4rem">Progress Delivered in Clover Web Studio</h2>
       <div class="studio-grid">
         <div class="studio-card" style="border-left:4px solid var(--accent)">
-          <span class="studio-tag studio-tag--ready">Live Building Blocks Today</span>
-          <h3><code>AGENTS.md</code>, <code>0B</code> Libraries &amp; <code>HG Engine</code></h3>
-          <p>Available today in <a href="https://github.com/santhoshsathish94/clover-framework"><code>clover-framework</code></a>: the <a href="../"><code>AGENTS.md</code></a> operating contract, deterministic <code>0B</code> math/forecasting/rule libraries, early text-only harness prototypes under <a href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system"><code>clover-ai-system/</code></a>, and the <a href="../hg-format/"><code>HG Engine</code></a> running across <code>RTX 3090</code>, <code>RTX 4090</code>, and datacenter GPUs.</p>
+          <span class="studio-tag studio-tag--ready">Live &amp; Verified</span>
+          <h3>VS Code 3-Pane Workbench + Single-Pane Mobile</h3>
+          <p>Full-bleed File Explorer, Editor &amp; Sandboxed Previews, Git Source Control (stage, unstage, diff, commit), Integrated Playwright Browser with Agent Sharing, Sandboxed Terminal, Execution Logs &amp; Tasks, and a clean 1-pane mobile UI with live camera flip &amp; streaming dictation.</p>
         </div>
 
-        <div class="studio-card" style="border-left:4px solid #d4921c;background:#fffdf7">
-          <span class="studio-tag studio-tag--gpu">Yet to Start Implementation</span>
-          <h3>Unified Five-Sense Converters &amp; One Coordinator Brain</h3>
-          <p>Building and integrating the full five-sense pipeline &mdash; co-trained vision, multilingual ear, and voice converters wired into one compact coordinator brain with foveated <code>JEPA</code> attention &mdash; has <strong>not started implementation yet</strong> (<a href="https://github.com/santhoshsathish94/clover-framework/blob/main/docs/runtime-context/one-brain-five-senses-research-context.md">read the pre-implementation research plan &rarr;</a>).</p>
+        <div class="studio-card" style="border-left:4px solid var(--accent)">
+          <span class="studio-tag studio-tag--ready">Live &amp; Hardened</span>
+          <h3>Brain-First Toolbelt &amp; Multi-Tester Isolation</h3>
+          <p>Prefix-cached 17-tool Brain-First Core Toolbelt (<code>&gt;98%</code> KV cache reuse) + <code>config/mcp.json</code> discovery, <code>0444</code> constitutional <code>config/AGENTS.md</code>, per-tester <code>0o1770</code> Linux UID &amp; browser isolation across your <code>4&times; RTX 4090</code> host, and persistent <code>tester_telemetry.jsonl</code> fine-tuning metrics.</p>
         </div>
       </div>
 
       <div class="actions" style="margin-top:1.5rem">
-        <a class="btn btn--primary" href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system">Explore clover-ai-system on GitHub &rarr;</a>
+        <a class="btn btn--primary" href="https://api.cloverframework.com/">Launch Clover Studio &rarr;</a>
         <a class="btn" href="../hg-format/">See HG Engine Benchmarks &rarr;</a>
-        <a class="btn btn--plain" href="https://github.com/santhoshsathish94/clover-framework/tree/main/benchmarks">Raw Benchmark Ledgers &rarr;</a>
+        <a class="btn btn--plain" href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system">Explore clover-ai-system on GitHub &rarr;</a>
       </div>
 
       <svg class="clover clover--close" viewBox="0 0 100 100" role="img" aria-label="The five-leaf Clover mark.">

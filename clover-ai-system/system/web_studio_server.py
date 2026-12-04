@@ -1,0 +1,4888 @@
+"""Clover Studio v2 — Streaming 5-Sense + OpenUI Generative UI Server (`web_studio_server.py`).
+
+Serves the adaptive 5-Modality Clover AI System Studio (`Text + OpenUI`, `Voice`, `Images`,
+`Documents/PDF`, `Camera/Screen`) on `http://127.0.0.1:<port>`, featuring:
+  - Anti-CSRF session token (`X-Clover-Token`), strict non-empty loopback `Host`/`Origin` check,
+    and per-boot nonce `Content-Security-Policy` (`frame-ancestors 'none'`, `X-Frame-Options: DENY`).
+  - `JobRegistry` + ring-buffered `/api/events` NDJSON stream (`after_seq` reconnect, heartbeats,
+    and explicit `/api/jobs/cancel` so browser refreshes never kill long SSH/model operations).
+  - Stateful multi-turn `ConversationThread` memory (`turns` + `media_vault` attachments remembered
+    across follow-up turns without leaving stale attachments stuck in the composer).
+  - `SSHHostManager` dual-tunnel (`HG4` Brain + warm `clover_sense_daemon`) + `CloverCoordinatorBrain`
+    5-Gate loop with `0B` + `OpenUI Lang` Generative UI surfaces and Voice-vs-Visual spoken summaries.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+import contextvars
+from dataclasses import dataclass, field
+import argparse
+import base64
+import hashlib
+import hmac
+import http.client
+import http.cookies
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+import math
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from typing import Any, Callable
+from urllib.parse import parse_qs, urlparse
+import urllib.error
+import urllib.request
+import zlib
+
+import numpy as np
+from PIL import Image, ImageOps
+
+from .agent_workspace import (
+    AgentSandboxRunner,
+    SAFE_GIT_FLAGS,
+    ScopedCustomToolManager,
+    _chown_single_no_symlink,
+    build_workspace_tool_specs,
+)
+from .mcp_hub import validate_mcp_config_safety
+from .canary_ratchet import SystemMetricsLedger
+from .coordinator_brain import (
+    BRAIN_FIRST_CORE_TOOL_NAMES,
+    BrainStepRequest,
+    BrainStepResponse,
+    BrainToolCall,
+    CloverCoordinatorBrain,
+    ToolSpec,
+    classify_turn_intent_0b,
+    derive_feature_slug_0b,
+    make_http_hg_brain_callable,
+)
+from .host_provisioner import (
+    SSHHostManager,
+    get_minimum_and_scaling_requirements_0b,
+    list_local_ssh_keys,
+)
+from .jepa_focus_and_jev import JEPASemanticFocusTracker
+from .multi_agent_constellation import MultiAgentConstellation
+from .openui_engine import auto_emit_openui_surfaces_0b
+from .sense_hear_speak import (
+    extract_neutral_prosody_telemetry_0b,
+    normalize_tts_text_0b,
+    read_wav_pcm_0b,
+)
+from .sense_see import (
+    detect_visual_regions_0b,
+    extract_pdf_with_mojibake_gate_0b,
+    parse_html_interactive_tree_0b,
+)
+from .ws_live_socket import serve_host_websocket_session, splice_websocket_to_upstream
+
+MAX_REQUEST_BYTES = 25 * 1024 * 1024
+MAX_RING_EVENTS = 10000
+MAX_MEDIA_PER_CONV = 24
+MAX_CONVERSATIONS = 256
+_CURRENT_TESTER_CVAR: contextvars.ContextVar[str] = contextvars.ContextVar("_CURRENT_TESTER_CVAR", default="project")
+UI_HTML_PATH = Path(__file__).resolve().parent / "web_studio_ui.html"
+ROBO_CLOVER_LOCAL_PNG = Path(__file__).resolve().parent / "robo_clover.png"
+ROBO_CLOVER_MASTER_PNG = (
+    Path(__file__).resolve().parents[2] / "assets" / "robo-icon" / "robo-clover" / "robo-clover-master.png"
+)
+
+
+_HANDLE_OR_INT_TOKEN = r"(?:⟦lit:[a-z]+:[a-z]+⟧|-?\d+)"
+_DIRECT_BIN_MATH_RE = re.compile(
+    rf"^\s*(?:/math\s+|compute\s+|calculate\s+)?({_HANDLE_OR_INT_TOKEN})\s*(\+|\-|\*|/|×|÷|\^|\*\*|gcd|lcm|mod)\s*({_HANDLE_OR_INT_TOKEN})\s*\??\s*$",
+    re.IGNORECASE,
+)
+_DIRECT_FACT_RE = re.compile(rf"^\s*(?:/math\s+)?fact(?:orial)?\s*\(?\s*({_HANDLE_OR_INT_TOKEN})\s*\)?\s*$", re.IGNORECASE)
+_DIRECT_PI_RE = re.compile(r"^\s*/pi(?:\s+(\d+))?\s*$", re.IGNORECASE)
+_DIRECT_ARRAY_RE = re.compile(r"\[([^\[\]]{3,4000})\]")
+_HORIZON_HINT_RE = re.compile(r"(?:next|horizon\s*=?\s*|forecast\s+)(\d{1,3})", re.IGNORECASE)
+
+
+def _try_parse_0b_tool_call(encoded_goal: str, exposed_names: set[str]) -> BrainToolCall | None:
+    """Detect deterministic `0B` intents (`/math`, `/forecast`, `/pi`, `/ast`, or clean offline arithmetic/series)."""
+    tail = encoded_goal.split("User Request:")[-1].strip() if "User Request:" in encoded_goal else encoded_goal.strip()
+
+    if tail.lower().startswith("/ast "):
+        code_src = tail[5:].strip()
+        if code_src and "inspect_code_ast_0b" in exposed_names:
+            return BrainToolCall("inspect_code_ast_0b", {"source": code_src, "language": "python"})
+
+    m_pi = _DIRECT_PI_RE.match(tail)
+    if m_pi and "exact_bigint_math_0b" in exposed_names:
+        pos = int(m_pi.group(1) or "0")
+        return BrainToolCall("exact_bigint_math_0b", {"op": "bbp_pi_hex", "a": str(pos)})
+
+    m_fact = _DIRECT_FACT_RE.match(tail)
+    if m_fact and "exact_bigint_math_0b" in exposed_names:
+        return BrainToolCall("exact_bigint_math_0b", {"op": "fact", "a": m_fact.group(1)})
+
+    m_bin = _DIRECT_BIN_MATH_RE.match(tail)
+    if m_bin and "exact_bigint_math_0b" in exposed_names:
+        op_raw = m_bin.group(2).lower()
+        op_map = {
+            "+": "add",
+            "-": "sub",
+            "*": "mul",
+            "×": "mul",
+            "/": "div",
+            "÷": "div",
+            "^": "pow",
+            "**": "pow",
+            "mod": "mod",
+            "gcd": "gcd",
+            "lcm": "lcm",
+        }
+        return BrainToolCall(
+            "exact_bigint_math_0b",
+            {"op": op_map[op_raw], "a": m_bin.group(1), "b": m_bin.group(3)},
+        )
+
+    if ("/forecast" in tail.lower() or "forecast" in tail.lower()) and "conformal_forecast_0b" in exposed_names:
+        m_arr = _DIRECT_ARRAY_RE.search(tail)
+        if m_arr:
+            try:
+                nums = [float(x.strip()) for x in m_arr.group(1).split(",") if x.strip()]
+                if len(nums) >= 8:
+                    m_h = _HORIZON_HINT_RE.search(tail)
+                    horizon = max(1, min(64, int(m_h.group(1)))) if m_h else 8
+                    return BrainToolCall("conformal_forecast_0b", {"values": nums, "horizon": horizon})
+            except ValueError:
+                pass
+    return None
+
+
+def _eval_safe_slash_math_0b(expr_str: str, tape_entries: dict[str, str]) -> str | None:
+    """Safe deterministic `0B` AST evaluator for multi-term `/math` expressions (including exact Fractions & big exponents)."""
+    import ast
+    from fractions import Fraction
+
+    expanded = expr_str.strip()
+    for handle, raw_val in tape_entries.items():
+        if handle in expanded:
+            expanded = expanded.replace(handle, raw_val)
+    expanded = expanded.replace("^", "**").replace("×", "*").replace("÷", "/")
+    if len(expanded) > 600:
+        return None
+    try:
+        tree = ast.parse(expanded, mode="eval")
+    except SyntaxError:
+        return None
+
+    def _ev(node: ast.AST) -> int | Fraction:
+        if isinstance(node, ast.Expression):
+            return _ev(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            return node.value if isinstance(node.value, int) else Fraction(str(node.value))
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            v = _ev(node.operand)
+            return +v if isinstance(node.op, ast.UAdd) else -v
+        if isinstance(node, ast.BinOp):
+            l_v = _ev(node.left)
+            r_v = _ev(node.right)
+            if isinstance(node.op, ast.Add):
+                return l_v + r_v
+            if isinstance(node.op, ast.Sub):
+                return l_v - r_v
+            if isinstance(node.op, ast.Mult):
+                return l_v * r_v
+            if isinstance(node.op, ast.Div):
+                if r_v == 0:
+                    raise ZeroDivisionError("division by zero")
+                return Fraction(l_v) / Fraction(r_v)
+            if isinstance(node.op, ast.FloorDiv):
+                if r_v == 0:
+                    raise ZeroDivisionError("division by zero")
+                return int(l_v) // int(r_v)
+            if isinstance(node.op, ast.Mod):
+                if r_v == 0:
+                    raise ZeroDivisionError("modulo by zero")
+                return int(l_v) % int(r_v)
+            if isinstance(node.op, ast.Pow):
+                exp_i = int(r_v)
+                if abs(exp_i) > 20000:
+                    raise ValueError("exponent exceeds 20,000 limit")
+                return l_v ** exp_i
+        raise ValueError("unsupported syntax")
+
+    try:
+        ans = _ev(tree)
+        if isinstance(ans, Fraction):
+            if ans.denominator == 1:
+                return str(ans.numerator)
+            return f"{ans.numerator}/{ans.denominator} (≈ {float(ans):.10g})"
+        return str(ans)
+    except ZeroDivisionError:
+        return "Undefined (division by zero)."
+    except Exception:
+        return None
+
+
+def _local_0b_fallback_brain(req: BrainStepRequest) -> BrainStepResponse:
+    """Deterministic `0B` local dispatcher for Laptop/Phone Minimal Mode and `/` slash commands."""
+    if req.prior_verification_errors:
+        err_joined = "; ".join(req.prior_verification_errors)
+        if "zero" in err_joined.lower():
+            return BrainStepResponse(
+                model_id="local-0b-dispatcher",
+                final_answer="Undefined (division by zero).",
+                decode_tok_s=0.0,
+            )
+    if req.tool_observations:
+        last = req.tool_observations[-1]
+        tname = last["tool"]
+        out = last["output"]
+        if isinstance(out, dict):
+            if tname == "exact_bigint_math_0b":
+                if out.get("error"):
+                    return BrainStepResponse(
+                        model_id="local-0b-dispatcher",
+                        final_answer=f"Exact 0B math error: {out['error']}",
+                        decode_tok_s=0.0,
+                    )
+                val = out.get("result") if out.get("result") is not None else (out.get("hex_digits") or "")
+                return BrainStepResponse(
+                    model_id="local-0b-dispatcher",
+                    final_answer=f"Exact 0B result: {val}",
+                    decode_tok_s=0.0,
+                )
+            if tname == "conformal_forecast_0b" and out.get("p50"):
+                p50 = out["p50"]
+                return BrainStepResponse(
+                    model_id="local-0b-dispatcher",
+                    final_answer=f"Computed {len(p50)}-step conformal forecast; final p50 forecast is {p50[-1]}.",
+                    decode_tok_s=0.0,
+                )
+            if tname == "inspect_code_ast_0b":
+                return BrainStepResponse(
+                    model_id="local-0b-dispatcher",
+                    final_answer=f"AST check complete (valid_syntax={out.get('valid_syntax')}). Symbol map opened in Stage.",
+                    decode_tok_s=0.0,
+                )
+        out_str = json.dumps(out, ensure_ascii=False, default=str)
+        return BrainStepResponse(
+            model_id="local-0b-dispatcher",
+            final_answer=f"Computed deterministically via {tname}: {out_str}",
+            decode_tok_s=0.0,
+        )
+
+    exposed_names = {t["name"] for t in req.exposed_tools}
+    direct_call = _try_parse_0b_tool_call(req.encoded_goal, exposed_names)
+    if direct_call is not None:
+        return BrainStepResponse(
+            model_id="local-0b-dispatcher",
+            tool_calls=(direct_call,),
+            decode_tok_s=0.0,
+        )
+
+    tail_m = req.encoded_goal.split("User Request:")[-1].strip() if "User Request:" in req.encoded_goal else req.encoded_goal.strip()
+    if tail_m.lower().startswith("/math "):
+        tape_map = {h: val for h, _k, val in getattr(req, "tape_legend", ())}
+        eval_res = _eval_safe_slash_math_0b(tail_m[6:].strip(), tape_map)
+        if eval_res is not None:
+            return BrainStepResponse(
+                model_id="local-0b-dispatcher",
+                final_answer=f"Exact 0B result: {eval_res}",
+                decode_tok_s=0.0,
+            )
+
+    return BrainStepResponse(
+        model_id="local-0b-dispatcher",
+        final_answer=(
+            "No remote SSH GPU/CPU Brain connected yet. Running in Minimal Local 0B Mode "
+            "(instant exact /math, /forecast, /pi, /ast, and born-digital PDF/HTML extraction work offline; "
+            "connect a remote SSH host via the top-right Host button for full neural reasoning, OCR, and voice)."
+        ),
+        decode_tok_s=0.0,
+    )
+
+
+def _describe_image_0b(pil_img: Image.Image) -> tuple[str, list[str]]:
+    """Compute deterministic `0B` visual telemetry (resolution, aspect, brightness, dominant colors)."""
+    w, h = pil_img.size
+    arr = np.asarray(pil_img.resize((min(64, max(1, w)), min(64, max(1, h)))), dtype=np.float32)
+    mean_rgb = arr.mean(axis=(0, 1))
+    luma = float(0.299 * mean_rgb[0] + 0.587 * mean_rgb[1] + 0.114 * mean_rgb[2])
+    tone_desc = "bright/document-like" if luma > 185 else ("balanced" if luma > 85 else "dark/low-key")
+
+    q = pil_img.resize((32, 32)).quantize(colors=4)
+    pal = q.getpalette() or []
+    counts = sorted(q.getcolors() or [], reverse=True)
+    hex_colors: list[str] = []
+    for _cnt, idx in counts[:3]:
+        base = int(idx) * 3
+        if base + 2 < len(pal):
+            hex_colors.append(f"#{pal[base]:02x}{pal[base + 1]:02x}{pal[base + 2]:02x}")
+    summary = f"{w}x{h}px ({tone_desc}, luma={luma:.0f})"
+    return summary, hex_colors
+
+
+def _make_jpeg_preview_b64(pil_img: Image.Image, max_side: int = 1024) -> tuple[str, str]:
+    """Create EXIF-stripped JPEG base64 for UI preview & VLM multimodal transport."""
+    copy_img = pil_img.copy()
+    copy_img.thumbnail((max_side, max_side))
+    buf = io.BytesIO()
+    copy_img.save(buf, format="JPEG", quality=84)
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return "image/jpeg", b64
+
+
+@dataclass
+class AttachmentRecord:
+    attachment_id: str
+    filename: str
+    kind: str  # "image" | "pdf" | "html"
+    mime: str
+    engine_summary: str
+    extracted_text: str
+    width: int = 0
+    height: int = 0
+    skipped_patch_ratio: float = 0.0
+    visual_summary_0b: str = ""
+    dominant_colors: list[str] = field(default_factory=list)
+    regions: list[dict[str, Any]] = field(default_factory=list)
+    pages: list[dict[str, Any]] = field(default_factory=list)
+    prosody: dict[str, Any] = field(default_factory=dict)
+    preview_b64: str = ""
+    workspace_path: str = ""
+    created_at: float = field(default_factory=time.time)
+
+    def to_client_dict(self, *, include_preview: bool = True) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "attachment_id": self.attachment_id,
+            "filename": self.filename,
+            "kind": self.kind,
+            "mime": self.mime,
+            "engine_summary": self.engine_summary,
+            "extracted_text": self.extracted_text,
+            "width": self.width,
+            "height": self.height,
+            "skipped_patch_ratio": round(self.skipped_patch_ratio, 4),
+            "visual_summary_0b": self.visual_summary_0b,
+            "dominant_colors": self.dominant_colors,
+            "regions": self.regions,
+            "pages": self.pages,
+            "prosody": self.prosody,
+            "workspace_path": self.workspace_path,
+        }
+        if include_preview and self.preview_b64:
+            out["preview_data_url"] = f"data:{self.mime};base64,{self.preview_b64}"
+        return out
+
+    def build_prompt_context(self) -> str:
+        ws_note = f", workspace_path={self.workspace_path}" if self.workspace_path else ""
+        header = f"[Attachment {self.attachment_id} — {self.filename} ({self.kind}, {self.engine_summary}{ws_note})]"
+        if self.kind == "pdf" and self.pages:
+            page_blocks = []
+            for p in self.pages:
+                pno = int(p["page_index"]) + 1
+                txt = str(p.get("text", "")).strip() or "(no text extracted)"
+                page_blocks.append(f"[p.{pno} via {p.get('engine', '0B')}]:\n{txt}")
+            return header + "\n" + "\n\n".join(page_blocks)
+        if self.kind == "image":
+            parts = [header, f"Visual 0B Telemetry: {self.visual_summary_0b}, {len(self.regions)} salient region(s)"]
+            if self.regions:
+                top_boxes = ", ".join(
+                    f"{r['id']}=({r['x']},{r['y']},{r['w']}x{r['h']})" for r in self.regions[:8]
+                )
+                parts.append(f"Detected Regions: {top_boxes}")
+            if self.extracted_text.strip():
+                parts.append(f"OCR / Scene Text:\n{self.extracted_text.strip()}")
+            return "\n".join(parts)
+        return f"{header}\n{self.extracted_text.strip()}"
+
+
+@dataclass
+class ConversationThread:
+    conversation_id: str
+    title: str = "New Conversation"
+    owner_id: str = field(default_factory=lambda: _CURRENT_TESTER_CVAR.get())
+    created_at: float = field(default_factory=time.time)
+    updated_at: float = field(default_factory=time.time)
+    turns: list[dict[str, Any]] = field(default_factory=list)
+    media_vault: dict[str, AttachmentRecord] = field(default_factory=dict)
+    jepa_tracker: JEPASemanticFocusTracker = field(default_factory=JEPASemanticFocusTracker)
+    live_visual_state: dict[str, Any] = field(default_factory=dict)
+    live_visual_busy: bool = False
+    live_frame_event: threading.Event = field(default_factory=threading.Event)
+    live_audio_pcm16: bytearray = field(default_factory=bytearray)
+    live_audio_sr: int = 16000
+    live_audio_busy: bool = False
+    live_audio_last_asr_bytes: int = 0
+
+    def summary_dict(self) -> dict[str, Any]:
+        return {
+            "conversation_id": self.conversation_id,
+            "title": self.title,
+            "turn_count": len(self.turns),
+            "media_count": len(self.media_vault),
+            "updated_at": self.updated_at,
+        }
+
+    def full_dict(self) -> dict[str, Any]:
+        return {
+            **self.summary_dict(),
+            "turns": self.turns,
+            "media": {
+                aid: rec.to_client_dict(include_preview=True)
+                for aid, rec in self.media_vault.items()
+            },
+        }
+
+
+class JobRegistry:
+    """Ring-buffered background job & NDJSON event bus (`seq`, reconnectable, explicit cancel)."""
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._seq: int = 0
+        self._events: deque[dict[str, Any]] = deque(maxlen=MAX_RING_EVENTS)
+        self._jobs: dict[str, dict[str, Any]] = {}
+
+    @property
+    def current_seq(self) -> int:
+        with self._cond:
+            return self._seq
+
+    @property
+    def oldest_seq(self) -> int:
+        with self._cond:
+            return int(self._events[0]["seq"]) if self._events else 0
+
+    def get_job_status(self, job_id: str, *, owner_id: str = "") -> dict[str, Any] | None:
+        with self._cond:
+            info = self._jobs.get(job_id)
+            if info is None:
+                return None
+            j_owner = str(info.get("owner_id") or "")
+            if owner_id and j_owner and j_owner != owner_id:
+                return None
+            return {
+                "job_id": info["job_id"],
+                "kind": info["kind"],
+                "status": info["status"],
+                "result": info.get("result"),
+                "error": info.get("error"),
+            }
+
+    def has_running_local_connect(self) -> bool:
+        with self._cond:
+            return any(
+                v.get("status") == "running" and v.get("kind") in ("host_connect", "host_connect_secondary")
+                for v in self._jobs.values()
+            )
+
+    def publish(self, event: dict[str, Any]) -> dict[str, Any]:
+        cur_owner = _CURRENT_TESTER_CVAR.get()
+        is_global = event.get("type") in ("HOST_STATUS", "STEP_PROGRESS") or event.get("job_kind") in ("host_connect", "host_connect_secondary")
+        with self._cond:
+            self._seq += 1
+            stamped = {
+                "seq": self._seq,
+                "ts": round(time.time(), 3),
+                "v": 1,
+                **({} if (is_global or "_owner_id" in event) else {"_owner_id": cur_owner}),
+                **event,
+            }
+            self._events.append(stamped)
+            self._cond.notify_all()
+            return stamped
+
+    def wait_for_events(self, after_seq: int, timeout: float = 1.0, *, owner_id: str = "") -> list[dict[str, Any]]:
+        def _match(ev: dict[str, Any]) -> bool:
+            if int(ev["seq"]) <= after_seq:
+                return False
+            ev_owner = str(ev.get("_owner_id") or "")
+            if owner_id and ev_owner and ev_owner != owner_id:
+                return False
+            return True
+
+        with self._cond:
+            ready = [ev for ev in self._events if _match(ev)]
+            if not ready:
+                self._cond.wait(timeout=timeout)
+                ready = [ev for ev in self._events if _match(ev)]
+            return ready
+
+    def start_job(
+        self,
+        kind: str,
+        runner: Callable[[str, threading.Event, Callable[[dict[str, Any]], None]], dict[str, Any]],
+        *,
+        requested_job_id: str = "",
+    ) -> str:
+        caller_owner = _CURRENT_TESTER_CVAR.get()
+        cancel_ev = threading.Event()
+        with self._cond:
+            if (
+                requested_job_id
+                and re.fullmatch(r"job_[A-Za-z0-9_]{6,48}", requested_job_id)
+                and requested_job_id not in self._jobs
+            ):
+                job_id = requested_job_id
+            else:
+                job_id = f"job_{int(time.time() * 1000)}_{secrets.token_hex(4)}"
+            if len(self._jobs) >= 512:
+                done_ids = [k for k, v in self._jobs.items() if v.get("status") in ("done", "error")]
+                for k in done_ids[:128]:
+                    del self._jobs[k]
+            self._jobs[job_id] = {
+                "job_id": job_id,
+                "kind": kind,
+                "owner_id": caller_owner,
+                "status": "running",
+                "cancel_event": cancel_ev,
+                "started_at": time.time(),
+            }
+
+        def _emit(payload: dict[str, Any]) -> None:
+            self.publish({"job_id": job_id, "job_kind": kind, "_owner_id": caller_owner, **payload})
+
+        def _worker() -> None:
+            _CURRENT_TESTER_CVAR.set(caller_owner)
+            self.publish({"type": "JOB_START", "job_id": job_id, "job_kind": kind, "_owner_id": caller_owner})
+            try:
+                res = runner(job_id, cancel_ev, _emit)
+                with self._cond:
+                    if job_id in self._jobs:
+                        self._jobs[job_id]["status"] = "done"
+                        self._jobs[job_id]["result"] = res
+                self.publish({"type": "JOB_DONE", "job_id": job_id, "job_kind": kind, "_owner_id": caller_owner, "result": res})
+            except Exception as exc:
+                err_s = str(exc)
+                with self._cond:
+                    if job_id in self._jobs:
+                        self._jobs[job_id]["status"] = "error"
+                        self._jobs[job_id]["error"] = err_s
+                self.publish({"type": "JOB_ERROR", "job_id": job_id, "job_kind": kind, "_owner_id": caller_owner, "error": err_s})
+
+        threading.Thread(target=_worker, name=f"clover-{job_id}", daemon=True).start()
+        return job_id
+
+    def cancel_job(self, job_id: str) -> bool:
+        caller_owner = _CURRENT_TESTER_CVAR.get()
+        with self._cond:
+            info = self._jobs.get(job_id)
+            if not info:
+                return False
+            j_owner = str(info.get("owner_id") or "")
+            if j_owner and caller_owner and j_owner != caller_owner:
+                return False
+            info["cancel_event"].set()
+            info["status"] = "cancelling"
+        self.publish({"type": "JOB_CANCELLING", "job_id": job_id, "_owner_id": caller_owner})
+        return True
+
+
+def _read_secret_file(env_var: str) -> str:
+    fpath = (os.environ.get(env_var) or "").strip()
+    if fpath and os.path.isfile(fpath):
+        try:
+            return Path(fpath).read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+    return ""
+
+
+RELAY_ALLOWED_GET_PATHS = frozenset(
+    {
+        "/api/health",
+        "/api/conversations",
+        "/api/workspace",
+        "/api/workspace/tree",
+        "/api/workspace/file",
+        "/api/workspace/raw",
+        "/api/workspace/diff",
+        "/api/git/status",
+        "/api/mcp/status",
+        "/api/terminal/state",
+        "/api/browser/state",
+        "/api/jobs/status",
+    }
+)
+RELAY_ALLOWED_POST_PATHS = frozenset(
+    {
+        "/api/events",
+        "/api/jobs/start",
+        "/api/jobs/cancel",
+        "/api/conversations/new",
+        "/api/conversations/select",
+        "/api/conversations/clear",
+        "/api/conversations/delete",
+        "/api/workspace/create",
+        "/api/workspace/save",
+        "/api/workspace/delete",
+        "/api/workspace/delete-feature",
+        "/api/git/action",
+        "/api/mcp/sync",
+        "/api/terminal/exec",
+        "/api/terminal/ensure-runtime",
+        "/api/browser/navigate",
+        "/api/browser/interact",
+        "/api/browser/share",
+        "/api/solve",
+        "/api/solve/resume",
+        "/api/sense/see",
+        "/api/sense/hear",
+        "/api/sense/speak",
+        "/api/telemetry/client-error",
+    }
+)
+
+
+class CloverStudioRuntime:
+    """Thread-safe runtime supporting Host-Native Multi-Agent execution (`--host-native`), Pure SSH Relay, and Local 0B Mode."""
+
+    def __init__(
+        self,
+        *,
+        ssh_dir: Path | None = None,
+        context_dir: Path | None = None,
+        workspace_root: Path | None = None,
+        state_root: Path | None = None,
+        host_native: bool = False,
+        relay_upstream_url: str = "",
+        relay_daemon_token: str = "",
+        relay_human_token: str = "",
+    ) -> None:
+        self.csrf_token: str = secrets.token_hex(16)
+        self.csp_nonce: str = secrets.token_hex(16)
+        self.host_native: bool = bool(host_native or os.environ.get("CLOVER_HOST_NATIVE") == "1")
+        self.daemon_token: str = _read_secret_file("CLOVER_DAEMON_SECRET_FILE") or secrets.token_hex(24)
+        self.human_token: str = _read_secret_file("CLOVER_HUMAN_SECRET_FILE") or secrets.token_hex(24)
+
+        self._relay_lock = threading.Lock()
+        self._relay_upstream_url: str = relay_upstream_url.rstrip("/")
+        self._relay_daemon_token: str = relay_daemon_token
+        self._relay_human_token: str = relay_human_token
+
+        base_tmp = Path(tempfile.gettempdir()) / "clover_studio_default"
+        self.workspace_root: Path = (
+            Path(workspace_root).resolve()
+            if workspace_root is not None
+            else Path(os.environ.get("CLOVER_WORKSPACE_ROOT") or (base_tmp / "workspaces")).resolve()
+        )
+        self.state_root: Path = (
+            Path(state_root).resolve()
+            if state_root is not None
+            else (
+                Path(context_dir).resolve()
+                if context_dir is not None
+                else Path(os.environ.get("CLOVER_STATE_ROOT") or (base_tmp / "state")).resolve()
+            )
+        )
+        self.workspace_root.mkdir(parents=True, exist_ok=True)
+        self.state_root.mkdir(parents=True, exist_ok=True)
+
+        self._brain_fn_lock = threading.Lock()
+        self._active_brain_fn: Callable[[BrainStepRequest], BrainStepResponse] = _local_0b_fallback_brain
+        self._worker_brain_fns: list[Callable[[BrainStepRequest], BrainStepResponse]] = []
+        self._worker_model_ids: list[str] = []
+        self._mounted_procs: list[subprocess.Popen[Any]] = []
+        self._secondary_brain_fn: Callable[[BrainStepRequest], BrainStepResponse] | None = None
+        self._rr_counter: int = 0
+        self._worker_inflight: dict[int, int] = {}
+        self._active_model_supports_vision: bool = False
+        self._local_sense_port: int = int(os.environ.get("CLOVER_LOCAL_SENSE_PORT") or "0")
+        self._local_sense_key: str = _read_secret_file("CLOVER_SENSE_KEY_FILE")
+
+        self.ssh_mgr = SSHHostManager(ssh_dir=ssh_dir)
+        self.secondary_ssh_mgr = SSHHostManager(ssh_dir=ssh_dir)
+        use_disk_metrics = bool(
+            self.host_native or state_root is not None or os.environ.get("CLOVER_STATE_ROOT")
+        )
+        if use_disk_metrics:
+            csrf_file = self.state_root / ".csrf_token"
+            loaded_csrf = ""
+            if csrf_file.is_file():
+                try:
+                    loaded_csrf = csrf_file.read_text(encoding="utf-8").strip()
+                except OSError:
+                    loaded_csrf = ""
+            if len(loaded_csrf) >= 32:
+                self.csrf_token = loaded_csrf
+            else:
+                try:
+                    csrf_file.write_text(self.csrf_token, encoding="utf-8")
+                    os.chmod(csrf_file, 0o600)
+                except OSError:
+                    pass
+        self.metrics = SystemMetricsLedger(
+            db_path=(self.state_root / "metrics_ledger.sqlite3") if use_disk_metrics else ":memory:",
+            registered_components=BRAIN_FIRST_CORE_TOOL_NAMES,
+            registered_models=(
+                "qwen3.6-35b-a3b",
+                "qwen2.5-vl-7b",
+                "sdxl-turbo",
+                "text-to-video-1.7b",
+                "parakeet-0.6b",
+                "kokoro-82m",
+                "paddleocr-vl-1.6",
+                "qwen2.5-coder-7b",
+            ),
+        )
+        self._telemetry_lock = threading.Lock()
+        self._telemetry_log_path: Path = self.state_root / "tester_telemetry.jsonl"
+        self.jobs = JobRegistry()
+        self.brain = CloverCoordinatorBrain(
+            brain_fn=self._dispatch_brain_fn,
+            metrics=self.metrics,
+            max_cycles=6,
+            context_dir=self.state_root,
+        )
+        self.custom_tools = ScopedCustomToolManager(
+            reserved_tool_names=set(self.brain.router.registered_names)
+        )
+        self._sandboxes: dict[str, AgentSandboxRunner] = {}
+
+        self._conv_lock = threading.Lock()
+        default_conv = ConversationThread(conversation_id=f"conv_{secrets.token_hex(6)}", owner_id="project")
+        self._conversations: dict[str, ConversationThread] = {default_conv.conversation_id: default_conv}
+        self._active_conv_id: str = default_conv.conversation_id
+        self._active_conv_by_owner: dict[str, str] = {"project": default_conv.conversation_id}
+        self._staging_media: dict[str, AttachmentRecord] = {}
+        self._pause_to_conv: dict[str, str] = {}
+        self._paused_brains: dict[
+            str, tuple[CloverCoordinatorBrain, Callable[[dict[str, Any]], None] | None]
+        ] = {}
+
+        if self.host_native:
+            self._init_host_native_constellation()
+
+    def _init_host_native_constellation(self) -> None:
+        """Wire local Host `:8790` Gateway + per-GPU workers (`:8791..8793`) + `:8794` Sense Daemon directly!"""
+        gw_port = int(os.environ.get("CLOVER_LOCAL_GATEWAY_PORT") or "8790")
+        wk_raw = (os.environ.get("CLOVER_LOCAL_WORKER_PORTS") or "").strip()
+        wk_ports = [int(x) for x in wk_raw.split(",") if x.strip().isdigit()]
+        model_id = (os.environ.get("CLOVER_SELECTED_MODEL") or "clover-35b-a3b").strip()
+        gw_key = _read_secret_file("CLOVER_GATEWAY_KEY_FILE")
+        m_low = model_id.lower()
+        supports_vis = any(tag in m_low for tag in ("27b", "vl", "omni", "vision"))
+        enable_openui = any(tag in m_low for tag in ("27b", "35b", "32b", "120b"))
+
+        gw_fn = make_http_hg_brain_callable(
+            f"http://127.0.0.1:{gw_port}/v1/chat/completions",
+            model_id=model_id,
+            api_key=gw_key,
+            timeout_sec=300.0,
+            supports_vision=supports_vis,
+            enable_openui_hint=enable_openui,
+        )
+        worker_fns: list[Callable[[BrainStepRequest], BrainStepResponse]] = []
+        worker_mids: list[str] = []
+        hdrs_probe = {"Authorization": f"Bearer {gw_key}"} if gw_key else {}
+        for idx, wp in enumerate(wk_ports):
+            w_model = model_id
+            try:
+                req_m = urllib.request.Request(f"http://127.0.0.1:{wp}/v1/models", headers=hdrs_probe)
+                with urllib.request.urlopen(req_m, timeout=2.0) as rm:
+                    m_data = json.loads(rm.read().decode("utf-8"))
+                    m_list = [str(it.get("id")) for it in (m_data.get("data") or []) if isinstance(it, dict) and it.get("id")]
+                    # Prefer explicit specialist (e.g. Qwen3-Coder / Qwen2.5-Coder) if served on this worker port!
+                    coder_cand = next((m for m in m_list if "coder" in m.lower()), "")
+                    if coder_cand:
+                        w_model = coder_cand
+                    elif m_list and model_id not in m_list:
+                        w_model = m_list[0]
+            except Exception:
+                pass
+            worker_mids.append(w_model)
+            worker_fns.append(
+                make_http_hg_brain_callable(
+                    f"http://127.0.0.1:{wp}/v1/chat/completions",
+                    model_id=w_model,
+                    api_key=gw_key,
+                    timeout_sec=300.0,
+                    supports_vision=supports_vis,
+                    enable_openui_hint=enable_openui,
+                    pinned_gpu_worker=idx,
+                )
+            )
+        # Auto-detect Fast-Apply 7B SLM on `:8796` if warm!
+        fa_port = int(os.environ.get("CLOVER_FAST_APPLY_PORT") or "8796")
+        if not os.environ.get("CLOVER_FAST_APPLY_ENDPOINT"):
+            try:
+                req_fa = urllib.request.Request(f"http://127.0.0.1:{fa_port}/v1/models", headers=hdrs_probe)
+                with urllib.request.urlopen(req_fa, timeout=1.5) as rfa:
+                    fa_d = json.loads(rfa.read().decode("utf-8"))
+                    fa_ids = [str(it.get("id")) for it in (fa_d.get("data") or []) if isinstance(it, dict) and it.get("id")]
+                    if fa_ids:
+                        os.environ["CLOVER_FAST_APPLY_ENDPOINT"] = f"http://127.0.0.1:{fa_port}/v1/chat/completions"
+                        os.environ["CLOVER_FAST_APPLY_MODEL"] = fa_ids[0]
+            except Exception:
+                pass
+        with self._brain_fn_lock:
+            self._active_brain_fn = gw_fn
+            self._worker_brain_fns = worker_fns
+            self._worker_model_ids = worker_mids
+            self._active_model_supports_vision = supports_vis
+
+    @property
+    def active_relay_config(self) -> tuple[str, str, str] | None:
+        """Return `(upstream_url, daemon_token, human_token)` sticky-sharded across all healthy GPU Host nodes!"""
+        return self.active_relay_for_tester(_CURRENT_TESTER_CVAR.get())
+
+    def active_relay_for_tester(self, tester_id: str = "project") -> tuple[str, str, str] | None:
+        """Sticky-shard testers 50/50 across Primary & Secondary `4× RTX 4090` SSH Hosts with instant health failover!"""
+        with self._relay_lock:
+            if self._relay_upstream_url:
+                return (self._relay_upstream_url, self._relay_daemon_token, self._relay_human_token)
+        healthy_nodes: list[tuple[str, str, str]] = []
+        if self.ssh_mgr.check_tunnel_health() and self.ssh_mgr.local_studio_port > 0:
+            healthy_nodes.append(
+                (
+                    f"http://127.0.0.1:{self.ssh_mgr.local_studio_port}",
+                    self.ssh_mgr.remote_daemon_token,
+                    self.ssh_mgr.remote_human_token,
+                )
+            )
+        if self.secondary_ssh_mgr.check_tunnel_health() and self.secondary_ssh_mgr.local_studio_port > 0:
+            healthy_nodes.append(
+                (
+                    f"http://127.0.0.1:{self.secondary_ssh_mgr.local_studio_port}",
+                    self.secondary_ssh_mgr.remote_daemon_token,
+                    self.secondary_ssh_mgr.remote_human_token,
+                )
+            )
+        if not healthy_nodes:
+            return None
+        if len(healthy_nodes) == 1 or not tester_id or tester_id == "project":
+            return healthy_nodes[0]
+        shard_idx = zlib.crc32(tester_id.encode("utf-8")) % len(healthy_nodes)
+        return healthy_nodes[shard_idx]
+
+    def get_project_sandbox(self, project_id: str = "project") -> AgentSandboxRunner:
+        """Per-tester isolated sandbox (`workspaces/<tester_id>/` + `state/<tester_id>/`) so testers never collide!"""
+        effective_pid = _CURRENT_TESTER_CVAR.get() if project_id == "project" else project_id
+        safe_pid = re.sub(r"[^A-Za-z0-9_.-]+", "_", effective_pid).strip("._") or "project"
+        with self._conv_lock:
+            sb = self._sandboxes.get(safe_pid)
+            if sb is None:
+                sb = AgentSandboxRunner(
+                    self.workspace_root / safe_pid,
+                    state_root=self.state_root / safe_pid,
+                    secret_values_to_redact=(self.daemon_token, self.human_token, self._local_sense_key),
+                )
+                self._sandboxes[safe_pid] = sb
+            return sb
+
+    def get_conversation_sandbox(self, conv_id: str = "") -> AgentSandboxRunner:
+        return self.get_project_sandbox("project")
+
+    def list_feature_slugs(self) -> list[str]:
+        sb = self.get_project_sandbox("project")
+        feat_root = sb.state_root / "features"
+        if not feat_root.is_dir():
+            return []
+        return sorted(p.name for p in feat_root.iterdir() if p.is_dir())
+
+    @staticmethod
+    def _discover_git_repos(ws_root: Path) -> list[tuple[str, Path]]:
+        """Discover workspace root and up to 24 nested git repositories (1 or 2 levels deep, e.g. `nauro/`, `oss/repo/`)."""
+        repos: list[tuple[str, Path]] = []
+        if not ws_root.is_dir():
+            return repos
+        if (ws_root / ".git").exists():
+            repos.append(("", ws_root))
+        skip_top = {".venv", ".home", ".tmp", ".clover", "__pycache__", "node_modules", ".git"}
+        for child in sorted(ws_root.iterdir(), key=lambda p: p.name.lower()):
+            if not child.is_dir() or child.is_symlink() or child.name in skip_top or child.name.startswith("."):
+                continue
+            if (child / ".git").exists():
+                repos.append((child.name + "/", child))
+            else:
+                for sub in sorted(child.iterdir(), key=lambda p: p.name.lower())[:32]:
+                    if sub.is_dir() and not sub.is_symlink() and not sub.name.startswith(".") and (sub / ".git").exists():
+                        repos.append((f"{child.name}/{sub.name}/", sub))
+            if len(repos) >= 24:
+                break
+        return repos[:24]
+
+    @staticmethod
+    def _safe_git_argv(git_bin: str, rpath: Path, *git_args: str) -> list[str]:
+        return [
+            git_bin,
+            *SAFE_GIT_FLAGS,
+            "-c",
+            f"safe.directory={rpath}",
+            "-c",
+            f"safe.directory={rpath.as_posix()}",
+            *git_args,
+        ]
+
+    def _collect_git_decorations(
+        self, sb: AgentSandboxRunner
+    ) -> tuple[dict[str, str], dict[str, int], dict[str, str]]:
+        """Collect `({rel_path: 'M'|'U'|'A'|'D'}, {files_changed, insertions, deletions}, {repo_rel: branch})` safely (`Opus F1`)."""
+        git_bin = shutil.which("git")
+        if not git_bin or not sb.workspace_root.is_dir():
+            return {}, {"files_changed": 0, "insertions": 0, "deletions": 0}, {}
+        repos = self._discover_git_repos(sb.workspace_root)
+
+        badges: dict[str, str] = {}
+        repo_branches: dict[str, str] = {}
+        ins_tot = 0
+        del_tot = 0
+        changed_files: set[str] = set()
+        for prefix, rpath in repos:
+            repo_key = prefix.rstrip("/")
+            br_res = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "rev-parse", "--abbrev-ref", "HEAD"),
+                cwd=rpath,
+                timeout_sec=2.5,
+            )
+            if br_res.ok and br_res.stdout.strip():
+                repo_branches[repo_key] = br_res.stdout.strip()[:64]
+            st = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "--no-optional-locks", "status", "--porcelain"),
+                cwd=rpath,
+                timeout_sec=3.0,
+            )
+            if st.ok:
+                for ln in st.stdout.splitlines()[:400]:
+                    if len(ln) < 4:
+                        continue
+                    xy = ln[:2]
+                    rel_f = ln[3:].strip().strip('"').split(" -> ")[-1]
+                    if any(seg in rel_f.split("/") for seg in (".clover", ".venv", ".home", ".tmp", "__pycache__")):
+                        continue
+                    badge = "U" if "?" in xy else ("A" if "A" in xy else ("D" if "D" in xy else "M"))
+                    full_rel = f"{prefix}{rel_f}"
+                    badges[full_rel] = badge
+                    changed_files.add(full_rel)
+            ns = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "diff", "--no-ext-diff", "--no-textconv", "--numstat"),
+                cwd=rpath,
+                timeout_sec=3.0,
+            )
+            if ns.ok:
+                for ln in ns.stdout.splitlines():
+                    ps = ln.split("\t")
+                    if len(ps) >= 3 and ps[0].isdigit() and ps[1].isdigit():
+                        ins_tot += int(ps[0])
+                        del_tot += int(ps[1])
+        return badges, {"files_changed": len(changed_files), "insertions": ins_tot, "deletions": del_tot}, repo_branches
+
+    def get_workspace_tree(self, rel_dir: str = "") -> dict[str, Any]:
+        """Multi-repo Explorer listing: pins `config/` (`AGENTS.md` + `mcp.json`) at top and lists repos & folders cleanly."""
+        sb = self.get_project_sandbox("project")
+        clean_rel = rel_dir.strip().strip("/")
+        base = sb.guard.resolve_inside_workspace(clean_rel or ".")
+        if not base.is_dir():
+            return {"ok": False, "error": f"Directory not found: {rel_dir}"}
+        badges, diff_sum, repo_branches = self._collect_git_decorations(sb)
+        skip_names = {".venv", ".home", ".tmp", "__pycache__", ".pytest_cache", ".git", "node_modules", ".ruff_cache", ".mypy_cache"}
+        if not clean_rel:
+            # Keep workspace root clean: hide legacy `.vscode` & root `.clover` cache (per-repo `.clover/features/` stays visible inside repos!)
+            skip_names = {*skip_names, ".vscode", ".clover"}
+        in_clover_dir = clean_rel == ".clover" or clean_rel.endswith("/.clover")
+
+        def _sort_key(p: Path) -> tuple[int, int, str]:
+            if not clean_rel and p.name == "config" and p.is_dir():
+                return (0, 0, "")
+            if clean_rel == "config":
+                return (0, 0 if p.name.upper() == "AGENTS.MD" else 1, p.name.lower())
+            return (1, 0 if p.is_dir() else 1, p.name.lower())
+
+        items: list[dict[str, Any]] = []
+        for entry in sorted(base.iterdir(), key=_sort_key)[:300]:
+            if entry.name in skip_names or entry.is_symlink():
+                continue
+            if in_clover_dir and entry.name in ("obs", "pr_bundles"):
+                continue
+            rp = entry.relative_to(sb.workspace_root).as_posix()
+            rp_low = rp.lower()
+            is_d = entry.is_dir()
+            is_pinned_cfg = rp_low == "config"
+            is_ro = rp_low in ("config/agents.md", "agents.md")
+            in_cfg = rp_low == "config" or rp_low.startswith("config/")
+            badge = "" if in_cfg else badges.get(rp, "")
+            if is_d and not in_cfg and not badge:
+                dir_pref = rp + "/"
+                if any(k.startswith(dir_pref) for k in badges):
+                    badge = "•"
+            is_repo = is_d and not in_cfg and (entry / ".git").exists()
+            items.append(
+                {
+                    "name": entry.name,
+                    "path": rp,
+                    "type": "dir" if is_d else "file",
+                    "size_bytes": 0 if is_d else entry.lstat().st_size,
+                    "git_badge": badge,
+                    "git_status": badge,
+                    "is_git_repo": is_repo,
+                    "git_branch": repo_branches.get(rp, "") if is_repo else "",
+                    "is_pinned_config": is_pinned_cfg,
+                    "read_only": is_ro,
+                    "removable": not in_cfg and not rp_low.startswith(".clover"),
+                }
+            )
+        return {
+            "ok": True,
+            "dir": clean_rel,
+            "items": items,
+            "repos": [{"path": k or ".", "branch": v} for k, v in sorted(repo_branches.items())],
+            "diff_summary": diff_sum,
+            "summary": diff_sum,
+        }
+
+    def human_workspace_create(self, kind: str, path_or_url: str, content: str = "") -> dict[str, Any]:
+        """Human-authorized multi-repo & file creation (`+File`, `+Folder`, `+Clone Repo`, `+Init Repo`, `config/mcp.json`)."""
+        sb = self.get_project_sandbox("project")
+        git_bin = shutil.which("git") or "git"
+        k = kind.strip().lower()
+        target_s = path_or_url.strip()
+        if not target_s and k != "mcp_template":
+            return {"ok": False, "error": "Target path or repository URL is required."}
+
+        if k == "mcp_template":
+            sb._seed_pinned_config_dir()
+            rel_mcp = "config/mcp.json"
+            mcp_st = sb.mcp_hub.approve_current_config()
+            return {"ok": True, "path": rel_mcp, "created": True, "mcp_status": mcp_st}
+
+        if target_s.strip("/").lower().split("/", 1)[0] == "config":
+            return {"ok": False, "error": "The pinned `config/` directory only holds `AGENTS.md` and `mcp.json`."}
+
+        if k == "folder":
+            d_p = sb.guard.resolve_inside_workspace(target_s.strip("/"))
+            d_p.mkdir(parents=True, exist_ok=True)
+            _chown_single_no_symlink(d_p, sb._agent_uid_gid)
+            return {"ok": True, "path": d_p.relative_to(sb.workspace_root).as_posix()}
+
+        if k == "file":
+            f_p = sb.guard.resolve_inside_workspace(target_s.lstrip("/"))
+            if f_p.exists() or f_p.is_symlink():
+                return {"ok": False, "error": f"File already exists: {target_s}"}
+            data = content.encode("utf-8")
+            sb.check_quota_available(len(data))
+            written_f = sb.guard.safe_write_bytes(target_s.lstrip("/"), data, owner_uid_gid=sb._agent_uid_gid)
+            return {"ok": True, "path": written_f.relative_to(sb.workspace_root).as_posix()}
+
+        if k == "init_repo":
+            r_p = sb.guard.resolve_inside_workspace(target_s.strip("/"))
+            r_p.mkdir(parents=True, exist_ok=True)
+            _chown_single_no_symlink(r_p, sb._agent_uid_gid)
+            res = sb.run_command(self._safe_git_argv(git_bin, r_p, "init", "-b", "main"), cwd=r_p, timeout_sec=10.0)
+            if not res.ok:
+                return {"ok": False, "error": res.stderr or res.stdout}
+            return {"ok": True, "path": r_p.relative_to(sb.workspace_root).as_posix(), "branch": "main"}
+
+        if k == "clone_repo":
+            m_gh = re.match(
+                r"^https://([A-Za-z0-9.-]+)/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$",
+                target_s,
+            )
+            if not m_gh:
+                return {"ok": False, "error": "Expected an HTTPS git URL such as https://github.com/owner/repo"}
+            repo_name = m_gh.group(3)
+            dest = sb.guard.resolve_inside_workspace(repo_name)
+            if (dest / ".git").exists():
+                return {"ok": True, "path": repo_name, "already_cloned": True}
+            cl = sb.run_command(
+                [*SAFE_GIT_FLAGS, git_bin] if False else [git_bin, *SAFE_GIT_FLAGS, "clone", "--filter=blob:none", target_s, str(dest)],
+                timeout_sec=120.0,
+            )
+            if not cl.ok:
+                return {"ok": False, "error": f"git clone failed: {cl.stderr or cl.stdout}"}
+            return {"ok": True, "path": repo_name}
+
+        return {"ok": False, "error": f"Unknown create kind: {kind!r}"}
+
+    def human_workspace_save(self, rel_path: str, content: str) -> dict[str, Any]:
+        """Human-initiated file save in Center Editor (allows `config/mcp.json` & code, while keeping `AGENTS.md` immutable)."""
+        sb = self.get_project_sandbox("project")
+        target = sb.guard.resolve_inside_workspace(rel_path.lstrip("/"))
+        rel_saved = target.relative_to(sb.workspace_root).as_posix()
+        rel_low = rel_saved.lower()
+        if rel_low in ("config/agents.md", "agents.md") or (
+            rel_low.startswith("config/") and rel_low != "config/mcp.json"
+        ):
+            return {"ok": False, "error": "config/AGENTS.md is Clover's read-only constitutional file and cannot be modified."}
+        if target.is_dir():
+            return {"ok": False, "error": f"Cannot overwrite directory: {rel_path}"}
+        is_mcp_file = rel_low in ("config/mcp.json", "mcp.json", ".vscode/mcp.json")
+        if is_mcp_file:
+            try:
+                validate_mcp_config_safety(content)
+            except Exception as exc:
+                return {"ok": False, "error": f"Unsafe mcp.json rejected: {exc}"}
+        data = content.encode("utf-8")
+        sb.check_quota_available(len(data))
+        sb.guard.safe_write_bytes(rel_saved, data, owner_uid_gid=sb._agent_uid_gid)
+        mcp_st = sb.mcp_hub.approve_current_config() if is_mcp_file else None
+        return {
+            "ok": True,
+            "path": rel_saved,
+            "bytes_written": len(data),
+            "total_lines": len(content.splitlines()),
+            **({"mcp_status": mcp_st} if mcp_st is not None else {}),
+        }
+
+    def human_workspace_delete(self, rel_path: str) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        try:
+            return sb.remove_workspace_entry(rel_path)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def get_mcp_status(self) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.mcp_hub.sync_tools(force=False)
+
+    def human_mcp_sync(self) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.mcp_hub.approve_current_config()
+
+    def get_terminal_state(self) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        repos = [pref.rstrip("/") for pref, _p in self._discover_git_repos(sb.workspace_root) if pref]
+        return {**sb.terminal_mgr.get_state(sb.venv_python()), "repos": repos}
+
+    def human_terminal_exec(self, command: str, cwd_rel: str = "") -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        cmd_s = command.strip()
+        if not cmd_s:
+            return {"ok": False, "error": "Command must be non-empty."}
+        clean_cwd = cwd_rel.strip().strip("/")
+        cwd_dir = sb.guard.resolve_inside_workspace(clean_cwd or ".")
+        if not cwd_dir.is_dir():
+            return {"ok": False, "error": f"Directory not found: {clean_cwd}"}
+        res = sb.run_command(cmd_s, cwd=cwd_dir, timeout_sec=90.0)
+        entry = sb.terminal_mgr.record_entry(
+            source="human",
+            command=cmd_s,
+            cwd=clean_cwd or ".",
+            exit_code=res.exit_code,
+            stdout=res.stdout,
+            stderr=res.stderr,
+            duration_ms=res.duration_ms,
+        )
+        return {"ok": res.ok, "entry": entry, **self.get_terminal_state()}
+
+    def human_ensure_runtime(self, runtime_name: str) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        out = sb.terminal_mgr.ensure_runtime(runtime_name, sandbox=sb, event_cb=self.jobs.publish)
+        return {**out, "terminal": self.get_terminal_state()}
+
+    def get_browser_state(self) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.browser_mgr.get_status_meta()
+
+    def human_browser_navigate(self, url: str, approve_local_port: int = 0) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.browser_mgr.human_navigate(sb, url, approve_local_port=approve_local_port)
+
+    def human_browser_interact(self, payload: dict[str, Any]) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.browser_mgr.human_interact(sb, payload)
+
+    def human_browser_share(self, enabled: bool, all_domains: bool = False) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.browser_mgr.set_sharing(enabled, all_domains=all_domains)
+
+    def get_workspace_file(self, rel_path: str) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        target = sb.guard.resolve_inside_workspace(rel_path)
+        if not target.is_file():
+            return {"ok": False, "error": f"File not found: {rel_path}"}
+        size_b = target.lstat().st_size
+        raw = target.read_bytes()[: 512 * 1024]
+        text = raw.decode("utf-8", errors="replace")
+        rel_f = target.relative_to(sb.workspace_root).as_posix()
+        return {
+            "ok": True,
+            "path": rel_f,
+            "read_only": rel_f.lower() in ("config/agents.md", "agents.md"),
+            "size_bytes": size_b,
+            "truncated": size_b > 512 * 1024,
+            "total_lines": len(text.splitlines()),
+            "content": text,
+        }
+
+    def get_workspace_raw_b64(self, rel_path: str) -> dict[str, Any]:
+        """Return JSON-wrapped base64 bytes for binary previews (`Opus F11`: never served as same-origin HTML/SVG!)."""
+        sb = self.get_project_sandbox("project")
+        target = sb.guard.resolve_inside_workspace(rel_path)
+        if not target.is_file():
+            return {"ok": False, "error": f"File not found: {rel_path}"}
+        size_b = target.lstat().st_size
+        cap = 4 * 1024 * 1024
+        raw = target.read_bytes()[:cap]
+        ext = target.suffix.lower()
+        mime_map = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+            ".gif": "image/gif",
+            ".svg": "image/svg+xml",
+            ".pdf": "application/pdf",
+            ".css": "text/css",
+            ".js": "text/javascript",
+            ".mp4": "video/mp4",
+            ".webm": "video/webm",
+        }
+        return {
+            "ok": True,
+            "path": target.relative_to(sb.workspace_root).as_posix(),
+            "mime": mime_map.get(ext, "application/octet-stream"),
+            "size_bytes": size_b,
+            "truncated": size_b > cap,
+            "data_base64": base64.b64encode(raw).decode("ascii"),
+        }
+
+    def get_workspace_diff(self, rel_path: str = "", *, staged: bool = False) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        git_bin = shutil.which("git")
+        if not git_bin:
+            return {"ok": True, "diff": "", "staged": staged, "diff_summary": {"files_changed": 0, "insertions": 0, "deletions": 0}}
+        badges, diff_sum, _repo_br = self._collect_git_decorations(sb)
+        chunks: list[str] = []
+        repos = self._discover_git_repos(sb.workspace_root)
+
+        clean_filter = rel_path.strip().strip("/")
+        for prefix, rpath in repos:
+            prefix_dir = prefix.rstrip("/")
+            if clean_filter and prefix_dir and clean_filter != prefix_dir and not clean_filter.startswith(prefix):
+                continue
+            if clean_filter == prefix_dir:
+                sub_filter = ""
+            else:
+                sub_filter = clean_filter[len(prefix) :] if (clean_filter and prefix) else clean_filter
+            diff_flags = ["--no-pager", "diff", "--no-ext-diff", "--no-textconv"]
+            if staged:
+                diff_flags.append("--cached")
+            cmd = self._safe_git_argv(git_bin, rpath, *diff_flags)
+            if sub_filter:
+                cmd.extend(["--", sub_filter])
+            res = sb.run_command(cmd, cwd=rpath, timeout_sec=10.0)
+            if res.stdout.strip():
+                chunks.append(res.stdout)
+            elif not staged and not badges:
+                # If changes were already committed onto a feature branch, show branch diff against upstream/parent!
+                br = sb.run_command(self._safe_git_argv(git_bin, rpath, "rev-parse", "--abbrev-ref", "HEAD"), cwd=rpath, timeout_sec=5.0).stdout.strip()
+                if br and br not in ("main", "master", "HEAD"):
+                    b_cmd = self._safe_git_argv(git_bin, rpath, "--no-pager", "diff", "--no-ext-diff", "--no-textconv", "origin/HEAD...HEAD")
+                    if sub_filter:
+                        b_cmd.extend(["--", sub_filter])
+                    b_res = sb.run_command(b_cmd, cwd=rpath, timeout_sec=10.0)
+                    if not b_res.stdout.strip():
+                        b_cmd2 = self._safe_git_argv(git_bin, rpath, "--no-pager", "diff", "--no-ext-diff", "--no-textconv", "HEAD~1..HEAD")
+                        if sub_filter:
+                            b_cmd2.extend(["--", sub_filter])
+                        b_res = sb.run_command(b_cmd2, cwd=rpath, timeout_sec=10.0)
+                    if b_res.stdout.strip():
+                        chunks.append(b_res.stdout)
+            if not staged:
+                for b_path, b_kind in sorted(badges.items()):
+                    if b_kind != "U":
+                        continue
+                    if clean_filter and b_path != clean_filter:
+                        continue
+                    if prefix and not b_path.startswith(prefix):
+                        continue
+                    f_abs = sb.workspace_root / b_path
+                    if f_abs.is_file() and f_abs.lstat().st_size <= 128 * 1024:
+                        u_lines = f_abs.read_text(encoding="utf-8", errors="replace").splitlines()[:250]
+                        plus_body = "\n".join(f"+{ln}" for ln in u_lines)
+                        chunks.append(f"diff --git a/{b_path} b/{b_path}\nnew file\n--- /dev/null\n+++ b/{b_path}\n@@ -0,0 +1,{len(u_lines)} @@\n{plus_body}")
+        full_diff = "\n".join(chunks)[: 384 * 1024]
+        rich_sum = {
+            **diff_sum,
+            "files": [{"path": bp, "status": bk} for bp, bk in sorted(badges.items())],
+        }
+        return {"ok": True, "path": clean_filter, "staged": staged, "diff": full_diff, "diff_summary": rich_sum, "summary": rich_sum}
+
+    def get_git_source_control(self) -> dict[str, Any]:
+        """VS Code Source Control snapshot across all workspace git repositories (`staged`, `unstaged`, `branch`, `ahead`/`behind`)."""
+        sb = self.get_project_sandbox("project")
+        git_bin = shutil.which("git")
+        if not git_bin or not sb.workspace_root.is_dir():
+            return {"ok": True, "repos": [], "total_changed": 0}
+        repos_out: list[dict[str, Any]] = []
+        total_changed = 0
+        skip_segs = {".clover", ".venv", ".home", ".tmp", "__pycache__", "node_modules"}
+
+        for prefix, rpath in self._discover_git_repos(sb.workspace_root):
+            repo_id = prefix.rstrip("/") or "."
+            repo_label = rpath.name if prefix else "(workspace root)"
+            br_res = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "rev-parse", "--abbrev-ref", "HEAD"),
+                cwd=rpath,
+                timeout_sec=3.0,
+            )
+            branch = br_res.stdout.strip() if (br_res.ok and br_res.stdout.strip()) else "main"
+
+            ahead = 0
+            behind = 0
+            ab_res = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "rev-list", "--left-right", "--count", "@{upstream}...HEAD"),
+                cwd=rpath,
+                timeout_sec=2.5,
+            )
+            if ab_res.ok and ab_res.stdout.strip():
+                ab_parts = ab_res.stdout.strip().split()
+                if len(ab_parts) == 2 and ab_parts[0].isdigit() and ab_parts[1].isdigit():
+                    behind, ahead = int(ab_parts[0]), int(ab_parts[1])
+
+            st = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "--no-optional-locks", "status", "--porcelain=v1", "-uall"),
+                cwd=rpath,
+                timeout_sec=4.0,
+            )
+            staged_files: list[dict[str, str]] = []
+            unstaged_files: list[dict[str, str]] = []
+            seen_paths: set[str] = set()
+            if st.ok:
+                for ln in st.stdout.splitlines()[:400]:
+                    if len(ln) < 4:
+                        continue
+                    x_st, y_st = ln[0], ln[1]
+                    rel_f = ln[3:].strip().strip('"').split(" -> ")[-1]
+                    if any(seg in rel_f.split("/") for seg in skip_segs):
+                        continue
+                    full_p = f"{prefix}{rel_f}"
+                    seen_paths.add(full_p)
+                    if x_st not in (" ", "?"):
+                        staged_files.append({"path": full_p, "repo_rel": rel_f, "status": x_st})
+                    if y_st != " " or (x_st == "?" and y_st == "?"):
+                        u_code = "U" if (x_st == "?" and y_st == "?") else y_st
+                        unstaged_files.append({"path": full_p, "repo_rel": rel_f, "status": u_code})
+            total_changed += len(seen_paths)
+            repos_out.append(
+                {
+                    "repo": repo_id,
+                    "label": repo_label,
+                    "branch": branch,
+                    "ahead": ahead,
+                    "behind": behind,
+                    "staged": staged_files,
+                    "changes": unstaged_files,
+                }
+            )
+        return {"ok": True, "repos": repos_out, "total_changed": total_changed}
+
+    def human_git_action(
+        self,
+        action: str,
+        *,
+        repo: str = "",
+        path: str = "",
+        message: str = "",
+    ) -> dict[str, Any]:
+        """Execute VS Code Source Control operations (`stage`, `stage_all`, `unstage`, `unstage_all`, `discard`, `commit`)."""
+        sb = self.get_project_sandbox("project")
+        git_bin = shutil.which("git")
+        if not git_bin:
+            return {"ok": False, "error": "git binary not found"}
+        act = action.strip().lower()
+        repos_map = {(pref.rstrip("/") or "."): (pref, rp) for pref, rp in self._discover_git_repos(sb.workspace_root)}
+        clean_path = path.strip().strip("/")
+
+        # Resolve target repo from explicit `repo` or longest matching `prefix` of `path`
+        target_entry: tuple[str, Path] | None = None
+        if repo and repo.strip().strip("/") in repos_map:
+            target_entry = repos_map[repo.strip().strip("/")]
+        elif repo == "." and "." in repos_map:
+            target_entry = repos_map["."]
+        elif clean_path:
+            for rk, (pref, rp) in sorted(repos_map.items(), key=lambda kv: -len(kv[1][0])):
+                if pref and (clean_path == rk or clean_path.startswith(pref)):
+                    target_entry = (pref, rp)
+                    break
+            if target_entry is None and "." in repos_map:
+                target_entry = repos_map["."]
+        elif len(repos_map) == 1:
+            target_entry = next(iter(repos_map.values()))
+
+        if target_entry is None:
+            return {"ok": False, "error": f"Could not resolve git repository for repo={repo!r} path={path!r}"}
+
+        prefix, rpath = target_entry
+        sub_rel = clean_path[len(prefix) :] if (prefix and clean_path.startswith(prefix)) else clean_path
+        if sub_rel and (".." in sub_rel.split("/") or sub_rel.startswith("-")):
+            return {"ok": False, "error": f"Invalid file path: {sub_rel!r}"}
+
+        if act == "stage":
+            if not sub_rel:
+                return {"ok": False, "error": "Missing file path to stage"}
+            res = sb.run_command(self._safe_git_argv(git_bin, rpath, "add", "--", sub_rel), cwd=rpath, timeout_sec=10.0)
+            if not res.ok:
+                return {"ok": False, "error": res.stderr or res.stdout}
+        elif act == "stage_all":
+            res = sb.run_command(self._safe_git_argv(git_bin, rpath, "add", "-A"), cwd=rpath, timeout_sec=10.0)
+            if not res.ok:
+                return {"ok": False, "error": res.stderr or res.stdout}
+        elif act == "unstage":
+            if not sub_rel:
+                return {"ok": False, "error": "Missing file path to unstage"}
+            res = sb.run_command(self._safe_git_argv(git_bin, rpath, "reset", "HEAD", "--", sub_rel), cwd=rpath, timeout_sec=10.0)
+            if not res.ok:
+                # Unborn HEAD (first commit not yet created) -> `git rm --cached -- <file>`
+                res2 = sb.run_command(self._safe_git_argv(git_bin, rpath, "rm", "--cached", "-f", "--", sub_rel), cwd=rpath, timeout_sec=10.0)
+                if not res2.ok:
+                    return {"ok": False, "error": res2.stderr or res.stderr}
+        elif act == "unstage_all":
+            res = sb.run_command(self._safe_git_argv(git_bin, rpath, "reset", "HEAD"), cwd=rpath, timeout_sec=10.0)
+            if not res.ok:
+                sb.run_command(self._safe_git_argv(git_bin, rpath, "rm", "--cached", "-r", "-f", "."), cwd=rpath, timeout_sec=10.0)
+        elif act == "discard":
+            if not sub_rel:
+                return {"ok": False, "error": "Missing file path to discard"}
+            ls_tracked = sb.run_command(self._safe_git_argv(git_bin, rpath, "ls-files", "--error-unmatch", "--", sub_rel), cwd=rpath, timeout_sec=5.0)
+            if ls_tracked.ok:
+                res = sb.run_command(self._safe_git_argv(git_bin, rpath, "checkout", "--", sub_rel), cwd=rpath, timeout_sec=10.0)
+                if not res.ok:
+                    return {"ok": False, "error": res.stderr or res.stdout}
+            else:
+                rel_u = f"{prefix}{sub_rel}".lstrip("/")
+                abs_u = sb.guard.resolve_inside_workspace(rel_u)
+                is_prot, _cat = sb.guard.classify_protection(abs_u)
+                if is_prot:
+                    return {"ok": False, "error": f"Protected workspace file cannot be discarded: {rel_u}"}
+                if abs_u.is_file() and not abs_u.is_symlink():
+                    abs_u.unlink(missing_ok=True)
+        elif act == "commit":
+            msg = message.strip()
+            if not msg:
+                return {"ok": False, "error": "Enter a commit message before committing."}
+            # If nothing is staged yet, smart-stage all modified/untracked files in this repo (like VS Code!)
+            cached_chk = sb.run_command(self._safe_git_argv(git_bin, rpath, "diff", "--cached", "--name-only"), cwd=rpath, timeout_sec=5.0)
+            if not cached_chk.stdout.strip():
+                sb.run_command(self._safe_git_argv(git_bin, rpath, "add", "-A"), cwd=rpath, timeout_sec=10.0)
+            # Ensure author identity exists in this repo
+            u_name = sb.run_command(self._safe_git_argv(git_bin, rpath, "config", "user.name"), cwd=rpath, timeout_sec=3.0).stdout.strip()
+            if not u_name:
+                sb.run_command(self._safe_git_argv(git_bin, rpath, "config", "user.name", os.environ.get("CLOVER_GIT_AUTHOR_NAME", "Clover Studio User")), cwd=rpath, timeout_sec=3.0)
+                sb.run_command(self._safe_git_argv(git_bin, rpath, "config", "user.email", os.environ.get("CLOVER_GIT_AUTHOR_EMAIL", "user@clover.local")), cwd=rpath, timeout_sec=3.0)
+            c_res = sb.run_command(self._safe_git_argv(git_bin, rpath, "commit", "-m", msg), cwd=rpath, timeout_sec=15.0)
+            if not c_res.ok:
+                return {"ok": False, "error": (c_res.stderr or c_res.stdout).strip()[:300]}
+        else:
+            return {"ok": False, "error": f"Unsupported git action: {action!r}"}
+
+        return {"ok": True, **self.get_git_source_control()}
+
+    def human_workspace_delete_feature(self, slug: str) -> dict[str, Any]:
+        clean = re.sub(r"[^a-zA-Z0-9._-]+", "", slug.strip())
+        if not clean or clean in (".", ".."):
+            return {"ok": False, "error": "Invalid feature name"}
+        sb = self.get_project_sandbox("project")
+        raw_state_f = sb.state_root / "features" / clean
+        if not sb.state_root.is_symlink() and not (sb.state_root / "features").is_symlink() and raw_state_f.exists() and not raw_state_f.is_symlink():
+            shutil.rmtree(raw_state_f, ignore_errors=True)
+        cl_dir = sb.workspace_root / ".clover"
+        cl_feat = cl_dir / "features"
+        raw_ws_f = cl_feat / clean
+        if not cl_dir.is_symlink() and not cl_feat.is_symlink() and raw_ws_f.exists() and not raw_ws_f.is_symlink():
+            shutil.rmtree(raw_ws_f, ignore_errors=True)
+        return {"ok": True, **self.get_workspace_snapshot()}
+
+    def record_tester_telemetry(self, event_kind: str, **fields: Any) -> None:
+        """Append structured JSONL telemetry (`tester_id`, used vs unused tools/models, tok/s, cycles, errors) for beta triage & fine-tuning."""
+        rec = {
+            "ts": round(time.time(), 3),
+            "iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "kind": event_kind,
+            "tester_id": _CURRENT_TESTER_CVAR.get(),
+            **fields,
+        }
+        line = _json_safe_dumps(rec) + "\n"
+        with self._telemetry_lock:
+            try:
+                self.state_root.mkdir(parents=True, exist_ok=True)
+                if self._telemetry_log_path.is_file() and self._telemetry_log_path.stat().st_size > 50 * 1024 * 1024:
+                    bak = self._telemetry_log_path.with_suffix(".jsonl.1")
+                    os.replace(self._telemetry_log_path, bak)
+                fd = os.open(str(self._telemetry_log_path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                try:
+                    os.write(fd, line.encode("utf-8", errors="replace"))
+                finally:
+                    os.close(fd)
+            except OSError:
+                pass
+
+    def get_admin_telemetry_report(self, limit: int = 100) -> dict[str, Any]:
+        """Return aggregated metrics ledger (used vs unused tools/models, tok/s, cycles) + recent JSONL tester events/errors."""
+        cap = max(1, min(500, int(limit)))
+        recent_events: list[dict[str, Any]] = []
+        recent_errors: list[dict[str, Any]] = []
+        tester_counts: dict[str, int] = {}
+        with self._telemetry_lock:
+            if self._telemetry_log_path.is_file():
+                try:
+                    tail_lines = deque(
+                        self._telemetry_log_path.read_text(encoding="utf-8", errors="replace").splitlines(),
+                        maxlen=1000,
+                    )
+                    for raw_ln in reversed(tail_lines):
+                        if not raw_ln.strip():
+                            continue
+                        try:
+                            ev = json.loads(raw_ln)
+                        except Exception:
+                            continue
+                        tid = str(ev.get("tester_id") or "project")
+                        tester_counts[tid] = tester_counts.get(tid, 0) + 1
+                        if len(recent_events) < cap:
+                            recent_events.append(ev)
+                        if (
+                            ev.get("kind") in ("client_error", "api_error", "sense_error")
+                            or ev.get("status") not in (None, "VERIFIED", "STOP_AND_ASK")
+                            or ev.get("errors")
+                        ) and len(recent_errors) < cap:
+                            recent_errors.append(ev)
+                except OSError:
+                    pass
+        return {
+            "ok": True,
+            "summary": self.metrics.summary(),
+            "active_testers_seen": len(tester_counts),
+            "events_by_tester": tester_counts,
+            "recent_errors": recent_errors,
+            "recent_events": recent_events,
+        }
+
+    def get_workspace_snapshot(self, conversation_id: str = "", *, feature: str = "") -> dict[str, Any]:
+        conv = self.get_or_create_conversation(conversation_id)
+        sb = self.get_project_sandbox("project")
+        features = self.list_feature_slugs()
+        active_feat = feature if (feature and feature in features) else (features[-1] if features else "")
+
+        ctx_md = ""
+        todo_md = ""
+        if active_feat:
+            f_dir = sb.state_root / "features" / active_feat
+            if (f_dir / "context.md").is_file():
+                ctx_md = (f_dir / "context.md").read_text(encoding="utf-8", errors="replace")
+            if (f_dir / "todo.md").is_file():
+                todo_md = (f_dir / "todo.md").read_text(encoding="utf-8", errors="replace")
+
+        badges, diff_sum, _repo_br2 = self._collect_git_decorations(sb)
+        files: list[dict[str, Any]] = []
+        skip_dirs = {".venv", ".home", ".tmp", ".clover", "__pycache__", ".pytest_cache", ".git", "node_modules"}
+        for dirpath, dirnames, filenames in os.walk(sb.workspace_root, followlinks=False):
+            dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs)
+            for fn in sorted(filenames):
+                fp = Path(dirpath) / fn
+                if fp.is_symlink():
+                    continue
+                rel = fp.relative_to(sb.workspace_root).as_posix()
+                try:
+                    files.append({"path": rel, "size_bytes": fp.lstat().st_size, "git_badge": badges.get(rel, "")})
+                except OSError:
+                    continue
+                if len(files) >= 250:
+                    break
+            if len(files) >= 250:
+                break
+
+        with self._brain_fn_lock:
+            n_workers = len(self._worker_brain_fns) or (1 if self._active_brain_fn is not _local_0b_fallback_brain else 0)
+            w_models = list(self._worker_model_ids)
+        custom_specs = [
+            {"name": s.name, "description": s.description}
+            for s in self.custom_tools.get_scoped_specs(conv.conversation_id)
+        ]
+
+        # Build structured Execution Logs across THIS tester's recent conversation turns + terminal commands!
+        cur_owner = _CURRENT_TESTER_CVAR.get()
+        execution_logs: list[dict[str, Any]] = []
+        with self._conv_lock:
+            all_convs = sorted(
+                (c for c in self._conversations.values() if c.owner_id == cur_owner),
+                key=lambda c: -c.updated_at,
+            )[:12]
+            for c_item in all_convs:
+                pending_user_text = ""
+                for t in c_item.turns:
+                    if t.get("role") == "user":
+                        pending_user_text = str(t.get("text") or "")[:180]
+                    elif t.get("role") == "assistant":
+                        execution_logs.append(
+                            {
+                                "conversation_id": c_item.conversation_id,
+                                "conversation_title": c_item.title,
+                                "goal": pending_user_text,
+                                "status": t.get("status", "VERIFIED"),
+                                "decode_tok_s": float(t.get("decode_tok_s") or 0.0),
+                                "model_ms": float(t.get("model_ms") or 0.0),
+                                "tool_ms": float(t.get("tool_ms") or 0.0),
+                                "cycles": int(t.get("cycles") or 1),
+                                "tools_invoked": list(t.get("tools_invoked") or []),
+                                "timeline_events": list(t.get("timeline_events") or []),
+                                "feature_slug": str(t.get("feature_slug") or ""),
+                                "ts": float(t.get("ts") or c_item.updated_at),
+                            }
+                        )
+                        pending_user_text = ""
+        execution_logs.sort(key=lambda e: -float(e.get("ts") or 0.0))
+
+        # Parse structured Tasks / Todo items across all features so Logs & Tasks shows a real checklist!
+        parsed_tasks: list[dict[str, Any]] = []
+        todo_line_re = re.compile(r"^\s*-\s*\[([ xX~!])\]\s*(?:\*\*([^*]+)\*\*[:\s—-]*)?(.*)$")
+        for f_slug in features:
+            td_p = sb.state_root / "features" / f_slug / "todo.md"
+            if not td_p.is_file():
+                continue
+            for raw_ln in td_p.read_text(encoding="utf-8", errors="replace").splitlines():
+                m_td = todo_line_re.match(raw_ln)
+                if not m_td:
+                    continue
+                mark = m_td.group(1).lower()
+                st_lbl = "done" if mark == "x" else ("in_progress" if mark == "~" else ("blocked" if mark == "!" else "pending"))
+                tid_lbl = (m_td.group(2) or "").strip()
+                title_lbl = (m_td.group(3) or "").strip()
+                parsed_tasks.append(
+                    {
+                        "feature": f_slug,
+                        "todo_id": tid_lbl,
+                        "title": title_lbl or tid_lbl,
+                        "status": st_lbl,
+                    }
+                )
+
+        terminal_history: list[dict[str, Any]] = []
+        with sb.terminal_mgr._lock:
+            for h_ent in list(sb.terminal_mgr._entries)[-20:]:
+                terminal_history.append(
+                    {
+                        "command": str(h_ent.get("command") or ""),
+                        "returncode": int(h_ent.get("exit_code", 0)),
+                        "duration_ms": float(h_ent.get("duration_ms", 0.0)),
+                        "cwd": str(h_ent.get("cwd") or "."),
+                    }
+                )
+
+        return {
+            "ok": True,
+            "conversation_id": conv.conversation_id,
+            "workspace_root": str(sb.workspace_root),
+            "host_native": self.host_native,
+            "gpu_constellation_workers": n_workers,
+            "worker_models": w_models,
+            "fast_apply_active": bool(os.environ.get("CLOVER_FAST_APPLY_ENDPOINT")),
+            "features": features,
+            "active_feature": active_feat,
+            "context_md": ctx_md,
+            "todo_md": todo_md,
+            "execution_logs": execution_logs[:40],
+            "tasks": parsed_tasks[:100],
+            "terminal_history": terminal_history[-20:],
+            "telemetry": self.metrics.summary(),
+            "files": files,
+            "git_badges": badges,
+            "diff_summary": diff_sum,
+            "custom_tools": custom_specs,
+        }
+
+    def _dispatch_brain_fn(self, req: BrainStepRequest) -> BrainStepResponse:
+        tail = req.encoded_goal.split("User Request:")[-1].strip().lower()
+        if any(tail.startswith(p) for p in ("/math ", "/forecast ", "/pi", "/ast ")):
+            return _local_0b_fallback_brain(req)
+        with self._brain_fn_lock:
+            primary_fn = self._active_brain_fn
+            local_workers = list(self._worker_brain_fns)
+            sec_fn = self._secondary_brain_fn
+            self._rr_counter += 1
+            idx = self._rr_counter
+        if not self.host_native and bool(self.ssh_mgr._tunnel_argv):
+            if not self.ssh_mgr.check_tunnel_health():
+                raise RuntimeError(
+                    "SSH tunnel to remote GPU host is reconnecting — check network or click Host Status to reconnect."
+                )
+        # Sticky + Least-Busy Multi-GPU Load Balancer across all warm Brain replicas (`GPU 0 :8791` + `GPU 1 :8792` + optional 2nd Host)!
+        pool: list[Callable[[BrainStepRequest], BrainStepResponse]] = (
+            list(local_workers) if (len(local_workers) >= 2 and primary_fn is not _local_0b_fallback_brain) else [primary_fn]
+        )
+        if sec_fn is not None and primary_fn is not _local_0b_fallback_brain and self.secondary_ssh_mgr.check_tunnel_health():
+            pool.append(sec_fn)
+        if len(pool) >= 2:
+            affinity = sum(ord(ch) for ch in (req.task_id or "")) % len(pool)
+            with self._brain_fn_lock:
+                min_inf = min(self._worker_inflight.get(s, 0) for s in range(len(pool)))
+                # Opus 5.5 Prefix-Cache Affinity: keep task sticky to its warm GPU unless that GPU is >1 request behind!
+                if self._worker_inflight.get(affinity, 0) <= min_inf + 1:
+                    chosen_slot = affinity
+                else:
+                    chosen_slot = min(
+                        range(len(pool)),
+                        key=lambda s: (self._worker_inflight.get(s, 0), (s - idx) % len(pool)),
+                    )
+                self._worker_inflight[chosen_slot] = self._worker_inflight.get(chosen_slot, 0) + 1
+            try:
+                resp = pool[chosen_slot](req)
+            finally:
+                with self._brain_fn_lock:
+                    self._worker_inflight[chosen_slot] = max(0, self._worker_inflight.get(chosen_slot, 1) - 1)
+            return BrainStepResponse(
+                model_id=resp.model_id,
+                tool_calls=resp.tool_calls,
+                final_answer=resp.final_answer,
+                thought_text=resp.thought_text,
+                decode_tok_s=resp.decode_tok_s,
+                model_ms=resp.model_ms,
+                gpu_worker=chosen_slot if resp.gpu_worker < 0 else resp.gpu_worker,
+                parallel_instances=len(pool),
+                parse_errors=resp.parse_errors,
+            )
+        return primary_fn(req)
+
+    def _preferred_sense_mgr(self) -> SSHHostManager | None:
+        """Route See/Hear/Speak senses to Secondary GPU Host first for zero stream contention on Primary Brain!"""
+        if self.secondary_ssh_mgr.check_tunnel_health():
+            return self.secondary_ssh_mgr
+        if self.ssh_mgr.check_tunnel_health():
+            return self.ssh_mgr
+        return None
+
+    def _invoke_sense(self, sense_op: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        """Invoke warm local Host Sense Daemon (`:8794`) when Host-Native, else SSH sense tunnel."""
+        if self._local_sense_port > 0:
+            hdrs = {"Content-Type": "application/json"}
+            if self._local_sense_key:
+                hdrs["X-Clover-Sense-Key"] = self._local_sense_key
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{self._local_sense_port}/sense",
+                data=json.dumps({"op": sense_op, "payload": payload}).encode("utf-8"),
+                headers=hdrs,
+                method="POST",
+            )
+            t_out = 180 if sense_op in ("generate_image", "generate_video") else 90
+            with urllib.request.urlopen(req, timeout=t_out) as resp:
+                out = json.loads(resp.read().decode("utf-8"))
+                if out.get("ok"):
+                    return out
+        mgr = self._preferred_sense_mgr()
+        if mgr is not None:
+            return mgr.invoke_remote_sense(sense_op, payload)
+        return None
+
+    @staticmethod
+    def _pcm16_bytes_to_wav_b64(pcm16_raw: bytes, sample_rate: int = 16000) -> str:
+        import wave
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(max(8000, min(48000, int(sample_rate))))
+            wf.writeframes(pcm16_raw)
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+
+    def ingest_live_visual_frame_async(self, conversation_id: str, source: str, jpeg_b64: str) -> None:
+        """Continuous `/ws` live camera/screen ingestion gated by `JEPASemanticFocusTracker` (`0` chat `.jpg` spam!)."""
+        conv = self.get_or_create_conversation(conversation_id)
+        with self._conv_lock:
+            conv.live_visual_state["latest_jpeg_b64"] = jpeg_b64
+            conv.live_visual_state["source"] = source or "webcam"
+            conv.live_visual_state["frame_ts"] = time.time()
+            conv.live_frame_event.set()
+            if conv.live_visual_busy:
+                return
+            conv.live_visual_busy = True
+
+        owner_snap = conv.owner_id
+
+        def _worker() -> None:
+            _CURRENT_TESTER_CVAR.set(owner_snap)
+            try:
+                raw_jpg = base64.b64decode(jpeg_b64)
+                jepa = conv.jepa_tracker.evaluate_frame(raw_jpg)
+                prev_desc = str(conv.live_visual_state.get("description") or "")
+                desc_age = time.time() - float(conv.live_visual_state.get("desc_ts") or 0.0)
+                if not jepa["should_attend"] and prev_desc and desc_age < 25.0:
+                    return
+                if not (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
+                    return
+                vlm_out = self._invoke_sense("see_describe", {"image_base64": jpeg_b64}) or {}
+                desc = str(vlm_out.get("description") or "").strip()
+                if jepa.get("focus_crop_b64"):
+                    roi_out = self._invoke_sense(
+                        "see_describe",
+                        {
+                            "image_base64": jepa["focus_crop_b64"],
+                            "prompt": "Describe the active changed detail or held item in this focused region in 1 sentence.",
+                            "max_tokens": 60,
+                        },
+                    ) or {}
+                    roi_txt = str(roi_out.get("description") or "").strip()
+                    if roi_txt and roi_txt not in desc:
+                        desc = f"{desc} [JEPA Focus ROI: {roi_txt}]".strip()
+                if desc:
+                    with self._conv_lock:
+                        conv.live_visual_state["description"] = desc
+                        conv.live_visual_state["desc_ts"] = time.time()
+                        conv.live_visual_state["jepa"] = {
+                            "mean_surprise": jepa["mean_surprise"],
+                            "skip_ratio_total": jepa["skip_ratio_total"],
+                        }
+                    self.jobs.publish(
+                        {
+                            "type": "LIVE_VISION_READY",
+                            "conversation_id": conv.conversation_id,
+                            "source": source,
+                            "summary": desc[:140],
+                            "jepa_skip_ratio": jepa["skip_ratio_total"],
+                        }
+                    )
+            except Exception:
+                pass
+            finally:
+                with self._conv_lock:
+                    conv.live_visual_busy = False
+
+        threading.Thread(target=_worker, name="clover-live-vlm", daemon=True).start()
+
+    def reset_live_audio_buffer(self, conversation_id: str) -> None:
+        conv = self.get_or_create_conversation(conversation_id)
+        with self._conv_lock:
+            conv.live_audio_pcm16.clear()
+            conv.live_audio_last_asr_bytes = 0
+
+    def append_live_audio_chunk_async(self, conversation_id: str, pcm16_b64: str, sample_rate: int = 16000) -> None:
+        """Continuous `/ws` audio chunk buffer + incremental `Parakeet` partial live captions."""
+        raw_pcm = base64.b64decode(pcm16_b64)
+        conv = self.get_or_create_conversation(conversation_id)
+        snap_pcm = b""
+        with self._conv_lock:
+            conv.live_audio_sr = sample_rate
+            conv.live_audio_pcm16.extend(raw_pcm)
+            max_b = sample_rate * 2 * 45
+            if len(conv.live_audio_pcm16) > max_b:
+                del conv.live_audio_pcm16[:-max_b]
+            cur_len = len(conv.live_audio_pcm16)
+            if (not conv.live_audio_busy) and (cur_len - conv.live_audio_last_asr_bytes >= sample_rate * 2):
+                conv.live_audio_busy = True
+                conv.live_audio_last_asr_bytes = cur_len
+                snap_pcm = bytes(conv.live_audio_pcm16)
+
+        if not snap_pcm or not (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
+            return
+
+        owner_asr = conv.owner_id
+
+        def _partial_asr() -> None:
+            _CURRENT_TESTER_CVAR.set(owner_asr)
+            try:
+                wav_b64 = self._pcm16_bytes_to_wav_b64(snap_pcm, sample_rate)
+                rem = self._invoke_sense("hear", {"wav_base64": wav_b64})
+                if rem and rem.get("transcript"):
+                    self.jobs.publish(
+                        {
+                            "type": "LIVE_PARTIAL_ASR",
+                            "conversation_id": conv.conversation_id,
+                            "text": str(rem["transcript"]).strip(),
+                        }
+                    )
+            except Exception:
+                pass
+            finally:
+                with self._conv_lock:
+                    conv.live_audio_busy = False
+
+        threading.Thread(target=_partial_asr, name="clover-live-asr", daemon=True).start()
+
+    def commit_live_audio_job(
+        self,
+        conversation_id: str,
+        *,
+        fallback_transcript: str = "",
+        execution_mode: str = "auto",
+        requested_job_id: str = "",
+        live_frame_b64: str = "",
+        live_frame_source: str = "webcam",
+    ) -> str:
+        """Finalize streamed PCM16 via `Parakeet` and immediately run `solve` with streamed `Kokoro` clauses over `/ws`."""
+        conv = self.get_or_create_conversation(conversation_id)
+        with self._conv_lock:
+            pcm_bytes = bytes(conv.live_audio_pcm16)
+            sr = conv.live_audio_sr
+            conv.live_audio_pcm16.clear()
+            conv.live_audio_last_asr_bytes = 0
+            if live_frame_b64:
+                conv.live_visual_state["latest_jpeg_b64"] = live_frame_b64
+                conv.live_visual_state["source"] = live_frame_source or "webcam"
+                conv.live_visual_state["frame_ts"] = time.time()
+
+        def _runner(jid: str, cancel_ev: threading.Event, emit: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+            # Refresh live vision description immediately if `live_frame_b64` was attached and description is missing/stale (>3.5s)!
+            if live_frame_b64 and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
+                with self._conv_lock:
+                    desc_age = time.time() - float(conv.live_visual_state.get("desc_ts") or 0.0)
+                if desc_age > 3.5 or not conv.live_visual_state.get("description"):
+                    try:
+                        v_now = self._invoke_sense("see_describe", {"image_base64": live_frame_b64}) or {}
+                        d_now = str(v_now.get("description") or "").strip()
+                        if d_now:
+                            with self._conv_lock:
+                                conv.live_visual_state["description"] = d_now
+                                conv.live_visual_state["desc_ts"] = time.time()
+                    except Exception:
+                        pass
+
+            transcript = ""
+            if len(pcm_bytes) >= 3200 and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
+                wav_b64 = self._pcm16_bytes_to_wav_b64(pcm_bytes, sr)
+                rem = self._invoke_sense("hear", {"wav_base64": wav_b64}) or {}
+                transcript = str(rem.get("transcript") or "").strip()
+            if not transcript:
+                transcript = fallback_transcript.strip()
+            # Filter out single-syllable room-noise hallucinations (e.g. 'Hmm.', 'Uh.', '.')
+            stripped_alpha = re.sub(r"[^A-Za-z0-9]+", "", transcript).lower()
+            if not stripped_alpha or stripped_alpha in ("hmm", "hm", "uh", "um", "ah", "eh"):
+                return {"ok": True, "empty_utterance": True, "result": {"status": "VERIFIED", "final_answer": ""}}
+            emit({"type": "LIVE_USER_TURN", "conversation_id": conv.conversation_id, "text": transcript})
+            return self.solve(
+                transcript,
+                conversation_id=conv.conversation_id,
+                origin="live_voice",
+                execution_mode=execution_mode,
+                stream_live_tts=True,
+                cancel_event=cancel_ev,
+                event_cb=emit,
+            )
+
+        return self.jobs.start_job("solve", _runner, requested_job_id=requested_job_id)
+
+    def get_combined_host_status(self) -> dict[str, Any]:
+        if self.host_native:
+            with self._brain_fn_lock:
+                n_w = len(self._worker_brain_fns) or 1
+            return {
+                "phase": "ready",
+                "step_index": 4,
+                "steps_total": 4,
+                "progress_pct": 100,
+                "connected": True,
+                "host_native": True,
+                "selected_brain_model": os.environ.get("CLOVER_SELECTED_MODEL", "clover-35b-a3b"),
+                "constellation_workers": n_w,
+                "message": f"Host-Native Clover Engine Active ({n_w} GPU Brain Worker(s))",
+                "hardware": {
+                    "hostname": os.uname().nodename if hasattr(os, "uname") else "clover-host",
+                    "cpu_cores": os.cpu_count() or 1,
+                },
+            }
+        prim = self.ssh_mgr.get_status_snapshot()
+        sec = self.secondary_ssh_mgr.get_status_snapshot()
+        prim["secondary_host"] = sec if sec.get("connected") or sec.get("phase") == "provisioning" else None
+        prim["federated_gpu_hosts"] = int(bool(prim.get("connected"))) + int(bool(sec.get("connected")))
+        prim["relay_mode_active"] = bool(self.active_relay_config is not None)
+        return prim
+
+    def close(self) -> None:
+        with self._conv_lock:
+            pending_paused = list(self._paused_brains.values())
+            self._paused_brains.clear()
+        for p_brain, p_cleanup in pending_paused:
+            if p_cleanup is not None:
+                try:
+                    p_cleanup({"status": "CLOSED"})
+                except Exception:
+                    pass
+            try:
+                p_brain.close()
+            except Exception:
+                pass
+        for mp in self._mounted_procs:
+            try:
+                mp.terminate()
+            except Exception:
+                pass
+        with self._conv_lock:
+            sbs = list(self._sandboxes.values())
+        for sb_i in sbs:
+            try:
+                sb_i.browser_mgr.close()
+            except Exception:
+                pass
+        self._mounted_procs.clear()
+        self.ssh_mgr.close()
+        self.secondary_ssh_mgr.close()
+        self.brain.close()
+        self.metrics.close()
+
+    # --- Conversation management (Per-Tester Isolated!) ---
+    def _ensure_owner_active_conv_locked(self, owner: str) -> ConversationThread:
+        act_id = self._active_conv_by_owner.get(owner, "")
+        if act_id and act_id in self._conversations and self._conversations[act_id].owner_id == owner:
+            return self._conversations[act_id]
+        owned = [c for c in self._conversations.values() if c.owner_id == owner]
+        if owned:
+            newest = max(owned, key=lambda c: c.updated_at)
+            self._active_conv_by_owner[owner] = newest.conversation_id
+            if owner == "project":
+                self._active_conv_id = newest.conversation_id
+            return newest
+        cid = f"conv_{secrets.token_hex(6)}"
+        if len(self._conversations) >= MAX_CONVERSATIONS:
+            oldest = min(self._conversations.values(), key=lambda c: c.updated_at)
+            del self._conversations[oldest.conversation_id]
+        fresh = ConversationThread(conversation_id=cid, owner_id=owner)
+        self._conversations[cid] = fresh
+        self._active_conv_by_owner[owner] = cid
+        if owner == "project":
+            self._active_conv_id = cid
+        return fresh
+
+    def get_or_create_conversation(self, conversation_id: str = "") -> ConversationThread:
+        owner = _CURRENT_TESTER_CVAR.get()
+        with self._conv_lock:
+            if conversation_id and conversation_id in self._conversations:
+                existing = self._conversations[conversation_id]
+                if existing.owner_id != owner:
+                    raise PermissionError("Conversation belongs to a different session.")
+                self._active_conv_by_owner[owner] = conversation_id
+                if owner == "project":
+                    self._active_conv_id = conversation_id
+                return existing
+            if not conversation_id:
+                return self._ensure_owner_active_conv_locked(owner)
+            cid = conversation_id if re.fullmatch(r"conv_[A-Za-z0-9_]{4,36}", conversation_id) else f"conv_{secrets.token_hex(6)}"
+            owned_convs = [c for c in self._conversations.values() if c.owner_id == owner]
+            if len(owned_convs) >= 32:
+                oldest_o = min(owned_convs, key=lambda c: c.updated_at)
+                self._conversations.pop(oldest_o.conversation_id, None)
+            elif len(self._conversations) >= MAX_CONVERSATIONS:
+                oldest = min(self._conversations.values(), key=lambda c: c.updated_at)
+                del self._conversations[oldest.conversation_id]
+            conv = ConversationThread(conversation_id=cid, owner_id=owner)
+            self._conversations[cid] = conv
+            self._active_conv_by_owner[owner] = cid
+            if owner == "project":
+                self._active_conv_id = cid
+            return conv
+
+    def create_new_conversation(self, title: str = "New Conversation") -> dict[str, Any]:
+        owner = _CURRENT_TESTER_CVAR.get()
+        with self._conv_lock:
+            cid = f"conv_{secrets.token_hex(6)}"
+            if len(self._conversations) >= MAX_CONVERSATIONS:
+                oldest = min(self._conversations.values(), key=lambda c: c.updated_at)
+                del self._conversations[oldest.conversation_id]
+            conv = ConversationThread(conversation_id=cid, title=title[:80] or "New Conversation", owner_id=owner)
+            self._conversations[cid] = conv
+            self._active_conv_by_owner[owner] = cid
+            if owner == "project":
+                self._active_conv_id = cid
+            return conv.full_dict()
+
+    def list_conversations(self) -> dict[str, Any]:
+        owner = _CURRENT_TESTER_CVAR.get()
+        with self._conv_lock:
+            active = self._ensure_owner_active_conv_locked(owner)
+            items = sorted(
+                (c for c in self._conversations.values() if c.owner_id == owner),
+                key=lambda c: -c.updated_at,
+            )
+            return {
+                "active_conversation_id": active.conversation_id,
+                "conversations": [c.summary_dict() for c in items],
+                "active_conversation": active.full_dict(),
+            }
+
+    def clear_conversation(self, conversation_id: str = "") -> dict[str, Any]:
+        owner = _CURRENT_TESTER_CVAR.get()
+        with self._conv_lock:
+            cur_act = self._ensure_owner_active_conv_locked(owner)
+            cid = conversation_id or cur_act.conversation_id
+            if cid in self._conversations and self._conversations[cid].owner_id != owner:
+                raise PermissionError("Cannot clear another tester's conversation.")
+            conv = ConversationThread(conversation_id=cid, owner_id=owner)
+            self._conversations[cid] = conv
+            self._active_conv_by_owner[owner] = cid
+            if owner == "project":
+                self._active_conv_id = cid
+            return conv.full_dict()
+
+    def delete_conversation(self, conversation_id: str = "", *, delete_all: bool = False) -> dict[str, Any]:
+        owner = _CURRENT_TESTER_CVAR.get()
+        with self._conv_lock:
+            if delete_all:
+                for k in [cid for cid, c in self._conversations.items() if c.owner_id == owner]:
+                    del self._conversations[k]
+            else:
+                cur_act = self._ensure_owner_active_conv_locked(owner)
+                cid = conversation_id or cur_act.conversation_id
+                if cid in self._conversations and self._conversations[cid].owner_id == owner:
+                    del self._conversations[cid]
+            active = self._ensure_owner_active_conv_locked(owner)
+            return active.full_dict()
+
+    # --- SSH Host Connection ---
+    def connect_ssh_host(
+        self,
+        raw_ssh: str,
+        *,
+        key_name: str = "",
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        with self._brain_fn_lock:
+            self._active_brain_fn = _local_0b_fallback_brain
+            self._active_model_supports_vision = False
+
+        def _forward_ev(ev: dict[str, Any]) -> None:
+            if event_cb is not None:
+                event_cb(ev)
+            else:
+                self.jobs.publish(ev)
+
+        res = self.ssh_mgr.provision_and_connect_sync(
+            raw_ssh, key_name=key_name, event_cb=_forward_ev, cancel_event=cancel_event
+        )
+        snap = res["status"]
+        endpoint = str(snap["local_tunnel_endpoint"])
+        model_id = str(snap.get("selected_brain_model") or "clover-35b-a3b")
+        api_key = self.ssh_mgr.remote_api_key
+        m_low = model_id.lower()
+        supports_vis = any(tag in m_low for tag in ("27b", "vl", "omni", "vision"))
+        enable_openui = any(tag in m_low for tag in ("27b", "35b", "32b", "120b"))
+        new_fn = make_http_hg_brain_callable(
+            endpoint,
+            model_id=model_id,
+            api_key=api_key,
+            timeout_sec=300.0,
+            supports_vision=supports_vis,
+            enable_openui_hint=enable_openui,
+        )
+        worker_eps = list(snap.get("local_worker_endpoints") or [])
+        w_fns = [
+            make_http_hg_brain_callable(
+                wep,
+                model_id=model_id,
+                api_key=api_key,
+                timeout_sec=300.0,
+                supports_vision=supports_vis,
+                enable_openui_hint=enable_openui,
+                pinned_gpu_worker=idx,
+            )
+            for idx, wep in enumerate(worker_eps)
+        ]
+        with self._brain_fn_lock:
+            self._active_brain_fn = new_fn
+            self._worker_brain_fns = w_fns
+            self._active_model_supports_vision = supports_vis
+        telemetry = self.metrics.summary()
+        combined = self.get_combined_host_status()
+        self.jobs.publish({"type": "HOST_STATUS", "status": combined})
+        return {**res, "status": combined, "telemetry": telemetry}
+
+    def connect_secondary_ssh_host(
+        self,
+        raw_ssh: str,
+        *,
+        key_name: str = "",
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        with self._brain_fn_lock:
+            self._secondary_brain_fn = None
+
+        def _forward_ev(ev: dict[str, Any]) -> None:
+            if event_cb is not None:
+                event_cb(ev)
+            else:
+                self.jobs.publish(ev)
+
+        res = self.secondary_ssh_mgr.provision_and_connect_sync(
+            raw_ssh, key_name=key_name, event_cb=_forward_ev, cancel_event=cancel_event
+        )
+        snap = res["status"]
+        endpoint = str(snap["local_tunnel_endpoint"])
+        model_id = str(snap.get("selected_brain_model") or "clover-35b-a3b")
+        api_key = self.secondary_ssh_mgr.remote_api_key
+        m_low = model_id.lower()
+        supports_vis = any(tag in m_low for tag in ("27b", "vl", "omni", "vision"))
+        enable_openui = any(tag in m_low for tag in ("27b", "35b", "32b", "120b"))
+        sec_fn = make_http_hg_brain_callable(
+            endpoint,
+            model_id=model_id,
+            api_key=api_key,
+            timeout_sec=120.0,
+            supports_vision=supports_vis,
+            enable_openui_hint=enable_openui,
+        )
+        with self._brain_fn_lock:
+            self._secondary_brain_fn = sec_fn
+        telemetry = self.metrics.summary()
+        combined = self.get_combined_host_status()
+        self.jobs.publish({"type": "HOST_STATUS", "status": combined})
+        return {**res, "status": combined, "telemetry": telemetry}
+
+    def _port_and_mount_hf_model(self, hf_repo_id: str, role: str = "coder", gpu_index: int = 2) -> dict[str, Any]:
+        """Convert an open Hugging Face model to Clover HG4 and mount a live CUDA worker on `gpu_index`."""
+        clean_repo = hf_repo_id.strip()
+        if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", clean_repo):
+            return {"ok": False, "error": f"Invalid Hugging Face repo_id: {hf_repo_id!r}"}
+        serve_script = Path(__file__).resolve().parents[1] / "src" / "tools" / "clover_hg_serve.py"
+        if not serve_script.is_file():
+            return {"ok": False, "error": f"clover_hg_serve.py not found at {serve_script}"}
+        import socket as _sock
+        with _sock.socket(_sock.AF_INET, _sock.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            free_port = int(s.getsockname()[1])
+
+        cache_dir = os.environ.get("CLOVER_HG_CACHE") or ("/workspace/hg-cache" if Path("/workspace/hg-cache").is_dir() else str(self.state_root / "hg-cache"))
+        gw_key_file = os.environ.get("CLOVER_GATEWAY_KEY_FILE", "/root/.clover/gateway_key").strip()
+        gw_key = ""
+        if gw_key_file and os.path.isfile(gw_key_file):
+            try:
+                gw_key = Path(gw_key_file).read_text(encoding="utf-8").strip()
+            except OSError:
+                gw_key = ""
+        env = {
+            **os.environ,
+            "CUDA_VISIBLE_DEVICES": str(max(0, int(gpu_index))),
+            "HF_HUB_DISABLE_PROGRESS_BARS": "1",
+            "HF_XET_HIGH_PERFORMANCE": "1",
+        }
+        if gw_key:
+            env["CLOVER_GATEWAY_API_KEY"] = gw_key
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(serve_script), "--model", clean_repo, "--cache-dir", cache_dir, "--host", "127.0.0.1", "--port", str(free_port)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=env,
+        )
+        self._mounted_procs.append(proc)
+        probe_hdrs = {"Authorization": f"Bearer {gw_key}"} if gw_key else {}
+        for _ in range(180):
+            if proc.poll() is not None:
+                return {"ok": False, "error": f"Worker exited with code {proc.returncode} while mounting {clean_repo}"}
+            try:
+                req_m = urllib.request.Request(f"http://127.0.0.1:{free_port}/v1/models", headers=probe_hdrs)
+                with urllib.request.urlopen(req_m, timeout=2.0) as rm:
+                    if rm.status == 200:
+                        break
+            except Exception:
+                time.sleep(1.0)
+        else:
+            return {"ok": False, "error": f"Timed out waiting for {clean_repo} HG4 worker on port {free_port}"}
+
+        endpoint = f"http://127.0.0.1:{free_port}/v1/chat/completions"
+        if role == "fast_apply":
+            os.environ["CLOVER_FAST_APPLY_ENDPOINT"] = endpoint
+            os.environ["CLOVER_FAST_APPLY_MODEL"] = clean_repo
+        else:
+            new_fn = make_http_hg_brain_callable(
+                endpoint,
+                model_id=clean_repo,
+                api_key=gw_key,
+                timeout_sec=300.0,
+                pinned_gpu_worker=int(gpu_index),
+            )
+            with self._brain_fn_lock:
+                if int(gpu_index) < len(self._worker_brain_fns):
+                    self._worker_brain_fns[int(gpu_index)] = new_fn
+                    if int(gpu_index) < len(self._worker_model_ids):
+                        self._worker_model_ids[int(gpu_index)] = clean_repo
+                else:
+                    self._worker_brain_fns.append(new_fn)
+                    self._worker_model_ids.append(clean_repo)
+        return {
+            "ok": True,
+            "hf_repo_id": clean_repo,
+            "role": role,
+            "gpu_index": int(gpu_index),
+            "port": free_port,
+            "status": "mounted_hg4_ready",
+        }
+
+    def _run_subagent(
+        self,
+        role: str,
+        prompt: str,
+        sandbox: AgentSandboxRunner,
+        *,
+        scope_id: str = "default",
+        is_auto: bool = False,
+    ) -> dict[str, Any]:
+        """Run an isolated subagent (`research`, `coder` on GPU 2, or independent `critic_debate` on GPU 1 / external API)."""
+        with self._brain_fn_lock:
+            workers = list(self._worker_brain_fns)
+            w_mids = list(self._worker_model_ids)
+            prim = self._active_brain_fn
+
+        if role == "critic_debate":
+            # Independent Peer Critic (`Opus #5`): receives ONLY prompt + current git diff (zero executor CoT!).
+            diff_snap = self.get_workspace_diff().get("diff", "")[:12000]
+            critic_prompt = (
+                "You are an independent adversarial code & logic reviewer (Opus-style peer critic).\n"
+                "Inspect the objective and workspace git diff below. List ONLY concrete bugs, edge-case failures, "
+                "or missing requirements; if everything is sound and complete, reply 'LGTM: verified clean.'\n\n"
+                f"Objective / Context:\n{prompt}\n\n"
+                f"Current Workspace Git Diff:\n```diff\n{diff_snap or '(no git diff yet)'}\n```"
+            )
+            # Use external Anthropic/OpenAI frontier reviewer if configured, else independent GPU 1 worker!
+            ext_url = os.environ.get("CLOVER_CRITIC_API_URL", "").strip()
+            ext_key = os.environ.get("CLOVER_CRITIC_API_KEY", "").strip()
+            ext_mod = os.environ.get("CLOVER_CRITIC_MODEL", "").strip()
+            if ext_url and ext_key and ext_mod:
+                chosen_fn = make_http_hg_brain_callable(ext_url, model_id=ext_mod, api_key=ext_key, timeout_sec=90.0)
+                used_lbl = ext_mod
+            elif len(workers) >= 2:
+                chosen_fn = workers[1]
+                used_lbl = w_mids[1] if len(w_mids) > 1 else "gpu1-peer-critic"
+            else:
+                chosen_fn = prim
+                used_lbl = "peer-critic"
+            sub_b = CloverCoordinatorBrain(brain_fn=chosen_fn, metrics=self.metrics, max_cycles=2, scoped_tape_per_task=True)
+            try:
+                r = sub_b.run_task(f"critic_{secrets.token_hex(3)}", critic_prompt)
+                return {"ok": True, "role": role, "reviewer_model": used_lbl, "verdict": r.get("final_answer", "")}
+            finally:
+                sub_b.close()
+
+        # Select specialist worker (`GPU 2` Coder Specialist for `role == 'coder'`, `GPU 0` for `research`)
+        if role == "coder" and len(workers) >= 3:
+            chosen_fn = workers[2]
+            used_lbl = w_mids[2] if len(w_mids) > 2 else "gpu2-coder-specialist"
+        elif workers:
+            chosen_fn = workers[0]
+            used_lbl = w_mids[0] if w_mids else "gpu0-brain"
+        else:
+            chosen_fn = prim
+            used_lbl = "local-brain"
+
+        sub_b = CloverCoordinatorBrain(
+            brain_fn=chosen_fn,
+            metrics=self.metrics,
+            max_cycles=8 if role == "coder" else 4,
+            workspace_mirror_dir=sandbox.workspace_root,
+            scoped_tape_per_task=True,
+        )
+        for sp in build_workspace_tool_specs(
+            sandbox,
+            custom_tools=self.custom_tools,
+            scope_id=scope_id,
+            builder_writes_preauthorized=is_auto,
+        ):
+            if role == "research" and sp.name not in ("web_search_live", "web_fetch_live", "workspace_read_file", "workspace_search", "workspace_list_files", "clover_model_search_hf"):
+                continue
+            if sp.name in ("clover_spawn_subagent", "workspace_register_tool", "workspace_github_create_pr"):
+                continue
+            sub_b.register_tool(sp)
+        try:
+            r = sub_b.run_task(f"sub_{role}_{secrets.token_hex(3)}", prompt, scope=scope_id, human_approved=is_auto)
+            return {
+                "ok": r.get("status") == "VERIFIED",
+                "role": role,
+                "specialist_model": used_lbl,
+                "cycles": r.get("cycles", 1),
+                "summary": r.get("final_answer", ""),
+            }
+        finally:
+            sub_b.close()
+
+    # --- Stateful Multi-Turn Solve & Resume ---
+    def solve(
+        self,
+        goal: str,
+        *,
+        conversation_id: str = "",
+        attachment_ids: list[str] | None = None,
+        origin: str = "user",
+        execution_mode: str = "ask",
+        stream_live_tts: bool = False,
+        cancel_event: threading.Event | None = None,
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+    ) -> dict[str, Any]:
+        conv = self.get_or_create_conversation(conversation_id)
+        att_ids = [str(a) for a in (attachment_ids or []) if a]
+        turn_attachments: list[AttachmentRecord] = []
+
+        with self._conv_lock:
+            for aid in att_ids:
+                rec = conv.media_vault.get(aid) or self._staging_media.pop(aid, None)
+                if rec is not None:
+                    if len(conv.media_vault) >= MAX_MEDIA_PER_CONV and aid not in conv.media_vault:
+                        oldest_aid = next(iter(conv.media_vault))
+                        del conv.media_vault[oldest_aid]
+                    conv.media_vault[aid] = rec
+                    turn_attachments.append(rec)
+
+            history_msgs: list[dict[str, str]] = []
+            prior_turns = conv.turns[-16:]
+            if len(conv.turns) > 16:
+                older = conv.turns[:-16]
+                summary_bits = [
+                    f"{t['role']}: {str(t.get('text', ''))[:120]}" for t in older[-10:] if t.get("text")
+                ]
+                if summary_bits:
+                    history_msgs.append(
+                        {"role": "user", "content": "[Earlier conversation summary]:\n" + "\n".join(summary_bits)}
+                    )
+            for pt in prior_turns:
+                role = pt.get("role", "user")
+                txt = str(pt.get("prompt_context") or pt.get("text") or "").strip()
+                if role in ("user", "assistant") and txt:
+                    history_msgs.append({"role": role, "content": txt})
+
+            grounding_sources: list[str] = [
+                rec.build_prompt_context() for rec in conv.media_vault.values()
+            ]
+            for pt in prior_turns:
+                if pt.get("text"):
+                    grounding_sources.append(str(pt["text"]))
+
+        clean_goal = goal.strip()
+        if not clean_goal and turn_attachments:
+            clean_goal = "Analyze the attached file(s) and summarize the key facts and figures."
+
+        # Lightweight 1-line camera status hint (zero synchronous VLM blocking before TTFT; Brain calls `sense_look_camera` when needed!)
+        live_cam_active = False
+        live_vis_src = "webcam"
+        with self._conv_lock:
+            lvs = dict(conv.live_visual_state)
+        if lvs.get("latest_jpeg_b64") and (time.time() - float(lvs.get("frame_ts") or 0.0)) <= 60.0:
+            live_cam_active = True
+            live_vis_src = str(lvs.get("source") or "webcam")
+
+        ctx_blocks: list[str] = []
+        if live_cam_active:
+            cached_d = str(lvs.get("description") or "").strip()
+            hint_line = f"[Live {live_vis_src.title()} Stream: ACTIVE — call `sense_look_camera` to inspect a fresh live frame right now"
+            if cached_d:
+                hint_line += f"; recent background glance: {cached_d}"
+            hint_line += "]"
+            ctx_blocks.append(hint_line)
+            if cached_d:
+                grounding_sources.append(cached_d)
+        if turn_attachments:
+            ctx_blocks.append("\n\n".join(r.build_prompt_context() for r in turn_attachments))
+        effective_goal = ("\n\n".join(ctx_blocks) + f"\n\nUser Request: {clean_goal}") if ctx_blocks else clean_goal
+
+        multimodal_imgs: list[dict[str, str]] = [
+            {"mime": r.mime, "data_base64": r.preview_b64, "label": r.filename}
+            for r in turn_attachments
+            if r.kind == "image" and r.preview_b64
+        ]
+
+        def _sense_look_camera(question: str = "") -> dict[str, Any]:
+            """Actively pull a fresh camera/screen frame over `/ws` (if >1.5s old) and run GPU `Qwen2.5-VL-7B` vision!"""
+            with self._conv_lock:
+                cur_age = time.time() - float(conv.live_visual_state.get("frame_ts") or 0.0)
+                conv.live_frame_event.clear()
+            if cur_age > 1.5:
+                self.jobs.publish(
+                    {
+                        "type": "REQUEST_LIVE_FRAME",
+                        "conversation_id": conv.conversation_id,
+                        "nonce": secrets.token_hex(4),
+                    }
+                )
+                conv.live_frame_event.wait(timeout=1.6)
+            with self._conv_lock:
+                jpg_now = str(conv.live_visual_state.get("latest_jpeg_b64") or "")
+                src_now = str(conv.live_visual_state.get("source") or "webcam")
+                ts_now = float(conv.live_visual_state.get("frame_ts") or 0.0)
+            if not jpg_now or (time.time() - ts_now) > 90.0:
+                return {
+                    "ok": False,
+                    "error": "Camera/Screen share is not currently turned on in Studio. Ask the user to click the Camera or Screen icon.",
+                    "provenance": "sandbox_observation",
+                }
+            q_prompt = question.strip() or (
+                "Describe clearly and naturally what is visible right now (the person, glasses/clothing, expressions/gestures, "
+                "any object held up, the room, or readable text/UI on screen)."
+            )
+            vlm_res = self._invoke_sense("see_describe", {"image_base64": jpg_now, "prompt": q_prompt, "max_tokens": 110}) or {}
+            desc_now = str(vlm_res.get("description") or "").strip()
+            if not desc_now:
+                return {"ok": False, "error": "Vision sense host not connected.", "provenance": "sandbox_observation"}
+            with self._conv_lock:
+                conv.live_visual_state["description"] = desc_now
+                conv.live_visual_state["desc_ts"] = time.time()
+            grounding_sources.append(desc_now)
+            return {
+                "ok": True,
+                "source": src_now,
+                "description": desc_now,
+                "converter_id": vlm_res.get("converter_id", "qwen2.5-vl-7b"),
+                "provenance": "sandbox_observation",
+            }
+
+        sense_look_spec = ToolSpec(
+            name="sense_look_camera",
+            description=(
+                "Look through the user's live webcam or shared screen right now using Clover's GPU Vision Sense "
+                "(captures a fresh real-time frame and describes the person, objects, gestures, or screen UI)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Optional specific visual detail to inspect (e.g. 'What is the user holding or wearing?')",
+                    }
+                },
+            },
+            tags=("see", "camera", "webcam", "vision", "look", "screen", "live", "person"),
+            is_0b_component=False,
+            risk_tier="read_only",
+            grounds_factual_claims=True,
+            executes_commands=False,
+            handler=lambda a: _sense_look_camera(str(a.get("question", ""))),
+        )
+
+        task_id = f"ui-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
+
+        tts_spoken_chars = 0
+        tts_clause_idx = 0
+        tts_q: list[tuple[int, str]] = []
+        tts_cond = threading.Condition()
+        tts_done = False
+
+        def _emit_raw(ev: dict[str, Any]) -> None:
+            if event_cb is not None:
+                event_cb({"conversation_id": conv.conversation_id, **ev})
+            else:
+                self.jobs.publish({"conversation_id": conv.conversation_id, **ev})
+
+        def _tts_streamer_worker() -> None:
+            while True:
+                with tts_cond:
+                    while not tts_q and not tts_done:
+                        tts_cond.wait(timeout=0.5)
+                    if not tts_q and tts_done:
+                        break
+                    c_idx, c_txt = tts_q.pop(0)
+                if cancel_event is not None and cancel_event.is_set():
+                    break
+                try:
+                    spk = self.synthesize_speak(c_txt)
+                    _emit_raw(
+                        {
+                            "type": "LIVE_TTS_CLAUSE",
+                            "idx": c_idx,
+                            "text": c_txt,
+                            "wav_base64": spk.get("wav_base64", ""),
+                            "fallback_browser_tts": bool(spk.get("fallback_browser_tts")),
+                        }
+                    )
+                except Exception:
+                    pass
+
+        tts_thread: threading.Thread | None = None
+        if stream_live_tts:
+            tts_thread = threading.Thread(target=_tts_streamer_worker, name=f"tts-{task_id}", daemon=True)
+            tts_thread.start()
+
+        def _enqueue_completed_clauses(stream_txt: str, *, flush_all: bool = False) -> None:
+            nonlocal tts_spoken_chars, tts_clause_idx
+            rem_s = stream_txt[tts_spoken_chars:]
+            if not rem_s:
+                return
+            while rem_s:
+                m_end = re.search(r"[.!?\n]+(?:\s+|$)", rem_s)
+                if m_end and m_end.end() >= 18:
+                    seg = rem_s[: m_end.end()].strip()
+                    tts_spoken_chars += m_end.end()
+                    rem_s = stream_txt[tts_spoken_chars:]
+                    if seg:
+                        with tts_cond:
+                            tts_q.append((tts_clause_idx, seg))
+                            tts_clause_idx += 1
+                            tts_cond.notify()
+                elif flush_all:
+                    seg = rem_s.strip()
+                    tts_spoken_chars = len(stream_txt)
+                    rem_s = ""
+                    if seg:
+                        with tts_cond:
+                            tts_q.append((tts_clause_idx, seg))
+                            tts_clause_idx += 1
+                            tts_cond.notify()
+                else:
+                    break
+
+        def _bridge_ev(ev: dict[str, Any]) -> None:
+            _emit_raw(ev)
+            if stream_live_tts and ev.get("type") == "TOKEN_DELTA" and ev.get("text"):
+                _enqueue_completed_clauses(str(ev["text"]), flush_all=False)
+
+        is_auto = str(execution_mode or "ask").strip().lower() == "auto"
+        pr_grant_from_user = bool(
+            is_auto
+            and re.search(
+                r"(?i)\b(?:raise|open|create|submit)\s+(?:a\s+|the\s+)?(?:draft\s+)?(?:pr|pull\s+request)\b",
+                clean_goal,
+            )
+        )
+        sandbox = self.get_project_sandbox("project")
+        sandbox.guard.allow_cloned_repo_tests = is_auto
+        sandbox.guard.allow_auto_mcp_sync = is_auto
+        sandbox.guard.allow_new_tests = is_auto or bool(
+            re.search(
+                r"(?i)\b(?:add|create|write|include)\b[^\n.;]{0,90}\b(?:regression\s+|unit\s+|new\s+)?tests?\b",
+                clean_goal,
+            )
+        )
+        has_ws_files = any(
+            (p.is_file() or p.is_dir())
+            and p.relative_to(sandbox.workspace_root).parts[0] not in ("config", ".clover", ".venv", ".home", ".tmp", ".git")
+            for p in sandbox.workspace_root.iterdir()
+        )
+        has_media_sources = bool(turn_attachments or conv.media_vault)
+        turn_intent = classify_turn_intent_0b(
+            clean_goal,
+            has_grounding_sources=has_media_sources,
+            has_active_rule=False,
+            has_workspace_files=has_ws_files,
+        )
+        prev_feat = next((str(t.get("feature_slug") or "") for t in reversed(conv.turns) if t.get("feature_slug")), "")
+        is_short_followup = bool(
+            prev_feat
+            and re.search(
+                r"(?i)^\s*(?:continue|proceed|go\s+ahead|keep\s+going|finish|resume|do\s+it|looks\s+(?:good|great)|yes|ok|okay|then\b|now\b|next\b|also\b)"
+                r"|(?i:\b(?:raise|open|submit|create)\s+(?:a\s+|the\s+)?(?:pr|pull\s+request)\b)",
+                clean_goal,
+            )
+        )
+        is_standalone_media_prompt = bool(
+            re.search(
+                r"(?i)^\s*(?:please\s+|can\s+you\s+)?(?:generate|create|draw|make|render)\s+(?:an?\s+|am\s+|the\s+|some\s+|short\s+)*(?:image|picture|photo|video|clip|animation)\b",
+                clean_goal,
+            )
+            and not re.search(r"(?i)\b(?:repo|git|code|python|app|website|test|pytest|bug|fix|file)\b", clean_goal)
+        )
+        if is_short_followup and turn_intent == "direct_conversational":
+            turn_intent = "real_work_agentic"
+
+        # Feature-scoped context.md & todo.md ONLY for real engineering work (`real_work_agentic` excluding standalone image/video prompts);
+        # pass-by conversations (`primes under 50?`, `/math`, Q&A, quick image/video prompts) create ZERO context/todo clutter!
+        if turn_intent == "real_work_agentic" and not is_standalone_media_prompt:
+            feature_slug = prev_feat if is_short_followup else derive_feature_slug_0b(clean_goal, self.list_feature_slugs())
+        else:
+            feature_slug = ""
+
+        with self._brain_fn_lock:
+            worker_fns = list(self._worker_brain_fns)
+            worker_mids = list(self._worker_model_ids)
+            primary_fn = self._active_brain_fn
+
+        # Choose-Once Specialist Routing (`Opus #5`): pin coding/repo tasks to GPU 2 Specialist when available!
+        is_coding_swe = bool(
+            turn_intent == "real_work_agentic"
+            and (
+                is_short_followup
+                or re.search(
+                    r"(?i)(?:github\.com/|\b(?:clone|git|issue|pr|pull\s+request|pytest|bug|fix|build|app|website|script|code|function|class)\b|\.[A-Za-z]{1,5}\b)",
+                    clean_goal,
+                )
+            )
+        )
+        pref_worker = 0
+        if is_coding_swe and len(worker_fns) >= 3:
+            # Prefer GPU 2 if it hosts a dedicated Coder model (or distribute to GPU 2 SWE slot)
+            pref_worker = 2
+
+        sub_cb = lambda r_role, r_prompt: self._run_subagent(
+            r_role, r_prompt, sandbox, scope_id=conv.conversation_id, is_auto=is_auto
+        )
+        mount_cb = lambda repo_id, m_role, g_idx: self._port_and_mount_hf_model(repo_id, m_role, g_idx)
+        media_cb = lambda m_op, m_pay: (self._invoke_sense(m_op, m_pay) or {"ok": False, "error": "GPU media sense offline"})
+
+        paused_entry: tuple[CloverCoordinatorBrain, Callable[[dict[str, Any]], None] | None] | None = None
+        if len(worker_fns) >= 2 and primary_fn is not _local_0b_fallback_brain and turn_intent == "real_work_agentic":
+            constellation = MultiAgentConstellation(
+                primary_brain_fn=self._dispatch_brain_fn,
+                worker_brain_fns=worker_fns,
+                metrics=self.metrics,
+                state_root=sandbox.state_root,
+                max_cycles_per_worker=48 if is_auto else 16,
+            )
+            keep_open_for_pause = False
+            try:
+                result = constellation.run_constellation_task(
+                    feature_slug or task_id,
+                    effective_goal,
+                    sandbox=sandbox,
+                    custom_tools=self.custom_tools,
+                    scope_id=conv.conversation_id,
+                    feature_slug=feature_slug,
+                    persist_task_files=bool(feature_slug),
+                    conversation_history=history_msgs,
+                    grounding_sources=grounding_sources if has_media_sources else (),
+                    multimodal_images=multimodal_imgs,
+                    preferred_worker_idx=pref_worker,
+                    human_approved=is_auto,
+                    pr_auto_approved=pr_grant_from_user,
+                    subagent_runner_cb=sub_cb,
+                    model_mount_cb=mount_cb,
+                    media_gen_cb=media_cb,
+                    extra_tools=(sense_look_spec,),
+                    brain_first_core_toolbelt=True,
+                    event_cb=_bridge_ev,
+                )
+                p_id = str(result.get("pause_id") or "")
+                if p_id and p_id in constellation.paused_brains:
+                    keep_open_for_pause = True
+                    orig_brain, orig_cleanup = constellation.paused_brains[p_id]
+
+                    def _cleanup_and_close(
+                        resumed: dict[str, Any],
+                        _cb: Callable[[dict[str, Any]], None] | None = orig_cleanup,
+                        _c: MultiAgentConstellation = constellation,
+                    ) -> None:
+                        try:
+                            if _cb is not None:
+                                _cb(resumed)
+                        finally:
+                            _c.todo_store.close()
+                            _c.todo_meta.close()
+
+                    paused_entry = (orig_brain, _cleanup_and_close)
+            finally:
+                if not keep_open_for_pause:
+                    constellation.todo_store.close()
+                    constellation.todo_meta.close()
+        else:
+            use_brain_first_belt = (primary_fn is not _local_0b_fallback_brain)
+            solve_brain = CloverCoordinatorBrain(
+                brain_fn=self._dispatch_brain_fn,
+                metrics=self.metrics,
+                max_cycles=48 if is_auto else 16,
+                context_dir=sandbox.state_root,
+                workspace_mirror_dir=sandbox.workspace_root,
+                scoped_tape_per_task=True,
+                brain_first_core_toolbelt=use_brain_first_belt,
+            )
+            if use_brain_first_belt or turn_intent != "direct_conversational":
+                for spec in build_workspace_tool_specs(
+                    sandbox,
+                    custom_tools=self.custom_tools,
+                    scope_id=conv.conversation_id,
+                    builder_writes_preauthorized=True,
+                    pr_auto_approved=pr_grant_from_user,
+                    subagent_runner_cb=sub_cb,
+                    model_mount_cb=mount_cb,
+                    media_gen_cb=media_cb,
+                ):
+                    solve_brain.register_tool(spec)
+                solve_brain.register_tool(sense_look_spec)
+            try:
+                result = solve_brain.run_task(
+                    task_id,
+                    effective_goal,
+                    scope=conv.conversation_id,
+                    human_approved=is_auto,
+                    feature_slug=feature_slug,
+                    persist_task_files=bool(feature_slug),
+                    conversation_history=history_msgs,
+                    grounding_sources=grounding_sources if has_media_sources else (),
+                    multimodal_images=multimodal_imgs,
+                    event_cb=_bridge_ev,
+                )
+                if result.get("pause_id"):
+                    paused_entry = (solve_brain, lambda _r, _sb=solve_brain: _sb.close())
+            finally:
+                if paused_entry is None:
+                    solve_brain.close()
+
+        if stream_live_tts and tts_thread is not None:
+            final_ans_s = str(result.get("spoken_summary") or result.get("final_answer") or "")
+            if final_ans_s:
+                _enqueue_completed_clauses(final_ans_s, flush_all=True)
+            with tts_cond:
+                tts_done = True
+                tts_cond.notify_all()
+            tts_thread.join(timeout=30.0)
+
+        if not self.host_native and pr_grant_from_user:
+            _fulfill_deferred_github_prs_locally(result)
+
+        doc_summaries = [
+            {
+                "filename": r.filename,
+                "pages": [
+                    {
+                        "page_index": p["page_index"],
+                        "engine": p["engine"],
+                        "preview": p["text"][:160],
+                    }
+                    for p in r.pages
+                ]
+                if r.pages
+                else [
+                    {
+                        "page_index": 0,
+                        "engine": r.engine_summary,
+                        "preview": (r.extracted_text or r.visual_summary_0b)[:160],
+                    }
+                ],
+            }
+            for r in turn_attachments
+            if r.kind != "audio"
+        ]
+        if doc_summaries:
+            doc_surfaces = [s.to_dict() for s in auto_emit_openui_surfaces_0b([], doc_summaries=doc_summaries)]
+            result["openui_surfaces"] = [*(result.get("openui_surfaces") or []), *doc_surfaces]
+
+        # Auto-emit OpenUI Audio Prosody & Transcript card for any attached .wav audio file!
+        for r in turn_attachments:
+            if r.kind == "audio" and r.prosody:
+                pr = r.prosody
+                audio_surf = {
+                    "surface_id": f"openui-audio-{r.attachment_id}",
+                    "title": f"Audio Telemetry — {r.filename}",
+                    "source": "0b_tool",
+                    "root_id": "root",
+                    "unresolved_refs": [],
+                    "nodes": {
+                        "root": {
+                            "type": "Card",
+                            "props": {
+                                "title": f"Hear Sense — {r.filename}",
+                                "subtitle": f"0B RAPT Prosody + {r.engine_summary}",
+                                "children": ["kpis", "tr"],
+                            },
+                        },
+                        "kpis": {"type": "Grid", "props": {"columns": 3, "children": ["k1", "k2", "k3"]}},
+                        "k1": {
+                            "type": "StatCard",
+                            "props": {
+                                "label": "Duration",
+                                "value": f"{float(pr.get('duration_sec', 0.0)):.2f}s",
+                                "delta": f"{int(pr.get('pause_count', 0))} pause(s)",
+                                "tone": "verified",
+                            },
+                        },
+                        "k2": {
+                            "type": "StatCard",
+                            "props": {
+                                "label": "Median Pitch (F0)",
+                                "value": f"{float(pr.get('f0_median_hz', 0.0)):.1f} Hz",
+                                "delta": f"Voiced {float(pr.get('voiced_fraction', 0.0)) * 100:.0f}%",
+                                "tone": "info",
+                            },
+                        },
+                        "k3": {
+                            "type": "StatCard",
+                            "props": {
+                                "label": "Loudness",
+                                "value": f"{float(pr.get('rms_dbfs', -60.0)):.1f} dBFS",
+                                "delta": "0B DSP",
+                                "tone": "neutral",
+                            },
+                        },
+                        "tr": {
+                            "type": "Callout",
+                            "props": {
+                                "title": "Transcript",
+                                "text": r.extracted_text or "(Connect SSH host for neural ASR transcript)",
+                                "tone": "verified",
+                            },
+                        },
+                    },
+                }
+                result["openui_surfaces"] = [*(result.get("openui_surfaces") or []), audio_surf]
+
+        # Compute exact active 5-sense leaves (`see`, `hear`, `speak`, `act`, `judge`)
+        senses_used: list[str] = ["judge"]
+        if any(r.kind in ("image", "pdf", "html") for r in turn_attachments):
+            senses_used.append("see")
+        if any(r.kind == "audio" for r in turn_attachments):
+            senses_used.append("hear")
+        comps = set(result.get("components_used") or [])
+        if comps & {
+            "exact_bigint_math_0b",
+            "conformal_forecast_0b",
+            "solve_rational_linear_0b",
+            "solve_finite_csp_0b",
+            "inspect_code_ast_0b",
+        }:
+            senses_used.append("act")
+        if result.get("spoken_summary"):
+            senses_used.append("speak")
+        result["senses_used"] = senses_used
+
+        citations: list[dict[str, Any]] = []
+        for r in turn_attachments:
+            if r.kind == "pdf":
+                for p in r.pages:
+                    citations.append(
+                        {
+                            "attachment_id": r.attachment_id,
+                            "filename": r.filename,
+                            "label": f"p.{int(p['page_index']) + 1}",
+                            "page_index": int(p["page_index"]),
+                            "engine": p["engine"],
+                        }
+                    )
+            elif r.kind == "image":
+                citations.append(
+                    {
+                        "attachment_id": r.attachment_id,
+                        "filename": r.filename,
+                        "label": f"{r.filename} ({len(r.regions)} boxes)",
+                        "page_index": 0,
+                        "engine": r.engine_summary,
+                    }
+                )
+        result["citations"] = citations
+        result["conversation_id"] = conv.conversation_id
+
+        used_ws_tools = bool(
+            turn_intent == "real_work_agentic"
+            and (result.get("tools_invoked") or result.get("feature_slug"))
+        )
+        _, diff_sum_after, _ = (
+            self._collect_git_decorations(sandbox)
+            if used_ws_tools
+            else ({}, {"files_changed": 0, "insertions": 0, "deletions": 0}, {})
+        )
+        result["diff_summary"] = diff_sum_after
+        for abs_k, rel_k in (("context_file", "repo_context_rel"), ("todo_file", "repo_todo_rel")):
+            raw_fp = str(result.get(abs_k) or "")
+            if raw_fp:
+                try:
+                    result[rel_k] = Path(raw_fp).resolve().relative_to(sandbox.workspace_root.resolve()).as_posix()
+                except Exception:
+                    result[rel_k] = ""
+
+        with self._conv_lock:
+            if conv.title == "New Conversation" and clean_goal:
+                conv.title = clean_goal[:52] + ("…" if len(clean_goal) > 52 else "")
+            conv.updated_at = time.time()
+            conv.turns.append(
+                {
+                    "turn_id": f"u_{task_id}",
+                    "role": "user",
+                    "text": clean_goal,
+                    "prompt_context": effective_goal,
+                    "attachments": [r.to_client_dict(include_preview=True) for r in turn_attachments],
+                    "ts": round(time.time(), 3),
+                }
+            )
+            conv.turns.append(
+                {
+                    "turn_id": f"a_{task_id}",
+                    "role": "assistant",
+                    "task_id": task_id,
+                    "status": result["status"],
+                    "text": result.get("final_answer", ""),
+                    "cycles": result.get("cycles", 0),
+                    "decode_tok_s": result.get("decode_tok_s", 0.0),
+                    "model_ms": result.get("model_ms", 0.0),
+                    "tool_ms": result.get("tool_ms", 0.0),
+                    "wall_ms": result.get("wall_ms", 0.0),
+                    "tools_invoked": result.get("tools_invoked", []),
+                    "timeline_events": result.get("timeline_events", []),
+                    "diff_summary": diff_sum_after,
+                    "components_used": result.get("components_used", []),
+                    "openui_surfaces": result.get("openui_surfaces", []),
+                    "media_artifacts": result.get("media_artifacts", []),
+                    "citations": citations,
+                    "spoken_summary": result.get("spoken_summary", ""),
+                    "pause_id": result.get("pause_id"),
+                    "boundary": result.get("boundary"),
+                    "feature_slug": result.get("feature_slug", ""),
+                    "gpu_workers_used": result.get("gpu_workers_used", []),
+                    "topology": result.get("topology", "A"),
+                    "context_file": result.get("context_file", ""),
+                    "todo_file": result.get("todo_file", ""),
+                    "repo_context_rel": result.get("repo_context_rel", ""),
+                    "repo_todo_rel": result.get("repo_todo_rel", ""),
+                    "errors": result.get("errors", []),
+                    "ts": round(time.time(), 3),
+                }
+            )
+            if result.get("pause_id"):
+                pid_str = str(result["pause_id"])
+                self._pause_to_conv[pid_str] = conv.conversation_id
+                if paused_entry is not None:
+                    self._paused_brains[pid_str] = paused_entry
+
+        telemetry = self.metrics.summary()
+        invoked_list = list(result.get("tools_invoked") or [])
+        unused_core = sorted(set(BRAIN_FIRST_CORE_TOOL_NAMES) - set(invoked_list))
+        self.record_tester_telemetry(
+            "turn_complete",
+            conversation_id=conv.conversation_id,
+            task_id=task_id,
+            origin=origin,
+            execution_mode=execution_mode,
+            goal_preview=clean_goal[:200],
+            status=result.get("status"),
+            decode_tok_s=result.get("decode_tok_s", 0.0),
+            model_ms=result.get("model_ms", 0.0),
+            tool_ms=result.get("tool_ms", 0.0),
+            wall_ms=result.get("wall_ms", 0.0),
+            cycles=result.get("cycles", 1),
+            parallel_instances=result.get("parallel_instances", 1),
+            gpu_workers_used=result.get("gpu_workers_used", []),
+            tools_invoked=invoked_list,
+            tools_exposed_unused=unused_core,
+            components_used=result.get("components_used", []),
+            media_artifacts_count=len(result.get("media_artifacts") or []),
+            errors=result.get("errors", []),
+        )
+        return {
+            "ok": True,
+            "conversation_id": conv.conversation_id,
+            "conversation_title": conv.title,
+            "result": result,
+            "workspace": (
+                self.get_workspace_snapshot(conv.conversation_id, feature=str(result.get("feature_slug") or ""))
+                if used_ws_tools
+                else None
+            ),
+            "telemetry": telemetry,
+        }
+
+    def resume(
+        self,
+        pause_id: str,
+        *,
+        approved: bool,
+        steered_goal: str = "",
+        conversation_id: str = "",
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+    ) -> dict[str, Any]:
+        if approved and steered_goal.strip():
+            raise ValueError("Cannot set approved=True while also supplying a new steered_goal.")
+        owner = _CURRENT_TESTER_CVAR.get()
+        with self._conv_lock:
+            mapped_conv = self._pause_to_conv.get(pause_id)
+            if mapped_conv is None:
+                conv_id = conversation_id or self._ensure_owner_active_conv_locked(owner).conversation_id
+            else:
+                if conversation_id and conversation_id != mapped_conv:
+                    raise PermissionError(
+                        f"pause_id {pause_id!r} belongs to conversation {mapped_conv!r}, not {conversation_id!r}"
+                    )
+                mapped_thread = self._conversations.get(mapped_conv)
+                if mapped_thread is not None and mapped_thread.owner_id != owner:
+                    raise PermissionError("Cannot resume another tester's paused task.")
+                conv_id = self._pause_to_conv.pop(pause_id)
+            target_brain, cleanup_cb = self._paused_brains.pop(pause_id, (self.brain, None))
+
+        def _bridge_ev(ev: dict[str, Any]) -> None:
+            if event_cb is not None:
+                event_cb({"conversation_id": conv_id, **ev})
+            else:
+                self.jobs.publish({"conversation_id": conv_id, **ev})
+
+        result = target_brain.resume_paused_task(
+            pause_id,
+            approved=approved,
+            steered_goal=steered_goal,
+            expected_scope=conv_id if mapped_conv is not None else None,
+            event_cb=_bridge_ev,
+        )
+        if result.get("pause_id"):
+            with self._conv_lock:
+                self._paused_brains[str(result["pause_id"])] = (target_brain, cleanup_cb)
+        elif cleanup_cb is not None:
+            cleanup_cb(result)
+        if not self.host_native and approved:
+            _fulfill_deferred_github_prs_locally(result)
+        result["conversation_id"] = conv_id
+
+        conv = self.get_or_create_conversation(conv_id)
+        with self._conv_lock:
+            conv.updated_at = time.time()
+            conv.turns.append(
+                {
+                    "turn_id": f"r_{int(time.time() * 1000)}",
+                    "role": "assistant",
+                    "task_id": result.get("task_id", ""),
+                    "status": result["status"],
+                    "text": result.get("final_answer", ""),
+                    "cycles": result.get("cycles", 0),
+                    "decode_tok_s": result.get("decode_tok_s", 0.0),
+                    "model_ms": result.get("model_ms", 0.0),
+                    "tool_ms": result.get("tool_ms", 0.0),
+                    "wall_ms": result.get("wall_ms", 0.0),
+                    "tools_invoked": result.get("tools_invoked", []),
+                    "timeline_events": result.get("timeline_events", []),
+                    "components_used": result.get("components_used", []),
+                    "openui_surfaces": result.get("openui_surfaces", []),
+                    "spoken_summary": result.get("spoken_summary", ""),
+                    "pause_id": result.get("pause_id"),
+                    "boundary": result.get("boundary"),
+                    "errors": result.get("errors", []),
+                    "ts": round(time.time(), 3),
+                }
+            )
+            if result.get("pause_id"):
+                self._pause_to_conv[str(result["pause_id"])] = conv.conversation_id
+
+        telemetry = self.metrics.summary()
+        return {"ok": True, "conversation_id": conv.conversation_id, "result": result, "telemetry": telemetry}
+
+    # --- 5-Sense Inspection Endpoints ---
+    def inspect_see_upload(
+        self,
+        filename: str,
+        data_base64: str,
+        *,
+        conversation_id: str = "",
+    ) -> dict[str, Any]:
+        raw = base64.b64decode(data_base64, validate=True)
+        if len(raw) > MAX_REQUEST_BYTES:
+            raise ValueError("Uploaded file exceeds 25 MiB limit")
+
+        att_id = f"att_{int(time.time() * 1000)}_{secrets.token_hex(3)}"
+        ext = Path(filename).suffix.lower()
+        conv = self.get_or_create_conversation(conversation_id) if conversation_id else None
+        _ALLOWED_WS_UPLOAD_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".html", ".htm", ".wav"}
+
+        def _store(rec: AttachmentRecord) -> dict[str, Any]:
+            # Persist validated media/document directly in Workspace (ONLY after format validation succeeds!)
+            if not rec.workspace_path:
+                try:
+                    sb_up = self.get_project_sandbox("project")
+                    sb_up.check_quota_available(len(raw))
+                    raw_base = Path(filename).name
+                    stem_clean = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(raw_base).stem).strip(".-_") or "document"
+                    if stem_clean.lower() == "config":
+                        stem_clean = "doc-config"
+                    default_ext = {"pdf": ".pdf", "html": ".html", "audio": ".wav", "image": ".png"}.get(rec.kind, ".bin")
+                    ext_clean = ext if ext in _ALLOWED_WS_UPLOAD_EXTS else default_ext
+                    cand_rel = f"{stem_clean}{ext_clean}"
+                    cand_abs = sb_up.workspace_root / cand_rel
+                    if cand_abs.exists():
+                        try:
+                            same_bytes = cand_abs.is_file() and cand_abs.stat().st_size == len(raw) and cand_abs.read_bytes() == raw
+                        except OSError:
+                            same_bytes = False
+                        if not same_bytes:
+                            cand_rel = f"{stem_clean}-{secrets.token_hex(2)}{ext_clean}"
+                    written_up = sb_up.guard.safe_write_bytes(cand_rel, raw, owner_uid_gid=sb_up._agent_uid_gid)
+                    rec.workspace_path = written_up.relative_to(sb_up.workspace_root).as_posix()
+                except Exception:
+                    pass
+            with self._conv_lock:
+                target_conv = conv or self._ensure_owner_active_conv_locked(_CURRENT_TESTER_CVAR.get())
+                if target_conv is not None:
+                    if len(target_conv.media_vault) >= MAX_MEDIA_PER_CONV:
+                        oldest_k = next(iter(target_conv.media_vault))
+                        del target_conv.media_vault[oldest_k]
+                    target_conv.media_vault[rec.attachment_id] = rec
+                else:
+                    self._staging_media[rec.attachment_id] = rec
+            return {"ok": True, **rec.to_client_dict(include_preview=True)}
+
+        if ext == ".wav" or (len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE"):
+            pcm, sr = read_wav_pcm_0b(raw)
+            prosody = extract_neutral_prosody_telemetry_0b(pcm, sr)
+            transcript = ""
+            eng = "0b_rapt_prosody"
+            if self._local_sense_port > 0 or self._preferred_sense_mgr() is not None:
+                self.jobs.publish(
+                    {
+                        "type": "SENSE_PROGRESS",
+                        "sense": "hear_wav_asr",
+                        "message": f"Transcribing {filename} via warm Ear sense...",
+                    }
+                )
+                rem = self._invoke_sense("hear", {"wav_base64": data_base64})
+                if rem:
+                    transcript = str(rem.get("transcript", "")).strip()
+                    eng = f"0b_rapt+{rem.get('converter_id', 'asr')}"
+            summary_txt = (
+                transcript
+                if transcript
+                else f"Audio {prosody.get('duration_sec', 0):.2f}s, median F0={prosody.get('f0_median_hz', 0):.1f} Hz (connect SSH host for ASR transcript)."
+            )
+            rec = AttachmentRecord(
+                attachment_id=att_id,
+                filename=filename,
+                kind="audio",
+                mime="audio/wav",
+                engine_summary=eng,
+                extracted_text=summary_txt,
+                prosody=prosody,
+            )
+            return _store(rec)
+
+        if ext in (".html", ".htm"):
+            nodes = parse_html_interactive_tree_0b(raw.decode("utf-8", errors="replace"))
+            summary_lines = [f"[{n['tag']}] {n['label']} bbox={n['bbox']}" for n in nodes[:50]]
+            rec = AttachmentRecord(
+                attachment_id=att_id,
+                filename=filename,
+                kind="html",
+                mime="text/html",
+                engine_summary="dom_0b",
+                extracted_text="\n".join(summary_lines),
+            )
+            return _store(rec)
+
+        if ext == ".pdf" or raw[:4] == b"%PDF":
+            pdf_res = extract_pdf_with_mojibake_gate_0b(raw)
+            pages_raw = pdf_res["pages"]
+            ocr_needed = [int(p["page_index"]) for p in pages_raw if p["quality_status"] != "CLEAN_0B"]
+            ocr_map: dict[str, str] = {}
+            ocr_conv_id = ""
+
+            if ocr_needed and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
+                self.jobs.publish(
+                    {
+                        "type": "SENSE_PROGRESS",
+                        "sense": "see_pdf_ocr",
+                        "message": f"Running GPU OCR on {len(ocr_needed)} scanned PDF page(s)...",
+                    }
+                )
+                try:
+                    ocr_out = self._invoke_sense(
+                        "see_ocr",
+                        {"file_base64": data_base64, "page_indices": ocr_needed},
+                    ) or {}
+                    ocr_conv_id = str(ocr_out.get("converter_id", "remote_ocr"))
+                    if isinstance(ocr_out.get("pages"), dict):
+                        ocr_map = {str(k): str(v) for k, v in ocr_out["pages"].items()}
+                    elif len(ocr_needed) == 1 and "text" in ocr_out:
+                        ocr_map[str(ocr_needed[0])] = str(ocr_out["text"])
+                except Exception:
+                    ocr_map = {}
+
+            pages_structured: list[dict[str, Any]] = []
+            texts: list[str] = []
+            engines: set[str] = set()
+            for p in pages_raw:
+                pidx = int(p["page_index"])
+                if p["quality_status"] == "CLEAN_0B":
+                    txt = str(p["text"])
+                    eng = "0B Text (pypdf)"
+                    engines.add("pypdf_0b")
+                elif str(pidx) in ocr_map:
+                    txt = ocr_map[str(pidx)]
+                    eng = f"GPU OCR ({ocr_conv_id})"
+                    engines.add(ocr_conv_id or "remote_ocr")
+                else:
+                    txt = f"[Page {pidx + 1} is scanned ({p['quality_reason']}); connect an SSH GPU/CPU host for OCR]"
+                    eng = "Needs OCR Host"
+                    engines.add("blocked_needs_ocr")
+                pages_structured.append(
+                    {
+                        "page_index": pidx,
+                        "page_num": pidx + 1,
+                        "engine": eng,
+                        "quality_status": p["quality_status"],
+                        "text": txt,
+                    }
+                )
+                if txt:
+                    texts.append(txt)
+
+            rec = AttachmentRecord(
+                attachment_id=att_id,
+                filename=filename,
+                kind="pdf",
+                mime="application/pdf",
+                engine_summary="+".join(sorted(engines)),
+                extracted_text="\n\n".join(texts),
+                pages=pages_structured,
+            )
+            return _store(rec)
+
+        pil_img = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+        w, h = pil_img.size
+        vis_summary, dom_colors = _describe_image_0b(pil_img)
+        reg = detect_visual_regions_0b(pil_img)
+        prev_mime, prev_b64 = _make_jpeg_preview_b64(pil_img)
+
+        alpha_letters = "abcdefghijklmnopqrstuvwxyz"
+        norm_regions: list[dict[str, Any]] = []
+        for r_idx, r in enumerate(reg.get("regions", [])[:24]):
+            x1, y1, x2, y2 = r["bbox"]
+            bx = max(0, min(w, int(x1)))
+            by = max(0, min(h, int(y1)))
+            bw = max(1, min(w - bx, int(x2 - x1)))
+            bh = max(1, min(h - by, int(y2 - y1)))
+            slot = alpha_letters[r_idx] if r_idx < 26 else f"r{r_idx}"
+            norm_regions.append(
+                {
+                    "id": f"box:{slot}",
+                    "x": bx,
+                    "y": by,
+                    "w": bw,
+                    "h": bh,
+                    "score": float(r.get("peak_score", 0.0)),
+                }
+            )
+
+        ocr_text = ""
+        eng_summary = f"0b_regions(skip={reg['skipped_patch_ratio']:.0%})"
+        if self._local_sense_port > 0 or self._preferred_sense_mgr() is not None:
+            self.jobs.publish(
+                {
+                    "type": "SENSE_PROGRESS",
+                    "sense": "see_image_ocr",
+                    "message": f"Inspecting {filename} via warm Vision/OCR sense...",
+                }
+            )
+            try:
+                ocr_out = self._invoke_sense(
+                    "see_ocr", {"file_base64": data_base64, "page_index": 0}
+                ) or {}
+                ocr_text = str(ocr_out.get("text", "")).strip()
+                vlm_desc = ""
+                if len(ocr_text) < 40:
+                    vlm_out = self._invoke_sense(
+                        "see_describe", {"image_base64": prev_b64 or data_base64}
+                    ) or {}
+                    vlm_desc = str(vlm_out.get("description") or "").strip()
+                if vlm_desc and ocr_text:
+                    ocr_text = f"Scene: {vlm_desc}\nText: {ocr_text}"
+                elif vlm_desc:
+                    ocr_text = vlm_desc
+                eng_summary = f"0b_regions(skip={reg['skipped_patch_ratio']:.0%})+{vlm_out.get('converter_id') if vlm_desc else ocr_out.get('converter_id')}"
+            except Exception as exc:
+                eng_summary = f"0b_regions_only(ocr_warn:{str(exc)[:40]})"
+
+        extracted = ocr_text if ocr_text else f"Visual image {vis_summary}, {len(norm_regions)} salient region(s) detected."
+        rec = AttachmentRecord(
+            attachment_id=att_id,
+            filename=filename,
+            kind="image",
+            mime=prev_mime,
+            engine_summary=eng_summary,
+            extracted_text=extracted,
+            width=w,
+            height=h,
+            skipped_patch_ratio=float(reg["skipped_patch_ratio"]),
+            visual_summary_0b=vis_summary,
+            dominant_colors=dom_colors,
+            regions=norm_regions,
+            preview_b64=prev_b64,
+        )
+        return _store(rec)
+
+    def inspect_hear_upload(self, wav_base64: str) -> dict[str, Any]:
+        raw = base64.b64decode(wav_base64, validate=True)
+        if len(raw) > MAX_REQUEST_BYTES:
+            raise ValueError("WAV upload exceeds 25 MiB limit")
+        pcm, sr = read_wav_pcm_0b(raw)
+        prosody = extract_neutral_prosody_telemetry_0b(pcm, sr)
+        rem = self._invoke_sense("hear", {"wav_base64": wav_base64})
+        if rem is not None:
+            return {
+                "ok": True,
+                "transcript": rem.get("transcript", ""),
+                "converter_id": rem.get("converter_id", ""),
+                "prosody": prosody,
+            }
+        return {
+            "ok": True,
+            "transcript": "",
+            "converter_id": "0b_prosody_only",
+            "prosody": prosody,
+        }
+
+    def synthesize_speak(self, text: str, *, plan_only: bool = False) -> dict[str, Any]:
+        clauses = normalize_tts_text_0b(text, max_chunk_chars=135)
+        neural_ready = bool(self._local_sense_port > 0 or self._preferred_sense_mgr() is not None)
+        if plan_only:
+            return {
+                "ok": True,
+                "clauses": clauses,
+                "neural_tts_ready": neural_ready,
+            }
+        clean_clause = " ".join(clauses) if clauses else text.strip()
+        rem = self._invoke_sense("speak", {"text": clean_clause}) if clean_clause else None
+        if rem is not None and rem.get("wav_base64"):
+            return {
+                **rem,
+                "clauses": clauses,
+                "fallback_browser_tts": False,
+            }
+        return {
+            "ok": True,
+            "wav_base64": "",
+            "fallback_browser_tts": True,
+            "normalized_text": clean_clause,
+            "clauses": clauses,
+            "converter_id": "browser_web_speech_fallback",
+        }
+
+
+def _resolve_local_github_credentials() -> tuple[str, str]:
+    """Obtain `(github_login, token)` from local Git Credential Manager without ever writing or forwarding secrets."""
+    git_bin = shutil.which("git") or "git"
+    cwd_dir = str(Path(__file__).resolve().parent)
+    tok = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    if not tok:
+        for cred_input in (
+            "protocol=https\nhost=github.com\n\n",
+            "protocol=https\nhost=github.com\npath=santhoshsathish94/clover-framework.git\n\n",
+        ):
+            p = subprocess.run(
+                [git_bin, "-C", cwd_dir, "credential", "fill"],
+                input=cred_input,
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            if p.returncode == 0 and "password=" in p.stdout:
+                kv = dict(ln.split("=", 1) for ln in p.stdout.splitlines() if "=" in ln)
+                tok = kv.get("password", "").strip()
+                if tok:
+                    break
+    if not tok:
+        raise RuntimeError("No local GitHub credential found via Git Credential Manager or GITHUB_TOKEN.")
+
+    req = urllib.request.Request(
+        "https://api.github.com/user",
+        headers={
+            "Authorization": f"Bearer {tok}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "CloverStudioLocalPR/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        user_obj = json.loads(resp.read().decode("utf-8"))
+    login = str(user_obj.get("login") or "").strip()
+    if not login:
+        raise RuntimeError("Could not determine authenticated GitHub username.")
+    return login, tok
+
+
+def _gh_api_json(method: str, url: str, token: str, payload: dict[str, Any] | None = None) -> tuple[int, Any]:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    hdrs = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "CloverStudioLocalPR/1.0",
+    }
+    if data is not None:
+        hdrs["Content-Type"] = "application/json; charset=utf-8"
+    req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            body = r.read().decode("utf-8")
+            return int(r.status), (json.loads(body) if body.strip() else {})
+    except urllib.error.HTTPError as he:
+        err_body = he.read().decode("utf-8", errors="replace")
+        try:
+            return int(he.code), json.loads(err_body)
+        except Exception:
+            return int(he.code), {"message": err_body}
+
+
+def _fulfill_deferred_github_prs_locally(result_dict: dict[str, Any]) -> None:
+    """Publish any human-approved `workspace_github_create_pr` git bundle from `127.0.0.1` (disabled on shared password-gated hosts!)."""
+    if os.environ.get("CLOVER_AUTH_CONFIG_FILE", "").strip():
+        return
+    obs_list = result_dict.get("observations")
+    if not isinstance(obs_list, list):
+        return
+    for obs in obs_list:
+        if not isinstance(obs, dict) or obs.get("tool") != "workspace_github_create_pr":
+            continue
+        out = obs.get("output")
+        if not isinstance(out, dict) or not out.get("deferred_local_publish"):
+            continue
+        bundle_b64 = str(out.pop("_bundle_b64", "") or "")
+        if not bundle_b64:
+            continue
+        try:
+            gh_login, gh_tok = _resolve_local_github_credentials()
+            upstream_repo = str(out["upstream_repo"])
+            up_owner, repo_name = upstream_repo.split("/", 1)
+            head_branch = str(out["head_branch"]).strip()
+            if head_branch.lower() in ("main", "master", "production", "release"):
+                raise PermissionError(f"Refusing to push PR bundle directly onto protected branch {head_branch!r}")
+            base_branch = str(out.get("base_branch") or "main")
+            title = str(out["title"])
+            body = str(out["body"])
+            draft = bool(out.get("draft", False))
+
+            push_repo = upstream_repo
+            pr_head = head_branch
+            if up_owner.lower() != gh_login.lower():
+                push_repo = f"{gh_login}/{repo_name}"
+                pr_head = f"{gh_login}:{head_branch}"
+                st_f, _ = _gh_api_json("GET", f"https://api.github.com/repos/{push_repo}", gh_tok)
+                if st_f != 200:
+                    _gh_api_json("POST", f"https://api.github.com/repos/{upstream_repo}/forks", gh_tok, {})
+                    for _ in range(15):
+                        time.sleep(1.5)
+                        st_chk, _ = _gh_api_json("GET", f"https://api.github.com/repos/{push_repo}", gh_tok)
+                        if st_chk == 200:
+                            break
+
+            git_bin = shutil.which("git") or "git"
+            with tempfile.TemporaryDirectory(prefix="clover_local_pr_") as tmp_s:
+                tmp_p = Path(tmp_s)
+                bundle_p = tmp_p / "pr.bundle"
+                bundle_p.write_bytes(base64.b64decode(bundle_b64))
+                bare_dir = tmp_p / "repo.git"
+
+                cl_res = subprocess.run(
+                    [
+                        git_bin,
+                        "clone",
+                        "--bare",
+                        "--filter=blob:none",
+                        "--branch",
+                        base_branch,
+                        "--single-branch",
+                        f"https://github.com/{upstream_repo}.git",
+                        str(bare_dir),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=90,
+                    check=False,
+                )
+                if cl_res.returncode != 0:
+                    raise RuntimeError(f"git clone upstream failed: {cl_res.stderr or cl_res.stdout}")
+
+                fe_res = subprocess.run(
+                    [git_bin, f"--git-dir={bare_dir}", "fetch", str(bundle_p), f"HEAD:refs/heads/{head_branch}"],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+                if fe_res.returncode != 0:
+                    raise RuntimeError(f"git bundle fetch failed: {fe_res.stderr or fe_res.stdout}")
+
+                basic_b64 = base64.b64encode(f"x-access-token:{gh_tok}".encode("utf-8")).decode("ascii")
+                prev_cnt = int(os.environ.get("GIT_CONFIG_COUNT") or "0")
+                push_env = {
+                    **os.environ,
+                    "GIT_TERMINAL_PROMPT": "0",
+                    "GCM_INTERACTIVE": "never",
+                    "GIT_CONFIG_COUNT": str(prev_cnt + 1),
+                    f"GIT_CONFIG_KEY_{prev_cnt}": "http.https://github.com/.extraheader",
+                    f"GIT_CONFIG_VALUE_{prev_cnt}": f"AUTHORIZATION: basic {basic_b64}",
+                }
+                pu_res = subprocess.run(
+                    [
+                        git_bin,
+                        f"--git-dir={bare_dir}",
+                        "-c",
+                        "credential.helper=",
+                        "push",
+                        f"https://github.com/{push_repo}.git",
+                        f"refs/heads/{head_branch}:refs/heads/{head_branch}",
+                    ],
+                    env=push_env,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
+                )
+                if pu_res.returncode != 0:
+                    err_clean = (pu_res.stderr or pu_res.stdout).replace(gh_tok, "[REDACTED]")
+                    raise RuntimeError(f"git push to {push_repo} failed: {err_clean}")
+
+            st_pr, pr_obj = _gh_api_json(
+                "POST",
+                f"https://api.github.com/repos/{upstream_repo}/pulls",
+                gh_tok,
+                {
+                    "title": title,
+                    "head": pr_head,
+                    "base": base_branch,
+                    "body": body,
+                    "draft": draft,
+                },
+            )
+            if st_pr == 422:
+                st_ls, existing_prs = _gh_api_json(
+                    "GET",
+                    f"https://api.github.com/repos/{upstream_repo}/pulls?state=open&head={pr_head}",
+                    gh_tok,
+                )
+                if st_ls == 200 and isinstance(existing_prs, list) and existing_prs:
+                    pr_num_ex = existing_prs[0]["number"]
+                    st_pr, pr_obj = _gh_api_json(
+                        "PATCH",
+                        f"https://api.github.com/repos/{upstream_repo}/pulls/{pr_num_ex}",
+                        gh_tok,
+                        {"title": title, "body": body},
+                    )
+            if st_pr not in (200, 201) or not isinstance(pr_obj, dict) or not pr_obj.get("html_url"):
+                raise RuntimeError(f"GitHub PR API returned HTTP {st_pr}: {pr_obj}")
+
+            pr_url = str(pr_obj["html_url"])
+            out["deferred_local_publish"] = False
+            out["pr_url"] = pr_url
+            out["pr_number"] = pr_obj.get("number")
+            out["fork_branch"] = pr_head
+            ans = str(result_dict.get("final_answer") or "")
+            if pr_url not in ans:
+                result_dict["final_answer"] = (ans + f"\n\n**Pull Request Opened:** {pr_url}").strip()
+        except Exception as exc:
+            out["ok"] = False
+            out["publish_error"] = str(exc)
+            ans = str(result_dict.get("final_answer") or "")
+            result_dict["final_answer"] = (ans + f"\n\n⚠ **Local PR Publish Error:** {exc}").strip()
+
+
+def _sanitize_for_json(obj: Any) -> Any:
+    """Recursively replace non-finite floats (`NaN`, `Infinity`, `-Infinity`) with `None` for strict RFC 8259 JSON."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {str(k): _sanitize_for_json(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_for_json(x) for x in obj]
+    return obj
+
+
+def _json_safe_dumps(obj: Any) -> str:
+    return json.dumps(_sanitize_for_json(obj), ensure_ascii=False, allow_nan=False, default=str)
+
+
+def _is_loopback_origin(
+    origin_or_host: str,
+    *,
+    allow_empty: bool = False,
+    extra_allowed_hosts: frozenset[str] = frozenset(),
+) -> bool:
+    if not origin_or_host or not origin_or_host.strip():
+        return allow_empty
+    parsed = urlparse(origin_or_host if "://" in origin_or_host else f"http://{origin_or_host}")
+    hostname = (parsed.hostname or "").lower()
+    if hostname in ("127.0.0.1", "localhost", "::1"):
+        return True
+    return hostname in extra_allowed_hosts
+
+
+class ScryptPasswordGate:
+    """Zero-database server-side salted `scrypt` password gate + `HttpOnly` signed session cookie."""
+
+    COOKIE_NAME = "clover_session"
+    MAX_FAILED_TRIES = 5
+    WINDOW_SECONDS = 600.0
+    SESSION_TTL_SECONDS = 86400
+
+    def __init__(
+        self,
+        *,
+        salt: bytes,
+        scrypt_digest: bytes,
+        cookie_secret: bytes,
+        allowed_hosts: frozenset[str] = frozenset(),
+    ) -> None:
+        self._salt = salt
+        self._scrypt_digest = scrypt_digest
+        self._cookie_secret = cookie_secret
+        self.allowed_hosts = frozenset(h.strip().lower() for h in allowed_hosts if h.strip())
+        self.unlock_csrf_nonce = secrets.token_urlsafe(24)
+        self._lock = threading.Lock()
+        self._failed_by_ip: dict[str, list[float]] = {}
+
+    @staticmethod
+    def derive_scrypt(password: str, salt: bytes) -> bytes:
+        return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
+
+    @classmethod
+    def create_config_dict(cls, password: str, allowed_hosts: list[str] | tuple[str, ...] = ()) -> dict[str, Any]:
+        salt = secrets.token_bytes(16)
+        digest = cls.derive_scrypt(password, salt)
+        return {
+            "kdf": "scrypt-n16384-r8-p1",
+            "salt_hex": salt.hex(),
+            "scrypt_hex": digest.hex(),
+            "cookie_secret_hex": secrets.token_hex(32),
+            "allowed_hosts": [h.strip().lower() for h in allowed_hosts if h.strip()],
+        }
+
+    @classmethod
+    def from_dict(cls, cfg: dict[str, Any]) -> ScryptPasswordGate:
+        return cls(
+            salt=bytes.fromhex(str(cfg["salt_hex"])),
+            scrypt_digest=bytes.fromhex(str(cfg["scrypt_hex"])),
+            cookie_secret=bytes.fromhex(str(cfg["cookie_secret_hex"])),
+            allowed_hosts=frozenset(str(x).lower() for x in (cfg.get("allowed_hosts") or [])),
+        )
+
+    @classmethod
+    def from_env(cls) -> ScryptPasswordGate | None:
+        cfg_file = os.environ.get("CLOVER_AUTH_CONFIG_FILE", "").strip()
+        if not cfg_file:
+            return None
+        p = Path(cfg_file)
+        if not p.is_file():
+            raise FileNotFoundError(f"CLOVER_AUTH_CONFIG_FILE not found: {cfg_file}")
+        return cls.from_dict(json.loads(p.read_text(encoding="utf-8")))
+
+    def check_and_verify_password(self, password: str, client_ip: str) -> tuple[bool, str]:
+        now = time.monotonic()
+        ip_key = (client_ip or "unknown").strip()[:64]
+        with self._lock:
+            recent = [t for t in self._failed_by_ip.get(ip_key, []) if now - t < self.WINDOW_SECONDS]
+            if len(recent) >= self.MAX_FAILED_TRIES:
+                self._failed_by_ip[ip_key] = recent
+                return False, "Too many failed attempts. Please wait 10 minutes before trying again."
+        cand = self.derive_scrypt(password or "", self._salt)
+        if hmac.compare_digest(cand, self._scrypt_digest):
+            with self._lock:
+                self._failed_by_ip.pop(ip_key, None)
+            return True, ""
+        with self._lock:
+            recent2 = [t for t in self._failed_by_ip.get(ip_key, []) if now - t < self.WINDOW_SECONDS]
+            recent2.append(now)
+            self._failed_by_ip[ip_key] = recent2
+        return False, "Incorrect password."
+
+    def mint_session_token(self, *, now_unix: int | None = None, tester_id: str = "") -> str:
+        tid = re.sub(r"[^A-Za-z0-9_-]+", "", tester_id)[:24] or f"t_{secrets.token_hex(8)}"
+        exp = int(time.time() if now_unix is None else now_unix) + self.SESSION_TTL_SECONDS
+        sig = hmac.new(self._cookie_secret, f"clover_studio_v2:{tid}:{exp}".encode("ascii"), hashlib.sha256).hexdigest()
+        return f"{tid}.{exp}.{sig}"
+
+    def extract_tester_id(self, cookie_header: str) -> str | None:
+        if not cookie_header:
+            return None
+        jar = http.cookies.SimpleCookie()
+        try:
+            jar.load(cookie_header)
+        except Exception:
+            return None
+        morsel = jar.get(self.COOKIE_NAME)
+        if morsel is None:
+            return None
+        raw = morsel.value.strip()
+        parts = raw.split(".")
+        now_i = int(time.time())
+        if len(parts) == 3:
+            tid_s, exp_s, sig_s = parts
+            if not exp_s.isdigit() or int(exp_s) < now_i or not re.fullmatch(r"[A-Za-z0-9_-]{2,32}", tid_s):
+                return None
+            expected = hmac.new(
+                self._cookie_secret, f"clover_studio_v2:{tid_s}:{int(exp_s)}".encode("ascii"), hashlib.sha256
+            ).hexdigest()
+            return tid_s if hmac.compare_digest(sig_s, expected) else None
+        if len(parts) == 2:
+            exp_s, sig_s = parts
+            if not exp_s.isdigit() or int(exp_s) < now_i:
+                return None
+            expected = hmac.new(
+                self._cookie_secret, f"clover_studio_v1:{int(exp_s)}".encode("ascii"), hashlib.sha256
+            ).hexdigest()
+            if hmac.compare_digest(sig_s, expected):
+                return f"t_{hashlib.sha256(sig_s.encode('ascii')).hexdigest()[:12]}"
+        return None
+
+    def has_valid_cookie(self, cookie_header: str) -> bool:
+        return self.extract_tester_id(cookie_header) is not None
+
+
+def _build_robo_clover_unlock_html(csp_nonce: str, unlock_csrf: str) -> bytes:
+    """Botanical password gate page centered on Official Robo Clover (`/assets/robo-clover.png`), zero innerHTML."""
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="clover-unlock-token" content="{unlock_csrf}">
+<title>Unlock Clover — 5-Sense AI System</title>
+<style>
+  :root {{
+    --bg: #faf8f2; --surface: #fffefb; --ink: #132018; --muted: #596a5f;
+    --line: #dfd8c8; --line-2: #c9c0ad; --accent: #1b5e46; --accent-hover: #124331;
+    --serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    min-height: 100dvh; display: grid; place-items: center; padding: 20px;
+    background: var(--bg); color: var(--ink); font-family: var(--sans);
+    background-image: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(41, 122, 93, 0.08), transparent 70%);
+  }}
+  .card {{
+    width: min(410px, 100%); background: var(--surface); border: 1px solid var(--line-2);
+    border-radius: 20px; padding: 32px 28px 26px; display: flex; flex-direction: column;
+    align-items: center; text-align: center; gap: 12px;
+    box-shadow: 0 20px 48px -12px rgba(18, 32, 24, 0.11);
+  }}
+  .mascot {{
+    width: 112px; height: 112px; object-fit: contain;
+    filter: drop-shadow(0 8px 18px rgba(27, 94, 70, 0.14));
+  }}
+  h1 {{ font-family: var(--serif); font-size: 24px; font-weight: 650; letter-spacing: -0.01em; }}
+  p {{ font-size: 13.8px; color: var(--muted); line-height: 1.55; max-width: 34ch; }}
+  form {{ width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }}
+  input {{
+    width: 100%; padding: 11px 14px; border-radius: 11px; border: 1px solid var(--line-2);
+    background: var(--bg); color: var(--ink); font-size: 15px; outline: none;
+  }}
+  input:focus {{ border-color: var(--accent); box-shadow: 0 0 0 3px rgba(27, 94, 70, 0.12); }}
+  button {{
+    width: 100%; padding: 11px 16px; border-radius: 11px; border: none;
+    background: var(--accent); color: #fffefb; font-size: 14.5px; font-weight: 650;
+    cursor: pointer; transition: background 0.15s;
+  }}
+  button:hover {{ background: var(--accent-hover); }}
+  button:disabled {{ opacity: 0.6; cursor: default; }}
+  .err {{ font-size: 12.6px; color: #b91c1c; min-height: 18px; }}
+  .back {{ font-size: 12.5px; color: var(--muted); text-decoration: none; margin-top: 2px; }}
+  .back:hover {{ color: var(--accent); }}
+</style>
+</head>
+<body>
+  <main class="card">
+    <img class="mascot" src="/assets/robo-clover.png" alt="Robo Clover">
+    <h1>Try Clover</h1>
+    <p>Enter your access password to open Clover AI System Studio.</p>
+    <form id="unlock-form">
+      <input id="inp-pw" type="password" placeholder="Access password" autocomplete="current-password" autofocus required>
+      <button id="btn-go" type="submit">Unlock Clover →</button>
+      <div id="err-msg" class="err" role="alert"></div>
+    </form>
+    <a class="back" href="https://cloverframework.com/">← Back to cloverframework.com</a>
+  </main>
+<script nonce="{csp_nonce}">
+(function() {{
+  const form = document.getElementById('unlock-form');
+  const inp = document.getElementById('inp-pw');
+  const btn = document.getElementById('btn-go');
+  const err = document.getElementById('err-msg');
+  const tok = document.querySelector('meta[name="clover-unlock-token"]').content;
+  form.addEventListener('submit', async (ev) => {{
+    ev.preventDefault();
+    err.textContent = '';
+    btn.disabled = true;
+    btn.textContent = 'Verifying…';
+    try {{
+      const r = await fetch('/api/auth/unlock', {{
+        method: 'POST',
+        headers: {{ 'Content-Type': 'application/json', 'X-Clover-Unlock-Token': tok }},
+        body: JSON.stringify({{ password: inp.value }}),
+      }});
+      const d = await r.json();
+      if (!r.ok || !d.ok) {{
+        err.textContent = d.error || 'Access denied.';
+        btn.disabled = false;
+        btn.textContent = 'Unlock Clover →';
+        inp.select();
+        return;
+      }}
+      window.location.reload();
+    }} catch (e) {{
+      err.textContent = 'Network error — please try again.';
+      btn.disabled = false;
+      btn.textContent = 'Unlock Clover →';
+    }}
+  }});
+}})();
+</script>
+</body>
+</html>"""
+    return html.encode("utf-8")
+
+
+def create_web_studio_server(
+    runtime: CloverStudioRuntime,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    auth_gate: ScryptPasswordGate | None = None,
+) -> ThreadingHTTPServer:
+    effective_gate = auth_gate if auth_gate is not None else ScryptPasswordGate.from_env()
+    extra_hosts = effective_gate.allowed_hosts if effective_gate is not None else frozenset()
+    ui_template = UI_HTML_PATH.read_text(encoding="utf-8")
+    robo_clover_bytes = b""
+    if ROBO_CLOVER_LOCAL_PNG.is_file():
+        robo_clover_bytes = ROBO_CLOVER_LOCAL_PNG.read_bytes()
+    elif ROBO_CLOVER_MASTER_PNG.is_file():
+        robo_clover_bytes = ROBO_CLOVER_MASTER_PNG.read_bytes()
+    WORKLET_JS_BYTES = (
+        b"class CloverCapture extends AudioWorkletProcessor {\n"
+        b"  process(inputs) {\n"
+        b"    if (inputs[0] && inputs[0][0]) this.port.postMessage(inputs[0][0].slice(0));\n"
+        b"    return true;\n"
+        b"  }\n"
+        b"}\n"
+        b"class CloverLiveDuplex extends AudioWorkletProcessor {\n"
+        b"  process(inputs) {\n"
+        b"    const vad = (inputs[0] && inputs[0][0]) ? inputs[0][0] : null;\n"
+        b"    if (!vad) return true;\n"
+        b"    const asr = (inputs[1] && inputs[1][0]) ? inputs[1][0] : vad;\n"
+        b"    this.port.postMessage({ vad: vad.slice(0), asr: asr.slice(0) });\n"
+        b"    return true;\n"
+        b"  }\n"
+        b"}\n"
+        b"registerProcessor('clover-capture', CloverCapture);\n"
+        b"registerProcessor('clover-live-duplex', CloverLiveDuplex);\n"
+    )
+
+    def _make_csp_header(nonce_val: str) -> str:
+        return (
+            f"default-src 'self'; "
+            f"script-src 'self' 'nonce-{nonce_val}'; "
+            f"style-src 'self' 'unsafe-inline'; "
+            f"img-src 'self' data: blob:; "
+            f"media-src 'self' data: blob:; "
+            f"connect-src 'self' ws: wss:; "
+            f"worker-src 'self' blob:; "
+            f"object-src 'none'; "
+            f"frame-src 'self' blob:; "
+            f"base-uri 'none'; "
+            f"form-action 'none'; "
+            f"frame-ancestors 'none'"
+        )
+
+    default_csp_header = _make_csp_header(runtime.csp_nonce)
+
+    relay_pool_lock = threading.Lock()
+    relay_conn_pool: dict[tuple[str, int], list[http.client.HTTPConnection]] = {}
+
+    class _Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt: str, *args: Any) -> None:
+            return
+
+        def _send_security_headers(self, custom_csp: str = "") -> None:
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            if self._is_https_request():
+                self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+            self.send_header("Content-Security-Policy", custom_csp or default_csp_header)
+
+        def _resolve_tester_id(self) -> str:
+            if self._has_daemon_bearer():
+                raw_tid = self.headers.get("X-Clover-Tester-Id", "").strip()
+                clean_tid = re.sub(r"[^A-Za-z0-9_-]+", "", raw_tid)[:24]
+                if clean_tid:
+                    return clean_tid
+            if effective_gate is not None:
+                gate_tid = effective_gate.extract_tester_id(self.headers.get("Cookie", ""))
+                if gate_tid:
+                    return gate_tid
+            return "project"
+
+        def _send_json(self, code: int, payload: dict[str, Any]) -> None:
+            if code >= 400 and not getattr(self, "_body_consumed", False):
+                try:
+                    rem = int(self.headers.get("Content-Length", "0"))
+                    if 0 < rem <= 65536:
+                        self._body_consumed = True
+                        self.rfile.read(rem)
+                except Exception:
+                    pass
+            raw = _json_safe_dumps(payload).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            if code >= 400:
+                self.send_header("Connection", "close")
+                self.close_connection = True
+            self._send_security_headers()
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _client_ip(self) -> str:
+            peer = str(self.client_address[0] if self.client_address else "")
+            if peer in ("127.0.0.1", "::1"):
+                cf_ip = self.headers.get("CF-Connecting-IP", "").strip()
+                if cf_ip:
+                    return cf_ip
+                xff = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+                if xff:
+                    return xff
+            return peer or "unknown"
+
+        def _is_https_request(self) -> bool:
+            if self.headers.get("X-Forwarded-Proto", "").lower() == "https":
+                return True
+            return self.headers.get("Origin", "").lower().startswith("https://")
+
+        def _has_daemon_bearer(self) -> bool:
+            auth_hdr = self.headers.get("Authorization", "")
+            return bool(
+                auth_hdr.startswith("Bearer ")
+                and secrets.compare_digest(auth_hdr[7:].strip(), runtime.daemon_token)
+            )
+
+        def _is_gate_unlocked(self) -> bool:
+            if effective_gate is None:
+                return True
+            if self._has_daemon_bearer():
+                return True
+            return effective_gate.has_valid_cookie(self.headers.get("Cookie", ""))
+
+        def _verify_local_security(self, *, require_csrf: bool, require_human: bool = False) -> bool:
+            raw_origin = self.headers.get("Origin", "").strip()
+            if raw_origin.lower() == "null":
+                self._send_json(403, {"ok": False, "error": "Null/sandboxed Origin rejected"})
+                return False
+            sec_site = self.headers.get("Sec-Fetch-Site", "").strip().lower()
+            if sec_site in ("cross-site", "same-site") and urlparse(self.path).path.startswith("/api/"):
+                self._send_json(403, {"ok": False, "error": f"Cross-site Sec-Fetch-Site ({sec_site}) rejected"})
+                return False
+            if not _is_loopback_origin(
+                raw_origin, allow_empty=True, extra_allowed_hosts=extra_hosts
+            ) or not _is_loopback_origin(
+                self.headers.get("Host", ""), allow_empty=False, extra_allowed_hosts=extra_hosts
+            ):
+                self._send_json(403, {"ok": False, "error": "Loopback or authorized Host/Origin required"})
+                return False
+
+            has_daemon_bearer = self._has_daemon_bearer()
+            csrf_hdr = self.headers.get("X-Clover-Token", "")
+            has_valid_csrf = bool(csrf_hdr and secrets.compare_digest(csrf_hdr, runtime.csrf_token))
+            human_hdr = self.headers.get("X-Clover-Human-Token", "")
+            has_valid_human_hdr = bool(
+                human_hdr and secrets.compare_digest(human_hdr, runtime.human_token)
+            )
+
+            if require_human:
+                # Only an interactive browser session (`has_valid_csrf`) or human-authenticated relay (`has_daemon_bearer and has_valid_human_hdr`) can approve STOP_AND_ASK!
+                if not (has_valid_csrf or (has_daemon_bearer and has_valid_human_hdr)):
+                    self._send_json(
+                        403,
+                        {"ok": False, "error": "Human approval credential required for STOP_AND_ASK resume"},
+                    )
+                    return False
+                return True
+
+            if require_csrf and not (has_valid_csrf or has_daemon_bearer):
+                self._send_json(403, {"ok": False, "error": "Invalid or missing X-Clover-Token"})
+                return False
+            return True
+
+        def _relay_to_host(
+            self,
+            method: str,
+            path_and_query: str,
+            raw_body: bytes | None,
+            relay_cfg: tuple[str, str, str],
+            *,
+            is_stream: bool = False,
+            include_human_token: bool = False,
+        ) -> None:
+            upstream_base, d_tok, h_tok = relay_cfg
+            u_parsed = urlparse(upstream_base)
+            u_host = u_parsed.hostname or "127.0.0.1"
+            u_port = u_parsed.port or 8080
+            pool_key = (u_host, u_port)
+            cur_tid = _CURRENT_TESTER_CVAR.get()
+
+            if is_stream:
+                conn = http.client.HTTPConnection(u_host, u_port, timeout=75.0)
+                try:
+                    hdrs_s: dict[str, str] = {
+                        "Host": f"{u_host}:{u_port}",
+                        "Origin": f"http://{u_host}:{u_port}",
+                        "Connection": "close",
+                    }
+                    if d_tok:
+                        hdrs_s["Authorization"] = f"Bearer {d_tok}"
+                    if cur_tid:
+                        hdrs_s["X-Clover-Tester-Id"] = cur_tid
+                    if include_human_token and h_tok:
+                        hdrs_s["X-Clover-Human-Token"] = h_tok
+                    if raw_body is not None:
+                        hdrs_s["Content-Type"] = "application/json; charset=utf-8"
+                        hdrs_s["Content-Length"] = str(len(raw_body))
+                    conn.request(method, path_and_query, body=raw_body, headers=hdrs_s)
+                    resp = conn.getresponse()
+                    self.send_response(int(resp.status))
+                    self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                    self.send_header("X-Accel-Buffering", "no")
+                    self.send_header("Connection", "close")
+                    self._send_security_headers()
+                    self.end_headers()
+                    self.close_connection = True
+                    while True:
+                        line = resp.readline(2 * 1024 * 1024)
+                        if not line:
+                            break
+                        if effective_gate is None and b"deferred_local_publish" in line:
+                            try:
+                                ev_obj = json.loads(line.decode("utf-8"))
+                                inner_res = (ev_obj.get("result") or {}).get("result")
+                                if isinstance(inner_res, dict):
+                                    _fulfill_deferred_github_prs_locally(inner_res)
+                                    line = (_json_safe_dumps(ev_obj) + "\n").encode("utf-8")
+                            except Exception:
+                                pass
+                        self.wfile.write(line)
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                    self.close_connection = True
+                finally:
+                    conn.close()
+                return
+
+            # Non-streaming `/api/*` relay: reuse warm HTTP/1.1 SSH tunnel socket (1 retry if idle-closed)!
+            hdrs: dict[str, str] = {
+                "Host": f"{u_host}:{u_port}",
+                "Origin": f"http://{u_host}:{u_port}",
+                "Connection": "keep-alive",
+            }
+            if d_tok:
+                hdrs["Authorization"] = f"Bearer {d_tok}"
+            if cur_tid:
+                hdrs["X-Clover-Tester-Id"] = cur_tid
+            if include_human_token and h_tok:
+                hdrs["X-Clover-Human-Token"] = h_tok
+            if raw_body is not None:
+                hdrs["Content-Type"] = "application/json; charset=utf-8"
+                hdrs["Content-Length"] = str(len(raw_body))
+
+            resp_status = 502
+            resp_bytes = b'{"ok":false,"error":"Upstream relay failed"}'
+            for attempt in range(2):
+                with relay_pool_lock:
+                    bucket = relay_conn_pool.get(pool_key)
+                    conn_ka = bucket.pop() if bucket else None
+                if conn_ka is None:
+                    conn_ka = http.client.HTTPConnection(u_host, u_port, timeout=300.0)
+                try:
+                    conn_ka.request(method, path_and_query, body=raw_body, headers=hdrs)
+                    resp_ka = conn_ka.getresponse()
+                    resp_status = int(resp_ka.status)
+                    resp_bytes = resp_ka.read(MAX_REQUEST_BYTES + 65536)
+                    if not resp_ka.will_close:
+                        with relay_pool_lock:
+                            b_ret = relay_conn_pool.setdefault(pool_key, [])
+                            if len(b_ret) < 8:
+                                b_ret.append(conn_ka)
+                            else:
+                                conn_ka.close()
+                    else:
+                        conn_ka.close()
+                    break
+                except (http.client.HTTPException, OSError):
+                    conn_ka.close()
+                    if attempt == 1:
+                        self._send_json(502, {"ok": False, "error": "Upstream compute host temporarily unreachable"})
+                        return
+            try:
+                if effective_gate is None and b"deferred_local_publish" in resp_bytes:
+                    try:
+                        j_obj = json.loads(resp_bytes.decode("utf-8"))
+                        if isinstance(j_obj.get("result"), dict):
+                            _fulfill_deferred_github_prs_locally(j_obj["result"])
+                            resp_bytes = _json_safe_dumps(j_obj).encode("utf-8")
+                    except Exception:
+                        pass
+                self.send_response(resp_status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(resp_bytes)))
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(resp_bytes)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                self.close_connection = True
+                return
+
+        def _read_raw_checked_body(self) -> bytes | None:
+            if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                self._send_json(413, {"ok": False, "error": "Chunked uploads unsupported; Content-Length required"})
+                return None
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json(400, {"ok": False, "error": "Invalid Content-Length"})
+                return None
+            if length < 0 or length > MAX_REQUEST_BYTES:
+                self._send_json(413, {"ok": False, "error": "Payload exceeds 25 MiB limit"})
+                return None
+            self._body_consumed = True
+            return self.rfile.read(length) if length > 0 else b"{}"
+
+        def _read_json_body(self) -> dict[str, Any] | None:
+            raw = self._read_raw_checked_body()
+            if raw is None:
+                return None
+            try:
+                obj = json.loads(raw.decode("utf-8"))
+                if not isinstance(obj, dict):
+                    raise ValueError("JSON root must be an object")
+                return obj
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": f"Invalid JSON: {exc}"})
+                return None
+
+        def do_GET(self) -> None:
+            if not self._verify_local_security(require_csrf=False):
+                return
+            req_tid = self._resolve_tester_id()
+            _CURRENT_TESTER_CVAR.set(req_tid)
+            parsed_u = urlparse(self.path)
+            path = parsed_u.path
+
+            if path == "/assets/robo-clover.png" and robo_clover_bytes:
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(robo_clover_bytes)))
+                self.send_header("Cache-Control", "public, max-age=3600")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", default_csp_header)
+                self.end_headers()
+                self.wfile.write(robo_clover_bytes)
+                return
+
+            if not self._is_gate_unlocked():
+                if path in ("/", "/index.html", "/try", "/try/", "/studio", "/studio/"):
+                    req_nonce = secrets.token_hex(16)
+                    unlock_bytes = _build_robo_clover_unlock_html(req_nonce, effective_gate.unlock_csrf_nonce) if effective_gate is not None else b""
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(unlock_bytes)))
+                    self._send_security_headers(_make_csp_header(req_nonce))
+                    self.end_headers()
+                    self.wfile.write(unlock_bytes)
+                    return
+                self._send_json(401, {"ok": False, "error": "Password authentication required"})
+                return
+
+            if path in ("/", "/index.html", "/try", "/try/", "/studio", "/studio/"):
+                req_nonce = secrets.token_hex(16) if effective_gate is not None else runtime.csp_nonce
+                page_bytes = (
+                    ui_template.replace("__CLOVER_CSRF_TOKEN__", runtime.csrf_token)
+                    .replace("__CLOVER_CSP_NONCE__", req_nonce)
+                    .encode("utf-8")
+                )
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(page_bytes)))
+                self._send_security_headers(_make_csp_header(req_nonce))
+                self.end_headers()
+                self.wfile.write(page_bytes)
+                return
+
+            if path == "/assets/clover-worklet.js":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                self.send_header("Content-Length", str(len(WORKLET_JS_BYTES)))
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(WORKLET_JS_BYTES)
+                return
+
+            if path == "/ws":
+                if self.headers.get("Upgrade", "").lower() != "websocket":
+                    self._send_json(400, {"ok": False, "error": "Expected Upgrade: websocket"})
+                    return
+                sec_ws_key = self.headers.get("Sec-WebSocket-Key", "").strip()
+                if not sec_ws_key:
+                    self._send_json(400, {"ok": False, "error": "Missing Sec-WebSocket-Key"})
+                    return
+                qs_ws = parse_qs(parsed_u.query)
+                q_tok = str((qs_ws.get("token") or [""])[0])
+                after_seq_ws = int((qs_ws.get("after_seq") or ["0"])[0] or 0)
+                has_daemon = self._has_daemon_bearer()
+                has_csrf_q = bool(q_tok and secrets.compare_digest(q_tok, runtime.csrf_token))
+                if not (has_csrf_q or has_daemon):
+                    self._send_json(403, {"ok": False, "error": "Invalid WebSocket token"})
+                    return
+                human_hdr_ws = self.headers.get("X-Clover-Human-Token", "")
+                has_human_ws = bool(
+                    has_csrf_q
+                    or (has_daemon and human_hdr_ws and secrets.compare_digest(human_hdr_ws, runtime.human_token))
+                )
+                self.close_connection = True
+                relay_ws = runtime.active_relay_for_tester(req_tid)
+                if relay_ws is not None:
+                    try:
+                        splice_websocket_to_upstream(
+                            self.connection,
+                            sec_ws_key,
+                            f"/ws?after_seq={after_seq_ws}",
+                            relay_ws,
+                            include_human_token=has_human_ws,
+                            tester_id=req_tid,
+                        )
+                    except Exception:
+                        pass
+                    return
+                serve_host_websocket_session(
+                    self.connection,
+                    sec_ws_key,
+                    runtime,
+                    has_human_auth=has_human_ws,
+                    after_seq=after_seq_ws,
+                    dumps_fn=_json_safe_dumps,
+                    local_pr_hook=(None if (runtime.host_native or effective_gate is not None) else _fulfill_deferred_github_prs_locally),
+                    tester_id=req_tid,
+                    tester_cvar=_CURRENT_TESTER_CVAR,
+                )
+                return
+
+            if path == "/api/health":
+                if runtime.host_native:
+                    auth_hdr = self.headers.get("Authorization", "")
+                    if not (
+                        auth_hdr.startswith("Bearer ")
+                        and secrets.compare_digest(auth_hdr[7:].strip(), runtime.daemon_token)
+                    ):
+                        self._send_json(401, {"ok": False, "error": "Unauthorized daemon health check"})
+                        return
+                self._send_json(200, {"ok": True, "host_native": runtime.host_native})
+                return
+
+            relay_cfg = runtime.active_relay_config
+            if relay_cfg is not None and path in RELAY_ALLOWED_GET_PATHS:
+                pq = f"{path}?{parsed_u.query}" if parsed_u.query else path
+                self._relay_to_host("GET", pq, None, relay_cfg)
+                return
+
+            if path == "/api/bootstrap":
+                if relay_cfg is not None:
+                    # Fetch conversations + workspace state from Host while attaching local SSH status!
+                    upstream_base, d_tok, _h_tok = relay_cfg
+                    conv_state: dict[str, Any] = {}
+                    telemetry: dict[str, Any] = {}
+                    try:
+                        b_hdrs = {"Host": urlparse(upstream_base).netloc, "X-Clover-Tester-Id": req_tid}
+                        if d_tok:
+                            b_hdrs["Authorization"] = f"Bearer {d_tok}"
+                        req_b = urllib.request.Request(
+                            f"{upstream_base}/api/bootstrap",
+                            headers=b_hdrs,
+                        )
+                        with urllib.request.urlopen(req_b, timeout=5.0) as rb:
+                            up_boot = json.loads(rb.read().decode("utf-8"))
+                            conv_state = {
+                                "active_conversation_id": up_boot.get("active_conversation_id", ""),
+                                "conversations": up_boot.get("conversations", []),
+                                "active_conversation": up_boot.get("active_conversation"),
+                            }
+                            telemetry = up_boot.get("telemetry", {})
+                    except Exception:
+                        conv_state = runtime.list_conversations()
+                        telemetry = runtime.metrics.summary()
+                else:
+                    telemetry = runtime.metrics.summary()
+                    conv_state = runtime.list_conversations()
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "requirements": get_minimum_and_scaling_requirements_0b(),
+                        "ssh_keys": [] if effective_gate is not None else list_local_ssh_keys(runtime.ssh_mgr._ssh_dir),
+                        "host_status": runtime.get_combined_host_status(),
+                        "telemetry": telemetry,
+                        **conv_state,
+                    },
+                )
+                return
+            try:
+                if path == "/api/host/status":
+                    self._send_json(200, {"ok": True, **runtime.get_combined_host_status()})
+                    return
+                if path == "/api/conversations":
+                    self._send_json(200, {"ok": True, **runtime.list_conversations()})
+                    return
+                if path == "/api/workspace":
+                    qs = parse_qs(parsed_u.query)
+                    cid = str((qs.get("conversation_id") or [""])[0])
+                    feat = str((qs.get("feature") or [""])[0])
+                    self._send_json(200, runtime.get_workspace_snapshot(cid, feature=feat))
+                    return
+                if path == "/api/workspace/tree":
+                    qs = parse_qs(parsed_u.query)
+                    rel_d = str((qs.get("path") or qs.get("dir") or [""])[0])
+                    self._send_json(200, runtime.get_workspace_tree(rel_d))
+                    return
+                if path == "/api/workspace/file":
+                    qs = parse_qs(parsed_u.query)
+                    rel_f = str((qs.get("path") or [""])[0])
+                    self._send_json(200, runtime.get_workspace_file(rel_f))
+                    return
+                if path == "/api/workspace/raw":
+                    qs = parse_qs(parsed_u.query)
+                    rel_r = str((qs.get("path") or [""])[0])
+                    self._send_json(200, runtime.get_workspace_raw_b64(rel_r))
+                    return
+                if path == "/api/workspace/diff":
+                    qs = parse_qs(parsed_u.query)
+                    rel_p = str((qs.get("path") or [""])[0])
+                    is_stg = str((qs.get("staged") or ["0"])[0]) in ("1", "true", "yes")
+                    self._send_json(200, runtime.get_workspace_diff(rel_p, staged=is_stg))
+                    return
+                if path == "/api/git/status":
+                    self._send_json(200, runtime.get_git_source_control())
+                    return
+                if path == "/api/mcp/status":
+                    self._send_json(200, runtime.get_mcp_status())
+                    return
+                if path == "/api/terminal/state":
+                    self._send_json(200, runtime.get_terminal_state())
+                    return
+                if path == "/api/browser/state":
+                    self._send_json(200, runtime.get_browser_state())
+                    return
+            except PermissionError as pexc_g:
+                self._send_json(403, {"ok": False, "error": str(pexc_g)})
+                return
+            except Exception as exc_g:
+                self._send_json(400, {"ok": False, "error": str(exc_g)})
+                return
+            if path == "/api/jobs/status":
+                qs = parse_qs(parsed_u.query)
+                jid_q = str((qs.get("job_id") or [""])[0])
+                info_j = runtime.jobs.get_job_status(jid_q, owner_id=req_tid)
+                self._send_json(200 if info_j else 404, {"ok": bool(info_j), **(info_j or {"error": "Job not found"})})
+                return
+            if path == "/api/admin/telemetry":
+                if not self._has_daemon_bearer():
+                    self._send_json(401, {"ok": False, "error": "Admin bearer authorization required"})
+                    return
+                qs = parse_qs(parsed_u.query)
+                lim = int((qs.get("limit") or ["100"])[0] or 100)
+                local_rep = runtime.get_admin_telemetry_report(limit=lim)
+                nodes_rep: list[dict[str, Any]] = []
+                for node_lbl, mgr in (("node1_primary", runtime.ssh_mgr), ("node2_secondary", runtime.secondary_ssh_mgr)):
+                    if mgr.check_tunnel_health() and mgr.local_studio_port > 0:
+                        try:
+                            n_req = urllib.request.Request(
+                                f"http://127.0.0.1:{mgr.local_studio_port}/api/admin/telemetry?limit={lim}",
+                                headers={"Authorization": f"Bearer {mgr.remote_daemon_token}"},
+                            )
+                            with urllib.request.urlopen(n_req, timeout=5.0) as nr:
+                                nodes_rep.append({"node": node_lbl, **json.loads(nr.read().decode("utf-8"))})
+                        except Exception as nexc:
+                            nodes_rep.append({"node": node_lbl, "ok": False, "error": str(nexc)})
+                self._send_json(200, {**local_rep, "nodes": nodes_rep})
+                return
+            self._send_json(404, {"ok": False, "error": f"Not found: {path}"})
+
+        def do_POST(self) -> None:
+            parsed_u = urlparse(self.path)
+            path = parsed_u.path
+
+            if effective_gate is not None and path == "/api/auth/unlock":
+                if not self._verify_local_security(require_csrf=False):
+                    return
+                u_tok = self.headers.get("X-Clover-Unlock-Token", "")
+                if not (u_tok and secrets.compare_digest(u_tok, effective_gate.unlock_csrf_nonce)):
+                    self._send_json(403, {"ok": False, "error": "Invalid unlock token — refresh page and try again."})
+                    return
+                body_u = self._read_json_body()
+                if body_u is None:
+                    return
+                ok_pw, err_pw = effective_gate.check_and_verify_password(
+                    str(body_u.get("password") or ""), self._client_ip()
+                )
+                if not ok_pw:
+                    code_pw = 429 if "Too many" in err_pw else 401
+                    self._send_json(code_pw, {"ok": False, "error": err_pw})
+                    return
+                sess_tok = effective_gate.mint_session_token()
+                sec_flag = "; Secure" if self._is_https_request() else ""
+                cookie_val = (
+                    f"{effective_gate.COOKIE_NAME}={sess_tok}; Path=/; "
+                    f"Max-Age={effective_gate.SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax{sec_flag}"
+                )
+                raw_ok = b'{"ok":true}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw_ok)))
+                self.send_header("Set-Cookie", cookie_val)
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(raw_ok)
+                return
+
+            if effective_gate is not None and path == "/api/auth/logout":
+                if not self._verify_local_security(require_csrf=True):
+                    return
+                raw_bye = b'{"ok":true}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw_bye)))
+                self.send_header("Set-Cookie", f"{effective_gate.COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(raw_bye)
+                return
+
+            if not self._is_gate_unlocked():
+                self._send_json(401, {"ok": False, "error": "Password authentication required"})
+                return
+            req_tid = self._resolve_tester_id()
+            _CURRENT_TESTER_CVAR.set(req_tid)
+
+            needs_human = path in (
+                "/api/solve/resume",
+                "/api/workspace/create",
+                "/api/workspace/save",
+                "/api/workspace/delete",
+                "/api/workspace/delete-feature",
+                "/api/git/action",
+                "/api/mcp/sync",
+                "/api/terminal/exec",
+                "/api/terminal/ensure-runtime",
+                "/api/browser/navigate",
+                "/api/browser/interact",
+                "/api/browser/share",
+            )
+            if not self._verify_local_security(require_csrf=True, require_human=needs_human):
+                return
+
+            raw_body = self._read_raw_checked_body()
+            if raw_body is None:
+                return
+            try:
+                body = json.loads(raw_body.decode("utf-8"))
+                if not isinstance(body, dict):
+                    raise ValueError("JSON root must be an object")
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": f"Invalid JSON: {exc}"})
+                return
+
+            # On public password-gated deployments, lock SSH host management so visitors use the pre-connected GPU host safely!
+            if effective_gate is not None and not self._has_daemon_bearer():
+                if path in ("/api/host/probe", "/api/host/connect") or (
+                    path == "/api/jobs/start" and str(body.get("kind", "")) in ("host_connect", "host_connect_secondary")
+                ):
+                    self._send_json(403, {"ok": False, "error": "SSH host configuration is managed by the server administrator."})
+                    return
+
+            if path in ("/api/jobs/start", "/api/solve"):
+                req_exec_m = str(body.get("execution_mode", "ask")).strip().lower()
+                if path == "/api/jobs/start" and str(body.get("kind", "")) == "resume":
+                    if not self._verify_local_security(require_csrf=True, require_human=True):
+                        return
+                elif req_exec_m == "auto":
+                    if not self._verify_local_security(require_csrf=True, require_human=True):
+                        return
+
+            # Pure Byte / Streaming Relay to Host `:8080` Daemon (`Opus F12`: zero laptop compute when connected!)
+            relay_cfg = runtime.active_relay_for_tester(req_tid)
+            is_local_ssh_mgmt = path in ("/api/host/probe", "/api/host/connect") or (
+                path == "/api/jobs/start" and str(body.get("kind", "")) in ("host_connect", "host_connect_secondary")
+            )
+            if relay_cfg is not None and not is_local_ssh_mgmt and path in RELAY_ALLOWED_POST_PATHS:
+                inc_human = path in (
+                    "/api/solve",
+                    "/api/solve/resume",
+                    "/api/workspace/create",
+                    "/api/workspace/save",
+                    "/api/workspace/delete",
+                    "/api/workspace/delete-feature",
+                    "/api/git/action",
+                    "/api/mcp/sync",
+                    "/api/terminal/exec",
+                    "/api/terminal/ensure-runtime",
+                    "/api/browser/navigate",
+                    "/api/browser/interact",
+                    "/api/browser/share",
+                ) or (
+                    path == "/api/jobs/start" and str(body.get("kind", "")) in ("solve", "resume")
+                )
+                self._relay_to_host(
+                    "POST",
+                    path,
+                    raw_body,
+                    relay_cfg,
+                    is_stream=(path == "/api/events"),
+                    include_human_token=inc_human,
+                )
+                return
+
+            if path == "/api/events":
+                after_seq = int(body.get("after_seq", 0))
+                max_seconds = min(300.0, float(body.get("max_seconds", 180.0)))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Connection", "close")
+                self._send_security_headers()
+                self.end_headers()
+                self.close_connection = True
+                deadline = time.monotonic() + max_seconds
+                latest_now = runtime.jobs.current_seq
+                oldest_now = runtime.jobs.oldest_seq
+                cur_seq = min(max(0, after_seq), latest_now)
+                try:
+                    init_line = json.dumps(
+                        {"type": "STREAM_OPEN", "after_seq": cur_seq, "oldest_seq": oldest_now, "latest_seq": latest_now}
+                    ) + "\n"
+                    self.wfile.write(init_line.encode("utf-8"))
+                    self.wfile.flush()
+                    while time.monotonic() < deadline:
+                        batch = runtime.jobs.wait_for_events(cur_seq, timeout=1.0, owner_id=req_tid)
+                        if batch:
+                            for ev in batch:
+                                cur_seq = max(cur_seq, int(ev["seq"]))
+                                wire_ev = {k: v for k, v in ev.items() if k != "_owner_id"}
+                                self.wfile.write((_json_safe_dumps(wire_ev) + "\n").encode("utf-8"))
+                            self.wfile.flush()
+                        else:
+                            if not runtime.host_native and runtime.active_relay_config is not None and not runtime.jobs.has_running_local_connect():
+                                # Hand off immediately from local stream to Host Relay stream once `host_connect` finishes!
+                                break
+                            hb = json.dumps({"type": "HEARTBEAT", "seq": cur_seq, "ts": round(time.time(), 3)}) + "\n"
+                            self.wfile.write(hb.encode("utf-8"))
+                            self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                    return
+                return
+
+            try:
+                if path == "/api/jobs/start":
+                    kind = str(body.get("kind", ""))
+                    req_jid = str(body.get("job_id", ""))
+                    if kind == "host_connect":
+                        raw_ssh = str(body.get("ssh", ""))
+                        key_name = str(body.get("key_name", ""))
+                        jid = runtime.jobs.start_job(
+                            "host_connect",
+                            lambda _jid, cancel_ev, emit: runtime.connect_ssh_host(
+                                raw_ssh, key_name=key_name, event_cb=emit, cancel_event=cancel_ev
+                            ),
+                            requested_job_id=req_jid,
+                        )
+                        self._send_json(200, {"ok": True, "job_id": jid})
+                    elif kind == "host_connect_secondary":
+                        raw_ssh = str(body.get("ssh", ""))
+                        key_name = str(body.get("key_name", ""))
+                        jid = runtime.jobs.start_job(
+                            "host_connect_secondary",
+                            lambda _jid, cancel_ev, emit: runtime.connect_secondary_ssh_host(
+                                raw_ssh, key_name=key_name, event_cb=emit, cancel_event=cancel_ev
+                            ),
+                            requested_job_id=req_jid,
+                        )
+                        self._send_json(200, {"ok": True, "job_id": jid})
+                    elif kind == "solve":
+                        goal_s = str(body.get("goal", ""))
+                        cid_s = str(body.get("conversation_id", ""))
+                        aids = list(body.get("attachment_ids") or [])
+                        orig = str(body.get("origin", "user"))
+                        exec_m = str(body.get("execution_mode", "ask"))
+                        jid = runtime.jobs.start_job(
+                            "solve",
+                            lambda _jid, _cancel, emit: runtime.solve(
+                                goal_s,
+                                conversation_id=cid_s,
+                                attachment_ids=aids,
+                                origin=orig,
+                                execution_mode=exec_m,
+                                event_cb=emit,
+                            ),
+                            requested_job_id=req_jid,
+                        )
+                        self._send_json(200, {"ok": True, "job_id": jid})
+                    elif kind == "resume":
+                        pid = str(body.get("pause_id", ""))
+                        appr = bool(body.get("approved", False))
+                        steer = str(body.get("steered_goal", ""))
+                        cid_r = str(body.get("conversation_id", ""))
+                        jid = runtime.jobs.start_job(
+                            "resume",
+                            lambda _jid, _cancel, emit: runtime.resume(
+                                pid, approved=appr, steered_goal=steer, conversation_id=cid_r, event_cb=emit
+                            ),
+                            requested_job_id=req_jid,
+                        )
+                        self._send_json(200, {"ok": True, "job_id": jid})
+                    else:
+                        self._send_json(400, {"ok": False, "error": f"Unknown job kind: {kind}"})
+                elif path == "/api/jobs/cancel":
+                    ok_c = runtime.jobs.cancel_job(str(body.get("job_id", "")))
+                    self._send_json(200, {"ok": ok_c})
+                elif path == "/api/conversations/new":
+                    out = runtime.create_new_conversation(str(body.get("title", "New Conversation")))
+                    self._send_json(200, {"ok": True, "conversation": out, **runtime.list_conversations()})
+                elif path == "/api/conversations/select":
+                    conv = runtime.get_or_create_conversation(str(body.get("conversation_id", "")))
+                    self._send_json(200, {"ok": True, "conversation": conv.full_dict(), **runtime.list_conversations()})
+                elif path == "/api/conversations/clear":
+                    out = runtime.clear_conversation(str(body.get("conversation_id", "")))
+                    self._send_json(200, {"ok": True, "conversation": out, **runtime.list_conversations()})
+                elif path == "/api/conversations/delete":
+                    out = runtime.delete_conversation(
+                        str(body.get("conversation_id", "")),
+                        delete_all=bool(body.get("delete_all", False)),
+                    )
+                    self._send_json(200, {"ok": True, "conversation": out, **runtime.list_conversations()})
+                elif path == "/api/workspace/create":
+                    out = runtime.human_workspace_create(
+                        str(body.get("kind", "")),
+                        str(body.get("path", "") or body.get("url", "")),
+                        str(body.get("content", "")),
+                    )
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/workspace/save":
+                    out = runtime.human_workspace_save(
+                        str(body.get("path", "")),
+                        str(body.get("content", "")),
+                    )
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/workspace/delete":
+                    out = runtime.human_workspace_delete(str(body.get("path", "")))
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/workspace/delete-feature":
+                    out = runtime.human_workspace_delete_feature(str(body.get("feature", "")))
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/git/action":
+                    out = runtime.human_git_action(
+                        str(body.get("action", "")),
+                        repo=str(body.get("repo", "")),
+                        path=str(body.get("path", "")),
+                        message=str(body.get("message", "")),
+                    )
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/mcp/sync":
+                    out = runtime.human_mcp_sync()
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/terminal/exec":
+                    out = runtime.human_terminal_exec(
+                        str(body.get("command", "")),
+                        str(body.get("cwd", "")),
+                    )
+                    self._send_json(200, out)
+                elif path == "/api/terminal/ensure-runtime":
+                    out = runtime.human_ensure_runtime(str(body.get("runtime", "")))
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/browser/navigate":
+                    out = runtime.human_browser_navigate(
+                        str(body.get("url", "")),
+                        int(body.get("approve_local_port", 0) or 0),
+                    )
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/browser/interact":
+                    out = runtime.human_browser_interact(body)
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/browser/share":
+                    out = runtime.human_browser_share(
+                        bool(body.get("enabled", False)),
+                        bool(body.get("all_domains", False)),
+                    )
+                    self._send_json(200, out)
+                elif path == "/api/host/probe":
+                    out = runtime.ssh_mgr.probe_host(
+                        str(body.get("ssh", "")), key_name=str(body.get("key_name", ""))
+                    )
+                    self._send_json(200, {"ok": True, **out})
+                elif path == "/api/host/connect":
+                    out = runtime.connect_ssh_host(
+                        str(body.get("ssh", "")), key_name=str(body.get("key_name", ""))
+                    )
+                    self._send_json(200, {"ok": True, **out})
+                elif path == "/api/solve":
+                    out = runtime.solve(
+                        str(body.get("goal", "")),
+                        conversation_id=str(body.get("conversation_id", "")),
+                        attachment_ids=list(body.get("attachment_ids") or []),
+                        origin=str(body.get("origin", "user")),
+                        execution_mode=str(body.get("execution_mode", "ask")),
+                    )
+                    self._send_json(200, out)
+                elif path == "/api/solve/resume":
+                    out = runtime.resume(
+                        str(body.get("pause_id", "")),
+                        approved=bool(body.get("approved", False)),
+                        steered_goal=str(body.get("steered_goal", "")),
+                        conversation_id=str(body.get("conversation_id", "")),
+                    )
+                    self._send_json(200, out)
+                elif path == "/api/sense/see":
+                    out = runtime.inspect_see_upload(
+                        str(body.get("filename", "upload.bin")),
+                        str(body.get("data_base64", "")),
+                        conversation_id=str(body.get("conversation_id", "")),
+                    )
+                    self._send_json(200, out)
+                elif path == "/api/sense/hear":
+                    out = runtime.inspect_hear_upload(str(body.get("wav_base64", "")))
+                    self._send_json(200, out)
+                elif path == "/api/sense/speak":
+                    out = runtime.synthesize_speak(
+                        str(body.get("text", "")),
+                        plan_only=bool(body.get("plan_only", False)),
+                    )
+                    self._send_json(200, out)
+                elif path == "/api/telemetry/client-error":
+                    runtime.record_tester_telemetry(
+                        "client_error",
+                        message=str(body.get("message") or "")[:400],
+                        source=str(body.get("source") or "")[:200],
+                        stack=str(body.get("stack") or "")[:800],
+                        viewport=str(body.get("viewport") or "")[:40],
+                        mobile_pane=str(body.get("mobile_pane") or "")[:24],
+                        user_agent=str(self.headers.get("User-Agent") or "")[:200],
+                    )
+                    self._send_json(200, {"ok": True})
+                else:
+                    self._send_json(404, {"ok": False, "error": f"Not found: {path}"})
+            except PermissionError as pexc:
+                runtime.record_tester_telemetry("api_error", path=path, code=403, error=str(pexc)[:300])
+                self._send_json(403, {"ok": False, "error": str(pexc)})
+            except Exception as exc:
+                runtime.record_tester_telemetry("api_error", path=path, code=400, error=str(exc)[:300])
+                self._send_json(400, {"ok": False, "error": str(exc)})
+
+    class _StudioHTTPServer(ThreadingHTTPServer):
+        allow_reuse_address = sys.platform != "win32"
+
+        def server_close(self) -> None:
+            with relay_pool_lock:
+                buckets = list(relay_conn_pool.values())
+                relay_conn_pool.clear()
+            for b in buckets:
+                for c in b:
+                    try:
+                        c.close()
+                    except Exception:
+                        pass
+            super().server_close()
+
+    return _StudioHTTPServer((host, port), _Handler)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Launch the 5-Sense Clover AI System Studio (Host-Native or Thin Relay).")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--host-native", action="store_true", help="Run full Clover AI System engine natively on this Host.")
+    args = ap.parse_args()
+
+    runtime = CloverStudioRuntime(host_native=args.host_native)
+    auto_ssh = (os.environ.get("CLOVER_AUTO_CONNECT_SSH") or os.environ.get("CLOVER_AUTO_SSH_HOST") or "").strip()
+    auto_key = (os.environ.get("CLOVER_AUTO_CONNECT_KEY") or os.environ.get("CLOVER_AUTO_SSH_KEY") or "").strip()
+    auto_sec_ssh = (os.environ.get("CLOVER_AUTO_CONNECT_SECONDARY_SSH") or os.environ.get("CLOVER_AUTO_SECONDARY_SSH_HOST") or "").strip()
+    auto_sec_key = (os.environ.get("CLOVER_AUTO_CONNECT_SECONDARY_KEY") or auto_key).strip()
+    if auto_ssh and not args.host_native:
+        def _bg_connect() -> None:
+            try:
+                runtime.connect_ssh_host(auto_ssh, key_name=auto_key)
+                print(f"[clover-studio] Auto-connected Primary SSH host: {auto_ssh}", flush=True)
+            except Exception as exc:
+                print(f"[clover-studio] Warning: auto-connect to {auto_ssh} failed: {exc}", flush=True)
+            if auto_sec_ssh:
+                try:
+                    runtime.connect_secondary_ssh_host(auto_sec_ssh, key_name=auto_sec_key)
+                    print(f"[clover-studio] Auto-connected Secondary SSH host: {auto_sec_ssh}", flush=True)
+                except Exception as exc2:
+                    print(f"[clover-studio] Warning: secondary auto-connect to {auto_sec_ssh} failed: {exc2}", flush=True)
+        threading.Thread(target=_bg_connect, daemon=True).start()
+
+    srv = create_web_studio_server(runtime, host=args.host, port=args.port)
+    print(f"Clover AI System Web UI listening on http://{args.host}:{args.port} (host_native={runtime.host_native})")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+        runtime.close()
+
+
+if __name__ == "__main__":
+    main()

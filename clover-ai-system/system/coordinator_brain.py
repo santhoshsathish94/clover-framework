@@ -1,0 +1,2245 @@
+"""Piece 5 — Single-GPU `HG` Coordinator Brain (`Qwen3.8-27B` / `Qwen3.6-35B`) & `AGENTS.md` Loop.
+
+Unifies all five Clover leaves (`See · Hear · Speak · Act · Judge`) around ONE 24 GB single-GPU
+`HG` Coordinator Brain with:
+  1. Late-2026 `HG4` Brain profile registry (`Qwen3.8-27B` native-vision 3:1 Gated-DeltaNet,
+     `Qwen3.6-35B-A3B` high-tok/s MoE, and `Goedel-Prover-V2-32B` formal-proof specialist)
+     with `0B` VRAM + operator-compatibility selector (`select_hg_brain_profile_0b`).
+  2. Deterministic 5-Gate `AGENTS.md` execution loop:
+       Gate A: `evaluate_boundary_gate` (`STOP_AND_ASK` before destructive actions)
+       Gate B: `DefeasibleRuleBook.resolve` (`unless` + specificity, staging quarantined)
+       Gate C: `ExactSymbolTape.encode_text` + `TopKToolRouter.select_top_k` (`>90%` schema savings)
+       Gate D: Propose -> Execute `0B` components -> Expand handles
+       Gate E: `verify_verbatim_quotes_and_numbers` + domain `oracle_fn` with Cycle 2+ repair
+               escalation, persistent `<task_id>.md` context ledger, and `SystemMetricsLedger`.
+"""
+
+from __future__ import annotations
+
+import contextvars
+import copy
+from dataclasses import dataclass, field
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from typing import Any, Callable, Iterable, Sequence
+import urllib.request
+import weakref
+
+from .act_components import build_act_tool_specs
+from .canary_ratchet import SystemMetricsLedger, TaskRunMetric
+from .defeasible_rules import DefeasibleRuleBook, evaluate_boundary_gate
+from .openui_engine import (
+    auto_emit_openui_surfaces_0b,
+    build_spoken_summary_0b,
+    extract_and_validate_model_openui_0b,
+)
+from .sense_hear_speak import build_hear_speak_tool_specs
+from .sense_see import build_see_tool_specs
+from .symbol_tape import ExactSymbolTape, verify_verbatim_quotes_and_numbers
+from .tool_router import ToolSpec, TopKToolRouter
+
+# Reuse audited `CloverContextRecord` & `CloverTodoStore` from `hg4-fusion-gateway` in-place (zero copy drift!)
+_HG4_GATEWAY_DIR = Path(__file__).resolve().parents[1] / "src" / "tools" / "hg4-fusion-gateway"
+if _HG4_GATEWAY_DIR.is_dir() and str(_HG4_GATEWAY_DIR) not in sys.path:
+    sys.path.insert(0, str(_HG4_GATEWAY_DIR))
+
+from clover_cycle_engine import CloverContextRecord  # type: ignore[import-not-found]
+from clover_todo_store import CloverTodoStore  # type: ignore[import-not-found]
+
+
+def resolve_verified_agents_md() -> tuple[Path, str]:
+    """Locate repository `AGENTS.md` and return `(path, sha256_hex)` (fails closed if missing)."""
+    env_override = (os.environ.get("CLOVER_AGENTS_MD") or "").strip()
+    candidates = [
+        Path(env_override) if env_override else None,
+        Path(__file__).resolve().parents[2] / "AGENTS.md",
+        Path("/workspace/clover-framework/AGENTS.md"),
+        Path("/mnt/nvme1/clover-system-live/repo/AGENTS.md"),
+    ]
+    for cand in candidates:
+        if cand is not None and cand.is_file():
+            raw = cand.read_bytes()
+            return cand, hashlib.sha256(raw).hexdigest()
+    raise FileNotFoundError("Could not locate authoritative Clover AGENTS.md specification.")
+
+
+@dataclass(frozen=True)
+class HGBrainModelSpec:
+    model_id: str
+    license_spdx: str
+    architecture: str
+    layers: int
+    total_params_b: float
+    active_params_b: float
+    hg4_weights_gib: float
+    min_kv_reserve_gib: float
+    supports_native_vision: bool
+    hg_cuda_operators: tuple[str, ...]
+    solo_tok_s_24gb_ref: float
+
+
+HG_CU_SUPPORTED_OPERATORS = frozenset(
+    {
+        "gated_deltanet",
+        "gated_attention",
+        "mamba2_ssm",
+        "moe_grouped_gemm",
+        "dense_swiglu_gemm",
+        "rmsnorm_rope",
+        "vit_patch_merger",
+    }
+)
+
+
+HG_BRAIN_PROFILES: dict[str, HGBrainModelSpec] = {
+    "qwen3.8-27b-hg4": HGBrainModelSpec(
+        model_id="qwen3.8-27b-hg4",
+        license_spdx="Apache-2.0",
+        architecture="3:1 Gated-DeltaNet + Gated-Attention + Native ViT",
+        layers=64,
+        total_params_b=27.0,
+        active_params_b=27.0,
+        hg4_weights_gib=13.37,
+        min_kv_reserve_gib=3.0,
+        supports_native_vision=True,
+        hg_cuda_operators=("gated_deltanet", "gated_attention", "dense_swiglu_gemm", "rmsnorm_rope", "vit_patch_merger"),
+        solo_tok_s_24gb_ref=74.0,
+    ),
+    "qwen3.6-35b-a3b-hg4": HGBrainModelSpec(
+        model_id="qwen3.6-35b-a3b-hg4",
+        license_spdx="Apache-2.0",
+        architecture="3:1 Gated-DeltaNet + Gated-Attention Sparse MoE",
+        layers=40,
+        total_params_b=35.0,
+        active_params_b=3.0,
+        hg4_weights_gib=18.4,
+        min_kv_reserve_gib=2.5,
+        supports_native_vision=False,
+        hg_cuda_operators=("gated_deltanet", "gated_attention", "moe_grouped_gemm", "rmsnorm_rope"),
+        solo_tok_s_24gb_ref=153.2,
+    ),
+    "goedel-prover-v2-32b-hg4": HGBrainModelSpec(
+        model_id="goedel-prover-v2-32b-hg4",
+        license_spdx="Apache-2.0",
+        architecture="Dense Transformer Formal Theorem Prover",
+        layers=64,
+        total_params_b=32.0,
+        active_params_b=32.0,
+        hg4_weights_gib=16.8,
+        min_kv_reserve_gib=2.8,
+        supports_native_vision=False,
+        hg_cuda_operators=("gated_attention", "dense_swiglu_gemm", "rmsnorm_rope"),
+        solo_tok_s_24gb_ref=61.5,
+    ),
+}
+
+
+def select_hg_brain_profile_0b(
+    *,
+    vram_gib: float = 24.0,
+    needs_native_vision: bool = False,
+    formal_proof_task: bool = False,
+) -> HGBrainModelSpec:
+    """Select the optimal single-GPU `HG4` Coordinator Brain under exact VRAM & modality constraints."""
+    candidates: list[HGBrainModelSpec] = []
+    for spec in HG_BRAIN_PROFILES.values():
+        if (spec.hg4_weights_gib + spec.min_kv_reserve_gib) > vram_gib:
+            continue
+        if not set(spec.hg_cuda_operators).issubset(HG_CU_SUPPORTED_OPERATORS):
+            continue
+        if needs_native_vision and not spec.supports_native_vision:
+            continue
+        candidates.append(spec)
+
+    if not candidates:
+        raise ValueError(
+            f"No registered HG4 Brain fits vram_gib={vram_gib} (needs_native_vision={needs_native_vision})"
+        )
+
+    if formal_proof_task:
+        for spec in candidates:
+            if "goedel" in spec.model_id:
+                return spec
+
+    if needs_native_vision:
+        for spec in candidates:
+            if spec.supports_native_vision:
+                return spec
+
+    # Default to highest-throughput single-GPU coordinator (`Qwen3.6-35B-A3B` at 153 tok/s solo)
+    candidates.sort(key=lambda s: -s.solo_tok_s_24gb_ref)
+    return candidates[0]
+
+
+@dataclass(frozen=True)
+class BrainToolCall:
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class BrainStepRequest:
+    task_id: str
+    cycle: int
+    encoded_goal: str
+    active_rule_conclusion: str | None
+    exposed_tools: tuple[dict[str, Any], ...]
+    tool_observations: tuple[dict[str, Any], ...]
+    prior_verification_errors: tuple[str, ...]
+    conversation_history: tuple[dict[str, str], ...] = ()
+    multimodal_images: tuple[dict[str, str], ...] = ()
+    tail_context_note: str = ""
+    tape_legend: tuple[tuple[str, str, str], ...] = ()
+    seed: int = 0
+    stream_cb: Callable[[str], None] | None = None
+
+
+@dataclass(frozen=True)
+class BrainStepResponse:
+    model_id: str
+    tool_calls: tuple[BrainToolCall, ...] = ()
+    final_answer: str = ""
+    thought_text: str = ""
+    decode_tok_s: float = 0.0
+    model_ms: float = 0.0
+    completion_tokens: int = 0
+    parallel_instances: int = 1
+    parse_errors: tuple[str, ...] = ()
+    gpu_worker: int = -1
+    endpoint_used: str = ""
+
+
+_INLINE_TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
+_XML_TOOL_CALL_RE = re.compile(
+    r"<tool_call>\s*<function=([A-Za-z0-9_.-]+)>(.*?)</function>\s*</tool_call>", re.DOTALL
+)
+_XML_PARAM_RE = re.compile(r"<parameter=([A-Za-z0-9_.-]+)>\s*(.*?)\s*</parameter>", re.DOTALL)
+_THINK_BLOCK_RE = re.compile(r"<think>\s*(.*?)\s*</think>", re.DOTALL)
+_DISCERNMENT_TAG_RE = re.compile(
+    r"\[\s*CLOVER_STATE\s*:\s*(PROCEED|ASK_CLARIFY|DO_NOT_KNOW|REFUSE)\s*\]", re.IGNORECASE
+)
+_STRICT_SOURCE_AUDIT_RE = re.compile(
+    r"(?i)\b(?:label\s+says|according\s+to\s+the\s+(?:invoice|receipt|document)|ledger\s+settlement|dosage|\d+\s*(?:mg|mcg)\b|verbatim\s+quote|normalize\s+speech)\b"
+)
+_REAL_WORK_INTENT_RE = re.compile(
+    r"(?i)(?:\b(?:"
+    r"build|create|make\s+(?:a|an|me|the)\s+\w+|develop|implement|scaffold|set\s*up|install|pip\s+install|npm\s+install|"
+    r"clone|git\s+(?:clone|status|diff|commit|checkout|branch|log)|pull\s+request|(?:raise|open|submit)\s+(?:a\s+)?pr\b|github\.com/|"
+    r"write\s+(?:a\s+)?(?:file|script|app|tool|cli|server|api|module|package|tests?)|"
+    r"save\s+(?:to|in)|edit\s+(?:file|the)|fix\s+(?:the\s+|an?\s+|open\s+)?(?:bug|issue|file|code|import|test)|debug|compile|"
+    r"run\s+(?:command|pytest|tests?|the\s+script|the\s+app)|execute|workspace|custom\s+tool|register\s+tool|"
+    r"(?:generate|draw|paint|render|sketch|illustrate)\b[^\n.;]{0,40}\b(?:image|picture|photo|art|logo|icon|poster|diagram|video|clip|animation)s?\b|"
+    r"(?:look\s+at\s+(?:me|my|this)|can\s+you\s+see\s+(?:me|my|this)|what\s+am\s+i\s+(?:wearing|holding|doing|showing))|"
+    r"search\s+(?:the\s+)?(?:web|internet|online)|look\s+up\s+online|fetch\s+https?://|scrape"
+    r")\b|\b[A-Za-z0-9_./-]+\.(?:py|js|ts|tsx|rs|go|c|cpp|h|cu|java|sh|html|css|json|yaml|toml|sql|md|stl|png|mp4|webm)\b)"
+)
+_QUANT_TOOL_INTENT_RE = re.compile(
+    r"(?i)(?:^\s*/(?:math|forecast|pi|ast)\b|\b(?:forecast|conformal|bbp|linear\s+system|constraint\s+schedule|factorial)\b|\b\d{7,}\b|\d+\s*(?:\*\*|\^)\s*\d{2,})"
+)
+
+
+_FEATURE_STOPWORDS = frozenset(
+    {
+        "a", "after", "also", "am", "an", "and", "app", "application", "build", "by", "can",
+        "clean", "clip", "clone", "code", "com", "create", "develop", "do", "draw", "edit",
+        "execute", "file", "files", "fix", "for", "from", "function", "generate", "git",
+        "github", "help", "how", "http", "https", "i", "image", "implement", "in", "into",
+        "is", "it", "just", "make", "me", "module", "more", "my", "new", "next", "now", "of",
+        "on", "or", "photo", "picture", "please", "project", "python", "render", "repo",
+        "repository", "run", "save", "script", "set", "setup", "short", "simple", "small",
+        "some", "test", "tests", "that", "the", "then", "this", "to", "up", "update", "use",
+        "using", "video", "with", "workspace", "write", "you",
+    }
+)
+
+
+def derive_feature_slug_0b(goal: str, existing_features: Sequence[str] = ()) -> str:
+    """Derive or match a feature-scoped slug (`e.g. 'url-shortener-cli'`) so unrelated features never mix Context/Todos."""
+    tail = goal.split("User Request:")[-1].strip() if "User Request:" in goal else goal.strip()
+    raw_words = re.findall(r"[a-z0-9]+", tail.lower())
+    domain_tokens = [w for w in raw_words if len(w) >= 2 and w not in _FEATURE_STOPWORDS and not w.isdigit()]
+    if not domain_tokens:
+        domain_tokens = [w for w in raw_words if len(w) >= 2][:3] or ["feature"]
+
+    tok_set = set(domain_tokens)
+    best_existing = ""
+    best_overlap = 0
+    for feat in existing_features:
+        f_toks = {t for t in feat.lower().split("-") if t and t not in _FEATURE_STOPWORDS}
+        if not f_toks:
+            continue
+        overlap = len(tok_set & f_toks)
+        # Reuse existing feature when >= 2 domain nouns match, or >= 50% of existing feature nouns match!
+        if overlap > best_overlap and (overlap >= 2 or (overlap >= 1 and overlap / len(f_toks) >= 0.5)):
+            best_overlap = overlap
+            best_existing = feat
+    if best_existing:
+        return best_existing
+
+    slug = "-".join(domain_tokens[:4])[:48].strip("-")
+    return slug or "feature-work"
+
+
+def classify_turn_intent_0b(
+    goal: str,
+    *,
+    has_grounding_sources: bool = False,
+    has_active_rule: bool = False,
+    has_workspace_files: bool = False,
+) -> str:
+    """Classify a natural human turn into `'grounded_audit'`, `'real_work_agentic'`, `'math_or_quant'`, or `'direct_conversational'`."""
+    tail = goal.split("User Request:")[-1].strip() if "User Request:" in goal else goal.strip()
+    if re.match(r"(?i)^\s*/(?:math|forecast|pi|ast)\b", tail):
+        return "math_or_quant"
+    if has_grounding_sources or has_active_rule or _STRICT_SOURCE_AUDIT_RE.search(tail):
+        return "grounded_audit"
+    if _REAL_WORK_INTENT_RE.search(tail):
+        return "real_work_agentic"
+    if _QUANT_TOOL_INTENT_RE.search(tail):
+        return "math_or_quant"
+    if has_workspace_files and re.search(
+        r"(?i)\b(?:add|update|change|refactor|remove|rename|wire|hook|endpoint|route|feature|test|"
+        r"continue|proceed|finish|resume|commit|push|raise|review|status|diff|check|apply|merge|pr)\b"
+        r"|(?i:\b(?:go\s+ahead|keep\s+going|do\s+it|open\s+(?:a\s+|the\s+)?pr|pull\s+request|try\s+again)\b)",
+        tail,
+    ):
+        return "real_work_agentic"
+    return "direct_conversational"
+
+
+def strip_code_fences_and_tech_tokens_for_prose_gate(text: str) -> str:
+    """Exclude fenced/inline code, semver strings (`v1.2.3`), and `file.py:42` citations from prose number checking (`Opus F8`)."""
+    out = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
+    out = re.sub(r"`[^`\n]+`", " ", out)
+    out = re.sub(r"\bv?\d+\.\d+\.\d+(?:[-+][A-Za-z0-9._-]+)?\b", " ", out)
+    out = re.sub(r"\b[A-Za-z0-9_./\\-]+\.[A-Za-z0-9]{1,6}:\d+(?::\d+)?\b", " ", out)
+    return out
+
+
+def normalize_stagnation_signature(err_items: Sequence[str]) -> str:
+    """Normalize failure messages (`Opus Stagnation #3`: strip timestamps, hex addrs, PIDs, temp paths) into a compact hash."""
+    joined = " | ".join(str(e).strip() for e in err_items if str(e).strip())
+    cleaned = re.sub(r"0x[0-9a-fA-F]+", "0xADDR", joined)
+    cleaned = re.sub(r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\b", "TS", cleaned)
+    cleaned = re.sub(r"(?i)\bpid[=:\s]+\d+\b", "pid=N", cleaned)
+    cleaned = re.sub(r"(?:[A-Za-z]:\\|/tmp/|/var/tmp/|pytest-of-)[^\s'\":]+", "<TMP>", cleaned)
+    cleaned = re.sub(r"\b\d+\.\d+\s*(?:ms|s|sec)\b", "<DUR>", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
+
+
+def make_http_hg_brain_callable(
+    endpoint_url: str,
+    *,
+    model_id: str = "qwen3.8-27b-hg4",
+    api_key: str | None = None,
+    timeout_sec: float = 60.0,
+    max_tokens: int = 4096,
+    supports_vision: bool = False,
+    enable_openui_hint: bool = False,
+    pinned_gpu_worker: int = -1,
+) -> Callable[[BrainStepRequest], BrainStepResponse]:
+    """Build an OpenAI-compatible HTTP client hook with 100% prefix-stable `messages[0]` & deterministic JSON (`Manus` + `Clover S7`)."""
+    # Static byte-identical system prompt across ALL cycles (`Opus Section 2`) -> preserves >95% GPU LCP KV/GDN cache!
+    base_sys_prompt = (
+        "You are Clover, an intelligent engineering & multimodal AI system governed by AGENTS.md "
+        "(Context -> Direction -> Execution -> Outcome -> Growth). "
+        "Communicate naturally and concisely. For casual greetings, general questions, explanations, coding examples in chat, "
+        "and small everyday math, answer directly in one pass without calling tools. "
+        "YOU HAVE FULL MULTIMODAL & WORKSPACE TOOLS — USE THEM DIRECTLY WHENEVER NEEDED (even if the user prompt has typos or voice ASR errors): "
+        "1) Image generation ('generate/draw an image/picture/diagram'): ALWAYS call `workspace_generate_image` directly — NEVER say you cannot generate images! "
+        "2) Video generation ('generate/make a short video/clip'): ALWAYS call `workspace_generate_video` directly! "
+        "3) Seeing the user/camera/screen ('look at me', 'what am I holding/wearing', 'see my screen'): ALWAYS call `sense_look_camera` (or use `[Live ... Feed]` if present) — NEVER say you cannot see in real time! "
+        "4) Coding/files/commands: use `workspace_list_files`, `workspace_read_file`, `workspace_write_file`, `workspace_edit_file`, `workspace_search`, `workspace_run_command`. "
+        "5) Extended tools (Playwright `browser_*`, `workspace_git_prepare`, `workspace_github_create_pr`, `workspace_install_packages`, `workspace_ensure_runtime`, `clover_spawn_subagent`, `exact_bigint_math_0b`, and `mcp_*` tools from `config/mcp.json`): discover & invoke via `clover_tool_search` and `clover_tool_invoke`! "
+        "Preserve all ⟦lit:...⟧ and ⟦box:...⟧ handles verbatim. "
+        "If a required fact is genuinely unknown and cannot be checked, emit [CLOVER_STATE: DO_NOT_KNOW]; "
+        "if human clarification is needed, emit [CLOVER_STATE: ASK_CLARIFY]. "
+        "When calling a tool without native tool_calls, emit <tool_call>{\"name\": \"...\", \"arguments\": {...}}</tool_call>."
+    )
+    if enable_openui_hint:
+        base_sys_prompt += (
+            "\nWhen presenting structured comparisons, KPIs, or tables, you may include a ```openui block "
+            "using: Card(title, subtitle, [children]), Grid(columns, [children]), "
+            "StatCard(label, value, delta, tone), DataTable(title, columns, rows), "
+            "BarChart(title, labels, [Series(name, values)]), LineChart(title, labels, [Series(name, values)]), "
+            "Callout(title, text, tone), ActionRow([@ToAssistant(label, prompt)]) — with `root = Card(...)`."
+        )
+
+    def _call(req: BrainStepRequest) -> BrainStepResponse:
+        def _humanize_handles(txt: str) -> str:
+            if not req.tape_legend or "⟦" not in txt:
+                return txt
+            out_t = txt
+            for h_tok, h_kind, h_val in req.tape_legend:
+                if h_kind in ("url", "win_path", "unix_path") and len(h_val) <= 240:
+                    out_t = out_t.replace(h_tok, h_val)
+            return out_t
+
+        messages: list[dict[str, Any]] = [{"role": "system", "content": base_sys_prompt}]
+        for turn in req.conversation_history:
+            role = turn.get("role", "user")
+            if role in ("user", "assistant") and turn.get("content"):
+                messages.append({"role": role, "content": _humanize_handles(str(turn["content"]))})
+
+        goal_text = _humanize_handles(req.encoded_goal)
+        opaque_legend = [
+            f"{h_tok} = {h_val}"
+            for h_tok, h_kind, h_val in req.tape_legend
+            if h_tok in goal_text and h_kind not in ("url", "win_path", "unix_path")
+        ]
+        if opaque_legend:
+            goal_text = (
+                f"{goal_text}\n\n[Exact Symbol Handles — copy handle or exact value verbatim, never guess: "
+                + "; ".join(opaque_legend[:12])
+                + "]"
+            )
+        if req.active_rule_conclusion:
+            goal_text = f"{goal_text}\n\n[Active Domain Rule: {req.active_rule_conclusion}]"
+
+        if supports_vision and req.multimodal_images:
+            user_blocks: list[dict[str, Any]] = [{"type": "text", "text": goal_text}]
+            for im in req.multimodal_images[:4]:
+                mime = im.get("mime", "image/png")
+                b64 = im.get("data_base64", "")
+                if b64:
+                    user_blocks.append(
+                        {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}
+                    )
+            messages.append({"role": "user", "content": user_blocks})
+        else:
+            messages.append({"role": "user", "content": goal_text})
+
+        for idx, obs in enumerate(req.tool_observations):
+            call_id = f"call_{idx}"
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": call_id,
+                            "type": "function",
+                            "function": {
+                                "name": obs["tool"],
+                                "arguments": json.dumps(
+                                    obs.get("arguments", {}),
+                                    ensure_ascii=False,
+                                    sort_keys=True,
+                                    separators=(",", ":"),
+                                ),
+                            },
+                        }
+                    ],
+                }
+            )
+            raw_obs_out = obs["output"]
+            llm_obs_out = (
+                {k: v for k, v in raw_obs_out.items() if not str(k).startswith("_")}
+                if isinstance(raw_obs_out, dict)
+                else raw_obs_out
+            )
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call_id,
+                    "name": obs["tool"],
+                    "content": json.dumps(
+                        llm_obs_out,
+                        ensure_ascii=False,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                        default=str,
+                    ),
+                }
+            )
+
+        # Append repair diagnostics strictly at the TAIL only when a verification gate failed,
+        # preserving 99%+ GPU KV/GDN prefix cache across normal multi-tool cycles!
+        tail_notes: list[str] = []
+        if req.prior_verification_errors:
+            if req.tail_context_note:
+                tail_notes.append(req.tail_context_note)
+            tail_notes.append(
+                "[Clover Outcome Gate Diagnostic — fix before answering]: "
+                + "; ".join(req.prior_verification_errors)
+            )
+        if tail_notes:
+            messages.append({"role": "user", "content": "\n\n".join(tail_notes)})
+
+        sorted_exposed = sorted(req.exposed_tools, key=lambda t: str(t["name"]))
+        openai_tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": t["name"],
+                    "description": t["description"],
+                    "parameters": t["input_schema"],
+                },
+            }
+            for t in sorted_exposed
+        ]
+        payload_dict: dict[str, Any] = {
+            "model": model_id,
+            "messages": messages,
+            "temperature": 0.0,
+            "max_tokens": max_tokens,
+        }
+        if req.seed:
+            payload_dict["seed"] = int(req.seed)
+        if openai_tools:
+            payload_dict["tools"] = openai_tools
+
+        headers = {"Content-Type": "application/json; charset=utf-8"}
+        resolved_key = api_key if api_key is not None else os.environ.get("CLOVER_GATEWAY_API_KEY", "")
+        if resolved_key:
+            headers["Authorization"] = f"Bearer {resolved_key}"
+
+        def _extract_visible_stream_prefix(raw_acc: str) -> str:
+            s = _THINK_BLOCK_RE.sub("", raw_acc)
+            if "<think>" in s:
+                s = s.split("<think>", 1)[0]
+            if "<tool_call>" in s:
+                s = s.split("<tool_call>", 1)[0]
+            s = _DISCERNMENT_TAG_RE.sub("", s)
+            return s.lstrip()
+
+        def _open_completion_req(use_stream: bool):
+            p_copy = dict(payload_dict)
+            if use_stream:
+                p_copy["stream"] = True
+                p_copy["stream_options"] = {"include_usage": True}
+            else:
+                p_copy.pop("stream", None)
+                p_copy.pop("stream_options", None)
+            b_bytes = json.dumps(p_copy, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            return urllib.request.urlopen(
+                urllib.request.Request(endpoint_url, data=b_bytes, headers=headers, method="POST"),
+                timeout=timeout_sec,
+            )
+
+        try:
+            resp_ctx = _open_completion_req(req.stream_cb is not None)
+        except urllib.error.HTTPError:
+            if req.stream_cb is None:
+                raise
+            resp_ctx = _open_completion_req(False)
+
+        with resp_ctx as resp:
+            resp_hdrs = getattr(resp, "headers", None)
+            ctype = (resp_hdrs.get("Content-Type") or "").lower() if resp_hdrs is not None else ""
+            if req.stream_cb is not None and "text/event-stream" in ctype:
+                content_chunks: list[str] = []
+                reasoning_chunks: list[str] = []
+                tc_acc: dict[int, dict[str, Any]] = {}
+                tel: dict[str, Any] = {}
+                timings: dict[str, Any] = {}
+                usage_d: dict[str, Any] = {}
+                data: dict[str, Any] = {}
+                last_emit_t = 0.0
+                emitted_first = False
+                while True:
+                    raw_ln = resp.readline()
+                    if not raw_ln:
+                        break
+                    ln_s = raw_ln.decode("utf-8", errors="replace").strip()
+                    if not ln_s.startswith("data:"):
+                        continue
+                    data_s = ln_s[5:].strip()
+                    if not data_s or data_s == "[DONE]":
+                        if data_s == "[DONE]":
+                            break
+                        continue
+                    try:
+                        ev_j = json.loads(data_s)
+                    except Exception:
+                        continue
+                    if isinstance(ev_j.get("x_clover_telemetry"), dict):
+                        tel = ev_j["x_clover_telemetry"]
+                    if isinstance(ev_j.get("timings"), dict):
+                        timings = ev_j["timings"]
+                    if isinstance(ev_j.get("usage"), dict):
+                        usage_d = ev_j["usage"]
+                    choices = ev_j.get("choices") or []
+                    if not choices:
+                        continue
+                    delta = choices[0].get("delta") or {}
+                    r_piece = delta.get("reasoning_content") or delta.get("reasoning")
+                    if r_piece:
+                        reasoning_chunks.append(str(r_piece))
+                    c_piece = delta.get("content")
+                    if c_piece:
+                        content_chunks.append(str(c_piece))
+                        now_m = time.monotonic()
+                        if not emitted_first or (now_m - last_emit_t) >= 0.030:
+                            vis = _extract_visible_stream_prefix("".join(content_chunks))
+                            if vis:
+                                emitted_first = True
+                                last_emit_t = now_m
+                                try:
+                                    req.stream_cb(vis)
+                                except Exception:
+                                    pass
+                    for tc_d in delta.get("tool_calls") or []:
+                        idx_tc = int(tc_d.get("index", 0))
+                        slot = tc_acc.setdefault(idx_tc, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                        if tc_d.get("id"):
+                            slot["id"] = str(tc_d["id"])
+                        fn_d = tc_d.get("function") or {}
+                        if fn_d.get("name"):
+                            slot["function"]["name"] += str(fn_d["name"])
+                        if fn_d.get("arguments"):
+                            slot["function"]["arguments"] += str(fn_d["arguments"])
+                content = "".join(content_chunks)
+                if emitted_first:
+                    vis_final = _extract_visible_stream_prefix(content)
+                    if vis_final:
+                        try:
+                            req.stream_cb(vis_final)
+                        except Exception:
+                            pass
+                comp_toks = int(usage_d.get("completion_tokens") or 0)
+                raw_calls = [tc_acc[k] for k in sorted(tc_acc)]
+                msg = {"reasoning_content": "".join(reasoning_chunks)}
+            else:
+                data = json.loads(resp.read().decode("utf-8"))
+                msg = data["choices"][0]["message"]
+                content = msg.get("content") or ""
+                comp_toks = int(data.get("usage", {}).get("completion_tokens") or 0)
+                tel = data.get("x_clover_telemetry") or {}
+                timings = data.get("timings") or {}
+                raw_calls = list(msg.get("tool_calls") or [])
+
+        # Read ONLY true engine-measured GPU decode tok/s & model_ms (`x_clover_telemetry` / `timings`);
+        # NEVER divide completion_tokens by client HTTP round-trip + queue wait time!
+        engine_tok_s = float(
+            tel.get("decode_tokens_per_sec")
+            or tel.get("decode_tok_per_s")
+            or timings.get("predicted_per_second")
+            or 0.0
+        )
+        steps_list = tel.get("steps") or []
+        if steps_list:
+            engine_model_ms = sum(
+                float(s.get("prefill_ms") or 0.0) + float(s.get("decode_ms") or 0.0)
+                for s in steps_list
+            )
+        else:
+            engine_model_ms = float(tel.get("wall_ms") or timings.get("predicted_ms") or 0.0)
+        parsed_calls: list[BrainToolCall] = []
+        parse_errors: list[str] = []
+
+        for tc in raw_calls:
+            fn_block = tc.get("function") or {}
+            fn_name = str(fn_block.get("name") or "")
+            raw_arg_val = fn_block.get("arguments", {})
+            try:
+                arg_dict = (
+                    json.loads(raw_arg_val)
+                    if isinstance(raw_arg_val, str)
+                    else dict(raw_arg_val)
+                )
+                if not isinstance(arg_dict, dict):
+                    parse_errors.append(f"Tool {fn_name!r} arguments must decode to JSON object")
+                else:
+                    parsed_calls.append(BrainToolCall(name=fn_name, arguments=arg_dict))
+            except Exception as exc:
+                parse_errors.append(f"Malformed JSON arguments for tool {fn_name!r}: {exc}")
+
+        if not parsed_calls and "<tool_call>" in content:
+            for m_tc in _INLINE_TOOL_CALL_RE.finditer(content):
+                try:
+                    inline_obj = json.loads(m_tc.group(1))
+                    fn_name = str(inline_obj.get("name") or "")
+                    arg_dict = inline_obj.get("arguments") or {}
+                    if fn_name and isinstance(arg_dict, dict):
+                        parsed_calls.append(BrainToolCall(name=fn_name, arguments=arg_dict))
+                    else:
+                        parse_errors.append("Inline <tool_call> missing name or object arguments")
+                except Exception as exc:
+                    parse_errors.append(f"Malformed inline <tool_call> JSON: {exc}")
+            if parsed_calls:
+                content = _INLINE_TOOL_CALL_RE.sub("", content).strip()
+
+        # Qwen3-Coder XML tool-call format (`<tool_call><function=name><parameter=k>v</parameter></function></tool_call>`)
+        if not parsed_calls and "<function=" in content:
+            for m_xml in _XML_TOOL_CALL_RE.finditer(content):
+                fn_name = m_xml.group(1).strip()
+                raw_params = m_xml.group(2)
+                arg_dict = {}
+                for m_p in _XML_PARAM_RE.finditer(raw_params):
+                    pk = m_p.group(1).strip()
+                    pv_raw = m_p.group(2)
+                    pv_trim = pv_raw.strip()
+                    if pv_trim in ("true", "false") or re.fullmatch(r"-?\d+(?:\.\d+)?", pv_trim) or (
+                        (pv_trim.startswith("{") and pv_trim.endswith("}"))
+                        or (pv_trim.startswith("[") and pv_trim.endswith("]"))
+                    ):
+                        try:
+                            arg_dict[pk] = json.loads(pv_trim)
+                            continue
+                        except Exception:
+                            pass
+                    arg_dict[pk] = pv_raw
+                if fn_name:
+                    parsed_calls.append(BrainToolCall(name=fn_name, arguments=arg_dict))
+            if parsed_calls:
+                content = _XML_TOOL_CALL_RE.sub("", content).strip()
+
+        if not parsed_calls and not parse_errors and ("<tool_call" in content or "<function=" in content):
+            parse_errors.append("Unparsed <tool_call> / <function=> markup detected; emit valid JSON tool arguments.")
+
+        thought_parts: list[str] = []
+        raw_reasoning = msg.get("reasoning_content") or msg.get("reasoning") or ""
+        if isinstance(raw_reasoning, str) and raw_reasoning.strip():
+            thought_parts.append(raw_reasoning.strip())
+        for m_th in _THINK_BLOCK_RE.finditer(content):
+            if m_th.group(1).strip():
+                thought_parts.append(m_th.group(1).strip())
+        clean_content = _THINK_BLOCK_RE.sub("", content).strip()
+        if parsed_calls and clean_content:
+            thought_parts.append(clean_content)
+        thought_combined = "\n\n".join(thought_parts).strip()[:2000]
+
+        gpu_w = int(data.get("x_clover_gpu_worker", pinned_gpu_worker))
+        return BrainStepResponse(
+            model_id=model_id,
+            tool_calls=tuple(parsed_calls),
+            final_answer="" if (parsed_calls or parse_errors) else clean_content,
+            thought_text=thought_combined,
+            decode_tok_s=round(engine_tok_s, 2),
+            model_ms=round(engine_model_ms, 2),
+            completion_tokens=comp_toks,
+            parallel_instances=max(1, int(data.get("x_clover_parallel_instances", 1))),
+            parse_errors=tuple(parse_errors),
+            gpu_worker=gpu_w,
+            endpoint_used=endpoint_url,
+        )
+
+    return _call
+
+
+_ACTIVE_TAPE_CVAR: contextvars.ContextVar[ExactSymbolTape | None] = contextvars.ContextVar(
+    "clover_active_symbol_tape", default=None
+)
+
+
+class _ActiveTapeProxy:
+    """ContextVar-isolated `ExactSymbolTape` proxy (`Opus F9`: zero cross-thread bleed across `ThreadPoolExecutor` workers!)."""
+
+    def __init__(self, owner: "CloverCoordinatorBrain") -> None:
+        self._owner = owner
+
+    def set_thread_tape(self, tape: ExactSymbolTape | None) -> contextvars.Token[ExactSymbolTape | None]:
+        return _ACTIVE_TAPE_CVAR.set(tape)
+
+    @staticmethod
+    def reset_thread_tape(token: contextvars.Token[ExactSymbolTape | None]) -> None:
+        _ACTIVE_TAPE_CVAR.reset(token)
+
+    def __getattr__(self, name: str) -> Any:
+        active = _ACTIVE_TAPE_CVAR.get() or self._owner.tape
+        return getattr(active, name)
+
+
+def _collect_raw_text_leaves(
+    obj: Any, out: list[str], *, include_float_roundings: bool = False
+) -> None:
+    if isinstance(obj, str):
+        out.append(obj)
+    elif isinstance(obj, float) and not isinstance(obj, bool):
+        if math.isfinite(obj):
+            out.append(str(obj))
+            if include_float_roundings:
+                for places in (1, 2, 3, 4):
+                    out.append(f"{obj:.{places}f}")
+    elif isinstance(obj, int) and not isinstance(obj, bool):
+        out.append(str(obj))
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            _collect_raw_text_leaves(v, out, include_float_roundings=include_float_roundings)
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            _collect_raw_text_leaves(item, out, include_float_roundings=include_float_roundings)
+
+
+def _safe_task_filename(task_id: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", task_id).strip("._")
+    return cleaned or "task"
+
+
+BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
+    "sense_look_camera",
+    "workspace_generate_image",
+    "workspace_generate_video",
+    "workspace_list_files",
+    "workspace_read_file",
+    "workspace_write_file",
+    "workspace_edit_file",
+    "workspace_search",
+    "workspace_run_command",
+    "web_search_live",
+    "web_fetch_live",
+    "exact_bigint_math_0b",
+    "conformal_forecast_0b",
+    "inspect_code_ast_0b",
+    "clover_spawn_subagent",
+    "clover_tool_search",
+    "clover_tool_invoke",
+)
+
+
+@dataclass
+class CloverCoordinatorBrain:
+    """Unified 5-sense Clover AI System runtime (`AGENTS.md` §§1–9 + Fixed Prefix Cache + `CloverTodoStore`)."""
+
+    brain_fn: Callable[[BrainStepRequest], BrainStepResponse]
+    metrics: SystemMetricsLedger = field(default_factory=SystemMetricsLedger)
+    rule_book: DefeasibleRuleBook = field(default_factory=DefeasibleRuleBook)
+    tape: ExactSymbolTape = field(default_factory=lambda: ExactSymbolTape(scoped_nonce=True))
+    top_k_tools: int = 5
+    max_cycles: int = 6
+    context_dir: Path | None = None
+    workspace_mirror_dir: Path | None = None
+    todo_store: CloverTodoStore | None = None
+    scoped_tape_per_task: bool = True
+    brain_first_core_toolbelt: bool = False
+    seed: int = 0
+
+    def __post_init__(self) -> None:
+        self._agents_md_path, self.agents_md_sha256 = resolve_verified_agents_md()
+        self._paused_lock = threading.Lock()
+        self._paused_tasks: dict[str, dict[str, Any]] = {}
+        self._context_records_lock = threading.Lock()
+        self._context_records: dict[str, CloverContextRecord] = {}
+        self._todo_lock = threading.Lock()
+        self._tape_proxy = _ActiveTapeProxy(self)
+
+        meta_specs = self._build_meta_and_todo_specs()
+        all_specs: list[ToolSpec] = [
+            *build_act_tool_specs(),
+            *build_see_tool_specs(tape=self._tape_proxy),  # type: ignore[arg-type]
+            *build_hear_speak_tool_specs(tape=self._tape_proxy),  # type: ignore[arg-type]
+            *meta_specs,
+        ]
+        self._builtin_default_names: frozenset[str] = frozenset(s.name for s in all_specs)
+        self.router = TopKToolRouter(all_specs)
+        self.metrics.register_inventory(
+            components=[
+                "boundary_gate_0b",
+                "defeasible_rules_0b",
+                "symbol_tape_0b",
+                "topk_router_0b",
+                "verbatim_quote_gate_0b",
+                *[s.name for s in all_specs],
+            ],
+            models=list(HG_BRAIN_PROFILES.keys()),
+        )
+
+    def _ensure_todo_store(self) -> CloverTodoStore:
+        with self._todo_lock:
+            if self.todo_store is None:
+                store = CloverTodoStore(
+                    db_path=":memory:",
+                    context_dir=str(self.context_dir) if self.context_dir is not None else None,
+                )
+                self.todo_store = store
+                weakref.finalize(self, store.close)
+            return self.todo_store
+
+    def close(self) -> None:
+        with self._todo_lock:
+            if self.todo_store is not None:
+                self.todo_store.close()
+
+    def _build_meta_and_todo_specs(self) -> list[ToolSpec]:
+        """Fixed `0B` meta-tools (`clover_tool_search`, `clover_tool_invoke`, `clover_todo_list`, `clover_todo_upsert`)."""
+
+        def _tool_search(args: dict[str, Any]) -> dict[str, Any]:
+            q = str(args.get("query", "")).strip()
+            matches = self.router.select_top_k(q or "tool", k=int(args.get("k", 5)))
+            return {
+                "ok": True,
+                "tools": [
+                    {"name": s.name, "description": s.description, "input_schema": s.input_schema}
+                    for s in matches
+                ],
+                "provenance": "deterministic_0b",
+            }
+
+        def _tool_invoke(args: dict[str, Any]) -> dict[str, Any]:
+            tname = str(args.get("name", "")).strip()
+            if tname in ("clover_tool_invoke", "clover_tool_search"):
+                raise ValueError("Cannot recursively invoke meta-tools via clover_tool_invoke.")
+            targs = args.get("arguments")
+            if not isinstance(targs, dict):
+                targs = {}
+            active_tape = _ACTIVE_TAPE_CVAR.get() or self.tape
+            res = self.router.validate_and_invoke(
+                tname, targs, tape=active_tape, allowed_tool_names=None, human_approved=False
+            )
+            if res.get("decision") == "STOP_AND_ASK":
+                raise PermissionError(res.get("error", f"Tool {tname!r} requires human approval"))
+            if not res.get("ok"):
+                raise RuntimeError(res.get("error", f"Tool {tname!r} invocation failed"))
+            return {"ok": True, "tool": tname, "output": res["output"]}
+
+        def _todo_list(args: dict[str, Any]) -> dict[str, Any]:
+            store = self._ensure_todo_store()
+            tid = str(args.get("task_id") or "default_task")
+            return store.list_todos(tid)
+
+        def _todo_upsert(args: dict[str, Any]) -> dict[str, Any]:
+            store = self._ensure_todo_store()
+            tid = str(args.get("task_id") or "default_task")
+            res = store.upsert(
+                task_id=tid,
+                todo_id=str(args["todo_id"]),
+                title=args.get("title"),
+                status=args.get("status"),
+                description=args.get("description"),
+                depends_on=args.get("depends_on") if isinstance(args.get("depends_on"), list) else None,
+            )
+            self._mirror_todo_markdown_if_needed(tid)
+            return res
+
+        return [
+            ToolSpec(
+                name="clover_tool_search",
+                description="Search all registered Clover tools by keyword and inspect their JSON schemas without changing the prompt prefix.",
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string"},
+                        "k": {"type": "integer", "default": 5},
+                    },
+                    "required": ["query"],
+                },
+                tags=("meta", "search", "tool", "schema", "discover"),
+                is_0b_component=True,
+                risk_tier="read_only",
+                grounds_factual_claims=False,
+                handler=_tool_search,
+            ),
+            ToolSpec(
+                name="clover_tool_invoke",
+                description="Invoke any registered Clover tool by name and arguments object (respecting all safety & schema gates).",
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string"},
+                        "arguments": {"type": "object"},
+                    },
+                    "required": ["name"],
+                },
+                tags=("meta", "invoke", "call", "tool"),
+                is_0b_component=True,
+                risk_tier="mutating",
+                grounds_factual_claims=False,
+                handler=_tool_invoke,
+            ),
+            ToolSpec(
+                name="clover_todo_list",
+                description="List all step-by-step todos and prerequisite statuses for a task.",
+                input_schema={
+                    "type": "object",
+                    "properties": {"task_id": {"type": "string", "default": "default_task"}},
+                },
+                tags=("todo", "plan", "list", "steps", "checklist"),
+                is_0b_component=True,
+                risk_tier="read_only",
+                grounds_factual_claims=False,
+                handler=_todo_list,
+            ),
+            ToolSpec(
+                name="clover_todo_upsert",
+                description="Create or update a prerequisite-tracked todo item (pending, in_progress, done, blocked).",
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "task_id": {"type": "string", "default": "default_task"},
+                        "todo_id": {"type": "string"},
+                        "title": {"type": "string"},
+                        "status": {
+                            "type": "string",
+                            "enum": ["pending", "in_progress", "done", "blocked"],
+                        },
+                        "description": {"type": "string"},
+                        "depends_on": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["todo_id"],
+                },
+                tags=("todo", "plan", "upsert", "task", "checklist"),
+                is_0b_component=True,
+                risk_tier="mutating",
+                grounds_factual_claims=False,
+                executes_commands=False,
+                handler=_todo_upsert,
+            ),
+        ]
+
+    def register_tool(self, spec: ToolSpec) -> None:
+        self.router.register(spec)
+        if spec.is_0b_component:
+            self.metrics.register_inventory(components=[spec.name])
+        else:
+            self.metrics.register_inventory(models=[spec.name])
+
+    def _ensure_git_info_exclude_clover(self, repo_dir: Path) -> None:
+        """Atomically append `.clover/` to `git rev-parse --git-path info/exclude` (`Opus F9`: worktree-safe, never touches `.gitignore`)."""
+        if not (repo_dir / ".git").exists():
+            return
+        git_bin = shutil.which("git")
+        if not git_bin:
+            return
+        try:
+            proc = subprocess.run(
+                [
+                    git_bin,
+                    "-c", "core.hooksPath=/dev/null",
+                    "-c", "core.fsmonitor=false",
+                    "-c", f"safe.directory={repo_dir}",
+                    "-c", f"safe.directory={repo_dir.as_posix()}",
+                    "rev-parse",
+                    "--git-path",
+                    "info/exclude",
+                ],
+                cwd=str(repo_dir),
+                capture_output=True,
+                text=True,
+                timeout=3.0,
+                check=False,
+            )
+            if proc.returncode != 0 or not proc.stdout.strip():
+                return
+            raw_excl = Path(proc.stdout.strip())
+            excl_p = raw_excl if raw_excl.is_absolute() else (repo_dir / raw_excl)
+            if excl_p.is_symlink():
+                return
+            excl_p.parent.mkdir(parents=True, exist_ok=True)
+            cur = excl_p.read_text(encoding="utf-8", errors="ignore") if excl_p.is_file() else ""
+            existing_lines = {ln.strip() for ln in cur.splitlines()}
+            if ".clover/" in existing_lines or ".clover" in existing_lines:
+                return
+            updated = cur.rstrip("\r\n") + ("\n" if cur.strip() else "") + "# clover-managed\n.clover/\n"
+            tmp_excl = excl_p.parent / f".exclude_{secrets.token_hex(4)}.tmp"
+            tmp_excl.write_text(updated, encoding="utf-8")
+            os.replace(tmp_excl, excl_p)
+        except Exception:
+            pass
+
+    def _resolve_repo_native_clover_dir(self, goal: str = "") -> Path | None:
+        """Locate `<repo>/.clover` when `goal` targets a repo folder inside `workspace_mirror_dir`, else `<workspace>/.clover`."""
+        if self.workspace_mirror_dir is None:
+            return None
+        ws_root = self.workspace_mirror_dir.resolve()
+        ws_root.mkdir(parents=True, exist_ok=True)
+        target_repo: Path = ws_root
+        goal_l = (goal or "").lower()
+        skip = {".clover", ".venv", ".home", ".tmp", ".git", ".vscode", "node_modules", "__pycache__"}
+        candidates = [
+            p for p in sorted(ws_root.iterdir(), key=lambda x: x.name.lower())
+            if p.is_dir() and not p.is_symlink() and p.name not in skip and not p.name.startswith(".")
+        ]
+        matched = [
+            p for p in candidates
+            if re.search(rf"(?<![a-z0-9_-]){re.escape(p.name.lower())}(?![a-z0-9_-])", goal_l)
+        ]
+        if len(matched) == 1:
+            target_repo = matched[0]
+        elif len(matched) > 1:
+            git_matched = [p for p in matched if (p / ".git").exists()]
+            target_repo = git_matched[0] if git_matched else matched[0]
+        elif len(candidates) == 1 and (candidates[0] / ".git").exists() and not (ws_root / ".git").exists():
+            target_repo = candidates[0]
+
+        self._ensure_git_info_exclude_clover(target_repo)
+        clover_dir = (target_repo / ".clover").resolve()
+        try:
+            clover_dir.relative_to(ws_root)
+        except ValueError:
+            return None
+        return None if clover_dir.is_symlink() else clover_dir
+
+    def _mirror_todo_markdown_if_needed(
+        self,
+        task_id: str,
+        *,
+        feature_slug: str = "",
+        persist_files: bool = True,
+        goal: str = "",
+    ) -> str:
+        if not persist_files:
+            return ""
+        ledger_key = _safe_task_filename(feature_slug or task_id)
+        items: list[dict[str, Any]] = []
+        if self.todo_store is not None:
+            items = self.todo_store.list_todos(ledger_key).get("todos", [])
+        status_glyph = {"pending": "[ ]", "in_progress": "[~]", "done": "[x]", "blocked": "[!]"}
+        heading = f"# Feature Todo (`{feature_slug}`)" if feature_slug else f"# Clover Todo Ledger (`{ledger_key}`)"
+        md_lines = [heading, ""]
+        if not items:
+            md_lines.append("_No decomposed subtasks recorded yet._")
+        else:
+            for it in items:
+                g = status_glyph.get(str(it.get("status", "pending")), "[ ]")
+                deps = it.get("depends_on") or []
+                dep_s = f" _(depends_on: {', '.join(deps)})_" if deps else ""
+                desc_s = f" — {it['description']}" if it.get("description") else ""
+                md_lines.append(f"- {g} **`{it['todo_id']}`**: {it['title']}{dep_s}{desc_s}")
+        md_text = "\n".join(md_lines) + "\n"
+
+        written_path = ""
+        if self.context_dir is not None:
+            self.context_dir.mkdir(parents=True, exist_ok=True)
+            base_dir = self.context_dir.resolve()
+            if feature_slug:
+                features_root = base_dir / "features"
+                features_root.mkdir(parents=True, exist_ok=True)
+                feat_dir = (features_root / _safe_task_filename(feature_slug)).resolve()
+                if base_dir in feat_dir.parents:
+                    feat_dir.mkdir(parents=True, exist_ok=True)
+                    p_auth = feat_dir / "todo.md"
+                    p_auth.write_text(md_text, encoding="utf-8")
+                    written_path = str(p_auth)
+            else:
+                base_dir.mkdir(parents=True, exist_ok=True)
+                p_auth = (base_dir / f"{ledger_key}.todos.md").resolve()
+                if p_auth.parent == base_dir:
+                    p_auth.write_text(md_text, encoding="utf-8")
+                    written_path = str(p_auth)
+
+        clover_dir = self._resolve_repo_native_clover_dir(goal)
+        if clover_dir is not None:
+            if feature_slug:
+                f_mirror_dir = clover_dir / "features" / _safe_task_filename(feature_slug)
+                f_mirror_dir.mkdir(parents=True, exist_ok=True)
+                mirror_p = f_mirror_dir / "todo.md"
+            else:
+                clover_dir.mkdir(parents=True, exist_ok=True)
+                mirror_p = clover_dir / "todo.md"
+            if not mirror_p.is_symlink():
+                mirror_p.write_text(md_text, encoding="utf-8")
+                written_path = str(mirror_p)
+        return written_path
+
+    def _write_cycle_context_handoff(
+        self,
+        *,
+        task_id: str,
+        cycle: int,
+        goal: str,
+        active_conclusion: str | None,
+        what_was_known: list[str],
+        what_was_tried: list[str],
+        what_the_system_showed: list[str],
+        what_happened: str,
+        what_was_ruled_out: list[str],
+        what_remains_unknown: list[str],
+        next_cycle_change: str,
+        status_label: str,
+        components_used: set[str],
+        models_used: set[str],
+        gpu_workers_used: list[int],
+        pruning_ratio: float,
+        final_expanded: str = "",
+        feature_slug: str = "",
+        persist_files: bool = True,
+    ) -> tuple[CloverContextRecord, str, str]:
+        """Persist feature-scoped `context.md` & `todo.md` ONLY on real feature work (or explicit test `context_dir`)!"""
+        ledger_key = _safe_task_filename(feature_slug or task_id)
+        sanitized_goal = goal.replace("User Request:", "User-Request:").strip()
+        ctx_path_str = ""
+        if persist_files and self.context_dir is not None:
+            self.context_dir.mkdir(parents=True, exist_ok=True)
+            base_dir = self.context_dir.resolve()
+            if feature_slug:
+                features_root = base_dir / "features"
+                features_root.mkdir(parents=True, exist_ok=True)
+                feat_dir = (features_root / _safe_task_filename(feature_slug)).resolve()
+                if base_dir not in feat_dir.parents:
+                    raise ValueError(f"Refusing path traversal in feature_slug: {feature_slug!r}")
+                feat_dir.mkdir(parents=True, exist_ok=True)
+                ctx_path_str = str(feat_dir / "context.md")
+            else:
+                base_dir.mkdir(parents=True, exist_ok=True)
+                ctx_path = (base_dir / f"{ledger_key}.md").resolve()
+                if ctx_path.parent != base_dir:
+                    raise ValueError(f"Refusing path traversal in task_id: {task_id!r}")
+                ctx_path_str = str(ctx_path)
+
+        with self._context_records_lock:
+            prior_rec = self._context_records.get(ledger_key) if feature_slug else None
+
+        merged_known = list((prior_rec.what_was_known if prior_rec else []) + what_was_known)[-6:]
+        merged_tried = list((prior_rec.what_was_tried if prior_rec else []) + what_was_tried)[-6:]
+        merged_showed = list((prior_rec.what_the_system_showed if prior_rec else []) + what_the_system_showed)[-5:]
+        merged_ruled = list((prior_rec.what_was_ruled_out if prior_rec else []) + what_was_ruled_out)[-6:]
+
+        rec = CloverContextRecord(
+            task_id=ledger_key,
+            cycle_count=cycle,
+            intended_outcome=sanitized_goal[:320],
+            what_was_known=merged_known,
+            what_was_tried=merged_tried,
+            what_the_system_showed=merged_showed,
+            what_happened=what_happened[:320],
+            what_was_ruled_out=merged_ruled,
+            what_remains_unknown=list(what_remains_unknown[-4:]),
+            next_cycle_change=next_cycle_change[:320],
+            context_file_path=ctx_path_str or None,
+            updated_at=time.time(),
+        )
+        with self._context_records_lock:
+            self._context_records[ledger_key] = rec
+
+        if not persist_files:
+            return rec, "", ""
+
+        full_md = (
+            rec.to_markdown()
+            + f"\n## Execution Summary\n"
+            + f"- **Status:** `{status_label}`\n"
+            + f"- **Boundary:** `{active_conclusion or 'Standard read-freely / write-guarded boundary'}`\n"
+            + f"- **Components Used:** `{sorted(components_used)}`\n"
+            + f"- **Models Used:** `{sorted(models_used)}`\n"
+            + f"- **GPU Workers Used:** `{gpu_workers_used}`\n"
+            + f"- **Schema Token Savings:** `{pruning_ratio:.1%}`\n"
+        )
+        if final_expanded:
+            full_md += f"\n## Verified Output\n{final_expanded}\n"
+
+        if ctx_path_str:
+            Path(ctx_path_str).write_text(full_md, encoding="utf-8")
+
+        clover_dir = self._resolve_repo_native_clover_dir(goal)
+        if clover_dir is not None:
+            if feature_slug:
+                f_mirror_dir = clover_dir / "features" / _safe_task_filename(feature_slug)
+                f_mirror_dir.mkdir(parents=True, exist_ok=True)
+                mirror_ctx = f_mirror_dir / "context.md"
+            else:
+                clover_dir.mkdir(parents=True, exist_ok=True)
+                mirror_ctx = clover_dir / "context.md"
+            if not mirror_ctx.is_symlink():
+                mirror_ctx.write_text(full_md, encoding="utf-8")
+                ctx_path_str = str(mirror_ctx)
+
+        todo_path_str = self._mirror_todo_markdown_if_needed(
+            task_id, feature_slug=feature_slug, persist_files=persist_files, goal=goal
+        )
+        return rec, ctx_path_str, todo_path_str
+
+    def get_context_record(self, task_id: str) -> CloverContextRecord | None:
+        safe_name = _safe_task_filename(task_id)
+        with self._context_records_lock:
+            return self._context_records.get(safe_name)
+
+    def _build_cycle_tail_digest(self, task_id: str, rec: CloverContextRecord | None, blind_retry: bool) -> str:
+        """Build a <2,000-token Manus tail digest reciting verbatim Direction + compact cycle handoff + `todo.md`!"""
+        chunks: list[str] = []
+        if rec is not None and rec.cycle_count >= 1:
+            chunks.append(rec.to_compact_tail_note(blind_retry_blocked=blind_retry))
+        if self.todo_store is not None:
+            t_list = self.todo_store.list_todos(_safe_task_filename(task_id)).get("todos", [])
+            if t_list:
+                lines = ["[Active Clover Todo Recitation:"]
+                for it in t_list[:12]:
+                    lines.append(f"  - [{it['status']}] {it['todo_id']}: {it['title'][:100]}")
+                lines.append("]")
+                chunks.append("\n".join(lines))
+        digest = "\n\n".join(chunks)
+        return digest[:6000]
+
+    def _save_pause_checkpoint(self, payload: dict[str, Any]) -> str:
+        with self._paused_lock:
+            if len(self._paused_tasks) >= 64:
+                oldest_key = next(iter(self._paused_tasks))
+                del self._paused_tasks[oldest_key]
+            pause_id = f"pause_{secrets.token_hex(8)}"
+            self._paused_tasks[pause_id] = payload
+            return pause_id
+
+    def resume_paused_task(
+        self,
+        pause_id: str,
+        *,
+        approved: bool,
+        steered_goal: str = "",
+        expected_scope: str | None = None,
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+    ) -> dict[str, Any]:
+        """Consume a one-time `pause_id` checkpoint (verifying `expected_scope` when bound to a conversation!)."""
+        steered_clean = steered_goal.strip()
+        if approved and steered_clean:
+            raise ValueError(
+                "Cannot set approved=True while also supplying a new steered_goal; steered goals must pass safety gates."
+            )
+        with self._paused_lock:
+            ckpt = self._paused_tasks.get(pause_id)
+            if ckpt is None:
+                raise KeyError(f"Unknown or already-consumed pause_id: {pause_id!r}")
+            if expected_scope is not None and ckpt.get("scope") != expected_scope:
+                raise PermissionError(
+                    f"pause_id {pause_id!r} belongs to scope {ckpt.get('scope')!r}, not {expected_scope!r}"
+                )
+            del self._paused_tasks[pause_id]
+
+        if steered_clean:
+            return self.run_task(
+                ckpt["task_id"],
+                steered_clean,
+                domain_facts=ckpt["domain_facts"],
+                scope=ckpt["scope"],
+                human_approved=False,
+                oracle_fn=ckpt["oracle_fn"],
+                conversation_history=ckpt.get("conversation_history", ()),
+                grounding_sources=ckpt.get("grounding_sources", ()),
+                multimodal_images=ckpt.get("multimodal_images", ()),
+                event_cb=event_cb,
+            )
+
+        if not approved:
+            return {
+                "task_id": ckpt["task_id"],
+                "status": "REJECTED_BY_HUMAN",
+                "final_answer": "Action rejected by human Direction.",
+                "cycles": 0,
+                "components_used": ["boundary_gate_0b"],
+                "tape_entries": [],
+                "openui_surfaces": [],
+                "spoken_summary": "Action cancelled.",
+            }
+
+        if ckpt["stage"] == "gate_a":
+            # Only Gate A on this exact goal was approved; model-emitted destructive tool calls still gate!
+            return self._execute_task_loop(
+                task_id=ckpt["task_id"],
+                goal=ckpt["goal"],
+                facts_tuple=ckpt["domain_facts"],
+                scope=ckpt["scope"],
+                gate_a_approved=True,
+                all_tools_preapproved=False,
+                oracle_fn=ckpt["oracle_fn"],
+                resume_state=None,
+                conversation_history=ckpt.get("conversation_history", ()),
+                grounding_sources=ckpt.get("grounding_sources", ()),
+                multimodal_images=ckpt.get("multimodal_images", ()),
+                event_cb=event_cb,
+            )
+
+        # Choke-point resume: approve ONLY the exact paused tool call and continue from saved state!
+        return self._execute_task_loop(
+            task_id=ckpt["task_id"],
+            goal=ckpt["goal"],
+            facts_tuple=ckpt["domain_facts"],
+            scope=ckpt["scope"],
+            gate_a_approved=True,
+            all_tools_preapproved=False,
+            oracle_fn=ckpt["oracle_fn"],
+            resume_state=ckpt,
+            conversation_history=ckpt.get("conversation_history", ()),
+            grounding_sources=ckpt.get("grounding_sources", ()),
+            multimodal_images=ckpt.get("multimodal_images", ()),
+            event_cb=event_cb,
+        )
+
+    def run_task(
+        self,
+        task_id: str,
+        goal: str,
+        *,
+        domain_facts: Iterable[str] = (),
+        scope: str = "*",
+        human_approved: bool = False,
+        oracle_fn: Callable[[str, list[dict[str, Any]]], tuple[bool, str]] | None = None,
+        conversation_history: Sequence[dict[str, str]] = (),
+        grounding_sources: Sequence[str] = (),
+        multimodal_images: Sequence[dict[str, str]] = (),
+        feature_slug: str = "",
+        persist_task_files: bool = True,
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+    ) -> dict[str, Any]:
+        return self._execute_task_loop(
+            task_id=task_id,
+            goal=goal,
+            facts_tuple=tuple(domain_facts),
+            scope=scope,
+            gate_a_approved=human_approved,
+            all_tools_preapproved=human_approved,
+            oracle_fn=oracle_fn,
+            resume_state=None,
+            conversation_history=tuple(conversation_history),
+            grounding_sources=tuple(grounding_sources),
+            multimodal_images=tuple(multimodal_images),
+            feature_slug=feature_slug,
+            persist_task_files=persist_task_files,
+            event_cb=event_cb,
+        )
+
+    def _execute_task_loop(
+        self,
+        *,
+        task_id: str,
+        goal: str,
+        facts_tuple: tuple[str, ...],
+        scope: str,
+        gate_a_approved: bool,
+        all_tools_preapproved: bool,
+        oracle_fn: Callable[[str, list[dict[str, Any]]], tuple[bool, str]] | None,
+        resume_state: dict[str, Any] | None,
+        conversation_history: tuple[dict[str, str], ...] = (),
+        grounding_sources: tuple[str, ...] = (),
+        multimodal_images: tuple[dict[str, str], ...] = (),
+        feature_slug: str = "",
+        persist_task_files: bool = True,
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+    ) -> dict[str, Any]:
+        t0 = time.perf_counter()
+
+        timeline_events: list[dict[str, Any]] = []
+
+        def _emit(ev_type: str, **fields: Any) -> None:
+            if ev_type == "BRAIN_STEP_DONE":
+                th = str(fields.get("thought") or "").strip()
+                if th:
+                    timeline_events.append(
+                        {"kind": "thought", "type": ev_type, "thought": th, "model_id": fields.get("model_id", "")}
+                    )
+            elif ev_type in ("TOOL_CALL_DONE", "TOOL_CALL_ERROR"):
+                timeline_events.append({"kind": "tool", "type": ev_type, **fields})
+            if event_cb is not None:
+                try:
+                    event_cb({"type": ev_type, "task_id": task_id, **fields})
+                except Exception:
+                    pass
+
+        all_grounding_sources: list[str] = [
+            goal,
+            *grounding_sources,
+            *(str(m.get("content", "")) for m in conversation_history if m.get("content")),
+        ]
+
+        if resume_state is None:
+            task_tape = ExactSymbolTape(scoped_nonce=True) if self.scoped_tape_per_task else self.tape
+            components_used: set[str] = {"boundary_gate_0b"}
+            models_used: set[str] = set()
+
+            _emit("GATE_CHECK", gate="Gate A (Boundary Safety)", message="Checking execution safety boundary...")
+            boundary = evaluate_boundary_gate(goal, human_approved=gate_a_approved)
+            if not boundary["allowed"]:
+                pause_id = self._save_pause_checkpoint(
+                    {
+                        "stage": "gate_a",
+                        "task_id": task_id,
+                        "goal": goal,
+                        "domain_facts": facts_tuple,
+                        "scope": scope,
+                        "oracle_fn": oracle_fn,
+                        "conversation_history": conversation_history,
+                        "grounding_sources": grounding_sources,
+                        "multimodal_images": multimodal_images,
+                    }
+                )
+                _emit("APPROVAL_REQUIRED", pause_id=pause_id, boundary=boundary)
+                wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                self.metrics.record(
+                    TaskRunMetric(
+                        task_id=task_id,
+                        components_used=tuple(sorted(components_used)),
+                        models_used=(),
+                        decode_tok_s=0.0,
+                        parallel_instances=1,
+                        cycles=0,
+                        repaired_in_cycle2_plus=False,
+                        verified_outcome=False,
+                        wall_ms=wall_ms,
+                    )
+                )
+                return {
+                    "task_id": task_id,
+                    "feature_slug": feature_slug,
+                    "status": "STOP_AND_ASK",
+                    "pause_id": pause_id,
+                    "boundary": boundary,
+                    "final_answer": "",
+                    "cycles": 0,
+                    "decode_tok_s": 0.0,
+                    "model_ms": 0.0,
+                    "tool_ms": 0.0,
+                    "tools_invoked": [],
+                    "components_used": sorted(components_used),
+                    "tape_entries": [],
+                }
+
+            components_used.add("defeasible_rules_0b")
+            rule_res = self.rule_book.resolve(facts_tuple, scope=scope)
+            active_conclusion = rule_res.get("conclusion")
+
+            components_used.update({"symbol_tape_0b", "topk_router_0b"})
+            encoded_history = tuple(
+                {
+                    "role": str(m.get("role", "user")),
+                    "content": task_tape.encode_text(str(m.get("content", ""))),
+                }
+                for m in conversation_history
+                if m.get("content")
+            )
+            for gs in grounding_sources:
+                if gs:
+                    task_tape.encode_text(gs)
+            encoded_goal = task_tape.encode_text(goal)
+            routing_query = encoded_goal
+            if encoded_history:
+                routing_query = f"{encoded_history[-1]['content']}\n{encoded_goal}"
+            has_ws_files = False
+            if self.workspace_mirror_dir is not None and self.workspace_mirror_dir.is_dir():
+                has_ws_files = any(
+                    (p.is_file() or p.is_dir())
+                    and p.relative_to(self.workspace_mirror_dir).parts[0] not in ("config", ".clover", ".venv", ".home", ".tmp", ".git")
+                    for p in self.workspace_mirror_dir.iterdir()
+                )
+            turn_intent = classify_turn_intent_0b(
+                goal,
+                has_grounding_sources=bool(grounding_sources),
+                has_active_rule=bool(active_conclusion),
+                has_workspace_files=has_ws_files,
+            )
+
+            exposed_map: dict[str, ToolSpec] = {}
+            if self.brain_first_core_toolbelt:
+                # Opus 5.5 Option A: Fixed, byte-identical sorted Core Toolbelt across ALL turns!
+                # Preserves 98%+ GPU KV prefix cache AND guarantees the Brain never loses tools on typos/ASR errors.
+                for core_name in BRAIN_FIRST_CORE_TOOL_NAMES:
+                    if core_name in self.router._tools:
+                        exposed_map[core_name] = self.router._tools[core_name]
+            elif turn_intent == "direct_conversational" and oracle_fn is None:
+                # Pass-by conversation / direct knowledge / small primes: omit built-in & workspace tools
+                # so the 35B Brain answers directly in 1 fast pass (keeping only caller-added custom test tools if any)!
+                cand_custom = self.router.select_top_k(routing_query, k=self.top_k_tools, tape=task_tape)
+                for s in cand_custom:
+                    if (
+                        s.name not in self._builtin_default_names
+                        and not s.name.startswith(("workspace_", "web_", "ws_", "browser_", "clover_", "mcp_"))
+                    ):
+                        exposed_map[s.name] = s
+            elif turn_intent == "math_or_quant":
+                initial_specs = self.router.select_top_k(routing_query, k=min(3, self.top_k_tools), tape=task_tape)
+                for s in initial_specs:
+                    if not s.name.startswith("workspace_"):
+                        exposed_map[s.name] = s
+                if "exact_bigint_math_0b" in self.router._tools:
+                    exposed_map["exact_bigint_math_0b"] = self.router._tools["exact_bigint_math_0b"]
+            else:
+                initial_specs = self.router.select_top_k(routing_query, k=self.top_k_tools, tape=task_tape)
+                exposed_map = {s.name: s for s in initial_specs}
+                if turn_intent == "real_work_agentic":
+                    for core_name in (
+                        "workspace_list_files",
+                        "workspace_read_file",
+                        "workspace_write_file",
+                        "workspace_edit_file",
+                        "workspace_search",
+                        "workspace_run_command",
+                        "workspace_install_packages",
+                        "workspace_git_prepare",
+                        "workspace_github_create_pr",
+                        "clover_model_search_hf",
+                        "clover_model_port_and_mount",
+                        "clover_spawn_subagent",
+                        "web_search_live",
+                        "web_fetch_live",
+                        "clover_todo_list",
+                        "clover_todo_upsert",
+                    ):
+                        if core_name in self.router._tools:
+                            exposed_map[core_name] = self.router._tools[core_name]
+                for meta_name in ("clover_tool_search", "clover_tool_invoke"):
+                    if meta_name in self.router._tools and len(self.router.registered_names) > len(exposed_map):
+                        exposed_map[meta_name] = self.router._tools[meta_name]
+
+            pruning_stats = self.router.prompt_token_savings(list(exposed_map.values()))
+            _emit(
+                "ROUTER_TOPK",
+                selected_tools=sorted(exposed_map.keys()),
+                reduction_ratio=pruning_stats.get("reduction_ratio", 0.0),
+                message=f"Selected {len(exposed_map)} tools ({pruning_stats.get('reduction_ratio', 0.0):.0%} schema pruning)",
+            )
+
+            observations: list[dict[str, Any]] = []
+            media_artifacts: list[dict[str, Any]] = []
+            tool_output_texts: list[str] = []
+            invoked_tools: set[str] = set()
+            prior_errors: list[str] = []
+            had_verification_error = False
+            tok_rates: list[float] = []
+            gpu_workers_used: list[int] = []
+            failure_signatures: list[str] = []
+            seen_observation_hashes: set[str] = set()
+            what_was_known: list[str] = [f"Goal: {goal[:160]}"]
+            if grounding_sources:
+                what_was_known.append(f"{len(grounding_sources)} grounding source(s) attached")
+            what_was_tried: list[str] = []
+            what_the_system_showed: list[str] = []
+            what_was_ruled_out: list[str] = []
+            what_remains_unknown: list[str] = []
+            max_instances = 1
+            start_cycle = 1
+            pending_resume_batch: tuple[BrainToolCall, ...] | None = None
+            pending_resume_answer = ""
+            pending_resume_errors: tuple[str, ...] = ()
+        else:
+            task_tape = resume_state["task_tape"]
+            components_used = set(resume_state["components_used"])
+            models_used = set(resume_state["models_used"])
+            active_conclusion = resume_state["active_conclusion"]
+            encoded_goal = resume_state["encoded_goal"]
+            encoded_history = tuple(resume_state.get("encoded_history", ()))
+            exposed_map = dict(resume_state["exposed_map"])
+            pruning_stats = resume_state["pruning_stats"]
+            observations = list(resume_state["observations"])
+            tool_output_texts = list(resume_state["tool_output_texts"])
+            media_artifacts = list(resume_state.get("media_artifacts", []))
+            invoked_tools = set(resume_state["invoked_tools"])
+            prior_errors = list(resume_state["prior_errors"])
+            had_verification_error = bool(resume_state["had_verification_error"])
+            tok_rates = list(resume_state["tok_rates"])
+            gpu_workers_used = list(resume_state.get("gpu_workers_used", []))
+            failure_signatures = list(resume_state.get("failure_signatures", []))
+            seen_observation_hashes = set(resume_state.get("seen_observation_hashes", ()))
+            what_was_known = list(resume_state.get("what_was_known", [f"Goal: {goal[:160]}"]))
+            what_was_tried = list(resume_state.get("what_was_tried", []))
+            what_the_system_showed = list(resume_state.get("what_the_system_showed", []))
+            what_was_ruled_out = list(resume_state.get("what_was_ruled_out", []))
+            what_remains_unknown = list(resume_state.get("what_remains_unknown", []))
+            max_instances = int(resume_state["max_instances"])
+            start_cycle = int(resume_state["cycle"])
+            pending_resume_batch = tuple(resume_state["pending_tool_calls"])
+            pending_resume_answer = str(resume_state["pending_final_answer"])
+            pending_resume_errors = tuple(resume_state.get("pending_cycle_errors", ()))
+
+        # Freeze sorted tool schemas ONCE across all cycles (`Manus` + `Clover S7` KV-cache invariant!)
+        frozen_exposed_schemas = tuple(
+            {
+                "name": s.name,
+                "description": s.description,
+                "input_schema": s.input_schema,
+            }
+            for s in sorted(exposed_map.values(), key=lambda x: x.name)
+        )
+
+        tape_token = self._tape_proxy.set_thread_tape(task_tape)
+        if not self.scoped_tape_per_task:
+            self.tape = task_tape
+        verified = False
+        discernment_state = "PROCEED"
+        final_status = "UNVERIFIED_MAX_CYCLES"
+        final_expanded = ""
+        verified_openui_surfaces: list[dict[str, Any]] = []
+        spoken_summary = ""
+        cycles_run = start_cycle
+        total_model_ms = 0.0
+        total_tool_ms = 0.0
+        ctx_file_path = ""
+        todo_file_path = ""
+        cur_ctx_rec: CloverContextRecord | None = self.get_context_record(task_id)
+        last_candidate_answer = ""
+        strict_source_grounding = bool(grounding_sources or active_conclusion or _STRICT_SOURCE_AUDIT_RE.search(goal))
+
+        try:
+            for cycle in range(start_cycle, self.max_cycles + 1):
+                cycles_run = cycle
+                _emit("CYCLE_START", cycle=cycle, max_cycles=self.max_cycles, message=f"Coordinator cycle {cycle}/{self.max_cycles}...")
+                resuming_this_cycle = pending_resume_batch is not None
+                new_evidence_gained_this_cycle = False
+                resp_model_id = ""
+                if resuming_this_cycle:
+                    tool_calls_to_run = pending_resume_batch or ()
+                    resp_final_answer = pending_resume_answer
+                    resp_parse_errors = pending_resume_errors
+                    pending_resume_batch = None
+                    pending_resume_answer = ""
+                    pending_resume_errors = ()
+                else:
+                    blind_retry_flag = len(failure_signatures) >= 1 and had_verification_error
+                    tail_digest = (
+                        self._build_cycle_tail_digest(task_id, cur_ctx_rec, blind_retry_flag)
+                        if cycle >= 2
+                        else ""
+                    )
+                    step_req = BrainStepRequest(
+                        task_id=task_id,
+                        cycle=cycle,
+                        encoded_goal=encoded_goal,
+                        active_rule_conclusion=active_conclusion,
+                        exposed_tools=frozen_exposed_schemas,
+                        tool_observations=tuple(observations),
+                        prior_verification_errors=tuple(prior_errors),
+                        conversation_history=encoded_history,
+                        multimodal_images=multimodal_images,
+                        tail_context_note=tail_digest,
+                        tape_legend=tuple((k, v.kind, v.value) for k, v in task_tape.entries.items()),
+                        seed=self.seed,
+                        stream_cb=(
+                            (lambda vis_txt, _cyc=cycle: _emit("TOKEN_DELTA", cycle=_cyc, text=task_tape.resolve_text(vis_txt, strict=False)))
+                            if event_cb is not None
+                            else None
+                        ),
+                    )
+                    resp = self.brain_fn(step_req)
+                    models_used.add(resp.model_id)
+                    if resp.decode_tok_s > 0:
+                        tok_rates.append(resp.decode_tok_s)
+                    if resp.model_ms > 0:
+                        total_model_ms += resp.model_ms
+                    if resp.gpu_worker >= 0 and resp.gpu_worker not in gpu_workers_used:
+                        gpu_workers_used.append(resp.gpu_worker)
+                    max_instances = max(max_instances, resp.parallel_instances)
+                    _emit(
+                        "BRAIN_STEP_DONE",
+                        cycle=cycle,
+                        model_id=resp.model_id,
+                        thought=resp.thought_text,
+                        decode_tok_s=resp.decode_tok_s,
+                        model_ms=resp.model_ms,
+                        gpu_worker=resp.gpu_worker,
+                        tool_call_count=len(resp.tool_calls),
+                    )
+                    tool_calls_to_run = resp.tool_calls
+                    resp_final_answer = resp.final_answer
+                    resp_parse_errors = resp.parse_errors
+                    resp_model_id = resp.model_id
+
+                cycle_errors: list[str] = list(resp_parse_errors)
+                goal_bigint_handles = [
+                    h_k
+                    for h_k, ent in task_tape.entries.items()
+                    if ent.kind == "bigint" and h_k in encoded_goal
+                ]
+                for tc_idx, tc in enumerate(tool_calls_to_run):
+                    if (
+                        tc.name == "exact_bigint_math_0b"
+                        and goal_bigint_handles
+                        and "exact_bigint_math_0b" not in invoked_tools
+                    ):
+                        raw_arg_blob = json.dumps(tc.arguments, ensure_ascii=False)
+                        used_any_handle = any(bh in raw_arg_blob for bh in goal_bigint_handles)
+                        used_any_raw_bigint = any(
+                            task_tape.entries[bh].value in raw_arg_blob for bh in goal_bigint_handles
+                        )
+                        if not (used_any_handle or used_any_raw_bigint):
+                            cycle_errors.append(
+                                f"Pass the exact bigint handle(s) {goal_bigint_handles} from the goal as string arguments 'a'/'b' to exact_bigint_math_0b."
+                            )
+                            continue
+
+                    # Destructive tool registration (`workspace_register_tool`) ALWAYS requires explicit STOP_AND_ASK approval!
+                    approve_this_call = (
+                        (resuming_this_cycle and tc_idx == 0)
+                        or (all_tools_preapproved and tc.name != "workspace_register_tool")
+                    )
+                    # Pin SHA-256 on workspace_register_tool BEFORE pausing (`Opus Fix 4.10`)!
+                    call_args_for_ckpt = dict(tc.arguments)
+                    if tc.name == "workspace_register_tool" and not approve_this_call and "_expected_sha256" not in call_args_for_ckpt:
+                        sp_raw = str(call_args_for_ckpt.get("script_path", ""))
+                        if sp_raw and self.workspace_mirror_dir is not None:
+                            cand_sp = (self.workspace_mirror_dir / sp_raw).resolve()
+                            if cand_sp.is_file():
+                                call_args_for_ckpt["_expected_sha256"] = hashlib.sha256(cand_sp.read_bytes()).hexdigest()
+
+                    _emit(
+                        "TOOL_CALL_START",
+                        tool=tc.name,
+                        cycle=cycle,
+                        path=str(call_args_for_ckpt.get("path") or call_args_for_ckpt.get("subpath") or call_args_for_ckpt.get("repo_dir") or ""),
+                        command_preview=str(call_args_for_ckpt.get("command") or call_args_for_ckpt.get("pattern") or call_args_for_ckpt.get("query") or call_args_for_ckpt.get("repo_url") or "")[:100],
+                        message=f"Executing {tc.name}...",
+                    )
+                    what_was_tried.append(f"Cycle {cycle}: {tc.name}({json.dumps(call_args_for_ckpt, sort_keys=True)[:90]})")
+                    t_tool0 = time.perf_counter()
+                    direct_allow = (
+                        None
+                        if (self.brain_first_core_toolbelt or "clover_tool_invoke" in exposed_map)
+                        else set(exposed_map.keys())
+                    )
+                    inv = self.router.validate_and_invoke(
+                        tc.name,
+                        call_args_for_ckpt,
+                        tape=task_tape,
+                        allowed_tool_names=direct_allow,
+                        human_approved=approve_this_call,
+                    )
+                    this_tool_ms = round((time.perf_counter() - t_tool0) * 1000.0, 2)
+                    total_tool_ms += this_tool_ms
+                    if inv.get("decision") == "STOP_AND_ASK":
+                        patched_tail = (
+                            BrainToolCall(name=tc.name, arguments=call_args_for_ckpt),
+                            *tool_calls_to_run[tc_idx + 1 :],
+                        )
+                        pause_id = self._save_pause_checkpoint(
+                            {
+                                "stage": "choke_point",
+                                "task_id": task_id,
+                                "goal": goal,
+                                "domain_facts": facts_tuple,
+                                "scope": scope,
+                                "oracle_fn": oracle_fn,
+                                "conversation_history": conversation_history,
+                                "grounding_sources": grounding_sources,
+                                "multimodal_images": multimodal_images,
+                                "task_tape": copy.deepcopy(task_tape),
+                                "components_used": set(components_used),
+                                "models_used": set(models_used),
+                                "active_conclusion": active_conclusion,
+                                "encoded_goal": encoded_goal,
+                                "encoded_history": encoded_history,
+                                "exposed_map": dict(exposed_map),
+                                "pruning_stats": pruning_stats,
+                                "observations": copy.deepcopy(observations),
+                                "tool_output_texts": list(tool_output_texts),
+                                "invoked_tools": set(invoked_tools),
+                                "prior_errors": list(prior_errors),
+                                "had_verification_error": had_verification_error,
+                                "tok_rates": list(tok_rates),
+                                "gpu_workers_used": list(gpu_workers_used),
+                                "failure_signatures": list(failure_signatures),
+                                "seen_observation_hashes": set(seen_observation_hashes),
+                                "what_was_known": list(what_was_known),
+                                "what_was_tried": list(what_was_tried),
+                                "what_the_system_showed": list(what_the_system_showed),
+                                "what_was_ruled_out": list(what_was_ruled_out),
+                                "what_remains_unknown": list(what_remains_unknown),
+                                "max_instances": max_instances,
+                                "cycle": cycle,
+                                "pending_tool_calls": patched_tail,
+                                "pending_final_answer": resp_final_answer,
+                                "pending_cycle_errors": tuple(cycle_errors),
+                            }
+                        )
+                        _cur, ctx_file_path, todo_file_path = self._write_cycle_context_handoff(
+                            task_id=task_id,
+                            cycle=cycle,
+                            goal=goal,
+                            active_conclusion=active_conclusion,
+                            what_was_known=what_was_known,
+                            what_was_tried=what_was_tried,
+                            what_the_system_showed=what_the_system_showed,
+                            what_happened=f"Paused at STOP_AND_ASK boundary on {tc.name}",
+                            what_was_ruled_out=what_was_ruled_out,
+                            what_remains_unknown=[f"Human approval decision for {tc.name}"],
+                            next_cycle_change="Wait for human approval, steer, or rejection.",
+                            status_label="STOP_AND_ASK",
+                            components_used=components_used,
+                            models_used=models_used,
+                            gpu_workers_used=gpu_workers_used,
+                            pruning_ratio=pruning_stats.get("reduction_ratio", 0.0),
+                            feature_slug=feature_slug,
+                            persist_files=persist_task_files,
+                        )
+                        _emit(
+                            "APPROVAL_REQUIRED",
+                            pause_id=pause_id,
+                            blocked_tool=tc.name,
+                            reason=inv.get("error", "Blocked by execution choke-point gate"),
+                        )
+                        wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                        self.metrics.record(
+                            TaskRunMetric(
+                                task_id=task_id,
+                                components_used=tuple(sorted(components_used)),
+                                models_used=tuple(sorted(models_used)),
+                                decode_tok_s=round(sum(tok_rates) / len(tok_rates), 2) if tok_rates else 0.0,
+                                parallel_instances=max_instances,
+                                cycles=cycles_run,
+                                repaired_in_cycle2_plus=False,
+                                verified_outcome=False,
+                                wall_ms=wall_ms,
+                            )
+                        )
+                        return {
+                            "task_id": task_id,
+                            "feature_slug": feature_slug,
+                            "status": "STOP_AND_ASK",
+                            "discernment_state": "ASK_CLARIFY",
+                            "pause_id": pause_id,
+                            "boundary": {
+                                "decision": "STOP_AND_ASK",
+                                "allowed": False,
+                                "blocked_tool": tc.name,
+                                "triggers": inv.get("triggers", []),
+                                "reason": inv.get("error", "Blocked by execution choke-point gate"),
+                            },
+                            "final_answer": "",
+                            "cycles": cycles_run,
+                            "decode_tok_s": round(sum(tok_rates) / len(tok_rates), 2) if tok_rates else 0.0,
+                            "model_ms": round(total_model_ms, 2),
+                            "tool_ms": round(total_tool_ms, 2),
+                            "tools_invoked": sorted(invoked_tools),
+                            "components_used": sorted(components_used),
+                            "gpu_workers_used": list(gpu_workers_used),
+                            "context_file": ctx_file_path,
+                            "todo_file": todo_file_path,
+                            "agents_md_sha256": self.agents_md_sha256,
+                            "tape_entries": [
+                                {"handle": k, "kind": v.kind, "value": v.value}
+                                for k, v in task_tape.entries.items()
+                            ],
+                        }
+
+                    if not inv["ok"]:
+                        _emit("TOOL_CALL_ERROR", tool=tc.name, error=inv["error"])
+                        err_text = f"Tool {tc.name} error ({inv.get('error_kind')}): {inv['error']}"
+                        if inv.get("error_kind") == "unexposed_tool":
+                            err_text += " (Hint: use clover_tool_search / clover_tool_invoke for non-core tools without mutating schema)"
+                        cycle_errors.append(err_text)
+                        what_the_system_showed.append(err_text[:180])
+                    else:
+                        components_used.add(tc.name)
+                        invoked_tools.add(tc.name)
+                        obs_json = json.dumps(inv["output"], ensure_ascii=False, sort_keys=True, default=str)
+                        obs_hash = hashlib.sha256(obs_json.encode("utf-8")).hexdigest()[:16]
+                        if obs_hash not in seen_observation_hashes:
+                            seen_observation_hashes.add(obs_hash)
+                            new_evidence_gained_this_cycle = True
+                        what_the_system_showed.append(f"{tc.name} -> {obs_json[:160]}")
+                        observations.append(
+                            {"tool": tc.name, "arguments": call_args_for_ckpt, "output": inv["output"]}
+                        )
+                        out_dict = inv["output"] if isinstance(inv["output"], dict) else {}
+                        if isinstance(out_dict.get("artifact"), dict) and out_dict["artifact"].get("path"):
+                            art_item = dict(out_dict["artifact"])
+                            media_artifacts.append(art_item)
+                            _emit("MEDIA_ARTIFACT", cycle=cycle, artifact=art_item)
+                        _emit(
+                            "TOOL_CALL_DONE",
+                            tool=tc.name,
+                            cycle=cycle,
+                            duration_ms=this_tool_ms,
+                            path=str(out_dict.get("path") or out_dict.get("repo_dir") or call_args_for_ckpt.get("path") or call_args_for_ckpt.get("subpath") or ""),
+                            start_line=out_dict.get("start_line") or call_args_for_ckpt.get("start_line"),
+                            end_line=out_dict.get("end_line") or call_args_for_ckpt.get("end_line"),
+                            lines_added=out_dict.get("lines_added"),
+                            lines_removed=out_dict.get("lines_removed"),
+                            summary=str(out_dict.get("summary") or out_dict.get("branch") or call_args_for_ckpt.get("pattern") or call_args_for_ckpt.get("query") or "")[:120],
+                        )
+                        if inv.get("grounds_factual_claims", True):
+                            arg_leaves: list[str] = []
+                            _collect_raw_text_leaves(call_args_for_ckpt, arg_leaves)
+                            schema_defaults: list[str] = []
+                            if tc.name in exposed_map:
+                                props_s = exposed_map[tc.name].input_schema.get("properties", {})
+                                for pv in props_s.values():
+                                    if isinstance(pv, dict) and "default" in pv:
+                                        schema_defaults.append(str(pv["default"]))
+                            arg_check = verify_verbatim_quotes_and_numbers(
+                                sources=[*all_grounding_sources, *schema_defaults],
+                                tool_outputs=tool_output_texts,
+                                candidate_reply=";\n".join(arg_leaves),
+                                tape=task_tape,
+                            )
+                            if arg_check["verified"]:
+                                raw_leaves: list[str] = []
+                                _collect_raw_text_leaves(
+                                    inv["output"], raw_leaves, include_float_roundings=True
+                                )
+                                tool_output_texts.extend(raw_leaves)
+                                tool_output_texts.append(obs_json)
+
+                def _record_unfavorable_and_check_stagnation(errs: list[str]) -> bool:
+                    """Write unfavorable cycle to `context.md` BEFORE next cycle & return True if stagnant (`A->A` or `A->B->A`)."""
+                    nonlocal cur_ctx_rec, ctx_file_path, todo_file_path, final_status, discernment_state
+                    sig = normalize_stagnation_signature(errs)
+                    if errs:
+                        what_was_ruled_out.append(errs[0][:180])
+                    stagnant = False
+                    if not new_evidence_gained_this_cycle and cycle < self.max_cycles:
+                        if len(failure_signatures) >= 1 and failure_signatures[-1] == sig:
+                            stagnant = True
+                        elif len(failure_signatures) >= 2 and failure_signatures[-2] == sig:
+                            stagnant = True
+                    failure_signatures.append(sig)
+                    cur_ctx_rec, ctx_file_path, todo_file_path = self._write_cycle_context_handoff(
+                        task_id=task_id,
+                        cycle=cycle,
+                        goal=goal,
+                        active_conclusion=active_conclusion,
+                        what_was_known=what_was_known,
+                        what_was_tried=what_was_tried or [f"Cycle {cycle}: direct draft"],
+                        what_the_system_showed=what_the_system_showed + [e[:160] for e in errs[:2]],
+                        what_happened="Halted on stagnant failure loop" if stagnant else "Unfavorable cycle — advancing with updated Context",
+                        what_was_ruled_out=what_was_ruled_out,
+                        what_remains_unknown=what_remains_unknown or ["Verified resolution for failure diagnostic"],
+                        next_cycle_change=(
+                            "Stopped per AGENTS.md §6 (stagnant failure signature without new evidence)."
+                            if stagnant
+                            else f"Address diagnostic without repeating ruled-out attempt: {errs[0][:140]}"
+                        ),
+                        status_label="STAGNATED_STOP" if stagnant else "IN_PROGRESS",
+                        components_used=components_used,
+                        models_used=models_used,
+                        gpu_workers_used=gpu_workers_used,
+                        pruning_ratio=pruning_stats.get("reduction_ratio", 0.0),
+                        feature_slug=feature_slug,
+                        persist_files=persist_task_files,
+                    )
+                    if stagnant:
+                        final_status = "STAGNATED_STOP"
+                        discernment_state = "DO_NOT_KNOW"
+                        _emit("STAGNATION_STOP", cycle=cycle, signature=sig, errors=errs)
+                    return stagnant
+
+                if cycle_errors:
+                    prior_errors = cycle_errors
+                    had_verification_error = True
+                    if _record_unfavorable_and_check_stagnation(cycle_errors):
+                        break
+                    continue
+
+                if not resp_final_answer.strip():
+                    prior_errors = []
+                    cur_ctx_rec, ctx_file_path, todo_file_path = self._write_cycle_context_handoff(
+                        task_id=task_id,
+                        cycle=cycle,
+                        goal=goal,
+                        active_conclusion=active_conclusion,
+                        what_was_known=what_was_known,
+                        what_was_tried=what_was_tried,
+                        what_the_system_showed=what_the_system_showed,
+                        what_happened="Tool execution completed; continuing to synthesis cycle.",
+                        what_was_ruled_out=what_was_ruled_out,
+                        what_remains_unknown=what_remains_unknown,
+                        next_cycle_change="Synthesize verified answer from tool observations.",
+                        status_label="IN_PROGRESS",
+                        components_used=components_used,
+                        models_used=models_used,
+                        gpu_workers_used=gpu_workers_used,
+                        pruning_ratio=pruning_stats.get("reduction_ratio", 0.0),
+                        feature_slug=feature_slug,
+                        persist_files=persist_task_files,
+                    )
+                    continue
+
+                try:
+                    candidate_raw = task_tape.resolve_text(resp_final_answer, strict=True)
+                except KeyError as exc:
+                    prior_errors = [str(exc)]
+                    had_verification_error = True
+                    if _record_unfavorable_and_check_stagnation(prior_errors):
+                        break
+                    continue
+
+                # 4-State Discernment (`AGENTS.md` §9): `DO_NOT_KNOW`, `ASK_CLARIFY`, `REFUSE` end cleanly without repair loops!
+                m_disc = _DISCERNMENT_TAG_RE.search(candidate_raw)
+                if m_disc:
+                    reported_state = m_disc.group(1).upper()
+                    stripped_ans = _DISCERNMENT_TAG_RE.sub("", candidate_raw).strip()
+                    if reported_state in ("DO_NOT_KNOW", "ASK_CLARIFY", "REFUSE"):
+                        discernment_state = reported_state
+                        final_status = reported_state
+                        final_expanded = stripped_ans or f"Halted in state {reported_state} per AGENTS.md §9."
+                        what_remains_unknown.append(final_expanded[:180])
+                        cur_ctx_rec, ctx_file_path, todo_file_path = self._write_cycle_context_handoff(
+                            task_id=task_id,
+                            cycle=cycle,
+                            goal=goal,
+                            active_conclusion=active_conclusion,
+                            what_was_known=what_was_known,
+                            what_was_tried=what_was_tried or [f"Cycle {cycle}: discernment assessment"],
+                            what_the_system_showed=what_the_system_showed,
+                            what_happened=f"Agent declared {reported_state} per AGENTS.md §9.",
+                            what_was_ruled_out=what_was_ruled_out,
+                            what_remains_unknown=what_remains_unknown,
+                            next_cycle_change="Await missing Context or human Direction.",
+                            status_label=reported_state,
+                            components_used=components_used,
+                            models_used=models_used,
+                            gpu_workers_used=gpu_workers_used,
+                            pruning_ratio=pruning_stats.get("reduction_ratio", 0.0),
+                            final_expanded=final_expanded,
+                            feature_slug=feature_slug,
+                            persist_files=persist_task_files,
+                        )
+                        break
+                    candidate_raw = stripped_ans or candidate_raw
+
+                clean_prose, model_surfaces, openui_gate_errs = extract_and_validate_model_openui_0b(
+                    candidate_raw,
+                    sources=all_grounding_sources,
+                    tool_outputs=tool_output_texts,
+                    tape=task_tape,
+                )
+                if openui_gate_errs:
+                    prior_errors = openui_gate_errs
+                    had_verification_error = True
+                    if _record_unfavorable_and_check_stagnation(prior_errors):
+                        break
+                    continue
+
+                candidate = clean_prose if clean_prose else candidate_raw
+                last_candidate_answer = candidate
+
+                components_used.add("verbatim_quote_gate_0b")
+                prose_for_gate = strip_code_fences_and_tech_tokens_for_prose_gate(candidate)
+                strict_source_grounding = bool(
+                    grounding_sources
+                    or active_conclusion
+                    or _STRICT_SOURCE_AUDIT_RE.search(goal)
+                    or ("workspace_run_command" in invoked_tools and "exact_bigint_math_0b" not in invoked_tools and oracle_fn is None and _STRICT_SOURCE_AUDIT_RE.search(candidate))
+                    or ("workspace_run_command" in invoked_tools and re.search(r"(?i)\breport\s+count\b", goal))
+                )
+                if resp_model_id == "local-0b-dispatcher":
+                    quote_gate = {"verified": True, "ungrounded_numbers": [], "ungrounded_quotes": []}
+                else:
+                    quote_gate = verify_verbatim_quotes_and_numbers(
+                        sources=all_grounding_sources,
+                        tool_outputs=tool_output_texts,
+                        candidate_reply=prose_for_gate,
+                        tape=task_tape,
+                        bigint_only_mode=(not strict_source_grounding),
+                    )
+                if not quote_gate["verified"]:
+                    prior_errors = [
+                        f"Ungrounded numbers={quote_gate['ungrounded_numbers']} quotes={quote_gate['ungrounded_quotes']}"
+                    ]
+                    had_verification_error = True
+                    if _record_unfavorable_and_check_stagnation(prior_errors):
+                        break
+                    continue
+
+                if oracle_fn is not None:
+                    oracle_ok, oracle_msg = oracle_fn(candidate, observations)
+                    if not oracle_ok:
+                        prior_errors = [f"Oracle rejected answer: {oracle_msg}"]
+                        had_verification_error = True
+                        if _record_unfavorable_and_check_stagnation(prior_errors):
+                            break
+                        continue
+
+                tool_event_records = [
+                    {"tool": o["tool"], "arguments": o.get("arguments", {}), "result": o["output"]}
+                    for o in observations
+                ]
+                auto_surfaces = auto_emit_openui_surfaces_0b(tool_event_records)
+                combined_surfaces = [*auto_surfaces, *model_surfaces]
+                if combined_surfaces:
+                    components_used.add("openui_engine_0b")
+                verified_openui_surfaces = [s.to_dict() for s in combined_surfaces]
+                for s_dict in verified_openui_surfaces:
+                    _emit("OPENUI_SURFACE", surface=s_dict)
+
+                final_expanded = candidate
+                spoken_summary = build_spoken_summary_0b(
+                    final_expanded,
+                    has_visual_surface=bool(verified_openui_surfaces),
+                    sources=all_grounding_sources,
+                    tool_outputs=tool_output_texts,
+                    tape=task_tape,
+                )
+                verified = True
+                final_status = "VERIFIED"
+                discernment_state = "PROCEED"
+                cur_ctx_rec, ctx_file_path, todo_file_path = self._write_cycle_context_handoff(
+                    task_id=task_id,
+                    cycle=cycle,
+                    goal=goal,
+                    active_conclusion=active_conclusion,
+                    what_was_known=what_was_known,
+                    what_was_tried=what_was_tried or [f"Cycle {cycle}: verified synthesis"],
+                    what_the_system_showed=what_the_system_showed or ["All grounding & oracle gates passed"],
+                    what_happened="Verified Outcome achieved.",
+                    what_was_ruled_out=what_was_ruled_out,
+                    what_remains_unknown=[],
+                    next_cycle_change="Complete — ready for next user Direction.",
+                    status_label="VERIFIED",
+                    components_used=components_used,
+                    models_used=models_used,
+                    gpu_workers_used=gpu_workers_used,
+                    pruning_ratio=pruning_stats.get("reduction_ratio", 0.0),
+                    final_expanded=final_expanded,
+                    feature_slug=feature_slug,
+                    persist_files=persist_task_files,
+                )
+                _emit("GATE_VERIFIED", cycle=cycle, surfaces_count=len(verified_openui_surfaces))
+                break
+        finally:
+            self._tape_proxy.reset_thread_tape(tape_token)
+
+        if not final_expanded and last_candidate_answer and self.brain_first_core_toolbelt and oracle_fn is None and not strict_source_grounding:
+            final_expanded = last_candidate_answer
+
+        wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        mean_tok_s = round(sum(tok_rates) / len(tok_rates), 2) if tok_rates else 0.0
+        repaired = bool(verified and cycles_run >= 2 and had_verification_error)
+        self.metrics.record(
+            TaskRunMetric(
+                task_id=task_id,
+                components_used=tuple(sorted(components_used)),
+                models_used=tuple(sorted(models_used)),
+                decode_tok_s=mean_tok_s,
+                parallel_instances=max_instances,
+                cycles=cycles_run,
+                repaired_in_cycle2_plus=repaired,
+                verified_outcome=verified,
+                wall_ms=wall_ms,
+            )
+        )
+
+        accountability = {
+            "direction_owner": "human",
+            "agents_md_sha256": self.agents_md_sha256,
+            "active_boundary": active_conclusion or "read_freely_write_guarded",
+            "gpu_workers_used": list(gpu_workers_used),
+            "context_file": ctx_file_path,
+            "todo_file": todo_file_path,
+            "checked": sorted(components_used),
+            "unchecked": list(what_remains_unknown),
+        }
+
+        if not verified and final_status == "UNVERIFIED_MAX_CYCLES" and not final_expanded.strip():
+            recent_steps = "; ".join(what_was_tried[-4:]) if what_was_tried else "initial exploration"
+            final_expanded = (
+                f"Completed {cycles_run} autonomous cycles ({recent_steps}). "
+                "Workspace changes are saved on disk — send 'continue' to finish remaining steps."
+            )
+
+        return {
+            "task_id": task_id,
+            "feature_slug": feature_slug,
+            "status": final_status,
+            "discernment_state": discernment_state,
+            "final_answer": final_expanded,
+            "media_artifacts": media_artifacts,
+            "cycles": cycles_run,
+            "active_rule": active_conclusion,
+            "schema_pruning": pruning_stats,
+            "observations": observations,
+            "timeline_events": timeline_events,
+            "components_used": sorted(components_used),
+            "gpu_workers_used": list(gpu_workers_used),
+            "context_file": ctx_file_path,
+            "todo_file": todo_file_path,
+            "agents_md_sha256": self.agents_md_sha256,
+            "accountability": accountability,
+            "tape_entries": [
+                {"handle": k, "kind": v.kind, "value": v.value}
+                for k, v in task_tape.entries.items()
+            ],
+            "openui_surfaces": verified_openui_surfaces,
+            "spoken_summary": spoken_summary,
+            "decode_tok_s": mean_tok_s,
+            "model_ms": round(total_model_ms, 2),
+            "tool_ms": round(total_tool_ms, 2),
+            "tools_invoked": sorted(invoked_tools),
+            "wall_ms": wall_ms,
+            "errors": prior_errors if not verified else [],
+        }

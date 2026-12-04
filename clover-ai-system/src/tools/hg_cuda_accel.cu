@@ -3638,6 +3638,7 @@ typedef struct hg_engine_gpu_ctx_s {
     float          *d_lat_in;
     int            *d_pair_tok, *d_pair_slot;
     float          *d_pair_w, *d_moe_hid, *d_eout, *d_moe_acc, *d_moe_out, *d_sh_hid, *d_sh_out;
+    float          *d_attn_split;
     float          *d_logits;
     int8_t         *d_xq, *d_zq;
     float          *d_xsc, *d_zsc;
@@ -4228,6 +4229,133 @@ __global__ void k_hg_gqa_attn_generic_slotted(
     }
 }
 
+#define HG_FLASH_SPLITS 8
+#define HG_FLASH_STRIDE 258
+
+/*
+ * Flash-Decoding 8-Split x 8-Warp GQA Kernel (`128` blocks x `256` threads = `1,024` warps saturating all 128 SMs!):
+ *   Eliminates the 16-block low-occupancy bottleneck during T <= 8 decode on long 4K–32K agentic contexts.
+ */
+__global__ void k_hg_gqa_flash_splitk_part(
+    const float * __restrict__ q_buf,
+    const uint16_t * __restrict__ k_cache, const uint16_t * __restrict__ v_cache,
+    float * __restrict__ d_split_out,
+    const int * __restrict__ d_slots, const int * __restrict__ d_pos, int slot_stride,
+    int Hq, int Hkv, int hd, int has_gate, float sc
+) {
+    int h  = blockIdx.x;
+    int sp = blockIdx.y;
+    int t  = blockIdx.z;
+    int warp_id = threadIdx.x >> 5; /* 0..7 */
+    int lane    = threadIdx.x & 31; /* 0..31 */
+
+    int slot_i  = d_slots[t];
+    int seq_len = d_pos[t] + 1;
+    int kv_h    = h / (Hq / Hkv);
+    int kv_dim  = Hkv * hd;
+    int q_hstride = has_gate ? (2 * hd) : hd;
+
+    size_t slot_base = (size_t)slot_i * (size_t)slot_stride * (size_t)kv_dim;
+    const uint16_t *slot_k = k_cache + slot_base;
+    const uint16_t *slot_v = v_cache + slot_base;
+    const float *qh = q_buf + ((size_t)t * (size_t)Hq + h) * (size_t)q_hstride;
+
+    float q_reg[8] = {0.f};
+    float o_reg[8] = {0.f};
+    for (int c = 0; c * 32 + lane < hd && c < 8; c++) q_reg[c] = qh[c * 32 + lane];
+
+    float m_i = -1e30f, l_i = 0.0f;
+    int g_wid = sp * 8 + warp_id;
+    int g_stride = HG_FLASH_SPLITS * 8;
+    for (int pos = g_wid; pos < seq_len; pos += g_stride) {
+        const uint16_t *kh = slot_k + (size_t)pos * (size_t)kv_dim + kv_h * hd;
+        float dot = 0.0f;
+        for (int c = 0; c * 32 + lane < hd && c < 8; c++) {
+            dot += q_reg[c] * d_bf16_to_f32_u16(__ldg(&kh[c * 32 + lane]));
+        }
+        #ifdef __HIP_PLATFORM_AMD__
+        for (int off = 16; off > 0; off >>= 1) dot += __shfl_down(dot, off, 32);
+        dot = __shfl(dot, 0, 32);
+        #else
+        for (int off = 16; off > 0; off >>= 1) dot += __shfl_down_sync(0xffffffffu, dot, off);
+        dot = __shfl_sync(0xffffffffu, dot, 0);
+        #endif
+        float s = dot * sc;
+        float m_new = fmaxf(m_i, s);
+        float alpha = expf(m_i - m_new);
+        float beta  = expf(s - m_new);
+        l_i = l_i * alpha + beta;
+        const uint16_t *vh = slot_v + (size_t)pos * (size_t)kv_dim + kv_h * hd;
+        for (int c = 0; c * 32 + lane < hd && c < 8; c++) {
+            o_reg[c] = o_reg[c] * alpha + beta * d_bf16_to_f32_u16(__ldg(&vh[c * 32 + lane]));
+        }
+        m_i = m_new;
+    }
+
+    __shared__ float sm_m[8], sm_l[8], sm_o[8][256];
+    if (lane == 0) { sm_m[warp_id] = m_i; sm_l[warp_id] = l_i; }
+    for (int c = 0; c * 32 + lane < hd && c < 8; c++) sm_o[warp_id][c * 32 + lane] = o_reg[c];
+    __syncthreads();
+
+    float *dst = d_split_out + (((size_t)t * (size_t)Hq + h) * HG_FLASH_SPLITS + sp) * HG_FLASH_STRIDE;
+    float m_blk = -1e30f;
+    for (int w = 0; w < 8; w++) {
+        if (sm_l[w] > 0.0f) m_blk = fmaxf(m_blk, sm_m[w]);
+    }
+    float w_sc[8], l_blk = 0.0f;
+    for (int w = 0; w < 8; w++) {
+        w_sc[w] = (sm_l[w] > 0.0f) ? expf(sm_m[w] - m_blk) : 0.0f;
+        l_blk += sm_l[w] * w_sc[w];
+    }
+    if (threadIdx.x == 0) {
+        dst[0] = m_blk;
+        dst[1] = l_blk;
+    }
+    for (int d = threadIdx.x; d < hd; d += 256) {
+        float acc_d = 0.0f;
+        for (int w = 0; w < 8; w++) acc_d += sm_o[w][d] * w_sc[w];
+        dst[2 + d] = acc_d;
+    }
+}
+
+__global__ void k_hg_gqa_flash_splitk_reduce(
+    const float * __restrict__ q_buf,
+    const float * __restrict__ d_split_out,
+    float * __restrict__ y_attn,
+    int Hq, int hd, int has_gate, int bf16_round
+) {
+    int h = blockIdx.x;
+    int t = blockIdx.y;
+    int tid = threadIdx.x;
+    int q_hstride = has_gate ? (2 * hd) : hd;
+    const float *gh = q_buf + ((size_t)t * (size_t)Hq + h) * (size_t)q_hstride + hd;
+    const float *src = d_split_out + ((size_t)t * (size_t)Hq + h) * HG_FLASH_SPLITS * HG_FLASH_STRIDE;
+
+    float m_sp[HG_FLASH_SPLITS], l_sp[HG_FLASH_SPLITS];
+    float m_max = -1e30f;
+    for (int sp = 0; sp < HG_FLASH_SPLITS; sp++) {
+        m_sp[sp] = src[sp * HG_FLASH_STRIDE + 0];
+        l_sp[sp] = src[sp * HG_FLASH_STRIDE + 1];
+        if (l_sp[sp] > 0.0f) m_max = fmaxf(m_max, m_sp[sp]);
+    }
+    float w_sp[HG_FLASH_SPLITS], l_tot = 0.0f;
+    for (int sp = 0; sp < HG_FLASH_SPLITS; sp++) {
+        w_sp[sp] = (l_sp[sp] > 0.0f) ? expf(m_sp[sp] - m_max) : 0.0f;
+        l_tot += l_sp[sp] * w_sp[sp];
+    }
+    float inv_l = 1.0f / (l_tot + 1e-12f);
+    float *yh = y_attn + ((size_t)t * (size_t)Hq + h) * (size_t)hd;
+    for (int d = tid; d < hd; d += 256) {
+        float acc = 0.0f;
+        for (int sp = 0; sp < HG_FLASH_SPLITS; sp++) {
+            acc += src[sp * HG_FLASH_STRIDE + 2 + d] * w_sp[sp];
+        }
+        acc *= inv_l;
+        if (has_gate) acc *= (1.0f / (1.0f + expf(-gh[d])));
+        yh[d] = bf16_round ? d_bf16_round(acc) : acc;
+    }
+}
+
 /*
  * Multi-SM Coalesced MoE Router (`k_hg_moe_router_dots` + `k_hg_moe_router_topk`):
  *   Spreads `E <= 1024` expert gate dot-products across `(E + 7) / 8` SMs in parallel (`32..128` blocks
@@ -4569,6 +4697,7 @@ static void free_hg_engine_ctx_locked(hg_engine_gpu_ctx_t *C) {
     if (C->d_moe_out) cudaFree(C->d_moe_out);
     if (C->d_sh_hid) cudaFree(C->d_sh_hid);
     if (C->d_sh_out) cudaFree(C->d_sh_out);
+    if (C->d_attn_split) cudaFree(C->d_attn_split);
     if (C->d_logits) cudaFree(C->d_logits);
     if (C->d_xq) cudaFree(C->d_xq);
     if (C->d_zq) cudaFree(C->d_zq);
@@ -4828,6 +4957,7 @@ static hg_engine_gpu_ctx_t *hg_engine_gpu_init_dev(
         cudaMalloc(&C->d_moe_out,   tcap * D * sizeof(float)) != cudaSuccess ||
         cudaMalloc(&C->d_sh_hid,    tcap * max_sh_ffn * sizeof(float)) != cudaSuccess ||
         cudaMalloc(&C->d_sh_out,    tcap * D * sizeof(float)) != cudaSuccess ||
+        cudaMalloc(&C->d_attn_split, 8u * 64u * HG_FLASH_SPLITS * HG_FLASH_STRIDE * sizeof(float)) != cudaSuccess ||
         (has_head && cudaMalloc(&C->d_logits, ocap * C->vocab_size * sizeof(float)) != cudaSuccess) ||
         cudaMalloc(&C->d_xq,        tcap * C->max_k) != cudaSuccess ||
         cudaMalloc(&C->d_xsc,       tcap * ((C->max_k + 127u) >> 7) * sizeof(float)) != cudaSuccess ||
@@ -5008,12 +5138,25 @@ static void emit_hg_engine_slotted_ops(
                     (int)L->n_heads, (int)L->n_kv_heads, (int)L->head_dim, (int)L->rot_dim,
                     L->has_attn_gate, C->rms_eps
                 );
-                k_hg_gqa_attn_generic_slotted<<<dim3(L->n_heads, (unsigned int)T), 128, 0, st>>>(
-                    C->d_qkv_buf, L->d_k_cache, L->d_v_cache, C->d_seq_y,
-                    d_slots, d_pos, slot_stride,
-                    (int)L->n_heads, (int)L->n_kv_heads, (int)L->head_dim,
-                    L->has_attn_gate, L->attn_scale, C->bf16_round
-                );
+                if (T <= 8 && L->head_dim <= 256u && L->n_heads <= 64u && C->d_attn_split) {
+                    k_hg_gqa_flash_splitk_part<<<dim3(L->n_heads, HG_FLASH_SPLITS, (unsigned int)T), 256, 0, st>>>(
+                        C->d_qkv_buf, L->d_k_cache, L->d_v_cache, C->d_attn_split,
+                        d_slots, d_pos, slot_stride,
+                        (int)L->n_heads, (int)L->n_kv_heads, (int)L->head_dim,
+                        L->has_attn_gate, L->attn_scale
+                    );
+                    k_hg_gqa_flash_splitk_reduce<<<dim3(L->n_heads, (unsigned int)T), 256, 0, st>>>(
+                        C->d_qkv_buf, C->d_attn_split, C->d_seq_y,
+                        (int)L->n_heads, (int)L->head_dim, L->has_attn_gate, C->bf16_round
+                    );
+                } else {
+                    k_hg_gqa_attn_generic_slotted<<<dim3(L->n_heads, (unsigned int)T), 128, 0, st>>>(
+                        C->d_qkv_buf, L->d_k_cache, L->d_v_cache, C->d_seq_y,
+                        d_slots, d_pos, slot_stride,
+                        (int)L->n_heads, (int)L->n_kv_heads, (int)L->head_dim,
+                        L->has_attn_gate, L->attn_scale, C->bf16_round
+                    );
+                }
                 hg_dev_matmul(C, &L->o, C->d_seq_y, C->d_branch_o, T, lin_act, st);
             }
 
