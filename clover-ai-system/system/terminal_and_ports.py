@@ -134,18 +134,25 @@ class WorkspaceTerminalManager:
             return item
 
     def probe_runtimes(self, venv_python: Path | None = None) -> dict[str, bool]:
-        py_exe = str(venv_python) if (venv_python and venv_python.exists()) else sys.executable
+        py_cands: list[str] = []
+        if venv_python and venv_python.exists():
+            py_cands.append(str(venv_python))
+        if sys.executable not in py_cands:
+            py_cands.append(sys.executable)
         pw_ok = False
-        try:
-            r = subprocess.run(
-                [py_exe, "-c", "import playwright.sync_api"],
-                capture_output=True,
-                timeout=4.0,
-                check=False,
-            )
-            pw_ok = r.returncode == 0
-        except Exception:
-            pw_ok = False
+        for py_exe in py_cands:
+            try:
+                r = subprocess.run(
+                    [py_exe, "-c", "import playwright.sync_api"],
+                    capture_output=True,
+                    timeout=4.0,
+                    check=False,
+                )
+                if r.returncode == 0:
+                    pw_ok = True
+                    break
+            except Exception:
+                pass
         extra_path = self.extra_bin_paths()
         merged_path = os.pathsep.join([*extra_path, os.environ.get("PATH", "")])
         return {
@@ -227,7 +234,11 @@ class WorkspaceTerminalManager:
                     raise RuntimeError(f"pip install playwright failed: {err1[:300]}")
                 venv_py = sandbox.venv_python()
                 if venv_py.is_file() and venv_py.resolve() != Path(sys.executable).resolve():
-                    _run_step([str(venv_py), "-m", "pip", "install", "--quiet", "playwright"], timeout=180.0)
+                    uv_bin = shutil.which("uv", path=os.pathsep.join([*self.extra_bin_paths(), os.environ.get("PATH", "")]))
+                    if uv_bin:
+                        _run_step([uv_bin, "pip", "install", "--quiet", "--python", str(venv_py), "playwright"], timeout=180.0)
+                    else:
+                        _run_step([str(venv_py), "-m", "pip", "install", "--quiet", "playwright"], timeout=180.0)
                 if sys.platform.startswith("linux") and hasattr(os, "geteuid") and os.geteuid() == 0:
                     _run_step([sys.executable, "-m", "playwright", "install", "--with-deps", "chromium"], timeout=300.0)
                 else:
@@ -242,21 +253,68 @@ class WorkspaceTerminalManager:
                         raise RuntimeError(f"pip install uv failed: {err_u[:300]}")
 
             elif rt in ("nodejs", "gh", "ripgrep"):
-                apt_bin = shutil.which("apt-get")
-                if sys.platform.startswith("linux") and apt_bin and hasattr(os, "geteuid") and os.geteuid() == 0:
-                    pkg_map = {
-                        "nodejs": ["nodejs", "npm"],
-                        "gh": ["gh"],
-                        "ripgrep": ["ripgrep"],
-                    }
-                    _run_step([apt_bin, "update", "-qq"], timeout=90.0)
-                    rc_a, _, err_a = _run_step([apt_bin, "install", "-y", "-qq", *pkg_map[rt]], timeout=180.0)
-                    if rc_a != 0:
-                        raise RuntimeError(f"apt-get install {rt} failed: {err_a[:300]}")
-                else:
-                    statuses = self.probe_runtimes(sandbox.venv_python())
-                    if not statuses.get(rt):
-                        raise RuntimeError(f"{rt} is not preinstalled and automatic OS package install requires Linux host mode.")
+                cur_st = self.probe_runtimes(sandbox.venv_python())
+                if not cur_st.get(rt):
+                    is_linux_root = bool(sys.platform.startswith("linux") and hasattr(os, "geteuid") and os.geteuid() == 0)
+                    apt_bin = shutil.which("apt-get")
+                    if is_linux_root and apt_bin:
+                        pkg_map = {
+                            "nodejs": ["nodejs", "npm"],
+                            "gh": ["gh"],
+                            "ripgrep": ["ripgrep"],
+                        }
+                        _run_step([apt_bin, "update", "-qq"], timeout=90.0)
+                        _run_step([apt_bin, "install", "-y", "-qq", *pkg_map[rt]], timeout=180.0)
+                    cur_st = self.probe_runtimes(sandbox.venv_python())
+                    if not cur_st.get(rt) and sys.platform.startswith("linux"):
+                        import platform as _plat
+                        import tarfile as _tarfile
+                        import tempfile as _tmpf
+                        import urllib.request as _ureq
+
+                        mach = _plat.machine().lower()
+                        is_arm = mach in ("aarch64", "arm64")
+                        dest_bin = Path("/usr/local/bin") if is_linux_root else (self.tools_dir / "bin")
+                        dest_bin.mkdir(parents=True, exist_ok=True)
+                        with _tmpf.TemporaryDirectory() as td:
+                            tgz_path = Path(td) / "pkg.tar.gz"
+                            if rt == "nodejs":
+                                arch_s = "arm64" if is_arm else "x64"
+                                url = f"https://nodejs.org/dist/v22.14.0/node-v22.14.0-linux-{arch_s}.tar.xz"
+                                txz_path = Path(td) / "node.tar.xz"
+                                _ureq.urlretrieve(url, txz_path)
+                                node_dest = Path("/usr/local") if is_linux_root else (self.tools_dir / "node")
+                                node_dest.mkdir(parents=True, exist_ok=True)
+                                rc_t, _, err_t = _run_step(["tar", "-xJf", str(txz_path), "--strip-components=1", "-C", str(node_dest)], timeout=120.0)
+                                if rc_t != 0:
+                                    raise RuntimeError(f"Node.js archive extract failed: {err_t[:240]}")
+                            elif rt == "ripgrep":
+                                arch_s = "aarch64-unknown-linux-gnu" if is_arm else "x86_64-unknown-linux-musl"
+                                url = f"https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-{arch_s}.tar.gz"
+                                _ureq.urlretrieve(url, tgz_path)
+                                with _tarfile.open(tgz_path, "r:gz") as tf:
+                                    for mem in tf.getmembers():
+                                        if mem.isfile() and mem.name.endswith("/rg"):
+                                            src_f = tf.extractfile(mem)
+                                            if src_f:
+                                                (dest_bin / "rg").write_bytes(src_f.read())
+                                                os.chmod(dest_bin / "rg", 0o755)
+                                                break
+                            elif rt == "gh":
+                                arch_s = "arm64" if is_arm else "amd64"
+                                url = f"https://github.com/cli/cli/releases/download/v2.67.0/gh_2.67.0_linux_{arch_s}.tar.gz"
+                                _ureq.urlretrieve(url, tgz_path)
+                                with _tarfile.open(tgz_path, "r:gz") as tf:
+                                    for mem in tf.getmembers():
+                                        if mem.isfile() and mem.name.endswith("/bin/gh"):
+                                            src_f = tf.extractfile(mem)
+                                            if src_f:
+                                                (dest_bin / "gh").write_bytes(src_f.read())
+                                                os.chmod(dest_bin / "gh", 0o755)
+                                                break
+                    cur_st = self.probe_runtimes(sandbox.venv_python())
+                    if not cur_st.get(rt):
+                        raise RuntimeError(f"Failed to install runtime {rt!r} on host.")
 
             dt_ms = (time.perf_counter() - t0) * 1000.0
             joined_out = "\n".join(logs)

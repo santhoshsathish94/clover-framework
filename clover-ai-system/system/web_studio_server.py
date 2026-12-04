@@ -778,38 +778,41 @@ class CloverStudioRuntime:
             supports_vision=supports_vis,
             enable_openui_hint=enable_openui,
         )
+        fa_port = int(os.environ.get("CLOVER_FAST_APPLY_PORT") or "8796")
+        wk_ports = [p for p in wk_ports if p != fa_port]
         worker_fns: list[Callable[[BrainStepRequest], BrainStepResponse]] = []
         worker_mids: list[str] = []
         hdrs_probe = {"Authorization": f"Bearer {gw_key}"} if gw_key else {}
         for idx, wp in enumerate(wk_ports):
             w_model = model_id
+            skip_worker = False
             try:
                 req_m = urllib.request.Request(f"http://127.0.0.1:{wp}/v1/models", headers=hdrs_probe)
                 with urllib.request.urlopen(req_m, timeout=2.0) as rm:
                     m_data = json.loads(rm.read().decode("utf-8"))
                     m_list = [str(it.get("id")) for it in (m_data.get("data") or []) if isinstance(it, dict) and it.get("id")]
-                    # Prefer explicit specialist (e.g. Qwen3-Coder / Qwen2.5-Coder) if served on this worker port!
-                    coder_cand = next((m for m in m_list if "coder" in m.lower()), "")
-                    if coder_cand:
-                        w_model = coder_cand
+                    # Exclude Fast-Apply 7B sidecar from primary 35B Brain worker pool!
+                    if m_list and model_id not in m_list and all("7b" in m.lower() for m in m_list):
+                        skip_worker = True
                     elif m_list and model_id not in m_list:
                         w_model = m_list[0]
             except Exception:
                 pass
+            if skip_worker:
+                continue
             worker_mids.append(w_model)
             worker_fns.append(
                 make_http_hg_brain_callable(
-                    f"http://127.0.0.1:{wp}/v1/chat/completions",
+                    f"http://127.0.0.1:{len(worker_fns) and wp or wp}/v1/chat/completions",
                     model_id=w_model,
                     api_key=gw_key,
                     timeout_sec=300.0,
                     supports_vision=supports_vis,
                     enable_openui_hint=enable_openui,
-                    pinned_gpu_worker=idx,
+                    pinned_gpu_worker=len(worker_fns),
                 )
             )
         # Auto-detect Fast-Apply 7B SLM on `:8796` if warm!
-        fa_port = int(os.environ.get("CLOVER_FAST_APPLY_PORT") or "8796")
         if not os.environ.get("CLOVER_FAST_APPLY_ENDPOINT"):
             try:
                 req_fa = urllib.request.Request(f"http://127.0.0.1:{fa_port}/v1/models", headers=hdrs_probe)
