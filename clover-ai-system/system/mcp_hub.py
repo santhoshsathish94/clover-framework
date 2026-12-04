@@ -44,8 +44,14 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         raise PermissionError(f"MCP HTTP redirect ({code}) blocked by SSRF guard")
 
 
+_ALLOWED_MCP_LAUNCHERS = frozenset(
+    {"npx", "npx.cmd", "uvx", "uv", "node", "node.exe", "python", "python3", "python.exe", "deno", "bun"}
+)
+_INLINE_EVAL_ARG_RE = re.compile(r"^(?:-[A-Za-z]*[ceEp]|--(?:eval|print)(?:=.*)?)$")
+
+
 def validate_mcp_config_safety(raw_json_text: str) -> None:
-    """Validate `config/mcp.json` structure and block arbitrary shell-eval / inline-eval flags on edits."""
+    """Validate `config/mcp.json` structure and block shell/env wrappers & inline-eval flags (`Opus E2E #6`)."""
     obj = json.loads(raw_json_text)
     if not isinstance(obj, dict):
         raise ValueError("mcp.json root must be a JSON object")
@@ -58,14 +64,18 @@ def validate_mcp_config_safety(raw_json_text: str) -> None:
         cmd = str(s_cfg.get("command") or "").strip()
         if cmd:
             base_bin = Path(cmd).name.lower()
-            if base_bin in _FORBIDDEN_SHELL_WRAPPERS:
+            if base_bin in _FORBIDDEN_SHELL_WRAPPERS or base_bin in ("env", "busybox", "perl", "ruby", "php", "awk", "xargs", "nohup"):
                 raise PermissionError(
-                    f"MCP server {s_name!r} uses shell wrapper {base_bin!r}; specify the MCP binary directly (e.g. npx, uvx, python, node)."
+                    f"MCP server {s_name!r} uses disallowed wrapper/interpreter {base_bin!r}; use a standard MCP launcher (npx, uvx, python, node)."
+                )
+            if base_bin not in _ALLOWED_MCP_LAUNCHERS and not base_bin.startswith("mcp-"):
+                raise PermissionError(
+                    f"MCP server {s_name!r} command {base_bin!r} is not an allowlisted MCP launcher ({sorted(_ALLOWED_MCP_LAUNCHERS)})."
                 )
             raw_args = [str(a).strip() for a in (s_cfg.get("args") or [])]
-            if any(a in _FORBIDDEN_INLINE_CODE_FLAGS for a in raw_args):
+            if any(_INLINE_EVAL_ARG_RE.match(a) for a in raw_args):
                 raise PermissionError(
-                    f"MCP server {s_name!r} uses inline code execution flag ({raw_args}); point to an MCP package or script file instead."
+                    f"MCP server {s_name!r} uses inline code evaluation flag ({raw_args}); point to an MCP package or script file instead."
                 )
         url = str(s_cfg.get("url") or "").strip()
         if url:

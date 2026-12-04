@@ -92,8 +92,11 @@ def validate_browser_navigation_url(
 
 _MULTI_LABEL_PUBLIC_SUFFIXES = frozenset(
     {
-        "github.io", "vercel.app", "netlify.app", "pages.dev", "workers.dev", "onrender.com",
-        "herokuapp.com", "fly.dev", "railway.app", "co.uk", "org.uk", "ac.uk", "com.au", "co.in", "co.jp",
+        "github.io", "gitlab.io", "bitbucket.io", "vercel.app", "netlify.app", "pages.dev", "workers.dev",
+        "onrender.com", "herokuapp.com", "fly.dev", "railway.app", "web.app", "firebaseapp.com",
+        "azurewebsites.net", "blogspot.com", "amazonaws.com", "ngrok-free.app", "ngrok.io",
+        "trycloudflare.com", "surge.sh", "glitch.me", "replit.app", "huggingface.space",
+        "co.uk", "org.uk", "ac.uk", "com.au", "co.in", "co.jp", "com.br", "co.nz",
     }
 )
 

@@ -791,6 +791,8 @@ BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
     "web_search_live",
     "web_fetch_live",
     "exact_bigint_math_0b",
+    "conformal_forecast_0b",
+    "inspect_code_ast_0b",
     "clover_spawn_subagent",
     "clover_tool_search",
     "clover_tool_invoke",

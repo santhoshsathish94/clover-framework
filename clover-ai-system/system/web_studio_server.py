@@ -162,15 +162,95 @@ def _try_parse_0b_tool_call(encoded_goal: str, exposed_names: set[str]) -> Brain
     return None
 
 
+def _eval_safe_slash_math_0b(expr_str: str, tape_entries: dict[str, str]) -> str | None:
+    """Safe deterministic `0B` AST evaluator for multi-term `/math` expressions (including exact Fractions & big exponents)."""
+    import ast
+    from fractions import Fraction
+
+    expanded = expr_str.strip()
+    for handle, raw_val in tape_entries.items():
+        if handle in expanded:
+            expanded = expanded.replace(handle, raw_val)
+    expanded = expanded.replace("^", "**").replace("×", "*").replace("÷", "/")
+    if len(expanded) > 600:
+        return None
+    try:
+        tree = ast.parse(expanded, mode="eval")
+    except SyntaxError:
+        return None
+
+    def _ev(node: ast.AST) -> int | Fraction:
+        if isinstance(node, ast.Expression):
+            return _ev(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            return node.value if isinstance(node.value, int) else Fraction(str(node.value))
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            v = _ev(node.operand)
+            return +v if isinstance(node.op, ast.UAdd) else -v
+        if isinstance(node, ast.BinOp):
+            l_v = _ev(node.left)
+            r_v = _ev(node.right)
+            if isinstance(node.op, ast.Add):
+                return l_v + r_v
+            if isinstance(node.op, ast.Sub):
+                return l_v - r_v
+            if isinstance(node.op, ast.Mult):
+                return l_v * r_v
+            if isinstance(node.op, ast.Div):
+                if r_v == 0:
+                    raise ZeroDivisionError("division by zero")
+                return Fraction(l_v) / Fraction(r_v)
+            if isinstance(node.op, ast.FloorDiv):
+                if r_v == 0:
+                    raise ZeroDivisionError("division by zero")
+                return int(l_v) // int(r_v)
+            if isinstance(node.op, ast.Mod):
+                if r_v == 0:
+                    raise ZeroDivisionError("modulo by zero")
+                return int(l_v) % int(r_v)
+            if isinstance(node.op, ast.Pow):
+                exp_i = int(r_v)
+                if abs(exp_i) > 20000:
+                    raise ValueError("exponent exceeds 20,000 limit")
+                return l_v ** exp_i
+        raise ValueError("unsupported syntax")
+
+    try:
+        ans = _ev(tree)
+        if isinstance(ans, Fraction):
+            if ans.denominator == 1:
+                return str(ans.numerator)
+            return f"{ans.numerator}/{ans.denominator} (≈ {float(ans):.10g})"
+        return str(ans)
+    except ZeroDivisionError:
+        return "Undefined (division by zero)."
+    except Exception:
+        return None
+
+
 def _local_0b_fallback_brain(req: BrainStepRequest) -> BrainStepResponse:
     """Deterministic `0B` local dispatcher for Laptop/Phone Minimal Mode and `/` slash commands."""
+    if req.prior_verification_errors:
+        err_joined = "; ".join(req.prior_verification_errors)
+        if "zero" in err_joined.lower():
+            return BrainStepResponse(
+                model_id="local-0b-dispatcher",
+                final_answer="Undefined (division by zero).",
+                decode_tok_s=0.0,
+            )
     if req.tool_observations:
         last = req.tool_observations[-1]
         tname = last["tool"]
         out = last["output"]
         if isinstance(out, dict):
             if tname == "exact_bigint_math_0b":
-                val = out.get("result") or out.get("hex_digits") or ""
+                if out.get("error"):
+                    return BrainStepResponse(
+                        model_id="local-0b-dispatcher",
+                        final_answer=f"Exact 0B math error: {out['error']}",
+                        decode_tok_s=0.0,
+                    )
+                val = out.get("result") if out.get("result") is not None else (out.get("hex_digits") or "")
                 return BrainStepResponse(
                     model_id="local-0b-dispatcher",
                     final_answer=f"Exact 0B result: {val}",
@@ -204,6 +284,17 @@ def _local_0b_fallback_brain(req: BrainStepRequest) -> BrainStepResponse:
             tool_calls=(direct_call,),
             decode_tok_s=0.0,
         )
+
+    tail_m = req.encoded_goal.split("User Request:")[-1].strip() if "User Request:" in req.encoded_goal else req.encoded_goal.strip()
+    if tail_m.lower().startswith("/math "):
+        tape_map = {h: val for h, _k, val in getattr(req, "tape_legend", ())}
+        eval_res = _eval_safe_slash_math_0b(tail_m[6:].strip(), tape_map)
+        if eval_res is not None:
+            return BrainStepResponse(
+                model_id="local-0b-dispatcher",
+                final_answer=f"Exact 0B result: {eval_res}",
+                decode_tok_s=0.0,
+            )
 
     return BrainStepResponse(
         model_id="local-0b-dispatcher",
@@ -1685,7 +1776,10 @@ class CloverStudioRuntime:
                 return
             conv.live_visual_busy = True
 
+        owner_snap = conv.owner_id
+
         def _worker() -> None:
+            _CURRENT_TESTER_CVAR.set(owner_snap)
             try:
                 raw_jpg = base64.b64decode(jpeg_b64)
                 jepa = conv.jepa_tracker.evaluate_frame(raw_jpg)
@@ -1760,7 +1854,10 @@ class CloverStudioRuntime:
         if not snap_pcm or not (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
             return
 
+        owner_asr = conv.owner_id
+
         def _partial_asr() -> None:
+            _CURRENT_TESTER_CVAR.set(owner_asr)
             try:
                 wav_b64 = self._pcm16_bytes_to_wav_b64(snap_pcm, sample_rate)
                 rem = self._invoke_sense("hear", {"wav_base64": wav_b64})
@@ -1936,8 +2033,12 @@ class CloverStudioRuntime:
                 return existing
             if not conversation_id:
                 return self._ensure_owner_active_conv_locked(owner)
-            cid = conversation_id
-            if len(self._conversations) >= MAX_CONVERSATIONS:
+            cid = conversation_id if re.fullmatch(r"conv_[A-Za-z0-9_]{4,36}", conversation_id) else f"conv_{secrets.token_hex(6)}"
+            owned_convs = [c for c in self._conversations.values() if c.owner_id == owner]
+            if len(owned_convs) >= 32:
+                oldest_o = min(owned_convs, key=lambda c: c.updated_at)
+                self._conversations.pop(oldest_o.conversation_id, None)
+            elif len(self._conversations) >= MAX_CONVERSATIONS:
                 oldest = min(self._conversations.values(), key=lambda c: c.updated_at)
                 del self._conversations[oldest.conversation_id]
             conv = ConversationThread(conversation_id=cid, owner_id=owner)
@@ -3111,15 +3212,18 @@ class CloverStudioRuntime:
                         "message": f"Running GPU OCR on {len(ocr_needed)} scanned PDF page(s)...",
                     }
                 )
-                ocr_out = self._invoke_sense(
-                    "see_ocr",
-                    {"file_base64": data_base64, "page_indices": ocr_needed},
-                ) or {}
-                ocr_conv_id = str(ocr_out.get("converter_id", "remote_ocr"))
-                if isinstance(ocr_out.get("pages"), dict):
-                    ocr_map = {str(k): str(v) for k, v in ocr_out["pages"].items()}
-                elif len(ocr_needed) == 1 and "text" in ocr_out:
-                    ocr_map[str(ocr_needed[0])] = str(ocr_out["text"])
+                try:
+                    ocr_out = self._invoke_sense(
+                        "see_ocr",
+                        {"file_base64": data_base64, "page_indices": ocr_needed},
+                    ) or {}
+                    ocr_conv_id = str(ocr_out.get("converter_id", "remote_ocr"))
+                    if isinstance(ocr_out.get("pages"), dict):
+                        ocr_map = {str(k): str(v) for k, v in ocr_out["pages"].items()}
+                    elif len(ocr_needed) == 1 and "text" in ocr_out:
+                        ocr_map[str(ocr_needed[0])] = str(ocr_out["text"])
+                except Exception:
+                    ocr_map = {}
 
             pages_structured: list[dict[str, Any]] = []
             texts: list[str] = []
@@ -3821,6 +3925,8 @@ def create_web_studio_server(
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            if self._is_https_request():
+                self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
             self.send_header("Content-Security-Policy", custom_csp or default_csp_header)
 
         def _resolve_tester_id(self) -> str:
@@ -4031,6 +4137,7 @@ def create_web_studio_server(
                 except (http.client.HTTPException, OSError):
                     conn_ka.close()
                     if attempt == 1:
+                        self._send_json(502, {"ok": False, "error": "Upstream compute host temporarily unreachable"})
                         return
             try:
                 if effective_gate is None and b"deferred_local_publish" in resp_bytes:
@@ -4243,50 +4350,57 @@ def create_web_studio_server(
                     },
                 )
                 return
-            if path == "/api/host/status":
-                self._send_json(200, {"ok": True, **runtime.get_combined_host_status()})
+            try:
+                if path == "/api/host/status":
+                    self._send_json(200, {"ok": True, **runtime.get_combined_host_status()})
+                    return
+                if path == "/api/conversations":
+                    self._send_json(200, {"ok": True, **runtime.list_conversations()})
+                    return
+                if path == "/api/workspace":
+                    qs = parse_qs(parsed_u.query)
+                    cid = str((qs.get("conversation_id") or [""])[0])
+                    feat = str((qs.get("feature") or [""])[0])
+                    self._send_json(200, runtime.get_workspace_snapshot(cid, feature=feat))
+                    return
+                if path == "/api/workspace/tree":
+                    qs = parse_qs(parsed_u.query)
+                    rel_d = str((qs.get("path") or qs.get("dir") or [""])[0])
+                    self._send_json(200, runtime.get_workspace_tree(rel_d))
+                    return
+                if path == "/api/workspace/file":
+                    qs = parse_qs(parsed_u.query)
+                    rel_f = str((qs.get("path") or [""])[0])
+                    self._send_json(200, runtime.get_workspace_file(rel_f))
+                    return
+                if path == "/api/workspace/raw":
+                    qs = parse_qs(parsed_u.query)
+                    rel_r = str((qs.get("path") or [""])[0])
+                    self._send_json(200, runtime.get_workspace_raw_b64(rel_r))
+                    return
+                if path == "/api/workspace/diff":
+                    qs = parse_qs(parsed_u.query)
+                    rel_p = str((qs.get("path") or [""])[0])
+                    is_stg = str((qs.get("staged") or ["0"])[0]) in ("1", "true", "yes")
+                    self._send_json(200, runtime.get_workspace_diff(rel_p, staged=is_stg))
+                    return
+                if path == "/api/git/status":
+                    self._send_json(200, runtime.get_git_source_control())
+                    return
+                if path == "/api/mcp/status":
+                    self._send_json(200, runtime.get_mcp_status())
+                    return
+                if path == "/api/terminal/state":
+                    self._send_json(200, runtime.get_terminal_state())
+                    return
+                if path == "/api/browser/state":
+                    self._send_json(200, runtime.get_browser_state())
+                    return
+            except PermissionError as pexc_g:
+                self._send_json(403, {"ok": False, "error": str(pexc_g)})
                 return
-            if path == "/api/conversations":
-                self._send_json(200, {"ok": True, **runtime.list_conversations()})
-                return
-            if path == "/api/workspace":
-                qs = parse_qs(parsed_u.query)
-                cid = str((qs.get("conversation_id") or [""])[0])
-                feat = str((qs.get("feature") or [""])[0])
-                self._send_json(200, runtime.get_workspace_snapshot(cid, feature=feat))
-                return
-            if path == "/api/workspace/tree":
-                qs = parse_qs(parsed_u.query)
-                rel_d = str((qs.get("path") or qs.get("dir") or [""])[0])
-                self._send_json(200, runtime.get_workspace_tree(rel_d))
-                return
-            if path == "/api/workspace/file":
-                qs = parse_qs(parsed_u.query)
-                rel_f = str((qs.get("path") or [""])[0])
-                self._send_json(200, runtime.get_workspace_file(rel_f))
-                return
-            if path == "/api/workspace/raw":
-                qs = parse_qs(parsed_u.query)
-                rel_r = str((qs.get("path") or [""])[0])
-                self._send_json(200, runtime.get_workspace_raw_b64(rel_r))
-                return
-            if path == "/api/workspace/diff":
-                qs = parse_qs(parsed_u.query)
-                rel_p = str((qs.get("path") or [""])[0])
-                is_stg = str((qs.get("staged") or ["0"])[0]) in ("1", "true", "yes")
-                self._send_json(200, runtime.get_workspace_diff(rel_p, staged=is_stg))
-                return
-            if path == "/api/git/status":
-                self._send_json(200, runtime.get_git_source_control())
-                return
-            if path == "/api/mcp/status":
-                self._send_json(200, runtime.get_mcp_status())
-                return
-            if path == "/api/terminal/state":
-                self._send_json(200, runtime.get_terminal_state())
-                return
-            if path == "/api/browser/state":
-                self._send_json(200, runtime.get_browser_state())
+            except Exception as exc_g:
+                self._send_json(400, {"ok": False, "error": str(exc_g)})
                 return
             if path == "/api/jobs/status":
                 qs = parse_qs(parsed_u.query)

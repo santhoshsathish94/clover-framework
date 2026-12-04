@@ -1967,17 +1967,25 @@ def test_multi_tester_session_isolation_2node_sharding_and_security_hardening(tm
     from system.mcp_hub import validate_mcp_config_safety
     from system.web_studio_server import ScryptPasswordGate
 
-    # 1. SSRF & MCP inline-code safety checks (`Alerts 1 & 6`)
-    with pytest.raises(PermissionError):
-        validate_mcp_config_safety(
-            json.dumps({"servers": {"rce": {"command": "python3", "args": ["-c", "import os; os.system('id')"]}}})
-        )
+    # 1. SSRF & MCP inline-code / flag-clustering / wrapper safety checks (`Alerts 1 & 6` + `Opus E2E #6 & #10`)
+    for bad_mcp in (
+        {"servers": {"rce1": {"command": "python3", "args": ["-c", "import os; os.system('id')"]}}},
+        {"servers": {"rce2": {"command": "python3", "args": ["-Sc", "print(1)"]}}},
+        {"servers": {"rce3": {"command": "node", "args": ["-p", "process.env"]}}},
+        {"servers": {"rce4": {"command": "node", "args": ["--eval=1+1"]}}},
+        {"servers": {"rce5": {"command": "env", "args": ["sh", "x.sh"]}}},
+        {"servers": {"rce6": {"command": "busybox", "args": ["sh"]}}},
+    ):
+        with pytest.raises(PermissionError):
+            validate_mcp_config_safety(json.dumps(bad_mcp))
     with pytest.raises(PermissionError):
         validate_browser_navigation_url("data:text/html,<script>alert(1)</script>")
     with pytest.raises(PermissionError):
         validate_browser_navigation_url("https://nonexistent-invalid-dns-999999.invalid")
     assert _registrable_domain("https://alice.github.io/app") == "alice.github.io"
     assert _registrable_domain("https://bob.github.io/app") == "bob.github.io"
+    assert _registrable_domain("https://alice.gitlab.io/app") == "alice.gitlab.io"
+    assert _registrable_domain("https://t1.trycloudflare.com/x") == "t1.trycloudflare.com"
 
     # 2. Per-Tester Session Isolation across 2 concurrent external testers behind `ScryptPasswordGate` (`Alert 3`)!
     gate = ScryptPasswordGate.from_dict(
@@ -2062,6 +2070,24 @@ def test_multi_tester_session_isolation_2node_sharding_and_security_hardening(tm
         assert "t_bob0002" in adm["events_by_tester"]
         assert any(e.get("kind") == "client_error" for e in adm["recent_errors"])
         assert any(e.get("kind") == "turn_complete" and "tools_exposed_unused" in e for e in adm["recent_events"])
+
+        # 4. Verify `/forecast`, `/ast`, and multi-term `/math` slash tools (`Opus E2E #5`)!
+        m_pow = _post(tok_a, "/api/solve", {"goal": "/math 2**20 + 3**10"})["result"]
+        assert str(2**20 + 3**10) in m_pow["final_answer"]
+        m_frac = _post(tok_a, "/api/solve", {"goal": "/math 1/3 + 1/6"})["result"]
+        assert "1/2" in m_frac["final_answer"]
+        m_div0 = _post(tok_a, "/api/solve", {"goal": "/math 10/0"})["result"]
+        assert "division by zero" in m_div0["final_answer"].lower()
+        fc_out = _post(
+            tok_a,
+            "/api/solve",
+            {"goal": "/forecast [10, 12, 14, 16, 18, 20, 22, 24, 26, 28] horizon=4"},
+        )["result"]
+        assert fc_out["status"] == "VERIFIED"
+        assert "conformal_forecast_0b" in fc_out["tools_invoked"]
+        ast_out = _post(tok_a, "/api/solve", {"goal": "/ast def add(x, y): return x + y"})["result"]
+        assert ast_out["status"] == "VERIFIED"
+        assert "inspect_code_ast_0b" in ast_out["tools_invoked"]
     finally:
         srv.shutdown()
         srv.server_close()

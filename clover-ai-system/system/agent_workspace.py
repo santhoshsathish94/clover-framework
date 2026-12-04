@@ -556,7 +556,15 @@ class AgentSandboxRunner:
         self.guard = WorkspaceVerificationGuard(
             self.workspace_root, allow_new_tests=allow_new_tests, audit_cb=audit_cb
         )
-        self._agent_uid_gid = _ensure_linux_agent_user() if drop_root_privileges else None
+        self._agent_uid_gid = (
+            _ensure_linux_agent_user(
+                "clover_agent"
+                if self.workspace_root.name == "project"
+                else f"clv_{hashlib.sha256(self.workspace_root.name.encode('utf-8')).hexdigest()[:10]}"
+            )
+            if drop_root_privileges
+            else None
+        )
         if self._agent_uid_gid is not None:
             _ensure_loopback_firewall_for_agent(self._agent_uid_gid[0])
         self.mcp_hub = WorkspaceMCPHub(self.workspace_root, self.state_root, agent_uid_gid=self._agent_uid_gid)
@@ -582,14 +590,18 @@ class AgentSandboxRunner:
         for d_ro in (self.clover_mirror_dir, self.obs_mirror_dir):
             d_ro.mkdir(parents=True, exist_ok=True)
         if self._agent_uid_gid is not None:
-            # Sticky bit `0o1777` on `root:root` `workspace_root` lets `clover_agent` create/delete its own files & repos
-            # while kernel `may_delete()` hard-blocks renaming/removing `root:root` `config/` or `.clover/`!
+            # Per-tester kernel isolation (`Opus E2E #1`):
+            # - Parent `workspaces/` is `0o711` (`root:root`, non-listable!)
+            # - Tester `workspace_root` is `root:<tester_gid>` with `0o1770` (sticky + group rwx ONLY for this tester's UID/GID, `000` for other testers!)
             try:
-                os.chown(self.workspace_root, 0, 0, follow_symlinks=False)
-                os.chmod(self.workspace_root, 0o1777)
+                if self.workspace_root.parent != Path("/"):
+                    os.chown(self.workspace_root.parent, 0, 0, follow_symlinks=False)
+                    os.chmod(self.workspace_root.parent, 0o711)
+                os.chown(self.workspace_root, 0, self._agent_uid_gid[1], follow_symlinks=False)
+                os.chmod(self.workspace_root, 0o1770)
             except OSError:
                 _chown_single_no_symlink(self.workspace_root, self._agent_uid_gid)
-            _grant_traverse_only_ancestors(self.workspace_root)
+            _grant_traverse_only_ancestors(self.workspace_root.parent)
         self._seed_pinned_config_dir()
 
     def _seed_pinned_config_dir(self) -> None:
@@ -700,11 +712,14 @@ class AgentSandboxRunner:
 
     def redact_secrets(self, text: str) -> str:
         out = text
-        # Also scrub any secret accidentally present in parent os.environ `CLOVER_*` / `HF_TOKEN`
+        # Scrub only actual credential env vars (NEVER redact non-secret path/config vars like `CLOVER_WORKSPACE_ROOT`!)
         for env_k, env_v in os.environ.items():
-            if env_v and len(env_v) >= 8 and any(
-                env_k.startswith(pref)
-                for pref in ("CLOVER_", "SSH_", "HF_TOKEN", "AWS_SECRET", "OPENAI_API", "GITHUB_TOKEN")
+            k_up = env_k.upper()
+            if (
+                env_v
+                and len(env_v) >= 8
+                and not env_v.startswith(("/", "C:\\", "http://", "https://"))
+                and any(tok in k_up for tok in ("SECRET", "TOKEN", "KEY", "PASSWORD", "PASSWD", "AUTH"))
             ):
                 if env_v in out:
                     out = out.replace(env_v, "[REDACTED_SECRET]")
@@ -1473,54 +1488,142 @@ def web_fetch_live(url: str, *, max_chars: int = 8000, timeout_sec: float = 15.0
     }
 
 
+def _try_clean_ip_relay(op: str, payload: dict[str, Any], timeout_sec: float = 12.0) -> dict[str, Any] | None:
+    """Route `web_search_live` / `web_fetch_live` through the SSH `-R 127.0.0.1:8797` Clean-IP Relay (`k3` / laptop) when active!"""
+    if os.environ.get("CLOVER_IN_CLEAN_RELAY") == "1":
+        return None
+    relay_port = int(os.environ.get("CLOVER_CLEAN_RELAY_PORT") or "8797")
+    key_file = Path(os.environ.get("CLOVER_SEARCH_RELAY_KEY_FILE") or "/root/.clover/search_relay_key")
+    if not key_file.is_file():
+        return None
+    try:
+        r_key = key_file.read_text(encoding="utf-8").strip()
+        if not r_key:
+            return None
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{relay_port}/clean-egress",
+            data=json.dumps({"op": op, **payload}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Clover-Relay-Key": r_key},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_sec + 3.0) as resp:
+            out = json.loads(resp.read(2 * 1024 * 1024).decode("utf-8"))
+            if isinstance(out, dict) and out.get("ok"):
+                return out
+    except Exception:
+        return None
+    return None
+
+
 def web_search_live(query: str, *, max_results: int = 5, timeout_sec: float = 12.0) -> dict[str, Any]:
-    """Search the public web via DuckDuckGo HTML Lite (with Wikipedia OpenSearch fallback, IP-pinned SSRF-safe)."""
+    """Datacenter-resilient web search: Clean-IP SSH Relay (`k3`) -> `ddgs` (Rust TLS) + Google News RSS + DDG HTML + Wikipedia BM25."""
     q = query.strip()
     if not q:
         raise ValueError("Search query must be non-empty")
     cap = max(1, min(10, int(max_results)))
-    results: list[dict[str, str]] = []
 
-    ddg_url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": q})
+    relayed = _try_clean_ip_relay("search", {"query": q, "max_results": cap}, timeout_sec=timeout_sec)
+    if relayed is not None and relayed.get("results"):
+        return relayed
+
+    results: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+
+    def _add_hit(title: str, url: str, snippet: str = "") -> None:
+        u_clean = url.strip()
+        t_clean = " ".join(str(title or "").split())[:180]
+        if not u_clean.startswith(("http://", "https://")) or not t_clean or u_clean in seen_urls:
+            return
+        seen_urls.add(u_clean)
+        item: dict[str, str] = {"title": t_clean, "url": u_clean}
+        s_clean = " ".join(re.sub(r"<[^>]+>", " ", str(snippet or "")).split())[:320]
+        if s_clean:
+            item["snippet"] = s_clean
+        results.append(item)
+
+    # 1. Primary: `ddgs` (`primp` Rust Chrome-131 TLS impersonation — bypasses datacenter bot filters & returns rich snippets!)
     try:
-        _st, _ct, html_s = _pinned_http_get(
-            ddg_url,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; CloverAISystem/1.0)"},
-            timeout_sec=timeout_sec,
-            max_bytes=256 * 1024,
-        )
-        for m in re.finditer(
-            r'<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
-            html_s,
-            flags=re.DOTALL | re.IGNORECASE,
-        ):
-            href, raw_title = m.group(1), re.sub(r"<[^>]+>", "", m.group(2)).strip()
-            if "uddg=" in href:
-                qs = urllib.parse.parse_qs(urllib.parse.urlsplit(href).query)
-                if "uddg" in qs:
-                    href = qs["uddg"][0]
-            if href.startswith(("http://", "https://")) and raw_title:
-                results.append({"title": raw_title[:160], "url": href})
+        from ddgs import DDGS  # type: ignore[import-not-found]
+
+        for r in DDGS(timeout=int(max(4, min(15, timeout_sec)))).text(q, region="us-en", max_results=cap):
+            if isinstance(r, dict):
+                _add_hit(str(r.get("title") or ""), str(r.get("href") or r.get("url") or ""), str(r.get("body") or ""))
                 if len(results) >= cap:
                     break
     except Exception:
         pass
 
+    # 2. Fresh News & Releases: Google News RSS (zero CAPTCHA even on datacenter IPs, exact release dates & headlines!)
+    is_news_like = bool(re.search(r"(?i)\b(?:recent|latest|release|released|news|launch|announced|update|today|2025|2026)\b", q))
+    if len(results) < cap and (is_news_like or not results):
+        gn_url = "https://news.google.com/rss/search?" + urllib.parse.urlencode(
+            {"q": q, "hl": "en-US", "gl": "US", "ceid": "US:en"}
+        )
+        try:
+            import xml.etree.ElementTree as ET
+
+            _st_g, _ct_g, g_xml = _pinned_http_get(
+                gn_url,
+                headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0 Safari/537.36"},
+                timeout_sec=min(8.0, timeout_sec),
+                max_bytes=256 * 1024,
+            )
+            root = ET.fromstring(g_xml)
+            for it in root.findall("./channel/item")[:4]:
+                g_title = it.findtext("title") or ""
+                g_link = it.findtext("link") or ""
+                g_date = it.findtext("pubDate") or ""
+                g_src = it.findtext("source") or ""
+                _add_hit(g_title, g_link, f"Published {g_date}" + (f" via {g_src}" if g_src else ""))
+                if len(results) >= cap:
+                    break
+        except Exception:
+            pass
+
+    # 3. Fallback: DuckDuckGo HTML Lite
+    if len(results) < cap:
+        ddg_url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": q})
+        try:
+            _st, _ct, html_s = _pinned_http_get(
+                ddg_url,
+                headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"},
+                timeout_sec=min(8.0, timeout_sec),
+                max_bytes=256 * 1024,
+            )
+            for m in re.finditer(
+                r'<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
+                html_s,
+                flags=re.DOTALL | re.IGNORECASE,
+            ):
+                href, raw_title = m.group(1), re.sub(r"<[^>]+>", "", m.group(2)).strip()
+                if "uddg=" in href:
+                    qs = urllib.parse.parse_qs(urllib.parse.urlsplit(href).query)
+                    if "uddg" in qs:
+                        href = qs["uddg"][0]
+                _add_hit(raw_title, href)
+                if len(results) >= cap:
+                    break
+        except Exception:
+            pass
+
+    # 4. Fallback: Wikipedia Full-Text BM25 (`action=query&list=search` with snippets, NOT prefix-only `opensearch`!)
     if not results:
         wiki_url = "https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
-            {"action": "opensearch", "search": q, "limit": str(cap), "format": "json"}
+            {"action": "query", "list": "search", "srsearch": q, "srlimit": str(cap), "format": "json"}
         )
         try:
             _st, _ct, wraw = _pinned_http_get(
                 wiki_url,
                 headers={"User-Agent": "CloverAISystem/1.0"},
-                timeout_sec=timeout_sec,
+                timeout_sec=min(8.0, timeout_sec),
                 max_bytes=128 * 1024,
             )
             wdata = json.loads(wraw)
-            if isinstance(wdata, list) and len(wdata) >= 4:
-                for title, desc, link in zip(wdata[1], wdata[2], wdata[3]):
-                    results.append({"title": str(title), "snippet": str(desc), "url": str(link)})
+            for hit in (wdata.get("query") or {}).get("search") or []:
+                title = str(hit.get("title") or "")
+                if title:
+                    w_link = "https://en.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
+                    _add_hit(title, w_link, str(hit.get("snippet") or ""))
         except Exception:
             pass
 
