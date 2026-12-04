@@ -6622,6 +6622,29 @@
       submitPrompt();
     }
   });
+  // Capture client-side JS / unhandled promise errors across mobile & desktop testers into tester_telemetry.jsonl!
+  let clientErrSentCount = 0;
+  function reportClientDiagnostic(message, source = '', stack = '') {
+    if (clientErrSentCount >= 12 || !message) return;
+    clientErrSentCount++;
+    apiPost('/api/telemetry/client-error', {
+      message: String(message).slice(0, 400),
+      source: String(source).slice(0, 180),
+      stack: String(stack).slice(0, 700),
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+      mobile_pane: mobilePane,
+    }).catch(() => {});
+  }
+  window.addEventListener('error', (ev) => {
+    reportClientDiagnostic(ev.message || 'window.error', ev.filename ? `${ev.filename}:${ev.lineno}` : '', ev.error?.stack || '');
+  });
+  window.addEventListener('unhandledrejection', (ev) => {
+    const r = ev.reason;
+    const msg = String(r?.message || r || '');
+    if (msg.includes('Interrupted by voice barge-in') || msg.includes('Reconnected to Studio server')) return;
+    reportClientDiagnostic(msg, 'unhandledrejection', r?.stack || '');
+  });
+
   // Keep composer 100% visible above iOS/Android on-screen mobile keyboards via visualViewport!
   if (window.visualViewport) {
     const syncVisualViewportHeight = () => {

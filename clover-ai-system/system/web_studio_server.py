@@ -56,6 +56,7 @@ from .agent_workspace import (
 from .mcp_hub import validate_mcp_config_safety
 from .canary_ratchet import SystemMetricsLedger
 from .coordinator_brain import (
+    BRAIN_FIRST_CORE_TOOL_NAMES,
     BrainStepRequest,
     BrainStepResponse,
     BrainToolCall,
@@ -543,6 +544,7 @@ RELAY_ALLOWED_POST_PATHS = frozenset(
         "/api/sense/see",
         "/api/sense/hear",
         "/api/sense/speak",
+        "/api/telemetry/client-error",
     }
 )
 
@@ -605,7 +607,25 @@ class CloverStudioRuntime:
 
         self.ssh_mgr = SSHHostManager(ssh_dir=ssh_dir)
         self.secondary_ssh_mgr = SSHHostManager(ssh_dir=ssh_dir)
-        self.metrics = SystemMetricsLedger()
+        use_disk_metrics = bool(
+            self.host_native or state_root is not None or os.environ.get("CLOVER_STATE_ROOT")
+        )
+        self.metrics = SystemMetricsLedger(
+            db_path=(self.state_root / "metrics_ledger.sqlite3") if use_disk_metrics else ":memory:",
+            registered_components=BRAIN_FIRST_CORE_TOOL_NAMES,
+            registered_models=(
+                "qwen3.6-35b-a3b",
+                "qwen2.5-vl-7b",
+                "sdxl-turbo",
+                "text-to-video-1.7b",
+                "parakeet-0.6b",
+                "kokoro-82m",
+                "paddleocr-vl-1.6",
+                "qwen2.5-coder-7b",
+            ),
+        )
+        self._telemetry_lock = threading.Lock()
+        self._telemetry_log_path: Path = self.state_root / "tester_telemetry.jsonl"
         self.jobs = JobRegistry()
         self.brain = CloverCoordinatorBrain(
             brain_fn=self._dispatch_brain_fn,
@@ -1361,6 +1381,71 @@ class CloverStudioRuntime:
         if not cl_dir.is_symlink() and not cl_feat.is_symlink() and raw_ws_f.exists() and not raw_ws_f.is_symlink():
             shutil.rmtree(raw_ws_f, ignore_errors=True)
         return {"ok": True, **self.get_workspace_snapshot()}
+
+    def record_tester_telemetry(self, event_kind: str, **fields: Any) -> None:
+        """Append structured JSONL telemetry (`tester_id`, used vs unused tools/models, tok/s, cycles, errors) for beta triage & fine-tuning."""
+        rec = {
+            "ts": round(time.time(), 3),
+            "iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "kind": event_kind,
+            "tester_id": _CURRENT_TESTER_CVAR.get(),
+            **fields,
+        }
+        line = _json_safe_dumps(rec) + "\n"
+        with self._telemetry_lock:
+            try:
+                self.state_root.mkdir(parents=True, exist_ok=True)
+                if self._telemetry_log_path.is_file() and self._telemetry_log_path.stat().st_size > 50 * 1024 * 1024:
+                    bak = self._telemetry_log_path.with_suffix(".jsonl.1")
+                    os.replace(self._telemetry_log_path, bak)
+                fd = os.open(str(self._telemetry_log_path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                try:
+                    os.write(fd, line.encode("utf-8", errors="replace"))
+                finally:
+                    os.close(fd)
+            except OSError:
+                pass
+
+    def get_admin_telemetry_report(self, limit: int = 100) -> dict[str, Any]:
+        """Return aggregated metrics ledger (used vs unused tools/models, tok/s, cycles) + recent JSONL tester events/errors."""
+        cap = max(1, min(500, int(limit)))
+        recent_events: list[dict[str, Any]] = []
+        recent_errors: list[dict[str, Any]] = []
+        tester_counts: dict[str, int] = {}
+        with self._telemetry_lock:
+            if self._telemetry_log_path.is_file():
+                try:
+                    tail_lines = deque(
+                        self._telemetry_log_path.read_text(encoding="utf-8", errors="replace").splitlines(),
+                        maxlen=1000,
+                    )
+                    for raw_ln in reversed(tail_lines):
+                        if not raw_ln.strip():
+                            continue
+                        try:
+                            ev = json.loads(raw_ln)
+                        except Exception:
+                            continue
+                        tid = str(ev.get("tester_id") or "project")
+                        tester_counts[tid] = tester_counts.get(tid, 0) + 1
+                        if len(recent_events) < cap:
+                            recent_events.append(ev)
+                        if (
+                            ev.get("kind") in ("client_error", "api_error", "sense_error")
+                            or ev.get("status") not in (None, "VERIFIED", "STOP_AND_ASK")
+                            or ev.get("errors")
+                        ) and len(recent_errors) < cap:
+                            recent_errors.append(ev)
+                except OSError:
+                    pass
+        return {
+            "ok": True,
+            "summary": self.metrics.summary(),
+            "active_testers_seen": len(tester_counts),
+            "events_by_tester": tester_counts,
+            "recent_errors": recent_errors,
+            "recent_events": recent_events,
+        }
 
     def get_workspace_snapshot(self, conversation_id: str = "", *, feature: str = "") -> dict[str, Any]:
         conv = self.get_or_create_conversation(conversation_id)
@@ -2795,6 +2880,29 @@ class CloverStudioRuntime:
                     self._paused_brains[pid_str] = paused_entry
 
         telemetry = self.metrics.summary()
+        invoked_list = list(result.get("tools_invoked") or [])
+        unused_core = sorted(set(BRAIN_FIRST_CORE_TOOL_NAMES) - set(invoked_list))
+        self.record_tester_telemetry(
+            "turn_complete",
+            conversation_id=conv.conversation_id,
+            task_id=task_id,
+            origin=origin,
+            execution_mode=execution_mode,
+            goal_preview=clean_goal[:200],
+            status=result.get("status"),
+            decode_tok_s=result.get("decode_tok_s", 0.0),
+            model_ms=result.get("model_ms", 0.0),
+            tool_ms=result.get("tool_ms", 0.0),
+            wall_ms=result.get("wall_ms", 0.0),
+            cycles=result.get("cycles", 1),
+            parallel_instances=result.get("parallel_instances", 1),
+            gpu_workers_used=result.get("gpu_workers_used", []),
+            tools_invoked=invoked_list,
+            tools_exposed_unused=unused_core,
+            components_used=result.get("components_used", []),
+            media_artifacts_count=len(result.get("media_artifacts") or []),
+            errors=result.get("errors", []),
+        )
         return {
             "ok": True,
             "conversation_id": conv.conversation_id,
@@ -4186,6 +4294,27 @@ def create_web_studio_server(
                 info_j = runtime.jobs.get_job_status(jid_q, owner_id=req_tid)
                 self._send_json(200 if info_j else 404, {"ok": bool(info_j), **(info_j or {"error": "Job not found"})})
                 return
+            if path == "/api/admin/telemetry":
+                if not self._has_daemon_bearer():
+                    self._send_json(401, {"ok": False, "error": "Admin bearer authorization required"})
+                    return
+                qs = parse_qs(parsed_u.query)
+                lim = int((qs.get("limit") or ["100"])[0] or 100)
+                local_rep = runtime.get_admin_telemetry_report(limit=lim)
+                nodes_rep: list[dict[str, Any]] = []
+                for node_lbl, mgr in (("node1_primary", runtime.ssh_mgr), ("node2_secondary", runtime.secondary_ssh_mgr)):
+                    if mgr.check_tunnel_health() and mgr.local_studio_port > 0:
+                        try:
+                            n_req = urllib.request.Request(
+                                f"http://127.0.0.1:{mgr.local_studio_port}/api/admin/telemetry?limit={lim}",
+                                headers={"Authorization": f"Bearer {mgr.remote_daemon_token}"},
+                            )
+                            with urllib.request.urlopen(n_req, timeout=5.0) as nr:
+                                nodes_rep.append({"node": node_lbl, **json.loads(nr.read().decode("utf-8"))})
+                        except Exception as nexc:
+                            nodes_rep.append({"node": node_lbl, "ok": False, "error": str(nexc)})
+                self._send_json(200, {**local_rep, "nodes": nodes_rep})
+                return
             self._send_json(404, {"ok": False, "error": f"Not found: {path}"})
 
         def do_POST(self) -> None:
@@ -4536,11 +4665,24 @@ def create_web_studio_server(
                         plan_only=bool(body.get("plan_only", False)),
                     )
                     self._send_json(200, out)
+                elif path == "/api/telemetry/client-error":
+                    runtime.record_tester_telemetry(
+                        "client_error",
+                        message=str(body.get("message") or "")[:400],
+                        source=str(body.get("source") or "")[:200],
+                        stack=str(body.get("stack") or "")[:800],
+                        viewport=str(body.get("viewport") or "")[:40],
+                        mobile_pane=str(body.get("mobile_pane") or "")[:24],
+                        user_agent=str(self.headers.get("User-Agent") or "")[:200],
+                    )
+                    self._send_json(200, {"ok": True})
                 else:
                     self._send_json(404, {"ok": False, "error": f"Not found: {path}"})
             except PermissionError as pexc:
+                runtime.record_tester_telemetry("api_error", path=path, code=403, error=str(pexc)[:300])
                 self._send_json(403, {"ok": False, "error": str(pexc)})
             except Exception as exc:
+                runtime.record_tester_telemetry("api_error", path=path, code=400, error=str(exc)[:300])
                 self._send_json(400, {"ok": False, "error": str(exc)})
 
     class _StudioHTTPServer(ThreadingHTTPServer):

@@ -2041,6 +2041,27 @@ def test_multi_tester_session_isolation_2node_sharding_and_security_hardening(tm
         _post(tok_b, "/api/conversations/delete", {"delete_all": True})
         boot_a = _get(tok_a, "/api/bootstrap")
         assert alice_cid in {c["conversation_id"] for c in boot_a["conversations"]}
+
+        # 3. Verify persistent cross-tester telemetry (`tester_telemetry.jsonl` + `metrics_ledger.sqlite3` + `/api/admin/telemetry`)!
+        assert _post(
+            tok_b,
+            "/api/telemetry/client-error",
+            {"message": "Simulated Safari AudioContext error", "source": "mobile:390x660", "mobile_pane": "chat"},
+        )["ok"] is True
+        assert (rt.state_root / "metrics_ledger.sqlite3").is_file()
+        assert (rt.state_root / "tester_telemetry.jsonl").is_file()
+        adm_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/admin/telemetry?limit=20",
+            headers={"Authorization": f"Bearer {rt.daemon_token}"},
+        )
+        with urllib.request.urlopen(adm_req, timeout=10) as ar:
+            adm = json.loads(ar.read().decode("utf-8"))
+        assert adm["ok"] is True
+        assert adm["active_testers_seen"] >= 2
+        assert "t_alice01" in adm["events_by_tester"]
+        assert "t_bob0002" in adm["events_by_tester"]
+        assert any(e.get("kind") == "client_error" for e in adm["recent_errors"])
+        assert any(e.get("kind") == "turn_complete" and "tools_exposed_unused" in e for e in adm["recent_events"])
     finally:
         srv.shutdown()
         srv.server_close()
