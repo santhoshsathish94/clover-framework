@@ -1933,6 +1933,29 @@ def test_brain_first_core_toolbelt_typo_resilience_sense_look_and_media_artifact
         # 4. Prefix-cache invariant: every single turn exposed the exact same sorted Core Toolbelt!
         assert len(seen_tool_tuples) >= 5
         assert len(set(seen_tool_tuples)) == 1
+
+        # 5. Uploaded documents & media persist directly in Workspace + can be deleted, and chats can be deleted!
+        assert 'id="mobile-drawer-views"' in ui_html
+        assert 'data-mobile-pane="chat"' in ui_html
+        html_b64 = base64.b64encode(b"<html><body><h1>Spec Sheet</h1></body></html>").decode("ascii")
+        up_res = rt.inspect_see_upload("spec_sheet.html", html_b64, conversation_id=conv_id)
+        assert up_res["ok"] is True
+        assert up_res["workspace_path"] == "spec_sheet.html"
+        sb_bf = rt.get_project_sandbox("project")
+        assert (sb_bf.workspace_root / "spec_sheet.html").is_file()
+        tree_items = {it["name"]: it for it in rt.get_workspace_tree("")["items"]}
+        assert tree_items["spec_sheet.html"]["removable"] is True
+        assert rt.human_workspace_delete("spec_sheet.html")["ok"] is True
+        assert not (sb_bf.workspace_root / "spec_sheet.html").exists()
+
+        # Individual chat deletion + Delete All conversations
+        conv2_id = rt.create_new_conversation("Second Chat")["conversation_id"]
+        assert len(rt.list_conversations()["conversations"]) >= 2
+        rt.delete_conversation(conv2_id)
+        remaining_ids = {c["conversation_id"] for c in rt.list_conversations()["conversations"]}
+        assert conv2_id not in remaining_ids
+        rt.delete_conversation(delete_all=True)
+        assert len(rt.list_conversations()["conversations"]) == 1
     finally:
         rt.close()
 

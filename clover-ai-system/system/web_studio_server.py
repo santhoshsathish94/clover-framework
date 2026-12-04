@@ -257,6 +257,7 @@ class AttachmentRecord:
     pages: list[dict[str, Any]] = field(default_factory=list)
     prosody: dict[str, Any] = field(default_factory=dict)
     preview_b64: str = ""
+    workspace_path: str = ""
     created_at: float = field(default_factory=time.time)
 
     def to_client_dict(self, *, include_preview: bool = True) -> dict[str, Any]:
@@ -275,13 +276,15 @@ class AttachmentRecord:
             "regions": self.regions,
             "pages": self.pages,
             "prosody": self.prosody,
+            "workspace_path": self.workspace_path,
         }
         if include_preview and self.preview_b64:
             out["preview_data_url"] = f"data:{self.mime};base64,{self.preview_b64}"
         return out
 
     def build_prompt_context(self) -> str:
-        header = f"[Attachment {self.attachment_id} — {self.filename} ({self.kind}, {self.engine_summary})]"
+        ws_note = f", workspace_path={self.workspace_path}" if self.workspace_path else ""
+        header = f"[Attachment {self.attachment_id} — {self.filename} ({self.kind}, {self.engine_summary}{ws_note})]"
         if self.kind == "pdf" and self.pages:
             page_blocks = []
             for p in self.pages:
@@ -477,6 +480,7 @@ RELAY_ALLOWED_POST_PATHS = frozenset(
         "/api/conversations/new",
         "/api/conversations/select",
         "/api/conversations/clear",
+        "/api/conversations/delete",
         "/api/workspace/create",
         "/api/workspace/save",
         "/api/workspace/delete",
@@ -1685,6 +1689,24 @@ class CloverStudioRuntime:
             self._active_conv_id = cid
             return conv.full_dict()
 
+    def delete_conversation(self, conversation_id: str = "", *, delete_all: bool = False) -> dict[str, Any]:
+        with self._conv_lock:
+            if delete_all:
+                self._conversations.clear()
+            else:
+                cid = conversation_id or self._active_conv_id
+                self._conversations.pop(cid, None)
+            if not self._conversations:
+                fresh_id = f"conv_{secrets.token_hex(6)}"
+                fresh = ConversationThread(conversation_id=fresh_id, title="New Conversation")
+                self._conversations[fresh_id] = fresh
+                self._active_conv_id = fresh_id
+            elif self._active_conv_id not in self._conversations:
+                newest = max(self._conversations.values(), key=lambda c: c.updated_at)
+                self._active_conv_id = newest.conversation_id
+            active = self._conversations[self._active_conv_id]
+            return active.full_dict()
+
     # --- SSH Host Connection ---
     def connect_ssh_host(
         self,
@@ -2644,7 +2666,33 @@ class CloverStudioRuntime:
         ext = Path(filename).suffix.lower()
         conv = self.get_or_create_conversation(conversation_id) if conversation_id else None
 
+        # Also persist uploaded documents & media directly in Workspace like regular files (so user/agent can view or delete!)
+        ws_saved_rel = ""
+        try:
+            sb_up = self.get_project_sandbox("project")
+            sb_up.check_quota_available(len(raw))
+            raw_base = Path(filename).name
+            stem_clean = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(raw_base).stem).strip(".-_") or "document"
+            if stem_clean.lower() == "config":
+                stem_clean = "doc-config"
+            ext_clean = re.sub(r"[^.A-Za-z0-9]+", "", ext)[:10] or ".bin"
+            cand_rel = f"{stem_clean}{ext_clean}"
+            cand_abs = sb_up.workspace_root / cand_rel
+            if cand_abs.exists():
+                try:
+                    same_bytes = cand_abs.is_file() and cand_abs.stat().st_size == len(raw) and cand_abs.read_bytes() == raw
+                except OSError:
+                    same_bytes = False
+                if not same_bytes:
+                    cand_rel = f"{stem_clean}-{secrets.token_hex(2)}{ext_clean}"
+            written_up = sb_up.guard.safe_write_bytes(cand_rel, raw, owner_uid_gid=sb_up._agent_uid_gid)
+            ws_saved_rel = written_up.relative_to(sb_up.workspace_root).as_posix()
+        except Exception:
+            ws_saved_rel = ""
+
         def _store(rec: AttachmentRecord) -> dict[str, Any]:
+            if ws_saved_rel and not rec.workspace_path:
+                rec.workspace_path = ws_saved_rel
             with self._conv_lock:
                 target_conv = conv or self._conversations.get(self._active_conv_id)
                 if target_conv is not None:
@@ -4088,6 +4136,12 @@ def create_web_studio_server(
                     self._send_json(200, {"ok": True, "conversation": conv.full_dict(), **runtime.list_conversations()})
                 elif path == "/api/conversations/clear":
                     out = runtime.clear_conversation(str(body.get("conversation_id", "")))
+                    self._send_json(200, {"ok": True, "conversation": out, **runtime.list_conversations()})
+                elif path == "/api/conversations/delete":
+                    out = runtime.delete_conversation(
+                        str(body.get("conversation_id", "")),
+                        delete_all=bool(body.get("delete_all", False)),
+                    )
                     self._send_json(200, {"ok": True, "conversation": out, **runtime.list_conversations()})
                 elif path == "/api/workspace/create":
                     out = runtime.human_workspace_create(

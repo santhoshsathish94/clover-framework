@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="clover-csrf" content="__CLOVER_CSRF_TOKEN__">
 <title>Clover Studio — 5-Sense AI System &amp; OpenUI</title>
 <style>
@@ -164,11 +164,11 @@
 
   .top-right { display: flex; align-items: center; gap: 8px; }
   .host-pill-btn {
-    position: relative; overflow: hidden;
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 5px 12px; border-radius: 999px;
+    position: relative; overflow: hidden; white-space: nowrap; height: 30px;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 0 11px; border-radius: 999px;
     border: 1px solid var(--line); background: var(--surface-soft);
-    font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer;
+    font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; flex-shrink: 0;
   }
   .host-pill-btn.is-live { background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark); }
   .host-pill-btn.is-busy { background: var(--blue-bg); border-color: #bfdbfe; color: var(--blue); }
@@ -518,13 +518,88 @@
     overflow-x: auto; white-space: pre; color: var(--ink);
   }
 
-  @media (max-width: 960px) {
+  .mobile-only { display: none !important; }
+  .mobile-drawer-views { display: none; }
+
+  @media (min-width: 769px) and (max-width: 960px) {
     .explorer-pane, .app-shell.has-workbench .stage-pane {
       position: fixed; left: 44px; right: 0; bottom: 0; top: 54px; z-index: 32;
       box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.14);
     }
     .app-shell.has-workbench .chat-pane { flex: 1; width: 100%; max-width: 100%; }
     .chat-sash { display: none !important; }
+  }
+
+  /* Clean ChatGPT-Style Single-Pane Mobile Layout (<=768px: Left Rail Hidden, 1 Pane at a Time, Left Slide Menu!) */
+  @media (max-width: 768px) {
+    .mobile-only { display: inline-flex !important; }
+    .topbar { height: 48px !important; min-height: 48px !important; padding: 0 10px !important; gap: 6px !important; }
+    #btn-drawer { display: none !important; }
+    .host-pill-btn { height: 28px !important; max-width: 142px !important; padding: 0 9px !important; font-size: 11.5px !important; }
+    #host-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 114px; display: inline-block; }
+    .activity-bar, .chat-sash, #btn-max-explorer, #btn-max-stage, #btn-max-chat, #chat-head {
+      display: none !important;
+    }
+    .app-shell {
+      flex: 1; display: flex; width: 100%; min-width: 0; overflow: hidden;
+    }
+    .app-shell .chat-pane,
+    .app-shell.has-workbench .chat-pane,
+    .app-shell .explorer-pane,
+    .app-shell .stage-pane,
+    .app-shell.has-workbench .stage-pane {
+      position: relative !important; inset: auto !important;
+      width: 100% !important; max-width: 100% !important; min-width: 0 !important;
+      flex: 1 1 100% !important; border-right: none !important; box-shadow: none !important;
+    }
+    .app-shell[data-mobile-pane="chat"] .explorer-pane,
+    .app-shell[data-mobile-pane="chat"] .stage-pane { display: none !important; }
+    .app-shell[data-mobile-pane="chat"] .chat-pane { display: flex !important; }
+
+    .app-shell[data-mobile-pane="explorer"] .chat-pane,
+    .app-shell[data-mobile-pane="explorer"] .stage-pane { display: none !important; }
+    .app-shell[data-mobile-pane="explorer"] .explorer-pane { display: flex !important; }
+
+    .app-shell[data-mobile-pane="stage"] .chat-pane,
+    .app-shell[data-mobile-pane="stage"] .explorer-pane { display: none !important; }
+    .app-shell[data-mobile-pane="stage"] .stage-pane { display: flex !important; }
+
+    .feed, .app-shell.has-workbench .feed { padding: 10px 12px 6px !important; }
+    .chat-inner { padding: 0 0 calc(8px + env(safe-area-inset-bottom, 0px)) !important; gap: 4px !important; }
+    .composer { margin: 0 10px !important; padding: 6px 10px 6px !important; border-radius: 18px !important; gap: 3px !important; }
+    .composer textarea { min-height: 28px !important; max-height: 108px !important; font-size: 14px !important; }
+    .composer-bar { padding-top: 2px !important; }
+    .composer-tools { gap: 1px !important; }
+    .composer-tools .sym-btn { width: 30px !important; height: 30px !important; }
+    .empty-state { padding: 12px 16px 14px !important; }
+    .welcome-mascot { width: 104px !important; height: 104px !important; }
+    .empty-state h1 { font-size: 20.5px !important; }
+    .empty-state p { font-size: 13px !important; }
+    .preview-split-grid { grid-template-columns: 1fr !important; }
+
+    /* On Mobile, ☰ opens a clean Left Slide-Over Drawer (Workspace Views + Chat History in ONE place!) */
+    .conv-backdrop { inset: 48px 0 0 0 !important; }
+    .conv-drawer {
+      top: 48px !important; left: 0 !important; right: auto !important;
+      width: min(84vw, 300px) !important; border-left: none !important; border-right: 1px solid var(--line) !important;
+      transform: translateX(-100%) !important; box-shadow: 10px 0 28px rgba(18, 32, 24, 0.10) !important;
+    }
+    .conv-drawer.is-open { transform: translateX(0) !important; }
+    .mobile-drawer-views {
+      display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 5px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--line);
+    }
+    .mob-view-chip {
+      border: 1px solid var(--line); background: var(--surface-tint); color: var(--ink-2);
+      border-radius: 8px; padding: 6px 4px; font-size: 11.5px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer;
+    }
+    .mob-view-chip.is-active { background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark); font-weight: 700; }
+  }
+
+  @media (hover: none), (max-width: 768px) {
+    .tree-preview-btn, #files-toolbar, .conv-del-btn { opacity: 0.78 !important; }
+    .tree-row { padding-top: 6px; padding-bottom: 6px; }
   }
 
   /* Slide-out Right Conversation Drawer (anchored over the Right Chat pane!) */
@@ -540,13 +615,25 @@
   }
   .conv-drawer.is-open { transform: translateX(0); }
   .conv-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+  .conv-row {
+    display: flex; align-items: center; gap: 4px; border-radius: 8px;
+    border: 1px solid transparent; padding-right: 4px;
+  }
+  .conv-row:hover { background: var(--surface-soft); }
+  .conv-row.is-active { background: var(--green-bg); border-color: var(--green-border); }
   .conv-item {
-    width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px;
-    border: 1px solid transparent; background: transparent; cursor: pointer;
+    flex: 1; min-width: 0; text-align: left; padding: 8px 6px 8px 10px; border-radius: 8px;
+    border: none; background: transparent; cursor: pointer;
     display: flex; flex-direction: column; gap: 2px;
   }
-  .conv-item:hover { background: var(--surface-soft); }
-  .conv-item.is-active { background: var(--green-bg); border-color: var(--green-border); }
+  .conv-del-btn {
+    width: 26px; height: 26px; border-radius: 6px; border: none; background: transparent;
+    color: var(--muted); cursor: pointer; opacity: 0; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 12px;
+    transition: opacity 0.12s, background 0.12s, color 0.12s;
+  }
+  .conv-row:hover .conv-del-btn, .conv-row.is-active .conv-del-btn { opacity: 0.72; }
+  .conv-del-btn:hover { opacity: 1 !important; background: var(--red-bg); color: var(--red); }
   .conv-item-title { font-size: 12.8px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .conv-item-meta { font-size: 11px; color: var(--muted); }
 
@@ -939,8 +1026,11 @@
       <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
     </button>
     <span id="active-conv-title" class="conv-title-pill" style="cursor:pointer;" title="Switch or start a conversation">New Conversation</span>
-    <button id="btn-drawer" class="sym-btn" type="button" aria-label="Conversations" title="Conversations">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <button id="btn-mobile-new-chat" class="sym-btn" type="button" aria-label="New session" title="New Session" style="width:32px;height:32px;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+    <button id="btn-drawer" class="sym-btn" type="button" aria-label="Conversation history" title="Conversation History">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
     </button>
     <button id="btn-host-modal" class="host-pill-btn" type="button" title="Configure Compute Host & View Telemetry">
       <span class="host-dot"></span>
@@ -951,7 +1041,15 @@
 </header>
 
 <div id="conv-backdrop" class="conv-backdrop hidden"></div>
-<aside id="conv-drawer" class="conv-drawer" aria-label="Conversation history">
+<aside id="conv-drawer" class="conv-drawer" aria-label="Navigation and conversation history">
+  <div id="mobile-drawer-views" class="mobile-drawer-views" aria-label="Mobile Workspace Views">
+    <button id="mob-chip-chat" class="mob-view-chip is-active" type="button">Chat</button>
+    <button id="mob-chip-files" class="mob-view-chip" type="button">Files</button>
+    <button id="mob-chip-stage" class="mob-view-chip" type="button">Viewer</button>
+    <button id="mob-chip-git" class="mob-view-chip" type="button">Changes</button>
+    <button id="mob-chip-browser" class="mob-view-chip" type="button">Browser</button>
+    <button id="mob-chip-term" class="mob-view-chip" type="button">Terminal</button>
+  </div>
   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
     <b style="font-size:13px;">Conversations</b>
     <button id="btn-new-conv" class="sym-btn" type="button" title="New Conversation" aria-label="New conversation" style="width:32px;height:32px;">
@@ -959,10 +1057,13 @@
     </button>
   </div>
   <div id="conv-list" class="conv-list"></div>
-  <button id="btn-clear-conv" class="btn btn--sm" type="button" title="Clear Current Conversation">Clear</button>
+  <div style="display:flex;gap:6px;">
+    <button id="btn-clear-conv" class="btn btn--sm" type="button" style="flex:1;" title="Clear messages in active chat">Clear Chat</button>
+    <button id="btn-delete-all-conv" class="btn btn--danger btn--sm" type="button" style="flex:1;" title="Delete all conversations">Delete All</button>
+  </div>
 </aside>
 
-<div id="app-shell" class="app-shell">
+<div id="app-shell" class="app-shell" data-mobile-pane="chat">
   <!-- 1. FAR-LEFT MODE RAIL (4 Pure Modes — Never Mixed!) -->
   <nav id="activity-bar" class="activity-bar" aria-label="Workspace Modes">
     <button id="act-explorer" class="act-btn" type="button" title="Files — Workspace Folders & File Viewer" aria-label="Files">
@@ -989,7 +1090,10 @@
   <!-- 2. LEFT PANE — MODE-SPECIFIC ITEM LIST -->
   <aside id="explorer-pane" class="explorer-pane hidden" aria-label="Mode Sidebar">
     <div class="explorer-head">
-      <span id="explorer-mode-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">FILES</span>
+      <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+        <button id="btn-mob-exp-back" class="btn btn--sm mobile-only" type="button" style="padding:2px 7px;font-size:11px;">← Chat</button>
+        <span id="explorer-mode-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">FILES</span>
+      </div>
       <div style="display:flex;gap:1px;align-items:center;flex-shrink:0;">
         <span id="files-toolbar" style="display:inline-flex;gap:1px;align-items:center;">
           <button id="btn-new-file" class="sym-btn" type="button" title="New File" aria-label="New File">
@@ -1028,6 +1132,7 @@
   <aside id="stage-pane" class="stage-pane hidden" aria-label="Center Viewer">
     <div class="stage-head">
       <div style="display:flex;align-items:center;min-width:0;flex:1;overflow:hidden;gap:4px;">
+        <button id="btn-mob-stg-back" class="btn btn--sm mobile-only" type="button" style="padding:2px 7px;font-size:11px;flex-shrink:0;">← Back</button>
         <span id="stage-view-title" style="font-size:11.5px;font-weight:700;letter-spacing:0.06em;color:var(--muted);white-space:nowrap;">FILES</span>
         <div id="open-file-tabs" class="open-tabs-bar hidden"></div>
         <div id="stage-browser-bar" class="browser-inline-bar hidden"></div>
@@ -1685,6 +1790,27 @@
 
   let activeMode = ''; // '' | 'files' | 'diff' | 'visuals' | 'logs'
   let maximizedPane = ''; // '' | 'left' | 'center' | 'right'
+  let mobilePane = 'chat'; // 'chat' | 'explorer' | 'stage'
+
+  function isMobileViewport() {
+    return window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+  }
+
+  function setMobilePane(pane) {
+    mobilePane = pane || 'chat';
+    const shell = el('app-shell');
+    if (shell) shell.setAttribute('data-mobile-pane', mobilePane);
+    el('mob-chip-chat')?.classList.toggle('is-active', mobilePane === 'chat');
+    el('mob-chip-files')?.classList.toggle('is-active', mobilePane === 'explorer' && activeMode === 'files');
+    el('mob-chip-git')?.classList.toggle('is-active', mobilePane === 'explorer' && activeMode === 'diff');
+    el('mob-chip-browser')?.classList.toggle('is-active', mobilePane === 'stage' && activeMode === 'browser');
+    el('mob-chip-term')?.classList.toggle('is-active', mobilePane === 'stage' && activeMode === 'terminal');
+    el('mob-chip-stage')?.classList.toggle('is-active', mobilePane === 'stage' && activeMode !== 'terminal' && activeMode !== 'browser');
+    const stgBack = el('btn-mob-stg-back');
+    if (stgBack) {
+      stgBack.textContent = (activeMode === 'files' || activeMode === 'diff') ? '← Files' : '← Chat';
+    }
+  }
 
   function setMaximizedPane(target) {
     maximizedPane = (maximizedPane === target) ? '' : target;
@@ -1698,7 +1824,10 @@
     if (!stgOpen && !expOpen) {
       activeMode = '';
       maximizedPane = '';
+      if (mobilePane !== 'chat') mobilePane = 'chat';
     }
+    shell.setAttribute('data-mobile-pane', mobilePane);
+    setMobilePane(mobilePane);
     const hasWb = stgOpen || expOpen;
     shell.classList.toggle('has-workbench', hasWb);
     shell.classList.toggle('max-left', maximizedPane === 'left');
@@ -1953,6 +2082,7 @@
     el('explorer-pane').classList.remove('hidden');
     loadExplorerTree();
     selectStageTab('code', true);
+    if (isMobileViewport()) setMobilePane('explorer');
   }
 
   async function openUrlInIntegratedBrowser(url, approvePort = 0) {
@@ -2554,6 +2684,36 @@
     }
   }
 
+  async function deleteWorkspacePathUI(relPath, displayName = '') {
+    const label = displayName || relPath;
+    if (!relPath || !confirm(`Delete '${label}' from workspace?`)) return false;
+    const res = await apiPost('/api/workspace/delete', { path: relPath });
+    if (!res.ok) { alert(res.error || 'Delete failed'); return false; }
+    expandedDirs.delete(relPath);
+    for (let i = openFileTabs.length - 1; i >= 0; i--) {
+      if (openFileTabs[i].path === relPath || openFileTabs[i].path.startsWith(relPath + '/')) {
+        openFileTabs.splice(i, 1);
+      }
+    }
+    if (activeFileTabPath === relPath || activeFileTabPath.startsWith(relPath + '/')) {
+      activeFileTabPath = openFileTabs.length ? openFileTabs[0].path : '';
+    }
+    renderOpenFileTabs();
+    if (activeFileTabPath) {
+      const nextTab = openFileTabs.find((x) => x.path === activeFileTabPath);
+      if (nextTab) renderCodeViewerDOM(nextTab);
+    } else {
+      el('panel-code').textContent = '';
+      const fActs = el('stage-file-actions');
+      if (fActs) fActs.textContent = '';
+      if (isMobileViewport() && mobilePane === 'stage' && activeMode === 'files') {
+        setMobilePane('explorer');
+      }
+    }
+    loadExplorerTree(true);
+    return true;
+  }
+
   function makeMiniIconSvg(kind) {
     const svg = mkSvg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
     svg.style.width = '14px';
@@ -2584,6 +2744,14 @@
     } else if (kind === 'gear') {
       svg.style.color = 'var(--green)';
       svg.append(mkSvg('circle', { cx: '12', cy: '12', r: '3' }), mkSvg('path', { d: 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z' }));
+    } else if (kind === 'trash') {
+      svg.append(
+        mkSvg('polyline', { points: '3 6 5 6 21 6' }),
+        mkSvg('path', { d: 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6' }),
+        mkSvg('path', { d: 'M10 11v6' }),
+        mkSvg('path', { d: 'M14 11v6' }),
+        mkSvg('path', { d: 'M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2' })
+      );
     } else if (kind === 'lock') {
       svg.style.color = 'var(--muted)';
       svg.append(mkSvg('rect', { x: '3', y: '11', width: '18', height: '11', rx: '2' }), mkSvg('path', { d: 'M7 11V7a5 5 0 0 1 10 0v4' }));
@@ -2645,34 +2813,15 @@
         };
         row.appendChild(pvBtn);
       }
-      if (it.removable && depth === 0) {
+      if (it.removable) {
         const rmBtn = mk('button', 'tree-preview-btn', '✕');
         rmBtn.type = 'button';
         rmBtn.style.fontSize = '10.5px';
-        rmBtn.title = `Remove ${it.name} from workspace`;
-        rmBtn.setAttribute('aria-label', `Remove ${it.name}`);
+        rmBtn.title = `Delete ${it.name} from workspace`;
+        rmBtn.setAttribute('aria-label', `Delete ${it.name}`);
         rmBtn.onclick = async (ev) => {
           ev.stopPropagation();
-          if (!confirm(`Remove '${it.name}' from workspace?`)) return;
-          const res = await apiPost('/api/workspace/delete', { path: it.path });
-          if (!res.ok) { alert(res.error || 'Remove failed'); return; }
-          expandedDirs.delete(it.path);
-          for (let i = openFileTabs.length - 1; i >= 0; i--) {
-            if (openFileTabs[i].path === it.path || openFileTabs[i].path.startsWith(it.path + '/')) {
-              openFileTabs.splice(i, 1);
-            }
-          }
-          if (activeFileTabPath === it.path || activeFileTabPath.startsWith(it.path + '/')) {
-            activeFileTabPath = openFileTabs.length ? openFileTabs[0].path : '';
-          }
-          renderOpenFileTabs();
-          if (activeFileTabPath) {
-            const nextTab = openFileTabs.find((x) => x.path === activeFileTabPath);
-            if (nextTab) renderCodeViewerDOM(nextTab);
-          } else {
-            el('panel-code').textContent = '';
-          }
-          loadExplorerTree();
+          await deleteWorkspacePathUI(it.path, it.name);
         };
         row.appendChild(rmBtn);
       }
@@ -3212,6 +3361,9 @@
       if (!fileRec.isBinary && !fileRec.path.startsWith('config/')) {
         actions.appendChild(mkHeaderSymBtn('diff', 'Open File Git Diff', false, () => openDiffInWorkbench(fileRec.path)));
       }
+      if (!isReadOnlyFile && !fileRec.path.startsWith('config/') && !fileRec.path.startsWith('.clover/')) {
+        actions.appendChild(mkHeaderSymBtn('trash', `Delete ${fileRec.path}`, false, () => deleteWorkspacePathUI(fileRec.path)));
+      }
     }
 
     if (editing && !fileRec.truncated && !fileRec.isBinary) {
@@ -3273,12 +3425,14 @@
       selectStageTab('code');
       renderOpenFileTabs();
       renderCodeViewerDOM(rec);
+      if (isMobileViewport()) setMobilePane('stage');
       if (!el('explorer-pane').classList.contains('hidden')) loadExplorerTree(true);
     } catch (e) {
       const panel = el('panel-code');
       panel.textContent = '';
       panel.appendChild(mk('div', 'oui-card', `Unable to open ${relPath}: ${e.message}`));
       selectStageTab('code');
+      if (isMobileViewport()) setMobilePane('stage');
     }
   }
 
@@ -3290,6 +3444,7 @@
     el('explorer-pane').classList.remove('hidden');
     selectStageTab('diff', true);
     if (!skipSidebarRefresh) renderDiffLeftSidebar(relPath, staged);
+    if (isMobileViewport()) setMobilePane(relPath ? 'stage' : 'explorer');
 
     const titleEl = el('stage-view-title');
     if (titleEl) {
@@ -3464,6 +3619,14 @@
   }
 
   function closeStagePane() {
+    if (isMobileViewport()) {
+      if ((activeMode === 'files' || activeMode === 'diff') && !el('explorer-pane').classList.contains('hidden')) {
+        setMobilePane('explorer');
+      } else {
+        setMobilePane('chat');
+      }
+      return;
+    }
     stageUserCollapsed = true;
     stopCameraAndScreen();
     el('stage-pane').classList.add('hidden');
@@ -3808,6 +3971,7 @@
   function openDocumentInStage(attId, pageIdx = 0) {
     const rec = mediaMap.get(attId);
     if (!rec) return;
+    if (isMobileViewport()) setMobilePane('stage');
     activeDocId = attId;
     activeDocPage = pageIdx;
     const panel = el('panel-doc');
@@ -3861,6 +4025,7 @@
   function openImageInStage(attId) {
     const rec = mediaMap.get(attId);
     if (!rec || !rec.preview_data_url) return;
+    if (isMobileViewport()) setMobilePane('stage');
     activeImageId = attId;
     const panel = el('panel-img');
     panel.textContent = '';
@@ -4177,7 +4342,10 @@
       mediaMap.set(res.attachment_id, res);
       renderPendingQueue();
       updateStageToggleBadge();
-      if (!stageUserCollapsed) {
+      if (activeMode === 'files' && !el('explorer-pane').classList.contains('hidden')) {
+        loadExplorerTree(true);
+      }
+      if (!stageUserCollapsed && !isMobileViewport()) {
         if (res.kind === 'image') openImageInStage(res.attachment_id);
         else if (res.kind === 'pdf') openDocumentInStage(res.attachment_id, 0);
       }
@@ -5420,10 +5588,21 @@
     foot.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;font-size:12px;border-top:1px solid var(--line);';
     const lbl = mk('span', '', `${art.kind === 'video' ? '🎬' : '🎨'} ${art.path}`);
     lbl.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);';
+    const btnRow = mk('div');
+    btnRow.style.cssText = 'display:flex;align-items:center;gap:5px;flex-shrink:0;';
     const openBtn = mk('button', 'cite-pill', 'Open in Workbench →');
     openBtn.type = 'button';
     openBtn.onclick = () => openFileInWorkbench(art.path);
-    foot.append(lbl, openBtn);
+    const delBtn = mk('button', 'cite-pill', '✕');
+    delBtn.type = 'button';
+    delBtn.title = `Delete ${art.path} from workspace`;
+    delBtn.setAttribute('aria-label', `Delete ${art.path}`);
+    delBtn.onclick = async () => {
+      const ok = await deleteWorkspacePathUI(art.path);
+      if (ok) card.remove();
+    };
+    btnRow.append(openBtn, delBtn);
+    foot.append(lbl, btnRow);
     card.append(mediaSlot, foot);
 
     fetch(`/api/workspace/raw?path=${encodeURIComponent(art.path)}`)
@@ -5698,7 +5877,8 @@
     const list = el('conv-list');
     list.textContent = '';
     for (const c of (conversations || [])) {
-      const btn = mk('button', 'conv-item' + (c.conversation_id === activeId ? ' is-active' : ''));
+      const row = mk('div', 'conv-row' + (c.conversation_id === activeId ? ' is-active' : ''));
+      const btn = mk('button', 'conv-item');
       btn.type = 'button';
       btn.append(
         mk('div', 'conv-item-title', c.title || 'New Conversation'),
@@ -5709,8 +5889,20 @@
         renderConversationDrawerList(out.conversations, out.active_conversation_id);
         renderFullConversation(out.conversation);
         toggleDrawer(false);
+        if (isMobileViewport()) setMobilePane('chat');
       };
-      list.appendChild(btn);
+      const delBtn = mk('button', 'conv-del-btn', '✕');
+      delBtn.type = 'button';
+      delBtn.title = `Delete '${c.title || 'New Conversation'}'`;
+      delBtn.setAttribute('aria-label', `Delete conversation ${c.title || ''}`);
+      delBtn.onclick = async (ev) => {
+        ev.stopPropagation();
+        const out = await apiPost('/api/conversations/delete', { conversation_id: c.conversation_id });
+        renderConversationDrawerList(out.conversations, out.active_conversation_id);
+        renderFullConversation(out.conversation);
+      };
+      row.append(btn, delBtn);
+      list.appendChild(row);
     }
   }
 
@@ -5793,19 +5985,27 @@
     if (status && status.connected && status.hardware) {
       pill.classList.add('is-live');
       const sec = status.secondary_host;
+      const rawModel = String(status.selected_brain_model || 'Ready');
+      const shortModel = rawModel.replace(/^clover-/i, '').replace(/-hg\d+$/i, '');
+      const rawHost = String(status.hardware.hostname || '').trim();
+      const isHexContainer = /^[0-9a-f]{10,16}$/i.test(rawHost);
+      const gpuCount = Array.isArray(status.hardware.gpus) ? status.hardware.gpus.length : 0;
+      pill.title = `${rawHost} · ${rawModel} (click for Host & Telemetry)`;
       if (sec && sec.connected && sec.hardware) {
-        txt.textContent = `2× GPU Federated · ${status.hardware.hostname} + ${sec.hardware.hostname}`;
+        txt.textContent = isMobileViewport() ? '2× Host' : `2× GPU · ${shortModel}`;
+      } else if (isMobileViewport()) {
+        txt.textContent = gpuCount > 0 ? `${gpuCount}× GPU` : shortModel;
       } else {
-        txt.textContent = `${status.hardware.hostname} · ${status.selected_brain_model || 'HG4 Ready'}`;
+        txt.textContent = (!isHexContainer && rawHost) ? `${rawHost} · ${shortModel}` : (gpuCount > 0 ? `${gpuCount}× GPU · ${shortModel}` : rawModel);
       }
       prog.style.width = '0%';
     } else if (status && status.phase === 'provisioning') {
       pill.classList.add('is-busy');
       const pct = status.progress_pct || 10;
-      txt.textContent = `Deploying Host ${pct}%…`;
+      txt.textContent = isMobileViewport() ? `${pct}%…` : `Deploying ${pct}%…`;
       prog.style.width = `${pct}%`;
     } else {
-      txt.textContent = 'Connect Host';
+      txt.textContent = isMobileViewport() ? 'Host' : 'Connect Host';
       prog.style.width = '0%';
     }
   }
@@ -5860,14 +6060,24 @@
   el('btn-drawer').onclick = toggleConvDrawer;
   el('active-conv-title').onclick = toggleConvDrawer;
   el('conv-backdrop').onclick = () => toggleDrawer(false);
-  el('btn-new-conv').onclick = async () => {
+  const createFreshConvAndClose = async () => {
     const out = await apiPost('/api/conversations/new', { title: 'New Conversation' });
     renderConversationDrawerList(out.conversations, out.active_conversation_id);
     renderFullConversation(out.conversation);
     toggleDrawer(false);
+    if (isMobileViewport()) setMobilePane('chat');
   };
+  el('btn-new-conv').onclick = createFreshConvAndClose;
+  el('btn-mobile-new-chat').onclick = createFreshConvAndClose;
   el('btn-clear-conv').onclick = async () => {
     const out = await apiPost('/api/conversations/clear', { conversation_id: activeConvId });
+    renderConversationDrawerList(out.conversations, out.active_conversation_id);
+    renderFullConversation(out.conversation);
+    toggleDrawer(false);
+  };
+  el('btn-delete-all-conv').onclick = async () => {
+    if (!confirm('Delete all conversations?')) return;
+    const out = await apiPost('/api/conversations/delete', { delete_all: true });
     renderConversationDrawerList(out.conversations, out.active_conversation_id);
     renderFullConversation(out.conversation);
     toggleDrawer(false);
@@ -5877,8 +6087,12 @@
   el('btn-close-modal').onclick = () => el('host-modal').classList.add('hidden');
   el('btn-local-0b').onclick = () => el('host-modal').classList.add('hidden');
 
-  // Top-left 3-lines icon toggles Left + Center workspace cleanly!
+  // Top-left ☰ icon toggles Left + Center workspace on Desktop, and opens Left Slide-Over Menu on Mobile!
   el('btn-toggle-workbench').onclick = () => {
+    if (isMobileViewport()) {
+      toggleConvDrawer();
+      return;
+    }
     const stg = el('stage-pane');
     const exp = el('explorer-pane');
     if (!stg.classList.contains('hidden') || !exp.classList.contains('hidden')) {
@@ -5889,6 +6103,27 @@
     } else {
       openFilesMode();
     }
+  };
+
+  // Mobile Left Slide-Over View Chips + Back Buttons (Strictly One Pane at a Time, Zero Extra Bottom Bar!)
+  el('mob-chip-chat').onclick = () => { setMobilePane('chat'); toggleDrawer(false); };
+  el('mob-chip-files').onclick = () => { openFilesMode(); setMobilePane('explorer'); toggleDrawer(false); };
+  el('mob-chip-stage').onclick = () => {
+    if (el('stage-pane').classList.contains('hidden')) {
+      if (openFileTabs.length) selectStageTab('code');
+      else if (openUISurfaces.length) selectStageTab('openui');
+      else selectStageTab('code');
+    }
+    setMobilePane('stage');
+    toggleDrawer(false);
+  };
+  el('mob-chip-git').onclick = () => { openDiffInWorkbench(''); setMobilePane('explorer'); toggleDrawer(false); };
+  el('mob-chip-browser').onclick = () => { selectStageTab('browser'); setMobilePane('stage'); toggleDrawer(false); };
+  el('mob-chip-term').onclick = () => { selectStageTab('terminal'); setMobilePane('stage'); toggleDrawer(false); };
+  el('btn-mob-exp-back').onclick = () => setMobilePane('chat');
+  el('btn-mob-stg-back').onclick = () => {
+    if (activeMode === 'files' || activeMode === 'diff') setMobilePane('explorer');
+    else setMobilePane('chat');
   };
 
   // Far-Left Mode Rail — 4 Pure Modes (Left = Mode List, Center = Mode Content ONLY, Right = Chat!)
@@ -5962,6 +6197,10 @@
   el('btn-max-chat').onclick = () => setMaximizedPane('right');
   el('act-explorer').onclick = () => toggleMode('files', openFilesMode);
   el('btn-close-explorer').onclick = () => {
+    if (isMobileViewport()) {
+      setMobilePane('chat');
+      return;
+    }
     el('explorer-pane').classList.add('hidden');
     syncWorkbenchLayout();
   };

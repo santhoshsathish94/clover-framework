@@ -2316,10 +2316,15 @@ def build_workspace_tool_specs(
 
     def _unique_default_media_path(default_name: str, raw_out: str, prompt_txt: str, ext: str) -> str:
         cleaned = raw_out.strip().lstrip("/") or default_name
-        if cleaned == default_name and (sandbox.workspace_root / cleaned).exists():
+        if cleaned == default_name:
             slug_words = re.findall(r"[a-z0-9]+", prompt_txt.lower())[:4]
-            slug = "-".join(slug_words) or "media"
-            return f"generated/{slug}-{secrets.token_hex(2)}{ext}"
+            slug = "-".join(slug_words) or default_name.rsplit(".", 1)[0]
+            cand = f"{slug}{ext}"
+            if cand.lower().startswith("config"):
+                cand = f"media-{cand}"
+            if (sandbox.workspace_root / cand).exists():
+                cand = f"{slug}-{secrets.token_hex(2)}{ext}"
+            return cand
         return cleaned
 
     def _generate_image_hybrid(prompt: str, output_path: str = "generated_image.png", mode: str = "auto", width: int = 768, height: int = 768) -> dict[str, Any]:
