@@ -288,6 +288,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT") or os.environ.get("CLOVER_GATEWAY_PORT") or "8000"))
     ap.add_argument("--token-socket-port", type=int, default=int(os.environ.get("CLOVER_TOKEN_SOCKET_PORT", "0")), help="Optional binary TokenSocket port (tsock://)")
     ap.add_argument("--api-key", default=os.environ.get("CLOVER_GATEWAY_API_KEY") or os.environ.get("OPENAI_API_KEY") or os.environ.get("API_KEY") or "")
+    ap.add_argument("--api-key-file", default=os.environ.get("CLOVER_GATEWAY_KEY_FILE") or "", help="Read API key from a 0600 file instead of exposing --api-key in ps/cmdline")
     ap.add_argument("--hg-bits", type=int, choices=(2, 4), default=int(os.environ.get("HG_BITS", "4")), help="HG quantization bits when porting raw HF models (default: 4)")
     ap.add_argument("--moe-cold-bits", type=int, choices=(2, 4), default=int(os.environ.get("HG_MOE_COLD_BITS", "4")), help="Cold expert bits for MoE K31H mode (2 or 4)")
     ap.add_argument("--console", action="store_true", default=(os.environ.get("CLOVER_POD_CONSOLE", "1") != "0"), help="Serve built-in Clover HG Console & Model Porter UI at GET /")
@@ -377,8 +378,13 @@ def main() -> None:
     gw_argv = ["gateway.py", "--mode", "real", "--host", args.host, "--port", str(args.port)]
     if args.token_socket_port > 0:
         gw_argv.extend(["--token-socket-port", str(args.token_socket_port)])
-    if args.api_key:
-        gw_argv.extend(["--api-key", args.api_key])
+    effective_api_key = str(args.api_key or "").strip()
+    if not effective_api_key and args.api_key_file:
+        kf = Path(args.api_key_file)
+        if kf.is_file():
+            effective_api_key = kf.read_text(encoding="utf-8").strip()
+    if effective_api_key:
+        gw_argv.extend(["--api-key", effective_api_key])
     served_list = bespoke_models + list(univ_env_map.keys())
     print(
         f"[clover-hg] Serving OpenAI API at http://{args.host}:{args.port}/v1 "

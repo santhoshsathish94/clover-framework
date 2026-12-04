@@ -2219,12 +2219,21 @@ class CloverStudioRuntime:
             free_port = int(s.getsockname()[1])
 
         cache_dir = os.environ.get("CLOVER_HG_CACHE") or ("/workspace/hg-cache" if Path("/workspace/hg-cache").is_dir() else str(self.state_root / "hg-cache"))
+        gw_key_file = os.environ.get("CLOVER_GATEWAY_KEY_FILE", "/root/.clover/gateway_key").strip()
+        gw_key = ""
+        if gw_key_file and os.path.isfile(gw_key_file):
+            try:
+                gw_key = Path(gw_key_file).read_text(encoding="utf-8").strip()
+            except OSError:
+                gw_key = ""
         env = {
             **os.environ,
             "CUDA_VISIBLE_DEVICES": str(max(0, int(gpu_index))),
             "HF_HUB_DISABLE_PROGRESS_BARS": "1",
             "HF_XET_HIGH_PERFORMANCE": "1",
         }
+        if gw_key:
+            env["CLOVER_GATEWAY_API_KEY"] = gw_key
         proc = subprocess.Popen(
             [sys.executable, "-u", str(serve_script), "--model", clean_repo, "--cache-dir", cache_dir, "--host", "127.0.0.1", "--port", str(free_port)],
             stdin=subprocess.DEVNULL,
@@ -2233,11 +2242,13 @@ class CloverStudioRuntime:
             env=env,
         )
         self._mounted_procs.append(proc)
+        probe_hdrs = {"Authorization": f"Bearer {gw_key}"} if gw_key else {}
         for _ in range(180):
             if proc.poll() is not None:
                 return {"ok": False, "error": f"Worker exited with code {proc.returncode} while mounting {clean_repo}"}
             try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{free_port}/v1/models", timeout=2.0) as rm:
+                req_m = urllib.request.Request(f"http://127.0.0.1:{free_port}/v1/models", headers=probe_hdrs)
+                with urllib.request.urlopen(req_m, timeout=2.0) as rm:
                     if rm.status == 200:
                         break
             except Exception:
@@ -2253,6 +2264,7 @@ class CloverStudioRuntime:
             new_fn = make_http_hg_brain_callable(
                 endpoint,
                 model_id=clean_repo,
+                api_key=gw_key,
                 timeout_sec=300.0,
                 pinned_gpu_worker=int(gpu_index),
             )
