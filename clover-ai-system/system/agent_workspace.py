@@ -2314,8 +2314,16 @@ def build_workspace_tool_specs(
             return {"ok": False, "error": f"Schema validation failed for {target_spec.name}: {sch_err}"}
         return target_spec.handler(call_args)
 
+    def _unique_default_media_path(default_name: str, raw_out: str, prompt_txt: str, ext: str) -> str:
+        cleaned = raw_out.strip().lstrip("/") or default_name
+        if cleaned == default_name and (sandbox.workspace_root / cleaned).exists():
+            slug_words = re.findall(r"[a-z0-9]+", prompt_txt.lower())[:4]
+            slug = "-".join(slug_words) or "media"
+            return f"generated/{slug}-{secrets.token_hex(2)}{ext}"
+        return cleaned
+
     def _generate_image_hybrid(prompt: str, output_path: str = "generated_image.png", mode: str = "auto", width: int = 768, height: int = 768) -> dict[str, Any]:
-        clean_out = output_path.strip().lstrip("/") or "generated_image.png"
+        clean_out = _unique_default_media_path("generated_image.png", output_path, prompt, ".png")
         use_diagram = mode == "diagram" or (
             mode == "auto"
             and bool(re.search(r"(?i)\b(?:flowchart|architecture\s+diagram|uml|bar\s+chart|line\s+chart|schema\s+diagram)\b", prompt))
@@ -2335,6 +2343,7 @@ def build_workspace_tool_specs(
                     "width": gpu_res.get("width", width),
                     "height": gpu_res.get("height", height),
                     "duration_ms": gpu_res.get("duration_ms", 0.0),
+                    "artifact": {"kind": "image", "path": rel_w, "mime": "image/png", "label": prompt[:90]},
                     "provenance": "sandbox_observation",
                 }
         # Deterministic crisp Pillow/SVG diagram fallback when `mode == 'diagram'` or offline
@@ -2351,18 +2360,20 @@ def build_workspace_tool_specs(
         im.save(buf, format="PNG")
         raw_b = buf.getvalue()
         written = sandbox.guard.safe_write_bytes(clean_out, raw_b, owner_uid_gid=sandbox._agent_uid_gid)
+        rel_diag = written.relative_to(sandbox.workspace_root).as_posix()
         return {
             "ok": True,
-            "path": written.relative_to(sandbox.workspace_root).as_posix(),
+            "path": rel_diag,
             "engine": "pillow_deterministic_0b",
             "mode": "deterministic_library",
             "width": w_c,
             "height": h_c,
+            "artifact": {"kind": "image", "path": rel_diag, "mime": "image/png", "label": prompt[:90]},
             "provenance": "sandbox_observation",
         }
 
     def _generate_video_hybrid(prompt: str, output_path: str = "generated_video.mp4", duration_sec: float = 3.0, mode: str = "auto") -> dict[str, Any]:
-        clean_out = output_path.strip().lstrip("/") or "generated_video.mp4"
+        clean_out = _unique_default_media_path("generated_video.mp4", output_path, prompt, ".mp4")
         if not clean_out.lower().endswith((".mp4", ".webm")):
             clean_out += ".mp4"
         use_lib_anim = mode == "diagram_animation"
@@ -2372,13 +2383,15 @@ def build_workspace_tool_specs(
                 raw_mp4 = base64.b64decode(gpu_res["mp4_base64"])
                 sandbox.check_quota_available(len(raw_mp4))
                 written = sandbox.guard.safe_write_bytes(clean_out, raw_mp4, owner_uid_gid=sandbox._agent_uid_gid)
+                rel_v = written.relative_to(sandbox.workspace_root).as_posix()
                 return {
                     "ok": True,
-                    "path": written.relative_to(sandbox.workspace_root).as_posix(),
+                    "path": rel_v,
                     "engine": gpu_res.get("model_id", "ali-vilab/text-to-video-ms-1.7b"),
                     "mode": "gpu_specialist_video_diffusion",
                     "frames": gpu_res.get("frames", 24),
                     "duration_ms": gpu_res.get("duration_ms", 0.0),
+                    "artifact": {"kind": "video", "path": rel_v, "mime": "video/mp4", "label": prompt[:90]},
                     "provenance": "sandbox_observation",
                 }
         return {

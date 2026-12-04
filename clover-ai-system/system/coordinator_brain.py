@@ -238,7 +238,8 @@ _REAL_WORK_INTENT_RE = re.compile(
     r"write\s+(?:a\s+)?(?:file|script|app|tool|cli|server|api|module|package|tests?)|"
     r"save\s+(?:to|in)|edit\s+(?:file|the)|fix\s+(?:the\s+|an?\s+|open\s+)?(?:bug|issue|file|code|import|test)|debug|compile|"
     r"run\s+(?:command|pytest|tests?|the\s+script|the\s+app)|execute|workspace|custom\s+tool|register\s+tool|"
-    r"generate\s+(?:an?\s+|me\s+)?(?:short\s+)?(?:image|picture|photo|art|logo|diagram|video|clip|animation)|draw\s+(?:an?\s+|me\s+)?\w+|"
+    r"(?:generate|draw|paint|render|sketch|illustrate)\b[^\n.;]{0,40}\b(?:image|picture|photo|art|logo|icon|poster|diagram|video|clip|animation)s?\b|"
+    r"(?:look\s+at\s+(?:me|my|this)|can\s+you\s+see\s+(?:me|my|this)|what\s+am\s+i\s+(?:wearing|holding|doing|showing))|"
     r"search\s+(?:the\s+)?(?:web|internet|online)|look\s+up\s+online|fetch\s+https?://|scrape"
     r")\b|\b[A-Za-z0-9_./-]+\.(?:py|js|ts|tsx|rs|go|c|cpp|h|cu|java|sh|html|css|json|yaml|toml|sql|md|stl|png|mp4|webm)\b)"
 )
@@ -349,14 +350,16 @@ def make_http_hg_brain_callable(
     """Build an OpenAI-compatible HTTP client hook with 100% prefix-stable `messages[0]` & deterministic JSON (`Manus` + `Clover S7`)."""
     # Static byte-identical system prompt across ALL cycles (`Opus Section 2`) -> preserves >95% GPU LCP KV/GDN cache!
     base_sys_prompt = (
-        "You are Clover, an intelligent engineering & reasoning system governed by AGENTS.md "
+        "You are Clover, an intelligent engineering & multimodal AI system governed by AGENTS.md "
         "(Context -> Direction -> Execution -> Outcome -> Growth). "
-        "Communicate naturally and concisely. For casual questions, explanations, coding examples in chat, "
-        "and small everyday math or prime/number sets, answer directly in one pass without calling tools. "
-        "When tools are provided for real work (building apps/scripts/CLIs, installing packages, editing workspace files, "
-        "running tests, or fetching live web info) — even from brief, informal user prompts — take initiative: "
-        "write clean working files, run real verification commands, and report the verified outcome. "
-        "For huge multi-digit arithmetic or multi-step exact formulas where precision matters, you may use exact_bigint_math_0b (op='expr'). "
+        "Communicate naturally and concisely. For casual greetings, general questions, explanations, coding examples in chat, "
+        "and small everyday math, answer directly in one pass without calling tools. "
+        "YOU HAVE FULL MULTIMODAL & WORKSPACE TOOLS — USE THEM DIRECTLY WHENEVER NEEDED (even if the user prompt has typos or voice ASR errors): "
+        "1) Image generation ('generate/draw an image/picture/diagram'): ALWAYS call `workspace_generate_image` directly — NEVER say you cannot generate images! "
+        "2) Video generation ('generate/make a short video/clip'): ALWAYS call `workspace_generate_video` directly! "
+        "3) Seeing the user/camera/screen ('look at me', 'what am I holding/wearing', 'see my screen'): ALWAYS call `sense_look_camera` (or use `[Live ... Feed]` if present) — NEVER say you cannot see in real time! "
+        "4) Coding/files/commands: use `workspace_list_files`, `workspace_read_file`, `workspace_write_file`, `workspace_edit_file`, `workspace_search`, `workspace_run_command`. "
+        "5) Extended tools (Playwright `browser_*`, `workspace_git_prepare`, `workspace_github_create_pr`, `workspace_install_packages`, `workspace_ensure_runtime`, `clover_spawn_subagent`, `exact_bigint_math_0b`, and `mcp_*` tools from `config/mcp.json`): discover & invoke via `clover_tool_search` and `clover_tool_invoke`! "
         "Preserve all ⟦lit:...⟧ and ⟦box:...⟧ handles verbatim. "
         "If a required fact is genuinely unknown and cannot be checked, emit [CLOVER_STATE: DO_NOT_KNOW]; "
         "if human clarification is needed, emit [CLOVER_STATE: ASK_CLARIFY]. "
@@ -488,7 +491,7 @@ def make_http_hg_brain_callable(
             "model": model_id,
             "messages": messages,
             "temperature": 0.0,
-            "max_tokens": min(1024, max_tokens) if not openai_tools else max_tokens,
+            "max_tokens": max_tokens,
         }
         if req.seed:
             payload_dict["seed"] = int(req.seed)
@@ -773,6 +776,25 @@ def _safe_task_filename(task_id: str) -> str:
     return cleaned or "task"
 
 
+BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
+    "sense_look_camera",
+    "workspace_generate_image",
+    "workspace_generate_video",
+    "workspace_list_files",
+    "workspace_read_file",
+    "workspace_write_file",
+    "workspace_edit_file",
+    "workspace_search",
+    "workspace_run_command",
+    "web_search_live",
+    "web_fetch_live",
+    "exact_bigint_math_0b",
+    "clover_spawn_subagent",
+    "clover_tool_search",
+    "clover_tool_invoke",
+)
+
+
 @dataclass
 class CloverCoordinatorBrain:
     """Unified 5-sense Clover AI System runtime (`AGENTS.md` §§1–9 + Fixed Prefix Cache + `CloverTodoStore`)."""
@@ -787,6 +809,7 @@ class CloverCoordinatorBrain:
     workspace_mirror_dir: Path | None = None
     todo_store: CloverTodoStore | None = None
     scoped_tape_per_task: bool = True
+    brain_first_core_toolbelt: bool = False
     seed: int = 0
 
     def __post_init__(self) -> None:
@@ -1490,7 +1513,13 @@ class CloverCoordinatorBrain:
             )
 
             exposed_map: dict[str, ToolSpec] = {}
-            if turn_intent == "direct_conversational" and oracle_fn is None:
+            if self.brain_first_core_toolbelt:
+                # Opus 5.5 Option A: Fixed, byte-identical sorted Core Toolbelt across ALL turns!
+                # Preserves 98%+ GPU KV prefix cache AND guarantees the Brain never loses tools on typos/ASR errors.
+                for core_name in BRAIN_FIRST_CORE_TOOL_NAMES:
+                    if core_name in self.router._tools:
+                        exposed_map[core_name] = self.router._tools[core_name]
+            elif turn_intent == "direct_conversational" and oracle_fn is None:
                 # Pass-by conversation / direct knowledge / small primes: omit built-in & workspace tools
                 # so the 35B Brain answers directly in 1 fast pass (keeping only caller-added custom test tools if any)!
                 cand_custom = self.router.select_top_k(routing_query, k=self.top_k_tools, tape=task_tape)
@@ -1544,6 +1573,7 @@ class CloverCoordinatorBrain:
             )
 
             observations: list[dict[str, Any]] = []
+            media_artifacts: list[dict[str, Any]] = []
             tool_output_texts: list[str] = []
             invoked_tools: set[str] = set()
             prior_errors: list[str] = []
@@ -1575,6 +1605,7 @@ class CloverCoordinatorBrain:
             pruning_stats = resume_state["pruning_stats"]
             observations = list(resume_state["observations"])
             tool_output_texts = list(resume_state["tool_output_texts"])
+            media_artifacts = list(resume_state.get("media_artifacts", []))
             invoked_tools = set(resume_state["invoked_tools"])
             prior_errors = list(resume_state["prior_errors"])
             had_verification_error = bool(resume_state["had_verification_error"])
@@ -1724,11 +1755,16 @@ class CloverCoordinatorBrain:
                     )
                     what_was_tried.append(f"Cycle {cycle}: {tc.name}({json.dumps(call_args_for_ckpt, sort_keys=True)[:90]})")
                     t_tool0 = time.perf_counter()
+                    direct_allow = (
+                        None
+                        if (self.brain_first_core_toolbelt or "clover_tool_invoke" in exposed_map)
+                        else set(exposed_map.keys())
+                    )
                     inv = self.router.validate_and_invoke(
                         tc.name,
                         call_args_for_ckpt,
                         tape=task_tape,
-                        allowed_tool_names=set(exposed_map.keys()),
+                        allowed_tool_names=direct_allow,
                         human_approved=approve_this_call,
                     )
                     this_tool_ms = round((time.perf_counter() - t_tool0) * 1000.0, 2)
@@ -1868,6 +1904,10 @@ class CloverCoordinatorBrain:
                             {"tool": tc.name, "arguments": call_args_for_ckpt, "output": inv["output"]}
                         )
                         out_dict = inv["output"] if isinstance(inv["output"], dict) else {}
+                        if isinstance(out_dict.get("artifact"), dict) and out_dict["artifact"].get("path"):
+                            art_item = dict(out_dict["artifact"])
+                            media_artifacts.append(art_item)
+                            _emit("MEDIA_ARTIFACT", cycle=cycle, artifact=art_item)
                         _emit(
                             "TOOL_CALL_DONE",
                             tool=tc.name,
@@ -2159,6 +2199,7 @@ class CloverCoordinatorBrain:
             "status": final_status,
             "discernment_state": discernment_state,
             "final_answer": final_expanded,
+            "media_artifacts": media_artifacts,
             "cycles": cycles_run,
             "active_rule": active_conclusion,
             "schema_pruning": pruning_stats,

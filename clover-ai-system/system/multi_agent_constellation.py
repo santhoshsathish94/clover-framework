@@ -50,6 +50,7 @@ from .coordinator_brain import (
     BrainStepResponse,
     CloverCoordinatorBrain,
     CloverTodoStore,
+    ToolSpec,
 )
 
 SHARED_MANIFEST_NAMES = frozenset(
@@ -455,6 +456,8 @@ class MultiAgentConstellation:
         subagent_runner_cb: Callable[[str, str], dict[str, Any]] | None = None,
         model_mount_cb: Callable[[str, str, int], dict[str, Any]] | None = None,
         media_gen_cb: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
+        extra_tools: Sequence[ToolSpec] = (),
+        brain_first_core_toolbelt: bool = False,
     ) -> CloverCoordinatorBrain:
         fn = self._tag_worker_fn(self._workers[gpu_idx % len(self._workers)], gpu_idx)
         brain = CloverCoordinatorBrain(
@@ -465,6 +468,7 @@ class MultiAgentConstellation:
             workspace_mirror_dir=sandbox.workspace_root if sandbox is not None else None,
             todo_store=self.todo_store,
             scoped_tape_per_task=True,
+            brain_first_core_toolbelt=brain_first_core_toolbelt,
             seed=seed,
         )
         if sandbox is not None:
@@ -479,6 +483,8 @@ class MultiAgentConstellation:
                 media_gen_cb=media_gen_cb,
             ):
                 brain.register_tool(spec)
+        for ex_sp in extra_tools:
+            brain.register_tool(ex_sp)
         return brain
 
     def run_constellation_task(
@@ -501,6 +507,8 @@ class MultiAgentConstellation:
         subagent_runner_cb: Callable[[str, str], dict[str, Any]] | None = None,
         model_mount_cb: Callable[[str, str, int], dict[str, Any]] | None = None,
         media_gen_cb: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
+        extra_tools: Sequence[ToolSpec] = (),
+        brain_first_core_toolbelt: bool = False,
         force_parallel_candidates: bool = False,
         require_consensus_when_unverified: bool = False,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
@@ -625,6 +633,8 @@ class MultiAgentConstellation:
             subagent_runner_cb=subagent_runner_cb,
             model_mount_cb=model_mount_cb,
             media_gen_cb=media_gen_cb,
+            extra_tools=extra_tools,
+            brain_first_core_toolbelt=brain_first_core_toolbelt,
         )
 
         combined_oracle = oracle_fn

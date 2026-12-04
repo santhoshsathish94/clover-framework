@@ -56,6 +56,7 @@ from .coordinator_brain import (
     BrainStepResponse,
     BrainToolCall,
     CloverCoordinatorBrain,
+    ToolSpec,
     classify_turn_intent_0b,
     derive_feature_slug_0b,
     make_http_hg_brain_callable,
@@ -312,6 +313,7 @@ class ConversationThread:
     jepa_tracker: JEPASemanticFocusTracker = field(default_factory=JEPASemanticFocusTracker)
     live_visual_state: dict[str, Any] = field(default_factory=dict)
     live_visual_busy: bool = False
+    live_frame_event: threading.Event = field(default_factory=threading.Event)
     live_audio_pcm16: bytearray = field(default_factory=bytearray)
     live_audio_sr: int = 16000
     live_audio_busy: bool = False
@@ -1417,6 +1419,7 @@ class CloverStudioRuntime:
             conv.live_visual_state["latest_jpeg_b64"] = jpeg_b64
             conv.live_visual_state["source"] = source or "webcam"
             conv.live_visual_state["frame_ts"] = time.time()
+            conv.live_frame_event.set()
             if conv.live_visual_busy:
                 return
             conv.live_visual_busy = True
@@ -1523,6 +1526,8 @@ class CloverStudioRuntime:
         fallback_transcript: str = "",
         execution_mode: str = "auto",
         requested_job_id: str = "",
+        live_frame_b64: str = "",
+        live_frame_source: str = "webcam",
     ) -> str:
         """Finalize streamed PCM16 via `Parakeet` and immediately run `solve` with streamed `Kokoro` clauses over `/ws`."""
         conv = self.get_or_create_conversation(conversation_id)
@@ -1531,8 +1536,27 @@ class CloverStudioRuntime:
             sr = conv.live_audio_sr
             conv.live_audio_pcm16.clear()
             conv.live_audio_last_asr_bytes = 0
+            if live_frame_b64:
+                conv.live_visual_state["latest_jpeg_b64"] = live_frame_b64
+                conv.live_visual_state["source"] = live_frame_source or "webcam"
+                conv.live_visual_state["frame_ts"] = time.time()
 
         def _runner(jid: str, cancel_ev: threading.Event, emit: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+            # Refresh live vision description immediately if `live_frame_b64` was attached and description is missing/stale (>3.5s)!
+            if live_frame_b64 and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
+                with self._conv_lock:
+                    desc_age = time.time() - float(conv.live_visual_state.get("desc_ts") or 0.0)
+                if desc_age > 3.5 or not conv.live_visual_state.get("description"):
+                    try:
+                        v_now = self._invoke_sense("see_describe", {"image_base64": live_frame_b64}) or {}
+                        d_now = str(v_now.get("description") or "").strip()
+                        if d_now:
+                            with self._conv_lock:
+                                conv.live_visual_state["description"] = d_now
+                                conv.live_visual_state["desc_ts"] = time.time()
+                    except Exception:
+                        pass
+
             transcript = ""
             if len(pcm_bytes) >= 3200 and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
                 wav_b64 = self._pcm16_bytes_to_wav_b64(pcm_bytes, sr)
@@ -1540,7 +1564,9 @@ class CloverStudioRuntime:
                 transcript = str(rem.get("transcript") or "").strip()
             if not transcript:
                 transcript = fallback_transcript.strip()
-            if not transcript:
+            # Filter out single-syllable room-noise hallucinations (e.g. 'Hmm.', 'Uh.', '.')
+            stripped_alpha = re.sub(r"[^A-Za-z0-9]+", "", transcript).lower()
+            if not stripped_alpha or stripped_alpha in ("hmm", "hm", "uh", "um", "ah", "eh"):
                 return {"ok": True, "empty_utterance": True, "result": {"status": "VERIFIED", "final_answer": ""}}
             emit({"type": "LIVE_USER_TURN", "conversation_id": conv.conversation_id, "text": transcript})
             return self.solve(
@@ -1956,33 +1982,25 @@ class CloverStudioRuntime:
         if not clean_goal and turn_attachments:
             clean_goal = "Analyze the attached file(s) and summarize the key facts and figures."
 
-        # Check continuous `/ws` live camera/screen visual state (zero `.jpg` chat attachment spam!)
-        live_vis_desc = ""
+        # Lightweight 1-line camera status hint (zero synchronous VLM blocking before TTFT; Brain calls `sense_look_camera` when needed!)
+        live_cam_active = False
         live_vis_src = "webcam"
-        live_vis_b64 = ""
         with self._conv_lock:
             lvs = dict(conv.live_visual_state)
-        if lvs.get("latest_jpeg_b64") and (time.time() - float(lvs.get("frame_ts") or 0.0)) <= 45.0:
-            live_vis_b64 = str(lvs["latest_jpeg_b64"])
+        if lvs.get("latest_jpeg_b64") and (time.time() - float(lvs.get("frame_ts") or 0.0)) <= 60.0:
+            live_cam_active = True
             live_vis_src = str(lvs.get("source") or "webcam")
-            live_vis_desc = str(lvs.get("description") or "").strip()
-            if not live_vis_desc and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
-                try:
-                    sync_vlm = self._invoke_sense("see_describe", {"image_base64": live_vis_b64}) or {}
-                    live_vis_desc = str(sync_vlm.get("description") or "").strip()
-                    if live_vis_desc:
-                        with self._conv_lock:
-                            conv.live_visual_state["description"] = live_vis_desc
-                            conv.live_visual_state["desc_ts"] = time.time()
-                except Exception:
-                    pass
 
         ctx_blocks: list[str] = []
-        if live_vis_desc:
-            ctx_blocks.append(
-                f"[Live {live_vis_src.title()} Feed — Clover Real-Time Vision Sense (you ARE seeing this live right now): {live_vis_desc}]"
-            )
-            grounding_sources.append(live_vis_desc)
+        if live_cam_active:
+            cached_d = str(lvs.get("description") or "").strip()
+            hint_line = f"[Live {live_vis_src.title()} Stream: ACTIVE — call `sense_look_camera` to inspect a fresh live frame right now"
+            if cached_d:
+                hint_line += f"; recent background glance: {cached_d}"
+            hint_line += "]"
+            ctx_blocks.append(hint_line)
+            if cached_d:
+                grounding_sources.append(cached_d)
         if turn_attachments:
             ctx_blocks.append("\n\n".join(r.build_prompt_context() for r in turn_attachments))
         effective_goal = ("\n\n".join(ctx_blocks) + f"\n\nUser Request: {clean_goal}") if ctx_blocks else clean_goal
@@ -1992,8 +2010,74 @@ class CloverStudioRuntime:
             for r in turn_attachments
             if r.kind == "image" and r.preview_b64
         ]
-        if live_vis_b64 and not multimodal_imgs:
-            multimodal_imgs.append({"mime": "image/jpeg", "data_base64": live_vis_b64, "label": f"live_{live_vis_src}"})
+
+        def _sense_look_camera(question: str = "") -> dict[str, Any]:
+            """Actively pull a fresh camera/screen frame over `/ws` (if >1.5s old) and run GPU `Qwen2.5-VL-7B` vision!"""
+            with self._conv_lock:
+                cur_age = time.time() - float(conv.live_visual_state.get("frame_ts") or 0.0)
+                conv.live_frame_event.clear()
+            if cur_age > 1.5:
+                self.jobs.publish(
+                    {
+                        "type": "REQUEST_LIVE_FRAME",
+                        "conversation_id": conv.conversation_id,
+                        "nonce": secrets.token_hex(4),
+                    }
+                )
+                conv.live_frame_event.wait(timeout=1.6)
+            with self._conv_lock:
+                jpg_now = str(conv.live_visual_state.get("latest_jpeg_b64") or "")
+                src_now = str(conv.live_visual_state.get("source") or "webcam")
+                ts_now = float(conv.live_visual_state.get("frame_ts") or 0.0)
+            if not jpg_now or (time.time() - ts_now) > 90.0:
+                return {
+                    "ok": False,
+                    "error": "Camera/Screen share is not currently turned on in Studio. Ask the user to click the Camera or Screen icon.",
+                    "provenance": "sandbox_observation",
+                }
+            q_prompt = question.strip() or (
+                "Describe clearly and naturally what is visible right now (the person, glasses/clothing, expressions/gestures, "
+                "any object held up, the room, or readable text/UI on screen)."
+            )
+            vlm_res = self._invoke_sense("see_describe", {"image_base64": jpg_now, "prompt": q_prompt, "max_tokens": 110}) or {}
+            desc_now = str(vlm_res.get("description") or "").strip()
+            if not desc_now:
+                return {"ok": False, "error": "Vision sense host not connected.", "provenance": "sandbox_observation"}
+            with self._conv_lock:
+                conv.live_visual_state["description"] = desc_now
+                conv.live_visual_state["desc_ts"] = time.time()
+            grounding_sources.append(desc_now)
+            return {
+                "ok": True,
+                "source": src_now,
+                "description": desc_now,
+                "converter_id": vlm_res.get("converter_id", "qwen2.5-vl-7b"),
+                "provenance": "sandbox_observation",
+            }
+
+        sense_look_spec = ToolSpec(
+            name="sense_look_camera",
+            description=(
+                "Look through the user's live webcam or shared screen right now using Clover's GPU Vision Sense "
+                "(captures a fresh real-time frame and describes the person, objects, gestures, or screen UI)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Optional specific visual detail to inspect (e.g. 'What is the user holding or wearing?')",
+                    }
+                },
+            },
+            tags=("see", "camera", "webcam", "vision", "look", "screen", "live", "person"),
+            is_0b_component=False,
+            risk_tier="read_only",
+            grounds_factual_claims=True,
+            executes_commands=False,
+            handler=lambda a: _sense_look_camera(str(a.get("question", ""))),
+        )
 
         task_id = f"ui-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
 
@@ -2172,6 +2256,8 @@ class CloverStudioRuntime:
                     subagent_runner_cb=sub_cb,
                     model_mount_cb=mount_cb,
                     media_gen_cb=media_cb,
+                    extra_tools=(sense_look_spec,),
+                    brain_first_core_toolbelt=True,
                     event_cb=_bridge_ev,
                 )
                 p_id = str(result.get("pause_id") or "")
@@ -2197,6 +2283,7 @@ class CloverStudioRuntime:
                     constellation.todo_store.close()
                     constellation.todo_meta.close()
         else:
+            use_brain_first_belt = (primary_fn is not _local_0b_fallback_brain)
             solve_brain = CloverCoordinatorBrain(
                 brain_fn=self._dispatch_brain_fn,
                 metrics=self.metrics,
@@ -2204,8 +2291,9 @@ class CloverStudioRuntime:
                 context_dir=sandbox.state_root,
                 workspace_mirror_dir=sandbox.workspace_root,
                 scoped_tape_per_task=True,
+                brain_first_core_toolbelt=use_brain_first_belt,
             )
-            if turn_intent != "direct_conversational":
+            if use_brain_first_belt or turn_intent != "direct_conversational":
                 for spec in build_workspace_tool_specs(
                     sandbox,
                     custom_tools=self.custom_tools,
@@ -2217,6 +2305,7 @@ class CloverStudioRuntime:
                     media_gen_cb=media_cb,
                 ):
                     solve_brain.register_tool(spec)
+                solve_brain.register_tool(sense_look_spec)
             try:
                 result = solve_brain.run_task(
                     task_id,
@@ -2428,6 +2517,7 @@ class CloverStudioRuntime:
                     "diff_summary": diff_sum_after,
                     "components_used": result.get("components_used", []),
                     "openui_surfaces": result.get("openui_surfaces", []),
+                    "media_artifacts": result.get("media_artifacts", []),
                     "citations": citations,
                     "spoken_summary": result.get("spoken_summary", ""),
                     "pause_id": result.get("pause_id"),
@@ -3284,8 +3374,17 @@ def create_web_studio_server(
         b"    return true;\n"
         b"  }\n"
         b"}\n"
+        b"class CloverLiveDuplex extends AudioWorkletProcessor {\n"
+        b"  process(inputs) {\n"
+        b"    const vad = (inputs[0] && inputs[0][0]) ? inputs[0][0] : null;\n"
+        b"    if (!vad) return true;\n"
+        b"    const asr = (inputs[1] && inputs[1][0]) ? inputs[1][0] : vad;\n"
+        b"    this.port.postMessage({ vad: vad.slice(0), asr: asr.slice(0) });\n"
+        b"    return true;\n"
+        b"  }\n"
+        b"}\n"
         b"registerProcessor('clover-capture', CloverCapture);\n"
-        b"registerProcessor('clover-live-duplex', CloverCapture);\n"
+        b"registerProcessor('clover-live-duplex', CloverLiveDuplex);\n"
     )
     csp_header = (
         f"default-src 'self'; "
@@ -3319,6 +3418,14 @@ def create_web_studio_server(
             self.send_header("Content-Security-Policy", csp_header)
 
         def _send_json(self, code: int, payload: dict[str, Any]) -> None:
+            if code >= 400 and not getattr(self, "_body_consumed", False):
+                try:
+                    rem = int(self.headers.get("Content-Length", "0"))
+                    if 0 < rem <= 65536:
+                        self._body_consumed = True
+                        self.rfile.read(rem)
+                except Exception:
+                    pass
             raw = _json_safe_dumps(payload).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -3533,6 +3640,7 @@ def create_web_studio_server(
             if length < 0 or length > MAX_REQUEST_BYTES:
                 self._send_json(413, {"ok": False, "error": "Payload exceeds 25 MiB limit"})
                 return None
+            self._body_consumed = True
             return self.rfile.read(length) if length > 0 else b"{}"
 
         def _read_json_body(self) -> dict[str, Any] | None:

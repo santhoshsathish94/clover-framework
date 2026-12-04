@@ -1525,6 +1525,9 @@
         engEl.textContent = `👁 Live Vision Active${skipPct > 0 ? ` (JEPA ${skipPct}% filtered)` : ''} · Parakeet ASR · Kokoro Voice`;
       }
     }
+    if (ev.type === 'REQUEST_LIVE_FRAME' && (!ev.conversation_id || ev.conversation_id === activeConvId)) {
+      pushLiveVisualFrameNow();
+    }
     if (ev.job_id) {
       if (!dispatchJobEventToWaiter(ev.job_id, ev)) {
         if (earlyJobEvents.size >= 64) {
@@ -3972,16 +3975,46 @@
     selectStageTab('img');
   }
 
+  // Dedicated never-display-none 2x2 offscreen video sink so Chromium always decodes live webcam/screen frames!
+  let liveDecodeVideo = null;
+  function ensureLiveDecodeVideo(stream) {
+    if (!liveDecodeVideo) {
+      liveDecodeVideo = document.createElement('video');
+      liveDecodeVideo.muted = true;
+      liveDecodeVideo.playsInline = true;
+      liveDecodeVideo.autoplay = true;
+      liveDecodeVideo.setAttribute('aria-hidden', 'true');
+      liveDecodeVideo.style.cssText = 'position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1;';
+      document.body.appendChild(liveDecodeVideo);
+    }
+    if (liveDecodeVideo.srcObject !== (stream || null)) {
+      liveDecodeVideo.srcObject = stream || null;
+      if (stream) {
+        liveDecodeVideo.onloadeddata = () => pushLiveVisualFrameNow();
+        liveDecodeVideo.play?.().catch(() => {});
+      }
+    }
+    return liveDecodeVideo;
+  }
+
   // --- Camera & Screen Share with Real-Time 0B 16x16 Foveated Tile-Diff ---
   function stopCameraAndScreen() {
     if (camInterval) { clearInterval(camInterval); camInterval = null; }
+    if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
     if (camStream) {
       camStream.getTracks().forEach((t) => t.stop());
       camStream = null;
     }
+    liveSession.videoSource = '';
     prevGrayTiles = null;
+    ensureLiveDecodeVideo(null);
     const vid = el('cam-video');
     if (vid) vid.srcObject = null;
+    const pipVid = el('live-pip-video');
+    if (pipVid) pipVid.srcObject = null;
+    el('live-pip-wrap')?.classList.add('hidden');
+    el('btn-live-cam')?.classList.remove('is-active');
+    el('btn-live-screen')?.classList.remove('is-active');
     el('cam-live-badge').classList.add('hidden');
     el('btn-stop-media').classList.add('hidden');
     el('btn-capture-frame').disabled = true;
@@ -4003,11 +4036,15 @@
           audio: false,
         });
       }
+      liveSession.videoSource = mode === 'screen' ? 'screen' : 'webcam';
       camStream.getVideoTracks().forEach((t) => {
         t.onended = () => stopCameraAndScreen();
       });
+      ensureLiveDecodeVideo(camStream);
       const vid = el('cam-video');
       vid.srcObject = camStream;
+      vid.play?.().catch(() => {});
+      syncLivePipVideo();
       el('cam-live-badge').classList.remove('hidden');
       el('btn-stop-media').classList.remove('hidden');
       el('btn-capture-frame').disabled = false;
@@ -4330,7 +4367,7 @@
     }
   }
 
-  function encodePcm16ChunkBase64(framesList) {
+  function encodePcm16ChunkBase64(framesList, gateFloor = 0) {
     let total = 0;
     for (const f of framesList) total += f.length;
     if (!total) return '';
@@ -4338,8 +4375,13 @@
     const dv = new DataView(buf);
     let off = 0;
     for (const f of framesList) {
+      // Downward noise expander: attenuate sub-vocal background hiss/fan between syllables by -16 dB
+      let sq = 0;
+      for (let i = 0; i < f.length; i++) sq += f[i] * f[i];
+      const fRms = Math.sqrt(sq / Math.max(1, f.length));
+      const gain = (gateFloor > 0 && fRms < gateFloor) ? 0.15 : 1.0;
       for (let i = 0; i < f.length; i++, off += 2) {
-        const s = Math.max(-1, Math.min(1, f[i]));
+        const s = Math.max(-1, Math.min(1, f[i] * gain));
         dv.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
       }
     }
@@ -4352,7 +4394,11 @@
   }
 
   function captureCurrentLiveFrameBase64(maxDim = 576) {
-    const vid = el('cam-video');
+    const pipVid = el('live-pip-video');
+    const stageVid = el('cam-video');
+    const vid = (liveDecodeVideo && liveDecodeVideo.videoWidth > 0)
+      ? liveDecodeVideo
+      : ((pipVid && pipVid.videoWidth > 0) ? pipVid : stageVid);
     if (!camStream || !vid || !vid.videoWidth) return '';
     const cnv = document.createElement('canvas');
     const scale = Math.min(1, maxDim / Math.max(vid.videoWidth, vid.videoHeight));
@@ -4365,7 +4411,7 @@
   let liveFrameTimer = null;
 
   function pushLiveVisualFrameNow() {
-    if (!liveSession.open || !camStream || !isLiveWsOpen()) return;
+    if (!camStream || !isLiveWsOpen()) return;
     const jpg = captureCurrentLiveFrameBase64(576);
     if (!jpg) return;
     try {
@@ -4383,17 +4429,22 @@
     const pipVid = el('live-pip-video');
     const camBtn = el('btn-live-cam');
     const scrBtn = el('btn-live-screen');
-    const hasVideo = Boolean(camStream && liveSession.open);
-    pipWrap?.classList.toggle('hidden', !hasVideo);
-    if (pipVid && pipVid.srcObject !== camStream) {
+    const showPip = Boolean(camStream && liveSession.open);
+    pipWrap?.classList.toggle('hidden', !showPip);
+    if (camStream) ensureLiveDecodeVideo(camStream);
+    if (pipVid && pipVid.srcObject !== (camStream || null)) {
       pipVid.srcObject = camStream || null;
+      if (camStream) {
+        pipVid.onloadeddata = () => pushLiveVisualFrameNow();
+        pipVid.play?.().catch(() => {});
+      }
     }
     camBtn?.classList.toggle('is-active', Boolean(camStream && liveSession.videoSource === 'webcam'));
     scrBtn?.classList.toggle('is-active', Boolean(camStream && liveSession.videoSource === 'screen'));
     if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
-    if (hasVideo) {
-      setTimeout(pushLiveVisualFrameNow, 250);
-      liveFrameTimer = setInterval(pushLiveVisualFrameNow, 950);
+    if (camStream) {
+      setTimeout(pushLiveVisualFrameNow, 260);
+      liveFrameTimer = setInterval(pushLiveVisualFrameNow, 1100);
     }
   }
 
@@ -4496,6 +4547,8 @@
               conversation_id: activeConvId,
               fallback_transcript: fallbackTranscript || '',
               execution_mode: currentExecMode,
+              live_frame_b64: captureCurrentLiveFrameBase64(576),
+              live_frame_source: liveSession.videoSource || 'webcam',
             }));
           } catch (e) {
             jobWaiters.delete(jid);
@@ -4713,7 +4766,13 @@
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          voiceIsolation: true,
+          autoGainControl: false,
+          channelCount: 1,
+        },
       });
       if (!liveSession.open) {
         stream.getTracks().forEach((t) => t.stop());
@@ -4724,36 +4783,79 @@
       liveSession.audioCtx = ctx;
       const src = ctx.createMediaStreamSource(stream);
 
+      // 2-Branch Sample-Synchronous WebAudio Chain:
+      // Branch 0 (VAD / Barge-in ONLY): 24dB/oct 120Hz High-Pass + 1.85kHz Vocal Presence + 3.85kHz Low-Pass (rejects AC/fan/keyboard noise!)
+      // Branch 1 (Parakeet ASR): 85Hz Rumble High-Pass + 1.35x Makeup Gain, FULL 8kHz Speech Bandwidth & ZERO Noise-Gate Chopping!
+      const hp1 = ctx.createBiquadFilter();
+      hp1.type = 'highpass';
+      hp1.frequency.value = 120;
+      hp1.Q.value = 0.707;
+      const hp2 = ctx.createBiquadFilter();
+      hp2.type = 'highpass';
+      hp2.frequency.value = 120;
+      hp2.Q.value = 0.707;
+      const vocalPresence = ctx.createBiquadFilter();
+      vocalPresence.type = 'peaking';
+      vocalPresence.frequency.value = 1850;
+      vocalPresence.Q.value = 1.1;
+      vocalPresence.gain.value = 3.2;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 3850;
+      lp.Q.value = 0.707;
+      src.connect(hp1);
+      hp1.connect(hp2);
+      hp2.connect(vocalPresence);
+      vocalPresence.connect(lp);
+
+      const asrHp = ctx.createBiquadFilter();
+      asrHp.type = 'highpass';
+      asrHp.frequency.value = 85;
+      asrHp.Q.value = 0.707;
+      const asrGain = ctx.createGain();
+      asrGain.gain.value = 1.35;
+      src.connect(asrHp);
+      asrHp.connect(asrGain);
+
       if (ctx.audioWorklet) {
         await ctx.audioWorklet.addModule('/assets/clover-worklet.js');
-        const node = new AudioWorkletNode(ctx, 'clover-live-duplex');
+        const node = new AudioWorkletNode(ctx, 'clover-live-duplex', { numberOfInputs: 2 });
         liveSession.worklet = node;
         node.port.onmessage = (ev) => {
           if (!liveSession.open || liveSession.muted) {
             liveSession.smoothEnergy *= 0.82;
             return;
           }
-          const frame = new Float32Array(ev.data);
-          const frameMs = (frame.length / Math.max(1, ctx.sampleRate)) * 1000;
+          const payload = ev.data;
+          const vadFrame = (payload && payload.vad) ? new Float32Array(payload.vad) : new Float32Array(payload);
+          const asrFrame = (payload && payload.asr) ? new Float32Array(payload.asr) : vadFrame;
+          const frameMs = (vadFrame.length / Math.max(1, ctx.sampleRate)) * 1000;
           let sq = 0;
-          for (let i = 0; i < frame.length; i++) sq += frame[i] * frame[i];
-          const rms = Math.sqrt(sq / Math.max(1, frame.length));
+          let zc = 0;
+          for (let i = 0; i < vadFrame.length; i++) {
+            sq += vadFrame[i] * vadFrame[i];
+            if (i > 0 && ((vadFrame[i] >= 0) !== (vadFrame[i - 1] >= 0))) zc++;
+          }
+          const rms = Math.sqrt(sq / Math.max(1, vadFrame.length));
+          const zcr = zc / Math.max(1, vadFrame.length);
+          // Human vocal formants after 120-3850Hz band-pass sit in 0.012..0.30 ZCR (rejects broadband hiss/clicks!)
+          const isVocalBand = (zcr >= 0.012 && zcr <= 0.30);
           liveSession.smoothEnergy = liveSession.smoothEnergy * 0.72 + Math.min(1, rms * 9.5) * 0.28;
 
-          // Rolling pre-roll buffer (~240ms) so first consonants are never clipped!
-          liveSession.prerollFrames.push(frame);
-          if (liveSession.prerollFrames.length > 32) liveSession.prerollFrames.shift();
+          // Rolling pre-roll buffer (~300ms of FULL-BAND ASR audio) so '/h/' in "Hi" & initial consonants are never clipped!
+          liveSession.prerollFrames.push(asrFrame);
+          if (liveSession.prerollFrames.length > 38) liveSession.prerollFrames.shift();
 
           const cloverBusy = liveSession.state === 'speaking' || liveSession.state === 'thinking';
-          const baseThresh = Math.max(0.016, liveSession.noiseRms * 2.8);
-          const activeThresh = cloverBusy ? Math.max(0.028, liveSession.noiseRms * 4.2) : baseThresh;
+          const baseThresh = Math.max(0.024, Math.min(0.052, liveSession.noiseRms * 3.6));
+          const activeThresh = cloverBusy ? Math.max(0.036, baseThresh * 1.45) : baseThresh;
 
           if (cloverBusy) {
-            if (rms >= activeThresh) {
+            if (rms >= activeThresh && isVocalBand) {
               liveSession.bargeInMs += frameMs;
               if (activeAudioEl) activeAudioEl.volume = 0.22; // immediate ducking on speech onset!
-              if (liveSession.bargeInMs >= 200) {
-                // Confirmed >=200ms human barge-in!
+              if (liveSession.bargeInMs >= 240) {
+                // Confirmed >=240ms human vocal barge-in!
                 liveSession.bargeInMs = 0;
                 triggerLiveBargeIn();
                 liveSession.utteranceFrames = liveSession.prerollFrames.slice();
@@ -4761,14 +4863,14 @@
                 if (isLiveWsOpen()) {
                   liveWs.send(JSON.stringify({ op: 'live_audio_reset', conversation_id: activeConvId }));
                 }
-                liveSession.voicedMs = 200;
+                liveSession.voicedMs = 240;
                 liveSession.silenceMs = 0;
                 liveSession.finalRecText = '';
                 liveSession.interimText = '';
                 setLiveOverlayState('user_speaking');
               }
             } else {
-              liveSession.bargeInMs = Math.max(0, liveSession.bargeInMs - frameMs * 0.5);
+              liveSession.bargeInMs = Math.max(0, liveSession.bargeInMs - frameMs * 0.6);
               if (liveSession.bargeInMs < 40 && activeAudioEl && activeAudioEl.volume < 1) {
                 activeAudioEl.volume = 1.0;
               }
@@ -4777,9 +4879,9 @@
           }
 
           if (liveSession.state === 'listening') {
-            if (rms >= baseThresh) {
+            if (rms >= baseThresh && isVocalBand) {
               liveSession.voicedMs += frameMs;
-              if (liveSession.voicedMs >= 130) {
+              if (liveSession.voicedMs >= 175) {
                 liveSession.utteranceFrames = liveSession.prerollFrames.slice();
                 liveSession.wsChunkBuf = liveSession.prerollFrames.slice();
                 if (isLiveWsOpen()) {
@@ -4792,15 +4894,17 @@
               }
             } else {
               liveSession.voicedMs = Math.max(0, liveSession.voicedMs - frameMs);
-              liveSession.noiseRms = liveSession.noiseRms * 0.985 + rms * 0.015;
+              if (rms < baseThresh * 1.2) {
+                liveSession.noiseRms = Math.min(0.035, liveSession.noiseRms * 0.985 + rms * 0.015);
+              }
             }
           } else if (liveSession.state === 'user_speaking') {
-            liveSession.utteranceFrames.push(frame);
+            liveSession.utteranceFrames.push(asrFrame);
             if (!liveSession.wsChunkBuf) liveSession.wsChunkBuf = [];
-            liveSession.wsChunkBuf.push(frame);
+            liveSession.wsChunkBuf.push(asrFrame);
             const wsBufSamples = liveSession.wsChunkBuf.reduce((a, b) => a + b.length, 0);
             if (isLiveWsOpen() && wsBufSamples >= Math.round(ctx.sampleRate * 0.24)) {
-              const pcmB64 = encodePcm16ChunkBase64(liveSession.wsChunkBuf);
+              const pcmB64 = encodePcm16ChunkBase64(liveSession.wsChunkBuf, 0);
               liveSession.wsChunkBuf = [];
               if (pcmB64) {
                 liveWs.send(JSON.stringify({
@@ -4811,19 +4915,19 @@
                 }));
               }
             }
-            if (rms >= baseThresh * 0.82) {
+            if (rms >= baseThresh * 0.78 && isVocalBand) {
               liveSession.voicedMs += frameMs;
               liveSession.silenceMs = 0;
             } else {
               liveSession.silenceMs += frameMs;
             }
             const curTxt = (liveSession.finalRecText + ' ' + liveSession.interimText).trim();
-            const endSilenceMs = isIncompleteClauseHint(curTxt) ? 1180 : 740;
+            const endSilenceMs = isIncompleteClauseHint(curTxt) ? 1150 : 720;
             const totalSamples = liveSession.utteranceFrames.reduce((a, b) => a + b.length, 0);
             if (liveSession.silenceMs >= endSilenceMs || totalSamples >= ctx.sampleRate * 45) {
               const streamedViaWs = isLiveWsOpen();
               if (streamedViaWs && liveSession.wsChunkBuf && liveSession.wsChunkBuf.length) {
-                const tailB64 = encodePcm16ChunkBase64(liveSession.wsChunkBuf);
+                const tailB64 = encodePcm16ChunkBase64(liveSession.wsChunkBuf, 0);
                 liveSession.wsChunkBuf = [];
                 if (tailB64) {
                   liveWs.send(JSON.stringify({
@@ -4848,7 +4952,8 @@
             }
           }
         };
-        src.connect(node);
+        lp.connect(node, 0, 0);
+        asrGain.connect(node, 0, 1);
       }
       startLiveBrowserSpeechRec();
     } catch (err) {
@@ -5023,10 +5128,13 @@
     else if (tool === 'workspace_github_create_pr') { ico = '🚀'; verb = 'Pull Request'; target = item.summary || item.path || 'packaged PR'; }
     else if (tool === 'clover_spawn_subagent') { ico = '🤝'; verb = 'Subagent'; target = item.path || item.summary || 'peer specialist'; }
     else if (tool === 'clover_model_search_hf' || tool === 'clover_model_port_and_mount') { ico = '🧬'; verb = 'Model Foundry'; target = item.path || item.summary || ''; }
+    else if (tool === 'workspace_generate_image') { ico = '🎨'; verb = 'Generated Image'; target = item.path || item.summary || ''; }
+    else if (tool === 'workspace_generate_video') { ico = '🎬'; verb = 'Generated Video'; target = item.path || item.summary || ''; }
+    else if (tool === 'sense_look_camera') { ico = '👁️'; verb = 'Looked (Live Camera)'; target = item.summary || 'webcam'; }
     else if (tool.startsWith('web_')) { ico = '🌐'; verb = 'Web'; target = item.path || item.summary || tool; }
 
     const pathEl = mk('span', 'tl-path', target);
-    if (item.path && (tool === 'workspace_read_file' || tool === 'workspace_edit_file' || tool === 'workspace_write_file')) {
+    if (item.path && (tool === 'workspace_read_file' || tool === 'workspace_edit_file' || tool === 'workspace_write_file' || tool === 'workspace_generate_image' || tool === 'workspace_generate_video')) {
       pathEl.classList.add('is-clickable');
       pathEl.title = `Open ${item.path} in Workbench`;
       pathEl.onclick = () => openFileInWorkbench(item.path);
@@ -5149,6 +5257,8 @@
               loadExplorerTree(true);
             }
           }
+        } else if (ev.type === 'MEDIA_ARTIFACT' && ev.artifact && ev.artifact.path) {
+          bodySlot.appendChild(renderGeneratedMediaCardDOM(ev.artifact));
         } else if (ev.type === 'OPENUI_SURFACE' && ev.surface) {
           const row = mk('div', 'tl-row');
           row.append(mk('span', 'tl-ico', '📊'), mk('span', 'tl-lbl', 'Visual'), mk('span', 'tl-path', ev.surface.title));
@@ -5229,7 +5339,7 @@
     if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
   }
 
-  function renderSafeMarkdownDOM(rawText) {
+  function renderSafeMarkdownDOM(rawText, skipMdImages = false) {
     const root = mk('div', 'msg-body');
     root.style.whiteSpace = 'normal';
     const lines = String(rawText || '').split(/\r?\n/);
@@ -5238,6 +5348,9 @@
     let fenceLines = [];
     for (const ln of lines) {
       const t = ln.trim();
+      if (!inFence && skipMdImages && /^!\[[^\]]*\]\([^)]+\)$/.test(t)) {
+        continue;
+      }
       if (t.startsWith('```')) {
         curList = null;
         if (inFence) {
@@ -5297,15 +5410,78 @@
     return root;
   }
 
+  function renderGeneratedMediaCardDOM(art) {
+    const card = mk('div', 'gen-media-card');
+    card.style.cssText = 'border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface-2);max-width:440px;margin-top:4px;';
+    const mediaSlot = mk('div');
+    mediaSlot.style.cssText = 'min-height:140px;display:flex;align-items:center;justify-content:center;background:#0f1412;color:#b8c8c0;font-size:12px;';
+    mediaSlot.textContent = `Loading ${art.path}…`;
+    const foot = mk('div');
+    foot.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;font-size:12px;border-top:1px solid var(--line);';
+    const lbl = mk('span', '', `${art.kind === 'video' ? '🎬' : '🎨'} ${art.path}`);
+    lbl.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);';
+    const openBtn = mk('button', 'cite-pill', 'Open in Workbench →');
+    openBtn.type = 'button';
+    openBtn.onclick = () => openFileInWorkbench(art.path);
+    foot.append(lbl, openBtn);
+    card.append(mediaSlot, foot);
+
+    fetch(`/api/workspace/raw?path=${encodeURIComponent(art.path)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        mediaSlot.textContent = '';
+        if (!d || !d.ok || !d.data_base64) {
+          mediaSlot.textContent = (d && d.error) || 'Preview unavailable';
+          return;
+        }
+        const bin = atob(d.data_base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blobUrl = URL.createObjectURL(new Blob([bytes], { type: d.mime || art.mime || 'application/octet-stream' }));
+        if (art.kind === 'video' || String(d.mime || '').startsWith('video/')) {
+          const v = document.createElement('video');
+          v.src = blobUrl;
+          v.controls = true;
+          v.autoplay = true;
+          v.loop = true;
+          v.muted = true;
+          v.playsInline = true;
+          v.style.cssText = 'width:100%;max-height:360px;display:block;background:#000;';
+          mediaSlot.appendChild(v);
+        } else {
+          const im = document.createElement('img');
+          im.src = blobUrl;
+          im.alt = art.label || art.path;
+          im.style.cssText = 'width:100%;max-height:380px;object-fit:contain;display:block;cursor:pointer;';
+          im.onclick = () => openFileInWorkbench(art.path);
+          mediaSlot.appendChild(im);
+        }
+      })
+      .catch((e) => {
+        mediaSlot.textContent = `Preview error: ${e.message}`;
+      });
+    return card;
+  }
+
   function populateAssistantResultSlot(slot, res) {
     slot.textContent = '';
     slot.style.display = 'flex';
     slot.style.flexDirection = 'column';
     slot.style.gap = '8px';
 
+    const hasMediaCards = Boolean(Array.isArray(res.media_artifacts) && res.media_artifacts.length);
     const answerTxt = res.text ?? res.final_answer ?? ((res.errors && res.errors.join('; ')) || '');
     if (answerTxt) {
-      slot.appendChild(renderSafeMarkdownDOM(answerTxt));
+      slot.appendChild(renderSafeMarkdownDOM(answerTxt, hasMediaCards));
+    }
+
+    if (Array.isArray(res.media_artifacts) && res.media_artifacts.length) {
+      const seenPaths = new Set();
+      for (const art of res.media_artifacts) {
+        if (!art || !art.path || seenPaths.has(art.path)) continue;
+        seenPaths.add(art.path);
+        slot.appendChild(renderGeneratedMediaCardDOM(art));
+      }
     }
 
     // Grounded citation pills -> 1-click jump to Document/Image Stage

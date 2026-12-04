@@ -1831,6 +1831,113 @@ def test_jepa_focus_jev_decision_hybrid_media_and_continuous_ws_av(tmp_path: Pat
         rt.close()
 
 
+def test_brain_first_core_toolbelt_typo_resilience_sense_look_and_media_artifacts(tmp_path: Path) -> None:
+    import base64
+
+    ui_html = (Path(__file__).resolve().parents[1] / "web_studio_ui.html").read_text(encoding="utf-8")
+    assert "numberOfInputs: 2" in ui_html
+    assert "ensureLiveDecodeVideo" in ui_html
+    assert "renderGeneratedMediaCardDOM" in ui_html
+    assert "REQUEST_LIVE_FRAME" in ui_html
+
+    rt = CloverStudioRuntime(workspace_root=tmp_path / "bf_ws", state_root=tmp_path / "bf_state")
+    seen_tool_tuples: list[tuple[str, ...]] = []
+    fake_png_b64 = base64.b64encode(
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+    ).decode("ascii")
+
+    def _mock_sense(op: str, payload: dict[str, object]) -> dict[str, object]:
+        if op == "generate_image":
+            return {"ok": True, "png_base64": fake_png_b64, "converter_id": "sdxl-turbo"}
+        if op == "see_describe":
+            return {
+                "ok": True,
+                "description": "A smiling developer wearing black glasses waving at the webcam.",
+                "converter_id": "qwen2.5-vl-7b",
+            }
+        return {"ok": False}
+
+    rt._invoke_sense = _mock_sense  # type: ignore[method-assign]
+    call_seq = {"img": 0, "cam": 0}
+
+    def _mock_35b(req: BrainStepRequest) -> BrainStepResponse:
+        names = tuple(str(t["name"]) for t in req.exposed_tools)
+        seen_tool_tuples.append(names)
+        assert "workspace_generate_image" in names
+        assert "workspace_generate_video" in names
+        assert "sense_look_camera" in names
+        assert "clover_tool_search" in names
+
+        if "iron man" in req.encoded_goal.lower():
+            call_seq["img"] += 1
+            if call_seq["img"] == 1:
+                return BrainStepResponse(
+                    model_id="qwen3.6-35b",
+                    tool_calls=(
+                        BrainToolCall(
+                            name="workspace_generate_image",
+                            arguments={"prompt": "Iron Man flying over Stark Tower", "output_path": "generated/iron_man.png"},
+                        ),
+                    ),
+                )
+            return BrainStepResponse(
+                model_id="qwen3.6-35b",
+                final_answer="Here is the generated Iron Man image (`generated/iron_man.png`).",
+            )
+
+        if "look at me" in req.encoded_goal.lower():
+            call_seq["cam"] += 1
+            if call_seq["cam"] == 1:
+                return BrainStepResponse(
+                    model_id="qwen3.6-35b",
+                    tool_calls=(BrainToolCall(name="sense_look_camera", arguments={"question": "What is the user doing?"}),),
+                )
+            return BrainStepResponse(
+                model_id="qwen3.6-35b",
+                final_answer="I see a smiling developer wearing black glasses waving at the webcam!",
+            )
+
+        return BrainStepResponse(model_id="qwen3.6-35b", final_answer="Hello! Ready to build.")
+
+    rt._active_brain_fn = _mock_35b
+    rt._worker_brain_fns = [_mock_35b, _mock_35b]
+    try:
+        conv_id = rt.create_new_conversation("Brain First")["conversation_id"]
+        # Seed live camera frame
+        rt.ingest_live_visual_frame_async(conv_id, jpeg_b64=fake_png_b64, source="webcam")
+
+        # 1. Simple greeting
+        r_hi = rt.solve("hi", conversation_id=conv_id, execution_mode="auto")
+        assert r_hi["result"]["status"] == "VERIFIED"
+
+        # 2. Exact user typo `"generate am image of iron man"` -> calls `workspace_generate_image` & returns `media_artifacts`!
+        emitted_events: list[dict[str, object]] = []
+        r_img = rt.solve(
+            "generate am image of iron man",
+            conversation_id=conv_id,
+            execution_mode="auto",
+            event_cb=lambda ev: emitted_events.append(ev),
+        )
+        assert r_img["result"]["status"] == "VERIFIED"
+        assert "workspace_generate_image" in r_img["result"]["tools_invoked"]
+        arts = r_img["result"]["media_artifacts"]
+        assert len(arts) == 1 and arts[0]["path"] == "generated/iron_man.png"
+        assert any(e.get("type") == "MEDIA_ARTIFACT" for e in emitted_events)
+
+        # 3. ASR quirk `"I can you look at me."` -> calls `sense_look_camera` & grounds live webcam observation!
+        r_cam = rt.solve("I can you look at me.", conversation_id=conv_id, execution_mode="auto")
+        assert r_cam["result"]["status"] == "VERIFIED"
+        assert "sense_look_camera" in r_cam["result"]["tools_invoked"]
+        assert "black glasses" in r_cam["result"]["final_answer"]
+
+        # 4. Prefix-cache invariant: every single turn exposed the exact same sorted Core Toolbelt!
+        assert len(seen_tool_tuples) >= 5
+        assert len(set(seen_tool_tuples)) == 1
+    finally:
+        rt.close()
+
+
+
 
 
 
