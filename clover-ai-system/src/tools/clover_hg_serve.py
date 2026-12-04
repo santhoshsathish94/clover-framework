@@ -32,6 +32,13 @@ MODEL_REGISTRY: dict[str, dict[str, object]] = {
         "so_name": "liblfm3_hg4_engine.so",
         "size_note": "0.83 GiB HG4-16R (Phone / Laptop / 1 GB VRAM)",
     },
+    "qwen4-35b-a3b": {
+        "hf_repos": ["Qwen/Qwen4-35B-A3B"],
+        "env_var": "CLOVER_QWEN4_35B_HG4_DIR",
+        "c_rel": "models/clover-35b-a3b/clover35b_hg4_engine.c",
+        "so_name": "libclover35b_hg4_engine.so",
+        "size_note": "19.5 GiB HG4-16R-OP + 0 GPU GiB mmap PLE (Qwen4-35B-A3B 1M ctx QSA + MTP; fits 1x 24 GB RTX 4090)",
+    },
     "qwen3.6-35b-a3b": {
         "hf_repos": ["Santhoshsathish94/Qwen3.6-35B-A3B-HG4-16R-OP"],
         "env_var": "CLOVER35B_HG4_DIR",
@@ -71,6 +78,9 @@ ALIASES = {
     "2b": "lfm3-omni-2b",
     "lfm3": "lfm3-omni-2b",
     "santhoshsathish94/lfm3-omni-2b-hg4-16r": "lfm3-omni-2b",
+    "qwen4": "qwen4-35b-a3b",
+    "qwen4-35b": "qwen4-35b-a3b",
+    "qwen/qwen4-35b-a3b": "qwen4-35b-a3b",
     "35b": "qwen3.6-35b-a3b",
     "qwen3.6": "qwen3.6-35b-a3b",
     "qwen3.6-35b": "qwen3.6-35b-a3b",

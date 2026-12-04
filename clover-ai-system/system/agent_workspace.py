@@ -2501,13 +2501,29 @@ def build_workspace_tool_specs(
             "provenance": "sandbox_observation",
         }
 
-    def _generate_video_hybrid(prompt: str, output_path: str = "generated_video.mp4", duration_sec: float = 3.0, mode: str = "auto") -> dict[str, Any]:
+    def _generate_video_hybrid(
+        prompt: str,
+        output_path: str = "generated_video.mp4",
+        duration_sec: float = 5.0,
+        mode: str = "auto",
+        with_audio: bool = True,
+        resolution: str = "720p",
+    ) -> dict[str, Any]:
         clean_out = _unique_default_media_path("generated_video.mp4", output_path, prompt, ".mp4")
         if not clean_out.lower().endswith((".mp4", ".webm")):
             clean_out += ".mp4"
         use_lib_anim = mode == "diagram_animation"
         if not use_lib_anim and media_gen_cb is not None:
-            gpu_res = media_gen_cb("generate_video", {"prompt": prompt, "duration_sec": duration_sec, "fps": 8})
+            gpu_res = media_gen_cb(
+                "generate_video",
+                {
+                    "prompt": prompt,
+                    "duration_sec": duration_sec,
+                    "fps": 24,
+                    "with_audio": bool(with_audio),
+                    "resolution": resolution if resolution in ("480p", "720p", "1080p") else "720p",
+                },
+            )
             if isinstance(gpu_res, dict) and gpu_res.get("ok") and gpu_res.get("mp4_base64"):
                 raw_mp4 = base64.b64decode(gpu_res["mp4_base64"])
                 sandbox.check_quota_available(len(raw_mp4))
@@ -2516,9 +2532,10 @@ def build_workspace_tool_specs(
                 return {
                     "ok": True,
                     "path": rel_v,
-                    "engine": gpu_res.get("model_id", "ali-vilab/text-to-video-ms-1.7b"),
+                    "engine": gpu_res.get("model_id", "Wan-AI/Wan2.2-T2V-A14B"),
                     "mode": "gpu_specialist_video_diffusion",
-                    "frames": gpu_res.get("frames", 24),
+                    "with_audio": bool(gpu_res.get("with_audio", False)),
+                    "frames": gpu_res.get("frames", 81),
                     "duration_ms": gpu_res.get("duration_ms", 0.0),
                     "artifact": {"kind": "video", "path": rel_v, "mime": "video/mp4", "label": prompt[:90]},
                     "provenance": "sandbox_observation",
@@ -2526,6 +2543,96 @@ def build_workspace_tool_specs(
         return {
             "ok": False,
             "error": "GPU video specialist requires an active GPU Host connection (or use python + ffmpeg via workspace_run_command for code animations).",
+            "provenance": "sandbox_observation",
+        }
+
+    def _generate_song_hybrid(
+        lyrics: str,
+        style: str = "melodic pop vocals, expressive pitch and vibrato, studio mix",
+        output_path: str = "generated_song.wav",
+        duration_sec: float = 15.0,
+        use_clover_voice: bool = True,
+    ) -> dict[str, Any]:
+        import io
+        import math as _math
+        import wave as _wave
+        import numpy as _np
+
+        clean_out = _unique_default_media_path("generated_song.wav", output_path, lyrics or style, ".wav")
+        if not clean_out.lower().endswith((".wav", ".mp3", ".ogg")):
+            clean_out += ".wav"
+
+        if media_gen_cb is not None:
+            gpu_res = media_gen_cb(
+                "generate_song",
+                {
+                    "lyrics": lyrics,
+                    "style": style,
+                    "duration_sec": max(4.0, min(120.0, float(duration_sec))),
+                    "use_clover_voice": bool(use_clover_voice),
+                },
+            )
+            if isinstance(gpu_res, dict) and gpu_res.get("ok") and gpu_res.get("audio_base64"):
+                raw_aud = base64.b64decode(gpu_res["audio_base64"])
+                sandbox.check_quota_available(len(raw_aud))
+                written = sandbox.guard.safe_write_bytes(clean_out, raw_aud, owner_uid_gid=sandbox._agent_uid_gid)
+                rel_a = written.relative_to(sandbox.workspace_root).as_posix()
+                mime_a = str(gpu_res.get("mime") or ("audio/mpeg" if rel_a.endswith(".mp3") else "audio/wav"))
+                return {
+                    "ok": True,
+                    "path": rel_a,
+                    "engine": gpu_res.get("model_id", "ACE-Step/ACE-Step-1.5+Plachtaa/seed-vc"),
+                    "mode": "gpu_singing_synthesis",
+                    "clover_voice_timbre": bool(use_clover_voice),
+                    "duration_ms": gpu_res.get("duration_ms", 0.0),
+                    "artifact": {"kind": "audio", "path": rel_a, "mime": mime_a, "label": (lyrics or style)[:90]},
+                    "provenance": "sandbox_observation",
+                }
+
+        # Deterministic 0B harmonic vocal-formant melody preview when GPU singing specialist is offline
+        sr = 24000
+        dur = max(2.0, min(12.0, float(duration_sec)))
+        n_samp = int(sr * dur)
+        t = _np.arange(n_samp, dtype=_np.float32) / float(sr)
+        # C-major pentatonic melodic contour with 5.5 Hz natural vibrato + vocal formants
+        notes_hz = [261.63, 293.66, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66]
+        words = [w for w in re.split(r"\s+", (lyrics or "la la").strip()) if w] or ["la"]
+        seg_len = max(1, n_samp // max(len(notes_hz), min(16, len(words))))
+        n_segs = max(1, n_samp // seg_len)
+        sig = _np.zeros(n_samp, dtype=_np.float32)
+        for s_idx in range(n_segs):
+            i0 = s_idx * seg_len
+            i1 = n_samp if s_idx == n_segs - 1 else min(n_samp, (s_idx + 1) * seg_len)
+            ts = t[i0:i1] - t[i0]
+            f0 = notes_hz[(s_idx + sum(ord(c) for c in words[s_idx % len(words)])) % len(notes_hz)]
+            vib = 1.0 + 0.012 * _np.sin(2.0 * _math.pi * 5.5 * ts)
+            inst_phase = _np.cumsum(2.0 * _math.pi * (f0 * vib) / float(sr))
+            env = _np.minimum(1.0, ts / 0.03) * _np.exp(-1.1 * ts / max(0.25, (i1 - i0) / float(sr)))
+            tone = (
+                0.55 * _np.sin(inst_phase)
+                + 0.26 * _np.sin(2.0 * inst_phase)
+                + 0.14 * _np.sin(3.0 * inst_phase)
+                + 0.05 * _np.sin(4.0 * inst_phase)
+            )
+            sig[i0:i1] = (tone * env * 0.42).astype(_np.float32)
+        pcm16 = _np.clip(sig * 32767.0, -32768, 32767).astype("<i2")
+        buf = io.BytesIO()
+        with _wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(pcm16.tobytes())
+        raw_wav = buf.getvalue()
+        sandbox.check_quota_available(len(raw_wav))
+        written = sandbox.guard.safe_write_bytes(clean_out, raw_wav, owner_uid_gid=sandbox._agent_uid_gid)
+        rel_w = written.relative_to(sandbox.workspace_root).as_posix()
+        return {
+            "ok": True,
+            "path": rel_w,
+            "engine": "clover_0b_melodic_formant_preview",
+            "mode": "local_0b_melody_fallback",
+            "clover_voice_timbre": False,
+            "artifact": {"kind": "audio", "path": rel_w, "mime": "audio/wav", "label": (lyrics or style)[:90]},
             "provenance": "sandbox_observation",
         }
 
@@ -2941,15 +3048,17 @@ def build_workspace_tool_specs(
         ToolSpec(
             name="workspace_generate_video",
             description=(
-                "Generate a short MP4 video clip into the workspace using the Host GPU Video Diffusion Specialist "
-                "(text-to-video-ms-1.7b + H.264 ffmpeg)."
+                "Generate an MP4 video clip (720p 24fps + optional synchronized audio via Wan 2.2 A14B / LTX-2.5) "
+                "into the workspace using the Host GPU Video Specialist."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
                     "prompt": {"type": "string"},
                     "output_path": {"type": "string", "default": "generated_video.mp4"},
-                    "duration_sec": {"type": "number", "default": 3.0},
+                    "duration_sec": {"type": "number", "default": 5.0},
+                    "with_audio": {"type": "boolean", "default": True},
+                    "resolution": {"type": "string", "enum": ["480p", "720p", "1080p"], "default": "720p"},
                     "mode": {"type": "string", "enum": ["auto", "gpu_video", "diagram_animation"], "default": "auto"},
                 },
                 "required": ["prompt"],
@@ -2962,8 +3071,44 @@ def build_workspace_tool_specs(
             handler=lambda a: _generate_video_hybrid(
                 str(a["prompt"]),
                 str(a.get("output_path", "generated_video.mp4")),
-                float(a.get("duration_sec", 3.0)),
+                float(a.get("duration_sec", 5.0)),
                 str(a.get("mode", "auto")),
+                bool(a.get("with_audio", True)),
+                str(a.get("resolution", "720p")),
+            ),
+        ),
+        ToolSpec(
+            name="workspace_generate_song",
+            description=(
+                "Sing lyrics or compose a vocal/melodic song with pitch, vibrato, and accompaniment into the workspace "
+                "(ACE-Step 1.5 XL + Seed-VC Clover voice timbre transfer) and render an inline audio player in Chat."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "lyrics": {"type": "string", "description": "Lyrics or vocal lines to sing"},
+                    "style": {
+                        "type": "string",
+                        "default": "melodic expressive vocals, clear pitch and vibrato, acoustic studio",
+                        "description": "Musical genre, mood, tempo/BPM, and vocal pitch direction",
+                    },
+                    "output_path": {"type": "string", "default": "generated_song.wav"},
+                    "duration_sec": {"type": "number", "default": 15.0},
+                    "use_clover_voice": {"type": "boolean", "default": True},
+                },
+                "required": ["lyrics"],
+            },
+            tags=("sing", "song", "music", "vocal", "melody", "pitch", "audio", "lyrics"),
+            is_0b_component=False,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: _generate_song_hybrid(
+                str(a["lyrics"]),
+                str(a.get("style", "melodic expressive vocals, clear pitch and vibrato, acoustic studio")),
+                str(a.get("output_path", "generated_song.wav")),
+                float(a.get("duration_sec", 15.0)),
+                bool(a.get("use_clover_voice", True)),
             ),
         ),
         ToolSpec(

@@ -362,9 +362,10 @@ def make_http_hg_brain_callable(
         "2) Toolchain & package installation ('install tools/nodejs/npm/ripgrep/rg/gh/playwright/uv', 'install packages'): ALWAYS call `workspace_ensure_runtime` (for 'playwright', 'nodejs', 'uv', 'gh', 'ripgrep') or `workspace_install_packages` (for pip/npm packages) directly! "
         "3) Image generation ('generate/draw an image/picture/diagram'): ALWAYS call `workspace_generate_image` directly — NEVER say you cannot generate images! "
         "4) Video generation ('generate/make a short video/clip'): ALWAYS call `workspace_generate_video` directly! "
-        "5) Seeing the user/camera/screen ('look at me', 'what am I holding/wearing', 'see my screen'): ALWAYS call `sense_look_camera` (or use `[Live ... Feed]` if present) — NEVER say you cannot see in real time! "
-        "6) Coding/files/commands: use `workspace_list_files`, `workspace_read_file`, `workspace_write_file`, `workspace_edit_file`, `workspace_search`, `workspace_run_command`. "
-        "7) Extended tools (Playwright `browser_*`, `workspace_git_prepare`, `workspace_github_create_pr`, `clover_spawn_subagent`, `exact_bigint_math_0b`, and `mcp_*` tools from `config/mcp.json`): discover & invoke via `clover_tool_search` and `clover_tool_invoke`! "
+        "5) Singing & music generation ('sing a song', 'sing happy birthday', 'compose a melody/rap/lullaby'): ALWAYS call `workspace_generate_song` directly — NEVER say you cannot sing! "
+        "6) Seeing the user/camera/screen ('look at me', 'what am I holding/wearing', 'see my screen'): ALWAYS call `sense_look_camera` (or use `[Live ... Feed]` if present) — NEVER say you cannot see in real time! "
+        "7) Coding/files/commands: use `workspace_list_files`, `workspace_read_file`, `workspace_write_file`, `workspace_edit_file`, `workspace_search`, `workspace_run_command`. "
+        "8) Extended tools (Playwright `browser_*`, `workspace_git_prepare`, `workspace_github_create_pr`, `clover_spawn_subagent`, `exact_bigint_math_0b`, and `mcp_*` tools from `config/mcp.json`): discover & invoke via `clover_tool_search` and `clover_tool_invoke`! "
         "Preserve all ⟦lit:...⟧ and ⟦box:...⟧ handles verbatim. "
         "If a required fact is genuinely unknown and cannot be checked, emit [CLOVER_STATE: DO_NOT_KNOW]; "
         "if human clarification is needed, emit [CLOVER_STATE: ASK_CLARIFY]. "
@@ -791,6 +792,7 @@ BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
     "sense_look_camera",
     "workspace_generate_image",
     "workspace_generate_video",
+    "workspace_generate_song",
     "workspace_ensure_runtime",
     "workspace_install_packages",
     "workspace_list_files",

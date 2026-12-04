@@ -77,7 +77,12 @@ FP16_MAX_GUARD = 65504.0
 
 _SKIP_QUANT_PATTERNS = re.compile(
     r"(?:^|\.)(norm|layernorm|rmsnorm|ln_|bias|rotary|inv_freq|A_log|dt_bias|"
-    r"conv1d|shortconv|router|gate\.weight|e_score_correction_bias)(?:\.|$)",
+    r"conv1d|shortconv|router|gate\.weight|e_score_correction_bias|"
+    r"hc_in|hc_out|hc_gate|stream_gate|indexer)(?:\.|$)",
+    re.IGNORECASE,
+)
+_QWEN4_PLE_NGRAM_PATTERN = re.compile(
+    r"(?:^|\.)(ple|ngram_embed|per_layer_embed)[^.]*\.weight$",
     re.IGNORECASE,
 )
 _MOE_EXPERT_INDEX_PATTERN = re.compile(

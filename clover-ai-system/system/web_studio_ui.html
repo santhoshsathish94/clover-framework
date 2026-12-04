@@ -3092,8 +3092,8 @@
     }
   }
 
-  const PREVIEW_EXT_RE = /\.(md|markdown|html|htm|svg|csv|json|png|jpg|jpeg|webp|gif|pdf|mp4|webm)$/i;
-  const BINARY_PREVIEW_EXT_RE = /\.(png|jpg|jpeg|webp|gif|pdf|mp4|webm)$/i;
+  const PREVIEW_EXT_RE = /\.(md|markdown|html|htm|svg|csv|json|png|jpg|jpeg|webp|gif|pdf|mp4|webm|wav|mp3|ogg)$/i;
+  const BINARY_PREVIEW_EXT_RE = /\.(png|jpg|jpeg|webp|gif|pdf|mp4|webm|wav|mp3|ogg)$/i;
   const activeBlobUrls = [];
 
   function isPreviewablePath(relPath) {
@@ -3383,6 +3383,20 @@
         vid.style.maxHeight = '540px';
         vid.style.borderRadius = '10px';
         box.appendChild(vid);
+      }
+      return box;
+    }
+    if (ext === 'wav' || ext === 'mp3' || ext === 'ogg') {
+      const box = mk('div', 'preview-surface');
+      box.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px 20px;';
+      box.appendChild(mk('div', 'oui-card-title', `🎵 ${fileRec.path}`));
+      if (fileRec.rawBase64) {
+        const aud = document.createElement('audio');
+        aud.src = b64ToBlobUrl(fileRec.rawBase64, fileRec.mime || (ext === 'mp3' ? 'audio/mpeg' : (ext === 'ogg' ? 'audio/ogg' : 'audio/wav')));
+        aud.controls = true;
+        aud.style.width = '100%';
+        aud.style.maxWidth = '480px';
+        box.appendChild(aud);
       }
       return box;
     }
@@ -6340,7 +6354,8 @@
     mediaSlot.textContent = `Loading ${art.path}…`;
     const foot = mk('div');
     foot.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;font-size:12px;border-top:1px solid var(--line);';
-    const lbl = mk('span', '', `${art.kind === 'video' ? '🎬' : '🎨'} ${art.path}`);
+    const ico = art.kind === 'audio' ? '🎵' : (art.kind === 'video' ? '🎬' : '🎨');
+    const lbl = mk('span', '', `${ico} ${art.path}`);
     lbl.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);';
     const btnRow = mk('div');
     btnRow.style.cssText = 'display:flex;align-items:center;gap:5px;flex-shrink:0;';
@@ -6374,7 +6389,15 @@
         const blobUrl = mimeVal === 'image/svg+xml'
           ? `data:image/svg+xml;base64,${d.data_base64}`
           : URL.createObjectURL(new Blob([bytes], { type: mimeVal }));
-        if (art.kind === 'video' || String(d.mime || '').startsWith('video/')) {
+        if (art.kind === 'audio' || String(d.mime || '').startsWith('audio/')) {
+          mediaSlot.style.cssText = 'padding:16px 14px;display:flex;flex-direction:column;gap:8px;background:var(--green-bg);color:var(--ink);';
+          if (art.label) mediaSlot.appendChild(mk('div', 'oui-label', `🎵 ${art.label}`));
+          const aud = document.createElement('audio');
+          aud.src = blobUrl;
+          aud.controls = true;
+          aud.style.width = '100%';
+          mediaSlot.appendChild(aud);
+        } else if (art.kind === 'video' || String(d.mime || '').startsWith('video/')) {
           const v = document.createElement('video');
           v.src = blobUrl;
           v.controls = true;

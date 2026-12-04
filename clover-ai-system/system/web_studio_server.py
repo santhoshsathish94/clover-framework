@@ -1220,7 +1220,7 @@ class CloverStudioRuntime:
         if not target.is_file():
             return {"ok": False, "error": f"File not found: {rel_path}"}
         size_b = target.lstat().st_size
-        cap = 4 * 1024 * 1024
+        cap = 16 * 1024 * 1024
         raw = target.read_bytes()[:cap]
         ext = target.suffix.lower()
         mime_map = {
@@ -1235,6 +1235,9 @@ class CloverStudioRuntime:
             ".js": "text/javascript",
             ".mp4": "video/mp4",
             ".webm": "video/webm",
+            ".wav": "audio/wav",
+            ".mp3": "audio/mpeg",
+            ".ogg": "audio/ogg",
         }
         return {
             "ok": True,
