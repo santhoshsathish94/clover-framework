@@ -435,7 +435,7 @@
   <section class="band" id="ambitious-research">
     <div class="wrap">
       <span id="model-server-setup"></span><span id="hg-datacenter-ladder"></span><span id="hg-pending-status"></span><span id="complete-system-routing"></span><span id="benchmark-matrix"></span>
-      <h2>Live Architecture &mdash; <code>4&times; RTX 4090</code> 5-Sense Constellation (`96 GiB` VRAM, Multi-Node Ready)</h2>
+      <h2>Live Architecture &mdash; <code>4&times; RTX 4090</code> 5-Sense Constellation (<code>96 GiB</code> VRAM, Multi-Node Ready)</h2>
       <p class="lede">Every layer of Clover Web Studio separates deterministic computation from neural prediction &mdash; delivering <strong><code>61.7 ms</code></strong> full-duplex WebSocket TTFT, <strong><code>154.1 tok/s</code></strong> per-stream reasoning, <strong><code>0.47 s</code></strong> GPU image generation, <strong><code>2.8 s</code></strong> MP4 video synthesis, and <strong><code>34&times; RTF</code></strong> live speech.</p>
 
       <div class="hw-wrap" style="padding:1rem;background:var(--surface);">
@@ -574,64 +574,64 @@
             <tr>
               <td><strong><code>Qwen3.6-35B-A3B-HG4</code></strong></td>
               <td>Judge &middot; Brain</td>
-              <td>Owns reasoning, coding, and the fixed 17-tool prefix-cached Core Toolbelt across GPUs 0 &amp; 1 (`4&times;` replicas).</td>
-              <td><strong><code>154.1 tok/s</code></strong> solo (`61.7ms` TTFT); <code>~600 tok/s</code> cluster</td>
-              <td>MoE (`3B` active / `35B` total) in `HG4` (`17.2 GiB`) fits one `24 GB` 4090 with `128K` KV headroom while delivering `35B` agentic intelligence at `3B` speed.</td>
+              <td>Owns reasoning, coding, and the fixed 17-tool prefix-cached Core Toolbelt across GPUs 0 &amp; 1 (<code>2&times;</code> replicas per node).</td>
+              <td><strong><code>154.1 tok/s</code></strong> solo (<code>61.7ms</code> TTFT); <code>~308 tok/s</code> per node</td>
+              <td>MoE (<code>3B</code> active / <code>35B</code> total) in <code>HG4</code> (<code>17.2 GiB</code>) fits one <code>24 GB</code> 4090 with <code>128K</code> KV headroom while delivering <code>35B</code> agentic intelligence at <code>3B</code> speed.</td>
             </tr>
             <tr>
-              <td><strong><code>Qwen2.5-VL-7B</code> (`BF16`)</strong></td>
+              <td><strong><code>Qwen2.5-VL-7B</code> (<code>BF16</code>)</strong></td>
               <td>See &middot; Live Vision</td>
-              <td>Invoked on-demand via <code>sense_look_camera</code> (`/ws` frame pull) + `JEPA` focus crops on GPU 2.</td>
+              <td>Invoked on-demand via <code>sense_look_camera</code> (<code>/ws</code> frame pull) + <code>JEPA</code> focus crops on GPU 2.</td>
               <td><strong><code>~1.9 s</code></strong> live scene description</td>
-              <td>Pure `BF16` (`16.4 GiB`) eliminates `NF4` dequantization stalls (`4.8&times;` faster) and keeps raw pixels out of the `35B` Brain's context window.</td>
+              <td>Pure <code>BF16</code> (<code>16.4 GiB</code>) eliminates <code>NF4</code> dequantization stalls (<code>4.8&times;</code> faster) and keeps raw pixels out of the <code>35B</code> Brain&rsquo;s context window.</td>
             </tr>
             <tr>
-              <td><strong><code>PaddleOCR-VL-1.6</code> (`0.9B`)</strong></td>
+              <td><strong><code>PaddleOCR-VL-1.6</code> (<code>0.9B</code>)</strong></td>
               <td>See &middot; Scanned OCR</td>
-              <td>Runs only on scanned PDF pages flagged by Clover's `0B` `pypdf` mojibake gate on GPU 3.</td>
-              <td><strong><code>&lt; 5 ms</code></strong> (`0B` digital) &middot; <strong><code>~0.6 s/p</code></strong> (OCR)</td>
-              <td>Outperforms `72B–235B` general VLMs on skewed camera scans and dense tables in `&lt; 2 GiB` VRAM.</td>
+              <td>Runs only on scanned PDF pages flagged by Clover&rsquo;s <code>0B</code> <code>pypdf</code> mojibake gate on GPU 3.</td>
+              <td><strong><code>&lt; 5 ms</code></strong> (<code>0B</code> digital) &middot; <strong><code>~0.6 s/p</code></strong> (OCR)</td>
+              <td>Outperforms <code>72B&ndash;235B</code> general VLMs on skewed camera scans and dense tables in <code>&lt; 2 GiB</code> VRAM.</td>
             </tr>
             <tr>
               <td><strong><code>Parakeet-TDT-0.6B-v3</code></strong></td>
               <td>Hear &middot; Ear ASR</td>
-              <td>Transcribes Branch 1 full-band `8 kHz` audio over `/ws` Live Voice &amp; `650ms` streaming mic dictation.</td>
-              <td><strong><code>34&times; RTF</code></strong> (`120–420 ms`)</td>
-              <td>Token-and-Duration Transducer skips blank frames natively &mdash; `4–6&times;` faster than Whisper-Large-v3 with top English WER.</td>
+              <td>Transcribes Branch 1 full-band <code>8 kHz</code> audio over <code>/ws</code> Live Voice &amp; <code>650ms</code> streaming mic dictation.</td>
+              <td><strong><code>34&times; RTF</code></strong> (<code>120&ndash;420 ms</code>)</td>
+              <td>Token-and-Duration Transducer skips blank frames natively &mdash; <code>4&ndash;6&times;</code> faster than Whisper-Large-v3 with top English WER.</td>
             </tr>
             <tr>
               <td><strong><code>Kokoro-82M-v1.0</code></strong></td>
               <td>Speak &middot; Neural TTS</td>
-              <td>Clause-pipelined neural speech (`LIVE_TTS_CLAUSE`) with instant vocal-formant barge-in.</td>
+              <td>Clause-pipelined neural speech (<code>LIVE_TTS_CLAUSE</code>) with instant vocal-formant barge-in.</td>
               <td><strong><code>&lt; 280 ms</code></strong> TTFA</td>
-              <td>`82M` weights deliver `1B+`-class natural prosody in `320 MB` with zero diffusion latency or word hallucinations.</td>
+              <td><code>82M</code> weights deliver <code>1B+</code>-class natural prosody in <code>320 MB</code> with zero diffusion latency or word hallucinations.</td>
             </tr>
             <tr>
-              <td><strong><code>SDXL-Turbo</code> (`FP16`)</strong></td>
+              <td><strong><code>SDXL-Turbo</code> (<code>FP16</code>)</strong></td>
               <td>Act &middot; Image Gen</td>
               <td>Called via <code>workspace_generate_image</code>; writes PNG to workspace &amp; renders inline in Chat.</td>
-              <td><strong><code>470.5 ms</code></strong> (`768&times;768` PNG)</td>
-              <td>4-step Adversarial Diffusion Distillation generates crisp images `20&times;` faster than 30-step diffusion.</td>
+              <td><strong><code>470.5 ms</code></strong> (<code>768&times;768</code> PNG)</td>
+              <td>4-step Adversarial Diffusion Distillation generates crisp images <code>20&times;</code> faster than 30-step diffusion.</td>
             </tr>
             <tr>
               <td><strong><code>Text-to-Video-1.7B</code></strong></td>
               <td>Act &middot; Video Gen</td>
-              <td>Called via <code>workspace_generate_video</code>; writes H.264 `.mp4` to workspace &amp; inline `<video>` Chat card.</td>
+              <td>Called via <code>workspace_generate_video</code>; writes H.264 <code>.mp4</code> to workspace &amp; inline <code>&lt;video&gt;</code> Chat card.</td>
               <td><strong><code>2.8 s</code></strong> (24-frame MP4)</td>
-              <td>Co-resides in `3.6 GiB` on GPU 3 alongside ASR/TTS/SDXL and finishes in `&lt; 3s` vs `60–180s` for `14B` video models.</td>
+              <td>Co-resides in <code>3.6 GiB</code> on GPU 3 alongside ASR/TTS/SDXL and finishes in <code>&lt; 3s</code> vs <code>60&ndash;180s</code> for <code>14B</code> video models.</td>
             </tr>
             <tr>
               <td><strong><code>Qwen2.5-Coder-7B-HG4</code></strong></td>
               <td>Act &middot; Fast-Apply</td>
-              <td>Merges fuzzy indentation/context edits on `workspace_edit_file` fallback (`:8796`).</td>
+              <td>Merges fuzzy indentation/context edits on <code>workspace_edit_file</code> fallback (<code>:8796</code>).</td>
               <td><strong><code>~626 ms</code></strong> per merge</td>
-              <td>Dedicated `4.1 GiB` code-merge specialist saves full `35B` retry cycles on minor whitespace drift.</td>
+              <td>Dedicated <code>4.1 GiB</code> code-merge specialist saves full <code>35B</code> retry cycles on minor whitespace drift.</td>
             </tr>
             <tr>
               <td><strong><code>0B</code> Deterministic Spine</strong></td>
               <td>Exact Computation</td>
-              <td>Exact BigInt/Fractions, Conformal Forecast, Python AST, `JEPA` 85% static-frame skip, `0444` `AGENTS.md`.</td>
-              <td><strong><code>&lt; 1 ms</code></strong> (`100%` exact)</td>
+              <td>Exact BigInt/Fractions, Conformal Forecast, Python AST, <code>JEPA</code> 85% static-frame skip, <code>0444</code> <code>AGENTS.md</code>.</td>
+              <td><strong><code>&lt; 1 ms</code></strong> (<code>100%</code> exact)</td>
               <td>Deterministic algorithms never hallucinate arithmetic, safety rules, or static pixels &mdash; saving GPUs for true reasoning.</td>
             </tr>
           </tbody>
@@ -648,13 +648,13 @@
 
         <div class="studio-card" style="border-left:4px solid var(--accent)">
           <span class="studio-tag studio-tag--ready">Live &amp; Hardened</span>
-          <h3>Brain-First Toolbelt &amp; 8&times; GPU Beta Isolation</h3>
-          <p>Prefix-cached 17-tool Brain-First Core Toolbelt (`&gt;98%` KV cache reuse) + `config/mcp.json` discovery, `0444` constitutional `config/AGENTS.md`, per-tester `0o1770` Linux UID &amp; browser isolation across two `4&times; RTX 4090` hosts, and persistent `tester_telemetry.jsonl` fine-tuning metrics.</p>
+          <h3>Brain-First Toolbelt &amp; Multi-Tester Isolation</h3>
+          <p>Prefix-cached 17-tool Brain-First Core Toolbelt (<code>&gt;98%</code> KV cache reuse) + <code>config/mcp.json</code> discovery, <code>0444</code> constitutional <code>config/AGENTS.md</code>, per-tester <code>0o1770</code> Linux UID &amp; browser isolation across your <code>4&times; RTX 4090</code> host, and persistent <code>tester_telemetry.jsonl</code> fine-tuning metrics.</p>
         </div>
       </div>
 
       <div class="actions" style="margin-top:1.5rem">
-        <a class="btn btn--primary" href="https://api.cloverframework.com/">Launch Clover Studio (`8&times; GPU`) &rarr;</a>
+        <a class="btn btn--primary" href="https://api.cloverframework.com/">Launch Clover Studio &rarr;</a>
         <a class="btn" href="../hg-format/">See HG Engine Benchmarks &rarr;</a>
         <a class="btn btn--plain" href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system">Explore clover-ai-system on GitHub &rarr;</a>
       </div>
