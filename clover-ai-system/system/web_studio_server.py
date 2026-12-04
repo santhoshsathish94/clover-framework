@@ -701,6 +701,22 @@ class CloverStudioRuntime:
         use_disk_metrics = bool(
             self.host_native or state_root is not None or os.environ.get("CLOVER_STATE_ROOT")
         )
+        if use_disk_metrics:
+            csrf_file = self.state_root / ".csrf_token"
+            loaded_csrf = ""
+            if csrf_file.is_file():
+                try:
+                    loaded_csrf = csrf_file.read_text(encoding="utf-8").strip()
+                except OSError:
+                    loaded_csrf = ""
+            if len(loaded_csrf) >= 32:
+                self.csrf_token = loaded_csrf
+            else:
+                try:
+                    csrf_file.write_text(self.csrf_token, encoding="utf-8")
+                    os.chmod(csrf_file, 0o600)
+                except OSError:
+                    pass
         self.metrics = SystemMetricsLedger(
             db_path=(self.state_root / "metrics_ledger.sqlite3") if use_disk_metrics else ":memory:",
             registered_components=BRAIN_FIRST_CORE_TOOL_NAMES,

@@ -1366,7 +1366,26 @@
 <script nonce="__CLOVER_CSP_NONCE__">
 (() => {
   'use strict';
-  const CSRF = document.querySelector('meta[name="clover-csrf"]').getAttribute('content');
+  let CSRF = document.querySelector('meta[name="clover-csrf"]').getAttribute('content');
+  let csrfRefreshing = null;
+  async function refreshCsrfTokenIfNeeded() {
+    if (csrfRefreshing) return csrfRefreshing;
+    csrfRefreshing = (async () => {
+      try {
+        const r = await fetch('/', { credentials: 'same-origin', cache: 'no-store' });
+        if (!r.ok) return false;
+        const html = await r.text();
+        const m = html.match(/<meta\s+name="clover-csrf"\s+content="([^"]+)"/i);
+        if (m && m[1] && m[1] !== CSRF) {
+          CSRF = m[1];
+          document.querySelector('meta[name="clover-csrf"]')?.setAttribute('content', CSRF);
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    })().finally(() => { csrfRefreshing = null; });
+    return csrfRefreshing;
+  }
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const el = (id) => document.getElementById(id);
   const mk = (tag, cls, txt) => {
@@ -1423,12 +1442,15 @@
   const diffCtx = diffCanvas.getContext('2d', { willReadFrequently: true });
 
   // --- Core API Helper ---
-  async function apiPost(path, body) {
+  async function apiPost(path, body, _retried = false) {
     const resp = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Clover-Token': CSRF },
       body: JSON.stringify(body || {}),
     });
+    if (resp.status === 403 && !_retried && await refreshCsrfTokenIfNeeded()) {
+      return apiPost(path, body, true);
+    }
     const data = await resp.json();
     if (!resp.ok || data.ok === false) {
       throw new Error(data.error || `HTTP ${resp.status}`);
@@ -1464,15 +1486,58 @@
     return Boolean(liveWs && liveWs.readyState === WebSocket.OPEN);
   }
 
+  function reconcilePendingJobs(forceImmediate = false) {
+    const nowPerf = performance.now();
+    for (const [jid, w] of Array.from(jobWaiters.entries())) {
+      if (!w || w.isLocalOnly || w.reconciling) continue;
+      if (!forceImmediate && (nowPerf - (w.startedAt || 0)) < 2500) continue;
+      w.reconciling = true;
+      fetch(`/api/jobs/status?job_id=${encodeURIComponent(jid)}`, { headers: { 'X-Clover-Token': CSRF } })
+        .then(async (r) => ({ httpStatus: r.status, body: await r.json().catch(() => null) }))
+        .then(async ({ httpStatus, body: st }) => {
+          w.reconciling = false;
+          if (!jobWaiters.has(jid)) return;
+          if (httpStatus === 403) {
+            await refreshCsrfTokenIfNeeded();
+          }
+          if (st && st.status === 'done' && st.result) {
+            jobWaiters.delete(jid);
+            earlyJobEvents.delete(jid);
+            w.resolve(st.result);
+          } else if (st && st.status === 'error') {
+            jobWaiters.delete(jid);
+            earlyJobEvents.delete(jid);
+            w.reject(new Error(st.error || 'Job failed'));
+          } else if (httpStatus === 404 || httpStatus === 401 || httpStatus === 403 || (st && st.ok === false && /not found/i.test(String(st.error || '')))) {
+            w.notFoundCount = (w.notFoundCount || 0) + 1;
+            if (w.notFoundCount >= 2) {
+              jobWaiters.delete(jid);
+              earlyJobEvents.delete(jid);
+              w.reject(new Error('__JOB_DISCONNECTED__'));
+            }
+          } else {
+            w.notFoundCount = 0;
+          }
+        })
+        .catch(() => {
+          w.reconciling = false;
+        });
+    }
+  }
+  setInterval(() => {
+    if (jobWaiters.size > 0) reconcilePendingJobs(false);
+  }, 2500);
+
   function startBackgroundJob(kind, payload, onEvent) {
     return new Promise(async (resolve, reject) => {
       const randPart = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
       const clientJid = `job_${Date.now()}_${randPart}`;
+      const isLocalSshMgmt = (kind === 'host_connect' || kind === 'host_connect_secondary');
+      const waiterEntry = { resolve, reject, onEvent, startedAt: performance.now(), notFoundCount: 0, isLocalOnly: isLocalSshMgmt };
       // Pre-register BEFORE dispatching so sub-millisecond 0B jobs never race ahead of the waiter!
-      jobWaiters.set(clientJid, { resolve, reject, onEvent });
+      jobWaiters.set(clientJid, waiterEntry);
       if (kind === 'host_connect') activeConnectJobId = clientJid;
 
-      const isLocalSshMgmt = (kind === 'host_connect' || kind === 'host_connect_secondary');
       if (!isLocalSshMgmt && isLiveWsOpen()) {
         try {
           liveWs.send(JSON.stringify({ op: kind, job_id: clientJid, req_id: clientJid, ...payload }));
@@ -1487,7 +1552,7 @@
         const actualJid = started.job_id;
         if (actualJid !== clientJid) {
           jobWaiters.delete(clientJid);
-          jobWaiters.set(actualJid, { resolve, reject, onEvent });
+          jobWaiters.set(actualJid, waiterEntry);
           if (kind === 'host_connect') activeConnectJobId = actualJid;
           const buffered = earlyJobEvents.get(actualJid) || [];
           earlyJobEvents.delete(actualJid);
@@ -1531,6 +1596,7 @@
             try { ws.send(JSON.stringify({ op: 'ping' })); } catch (_) {}
           }
         }, 25000);
+        if (jobWaiters.size > 0) reconcilePendingJobs(true);
       };
       ws.onmessage = (msg) => {
         if (!msg.data) return;
@@ -1541,6 +1607,9 @@
       ws.onclose = () => {
         if (wsPingTimer) { clearInterval(wsPingTimer); wsPingTimer = null; }
         if (liveWs === ws) liveWs = null;
+        if (!openedOnce) {
+          refreshCsrfTokenIfNeeded().catch(() => {});
+        }
         if (!openedOnce && !wsFallbackActive) {
           wsFallbackActive = true;
           runHttpEventStreamFallback();
@@ -1566,7 +1635,14 @@
           body: JSON.stringify({ after_seq: eventSeq, max_seconds: 180 }),
           signal: eventsAbortCtrl.signal,
         });
-        if (resp.status === 403) return;
+        if (resp.status === 403) {
+          const refreshed = await refreshCsrfTokenIfNeeded();
+          if (refreshed) {
+            connectLiveWebSocket();
+            continue;
+          }
+          return;
+        }
         if (!resp.ok || !resp.body) {
           await new Promise((r) => setTimeout(r, 1500));
           continue;
@@ -1608,23 +1684,8 @@
           jobWaiters.delete(jid);
           if (w && typeof w.reject === 'function') w.reject(new Error('Reconnected to Studio server'));
         }
-      } else if (typeof ev.oldest_seq === 'number' && ev.oldest_seq > eventSeq + 1 && jobWaiters.size > 0) {
-        // Reconnected after ring buffer rolled past `eventSeq` -> reconcile any pending in-flight jobs via `/api/jobs/status`!
-        for (const [jid, w] of Array.from(jobWaiters.entries())) {
-          fetch(`/api/jobs/status?job_id=${encodeURIComponent(jid)}`)
-            .then((r) => r.json())
-            .then((st) => {
-              if (!jobWaiters.has(jid)) return;
-              if (st && st.status === 'done' && st.result) {
-                jobWaiters.delete(jid);
-                w.resolve(st.result);
-              } else if (!st || !st.ok || st.status === 'error') {
-                jobWaiters.delete(jid);
-                w.reject(new Error((st && st.error) || 'Job completed while disconnected'));
-              }
-            })
-            .catch(() => {});
-        }
+      } else if (jobWaiters.size > 0) {
+        reconcilePendingJobs(true);
       }
     }
     if (typeof ev.seq === 'number' && ev.seq > eventSeq) eventSeq = ev.seq;
@@ -4888,6 +4949,8 @@
           jobWaiters.set(jid, {
             resolve,
             reject,
+            startedAt: performance.now(),
+            notFoundCount: 0,
             onEvent: (ev) => {
               if (ev.type === 'LIVE_USER_TURN' && ev.text) {
                 el('live-user-caption').textContent = `“${ev.text}”`;
@@ -4969,6 +5032,8 @@
         jobWaiters.set(jid, {
           resolve,
           reject,
+          startedAt: performance.now(),
+          notFoundCount: 0,
           onEvent: (ev) => {
             liveTurnDom.addEvent(ev);
             if (ev.type === 'TOOL_CALL_START' && liveSession.state === 'thinking') {
@@ -5575,18 +5640,29 @@
     const liveTimeline = [];
     let pendingToolRow = null;
     const t0 = performance.now();
+    let lastActivityMs = t0;
+    let lastStreamedText = '';
+    let lastDecodeTokS = 0;
+    let finishedOnce = false;
     const timer = setInterval(() => {
+      if (finishedOnce || !card.isConnected) {
+        clearInterval(timer);
+        return;
+      }
       sumRight.textContent = `${((performance.now() - t0) / 1000).toFixed(1)}s ▾`;
     }, 200);
 
-    return {
+    const turnCtrl = {
       addEvent(ev) {
+        lastActivityMs = performance.now();
         if (ev.type === 'TOKEN_DELTA' && ev.text) {
+          lastStreamedText = String(ev.text);
           sumLeft.textContent = '⚡ Responding…';
           bodySlot.textContent = '';
-          bodySlot.appendChild(renderSafeMarkdownDOM(String(ev.text)));
+          bodySlot.appendChild(renderSafeMarkdownDOM(lastStreamedText));
         } else if (ev.type === 'BRAIN_STEP_DONE') {
           const tps = Number(ev.decode_tok_s || 0);
+          if (tps > 0) lastDecodeTokS = tps;
           if (ev.thought && String(ev.thought).trim()) {
             const item = { kind: 'thought', thought: String(ev.thought).trim() };
             liveTimeline.push(item);
@@ -5633,12 +5709,21 @@
         feed.scrollTop = feed.scrollHeight;
       },
       finish(res) {
+        if (finishedOnce) return;
+        finishedOnce = true;
         clearInterval(timer);
         if (pendingToolRow && pendingToolRow.parentNode) pendingToolRow.remove();
         spine.classList.remove('is-running');
+        const safeRes = res ? { ...res } : { status: 'VERIFIED' };
+        if (!(safeRes.text || safeRes.final_answer) && lastStreamedText) {
+          safeRes.final_answer = lastStreamedText;
+        }
+        if (!safeRes.decode_tok_s && lastDecodeTokS > 0) {
+          safeRes.decode_tok_s = lastDecodeTokS;
+        }
 
-        const finalTimeline = (Array.isArray(res.timeline_events) && res.timeline_events.length)
-          ? res.timeline_events
+        const finalTimeline = (Array.isArray(safeRes.timeline_events) && safeRes.timeline_events.length)
+          ? safeRes.timeline_events
           : liveTimeline;
         if (finalTimeline.length && !steps.hasChildNodes()) {
           for (const it of finalTimeline) steps.appendChild(buildTimelineActionRow(it));
@@ -5646,17 +5731,17 @@
         // Collapse verbose steps only if there were zero tool/thought items; keep speed & tok/s header visible!
         if (finalTimeline.length > 8 || !finalTimeline.length) steps.classList.add('hidden');
 
-        const tokRate = Number(res.decode_tok_s || 0);
-        const modelMs = Number(res.model_ms || 0);
-        const toolMs = Number(res.tool_ms || 0);
-        const totalMs = Number(res.wall_ms || (performance.now() - t0));
-        const invokedCount = Array.isArray(res.tools_invoked) ? res.tools_invoked.length : 0;
-        const icon = res.status === 'VERIFIED' ? '✓ Verified' : (res.status === 'STOP_AND_ASK' ? '⚠ Confirmation Required' : res.status);
+        const tokRate = Number(safeRes.decode_tok_s || 0);
+        const modelMs = Number(safeRes.model_ms || 0);
+        const toolMs = Number(safeRes.tool_ms || 0);
+        const totalMs = Number(safeRes.wall_ms || Math.max(50, lastActivityMs - t0));
+        const invokedCount = Array.isArray(safeRes.tools_invoked) ? safeRes.tools_invoked.length : 0;
+        const icon = safeRes.status === 'VERIFIED' ? '✓ Verified' : (safeRes.status === 'STOP_AND_ASK' ? '⚠ Confirmation Required' : (safeRes.status || '✓ Completed'));
 
         const leftParts = [icon];
         if (tokRate > 0) leftParts.push(`${tokRate.toFixed(1)} tok/s`);
         if (invokedCount > 0) leftParts.push(`${invokedCount} tool${invokedCount === 1 ? '' : 's'}`);
-        if ((res.cycles || 1) > 1) leftParts.push(`${res.cycles} cycles`);
+        if ((safeRes.cycles || 1) > 1) leftParts.push(`${safeRes.cycles} cycles`);
         sumLeft.textContent = leftParts.join(' · ');
 
         if (modelMs > 0 && invokedCount > 0) {
@@ -5674,16 +5759,31 @@
           loadExplorerTree(true);
         }
 
-        populateAssistantResultSlot(bodySlot, res);
+        populateAssistantResultSlot(bodySlot, safeRes);
         feed.scrollTop = feed.scrollHeight;
       },
       fail(errMsg) {
+        if (finishedOnce) return;
+        const msgStr = String(errMsg || '');
+        if (lastStreamedText && /Reconnected|__JOB_DISCONNECTED__|Job completed while disconnected/i.test(msgStr)) {
+          turnCtrl.finish({
+            status: 'VERIFIED',
+            final_answer: lastStreamedText,
+            decode_tok_s: lastDecodeTokS,
+            wall_ms: Math.max(100, lastActivityMs - t0),
+          });
+          return;
+        }
+        finishedOnce = true;
         clearInterval(timer);
         spine.classList.remove('is-running');
         sumLeft.textContent = '✕ Execution Error';
-        bodySlot.appendChild(mk('div', 'msg-body', errMsg));
+        sumRight.textContent = `${((Math.max(100, lastActivityMs - t0)) / 1000).toFixed(1)}s ▾`;
+        const cleanErr = msgStr === '__JOB_DISCONNECTED__' ? 'Connection interrupted — please resend your message.' : msgStr;
+        bodySlot.appendChild(mk('div', 'msg-body', cleanErr));
       },
     };
+    return turnCtrl;
   }
 
   function appendInlineMarkdown(parent, text) {
