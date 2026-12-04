@@ -46,6 +46,7 @@ from PIL import Image, ImageOps
 
 from .agent_workspace import (
     AgentSandboxRunner,
+    SAFE_GIT_FLAGS,
     ScopedCustomToolManager,
     build_workspace_tool_specs,
 )
@@ -64,6 +65,7 @@ from .host_provisioner import (
     get_minimum_and_scaling_requirements_0b,
     list_local_ssh_keys,
 )
+from .jepa_focus_and_jev import JEPASemanticFocusTracker
 from .multi_agent_constellation import MultiAgentConstellation
 from .openui_engine import auto_emit_openui_surfaces_0b
 from .sense_hear_speak import (
@@ -76,6 +78,7 @@ from .sense_see import (
     extract_pdf_with_mojibake_gate_0b,
     parse_html_interactive_tree_0b,
 )
+from .ws_live_socket import serve_host_websocket_session, splice_websocket_to_upstream
 
 MAX_REQUEST_BYTES = 25 * 1024 * 1024
 MAX_RING_EVENTS = 2000
@@ -306,6 +309,13 @@ class ConversationThread:
     updated_at: float = field(default_factory=time.time)
     turns: list[dict[str, Any]] = field(default_factory=list)
     media_vault: dict[str, AttachmentRecord] = field(default_factory=dict)
+    jepa_tracker: JEPASemanticFocusTracker = field(default_factory=JEPASemanticFocusTracker)
+    live_visual_state: dict[str, Any] = field(default_factory=dict)
+    live_visual_busy: bool = False
+    live_audio_pcm16: bytearray = field(default_factory=bytearray)
+    live_audio_sr: int = 16000
+    live_audio_busy: bool = False
+    live_audio_last_asr_bytes: int = 0
 
     def summary_dict(self) -> dict[str, Any]:
         return {
@@ -449,7 +459,12 @@ RELAY_ALLOWED_GET_PATHS = frozenset(
         "/api/workspace",
         "/api/workspace/tree",
         "/api/workspace/file",
+        "/api/workspace/raw",
         "/api/workspace/diff",
+        "/api/git/status",
+        "/api/mcp/status",
+        "/api/terminal/state",
+        "/api/browser/state",
     }
 )
 RELAY_ALLOWED_POST_PATHS = frozenset(
@@ -460,6 +475,16 @@ RELAY_ALLOWED_POST_PATHS = frozenset(
         "/api/conversations/new",
         "/api/conversations/select",
         "/api/conversations/clear",
+        "/api/workspace/create",
+        "/api/workspace/save",
+        "/api/workspace/delete",
+        "/api/git/action",
+        "/api/mcp/sync",
+        "/api/terminal/exec",
+        "/api/terminal/ensure-runtime",
+        "/api/browser/navigate",
+        "/api/browser/interact",
+        "/api/browser/share",
         "/api/solve",
         "/api/solve/resume",
         "/api/sense/see",
@@ -658,26 +683,70 @@ class CloverStudioRuntime:
             return []
         return sorted(p.name for p in feat_root.iterdir() if p.is_dir())
 
-    def _collect_git_decorations(self, sb: AgentSandboxRunner) -> tuple[dict[str, str], dict[str, int]]:
-        """Collect `{rel_path: 'M'|'U'|'A'|'D'}` and `{files_changed, insertions, deletions}` across workspace/subrepos."""
+    @staticmethod
+    def _discover_git_repos(ws_root: Path) -> list[tuple[str, Path]]:
+        """Discover workspace root and up to 24 nested git repositories (1 or 2 levels deep, e.g. `nauro/`, `oss/repo/`)."""
+        repos: list[tuple[str, Path]] = []
+        if not ws_root.is_dir():
+            return repos
+        if (ws_root / ".git").exists():
+            repos.append(("", ws_root))
+        skip_top = {".venv", ".home", ".tmp", ".clover", "__pycache__", "node_modules", ".git"}
+        for child in sorted(ws_root.iterdir(), key=lambda p: p.name.lower()):
+            if not child.is_dir() or child.is_symlink() or child.name in skip_top or child.name.startswith("."):
+                continue
+            if (child / ".git").exists():
+                repos.append((child.name + "/", child))
+            else:
+                for sub in sorted(child.iterdir(), key=lambda p: p.name.lower())[:32]:
+                    if sub.is_dir() and not sub.is_symlink() and not sub.name.startswith(".") and (sub / ".git").exists():
+                        repos.append((f"{child.name}/{sub.name}/", sub))
+            if len(repos) >= 24:
+                break
+        return repos[:24]
+
+    @staticmethod
+    def _safe_git_argv(git_bin: str, rpath: Path, *git_args: str) -> list[str]:
+        return [
+            git_bin,
+            *SAFE_GIT_FLAGS,
+            "-c",
+            f"safe.directory={rpath}",
+            "-c",
+            f"safe.directory={rpath.as_posix()}",
+            *git_args,
+        ]
+
+    def _collect_git_decorations(
+        self, sb: AgentSandboxRunner
+    ) -> tuple[dict[str, str], dict[str, int], dict[str, str]]:
+        """Collect `({rel_path: 'M'|'U'|'A'|'D'}, {files_changed, insertions, deletions}, {repo_rel: branch})` safely (`Opus F1`)."""
         git_bin = shutil.which("git")
         if not git_bin or not sb.workspace_root.is_dir():
-            return {}, {"files_changed": 0, "insertions": 0, "deletions": 0}
-        repos: list[tuple[str, Path]] = []
-        if (sb.workspace_root / ".git").exists():
-            repos.append(("", sb.workspace_root))
-        for child in sorted(sb.workspace_root.iterdir()):
-            if child.is_dir() and not child.name.startswith(".") and (child / ".git").exists():
-                repos.append((child.name + "/", child))
+            return {}, {"files_changed": 0, "insertions": 0, "deletions": 0}, {}
+        repos = self._discover_git_repos(sb.workspace_root)
 
         badges: dict[str, str] = {}
+        repo_branches: dict[str, str] = {}
         ins_tot = 0
         del_tot = 0
         changed_files: set[str] = set()
-        for prefix, rpath in repos[:6]:
-            st = sb.run_command([git_bin, "-c", "safe.directory=*", "status", "--porcelain"], cwd=rpath, timeout_sec=5.0)
+        for prefix, rpath in repos:
+            repo_key = prefix.rstrip("/")
+            br_res = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "rev-parse", "--abbrev-ref", "HEAD"),
+                cwd=rpath,
+                timeout_sec=2.5,
+            )
+            if br_res.ok and br_res.stdout.strip():
+                repo_branches[repo_key] = br_res.stdout.strip()[:64]
+            st = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "--no-optional-locks", "status", "--porcelain"),
+                cwd=rpath,
+                timeout_sec=3.0,
+            )
             if st.ok:
-                for ln in st.stdout.splitlines():
+                for ln in st.stdout.splitlines()[:400]:
                     if len(ln) < 4:
                         continue
                     xy = ln[:2]
@@ -688,35 +757,58 @@ class CloverStudioRuntime:
                     full_rel = f"{prefix}{rel_f}"
                     badges[full_rel] = badge
                     changed_files.add(full_rel)
-            ns = sb.run_command([git_bin, "-c", "safe.directory=*", "diff", "--numstat"], cwd=rpath, timeout_sec=5.0)
+            ns = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "diff", "--no-ext-diff", "--no-textconv", "--numstat"),
+                cwd=rpath,
+                timeout_sec=3.0,
+            )
             if ns.ok:
                 for ln in ns.stdout.splitlines():
                     ps = ln.split("\t")
                     if len(ps) >= 3 and ps[0].isdigit() and ps[1].isdigit():
                         ins_tot += int(ps[0])
                         del_tot += int(ps[1])
-        return badges, {"files_changed": len(changed_files), "insertions": ins_tot, "deletions": del_tot}
+        return badges, {"files_changed": len(changed_files), "insertions": ins_tot, "deletions": del_tot}, repo_branches
 
     def get_workspace_tree(self, rel_dir: str = "") -> dict[str, Any]:
-        """Lazy VS Code Explorer directory listing (`Opus #15`: folders first, git badges, zero `.git`/`node_modules` bloat)."""
+        """Multi-repo Explorer listing: pins `config/` (`AGENTS.md` + `mcp.json`) at top and lists repos & folders cleanly."""
         sb = self.get_project_sandbox("project")
         clean_rel = rel_dir.strip().strip("/")
         base = sb.guard.resolve_inside_workspace(clean_rel or ".")
         if not base.is_dir():
             return {"ok": False, "error": f"Directory not found: {rel_dir}"}
-        badges, diff_sum = self._collect_git_decorations(sb)
-        skip_names = {".venv", ".home", ".tmp", ".clover", "__pycache__", ".pytest_cache", ".git", "node_modules", ".ruff_cache"}
+        badges, diff_sum, repo_branches = self._collect_git_decorations(sb)
+        skip_names = {".venv", ".home", ".tmp", "__pycache__", ".pytest_cache", ".git", "node_modules", ".ruff_cache", ".mypy_cache"}
+        if not clean_rel:
+            # Keep workspace root clean: hide legacy `.vscode` & root `.clover` cache (per-repo `.clover/features/` stays visible inside repos!)
+            skip_names = {*skip_names, ".vscode", ".clover"}
+        in_clover_dir = clean_rel == ".clover" or clean_rel.endswith("/.clover")
+
+        def _sort_key(p: Path) -> tuple[int, int, str]:
+            if not clean_rel and p.name == "config" and p.is_dir():
+                return (0, 0, "")
+            if clean_rel == "config":
+                return (0, 0 if p.name.upper() == "AGENTS.MD" else 1, p.name.lower())
+            return (1, 0 if p.is_dir() else 1, p.name.lower())
+
         items: list[dict[str, Any]] = []
-        for entry in sorted(base.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))[:300]:
+        for entry in sorted(base.iterdir(), key=_sort_key)[:300]:
             if entry.name in skip_names or entry.is_symlink():
                 continue
+            if in_clover_dir and entry.name in ("obs", "pr_bundles"):
+                continue
             rp = entry.relative_to(sb.workspace_root).as_posix()
+            rp_low = rp.lower()
             is_d = entry.is_dir()
-            badge = badges.get(rp, "")
-            if is_d and not badge:
+            is_pinned_cfg = rp_low == "config"
+            is_ro = rp_low in ("config/agents.md", "agents.md")
+            in_cfg = rp_low == "config" or rp_low.startswith("config/")
+            badge = "" if in_cfg else badges.get(rp, "")
+            if is_d and not in_cfg and not badge:
                 dir_pref = rp + "/"
                 if any(k.startswith(dir_pref) for k in badges):
                     badge = "•"
+            is_repo = is_d and not in_cfg and (entry / ".git").exists()
             items.append(
                 {
                     "name": entry.name,
@@ -725,9 +817,192 @@ class CloverStudioRuntime:
                     "size_bytes": 0 if is_d else entry.lstat().st_size,
                     "git_badge": badge,
                     "git_status": badge,
+                    "is_git_repo": is_repo,
+                    "git_branch": repo_branches.get(rp, "") if is_repo else "",
+                    "is_pinned_config": is_pinned_cfg,
+                    "read_only": is_ro,
+                    "removable": not in_cfg and not rp_low.startswith(".clover"),
                 }
             )
-        return {"ok": True, "dir": clean_rel, "items": items, "diff_summary": diff_sum, "summary": diff_sum}
+        return {
+            "ok": True,
+            "dir": clean_rel,
+            "items": items,
+            "repos": [{"path": k or ".", "branch": v} for k, v in sorted(repo_branches.items())],
+            "diff_summary": diff_sum,
+            "summary": diff_sum,
+        }
+
+    def human_workspace_create(self, kind: str, path_or_url: str, content: str = "") -> dict[str, Any]:
+        """Human-authorized multi-repo & file creation (`+File`, `+Folder`, `+Clone Repo`, `+Init Repo`, `config/mcp.json`)."""
+        sb = self.get_project_sandbox("project")
+        git_bin = shutil.which("git") or "git"
+        k = kind.strip().lower()
+        target_s = path_or_url.strip()
+        if not target_s and k != "mcp_template":
+            return {"ok": False, "error": "Target path or repository URL is required."}
+
+        if k == "mcp_template":
+            sb._seed_pinned_config_dir()
+            rel_mcp = "config/mcp.json"
+            mcp_st = sb.mcp_hub.approve_current_config()
+            return {"ok": True, "path": rel_mcp, "created": True, "mcp_status": mcp_st}
+
+        if target_s.strip("/").lower().split("/", 1)[0] == "config":
+            return {"ok": False, "error": "The pinned `config/` directory only holds `AGENTS.md` and `mcp.json`."}
+
+        if k == "folder":
+            d_p = sb.guard.resolve_inside_workspace(target_s.strip("/"))
+            d_p.mkdir(parents=True, exist_ok=True)
+            if sb._agent_uid_gid is not None:
+                try:
+                    os.chown(d_p, *sb._agent_uid_gid)
+                except OSError:
+                    pass
+            return {"ok": True, "path": d_p.relative_to(sb.workspace_root).as_posix()}
+
+        if k == "file":
+            f_p = sb.guard.resolve_inside_workspace(target_s.lstrip("/"))
+            if f_p.exists():
+                return {"ok": False, "error": f"File already exists: {target_s}"}
+            f_p.parent.mkdir(parents=True, exist_ok=True)
+            data = content.encode("utf-8")
+            sb.check_quota_available(len(data))
+            f_p.write_bytes(data)
+            if sb._agent_uid_gid is not None and f_p.name != "mcp.json" and ".vscode" not in f_p.parts:
+                try:
+                    os.chown(f_p, *sb._agent_uid_gid)
+                except OSError:
+                    pass
+            return {"ok": True, "path": f_p.relative_to(sb.workspace_root).as_posix()}
+
+        if k == "init_repo":
+            r_p = sb.guard.resolve_inside_workspace(target_s.strip("/"))
+            r_p.mkdir(parents=True, exist_ok=True)
+            if sb._agent_uid_gid is not None:
+                try:
+                    os.chown(r_p, *sb._agent_uid_gid)
+                except OSError:
+                    pass
+            res = sb.run_command(self._safe_git_argv(git_bin, r_p, "init", "-b", "main"), cwd=r_p, timeout_sec=10.0)
+            if not res.ok:
+                return {"ok": False, "error": res.stderr or res.stdout}
+            return {"ok": True, "path": r_p.relative_to(sb.workspace_root).as_posix(), "branch": "main"}
+
+        if k == "clone_repo":
+            m_gh = re.match(
+                r"^https://([A-Za-z0-9.-]+)/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$",
+                target_s,
+            )
+            if not m_gh:
+                return {"ok": False, "error": "Expected an HTTPS git URL such as https://github.com/owner/repo"}
+            repo_name = m_gh.group(3)
+            dest = sb.guard.resolve_inside_workspace(repo_name)
+            if (dest / ".git").exists():
+                return {"ok": True, "path": repo_name, "already_cloned": True}
+            cl = sb.run_command(
+                [*SAFE_GIT_FLAGS, git_bin] if False else [git_bin, *SAFE_GIT_FLAGS, "clone", "--filter=blob:none", target_s, str(dest)],
+                timeout_sec=120.0,
+            )
+            if not cl.ok:
+                return {"ok": False, "error": f"git clone failed: {cl.stderr or cl.stdout}"}
+            return {"ok": True, "path": repo_name}
+
+        return {"ok": False, "error": f"Unknown create kind: {kind!r}"}
+
+    def human_workspace_save(self, rel_path: str, content: str) -> dict[str, Any]:
+        """Human-initiated file save in Center Editor (allows `config/mcp.json` & code, while keeping `AGENTS.md` immutable)."""
+        sb = self.get_project_sandbox("project")
+        target = sb.guard.resolve_inside_workspace(rel_path.lstrip("/"))
+        rel_saved = target.relative_to(sb.workspace_root).as_posix()
+        rel_low = rel_saved.lower()
+        if rel_low in ("config/agents.md", "agents.md") or (
+            rel_low.startswith("config/") and rel_low != "config/mcp.json"
+        ):
+            return {"ok": False, "error": "config/AGENTS.md is Clover's read-only constitutional file and cannot be modified."}
+        if target.is_dir():
+            return {"ok": False, "error": f"Cannot overwrite directory: {rel_path}"}
+        data = content.encode("utf-8")
+        sb.check_quota_available(len(data))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp_f = target.parent / f".clover_save_{secrets.token_hex(6)}.tmp"
+        tmp_f.write_bytes(data)
+        os.replace(tmp_f, target)
+        if sb._agent_uid_gid is not None and ".vscode" not in target.parts:
+            try:
+                os.chown(target, *sb._agent_uid_gid)
+            except OSError:
+                pass
+        mcp_st = sb.mcp_hub.approve_current_config() if rel_low in ("config/mcp.json", "mcp.json", ".vscode/mcp.json") else None
+        return {
+            "ok": True,
+            "path": rel_saved,
+            "bytes_written": len(data),
+            "total_lines": len(content.splitlines()),
+            **({"mcp_status": mcp_st} if mcp_st is not None else {}),
+        }
+
+    def human_workspace_delete(self, rel_path: str) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        try:
+            return sb.remove_workspace_entry(rel_path)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def get_mcp_status(self) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.mcp_hub.sync_tools(force=False)
+
+    def human_mcp_sync(self) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.mcp_hub.approve_current_config()
+
+    def get_terminal_state(self) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        repos = [pref.rstrip("/") for pref, _p in self._discover_git_repos(sb.workspace_root) if pref]
+        return {**sb.terminal_mgr.get_state(sb.venv_python()), "repos": repos}
+
+    def human_terminal_exec(self, command: str, cwd_rel: str = "") -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        cmd_s = command.strip()
+        if not cmd_s:
+            return {"ok": False, "error": "Command must be non-empty."}
+        clean_cwd = cwd_rel.strip().strip("/")
+        cwd_dir = sb.guard.resolve_inside_workspace(clean_cwd or ".")
+        if not cwd_dir.is_dir():
+            return {"ok": False, "error": f"Directory not found: {clean_cwd}"}
+        res = sb.run_command(cmd_s, cwd=cwd_dir, timeout_sec=90.0)
+        entry = sb.terminal_mgr.record_entry(
+            source="human",
+            command=cmd_s,
+            cwd=clean_cwd or ".",
+            exit_code=res.exit_code,
+            stdout=res.stdout,
+            stderr=res.stderr,
+            duration_ms=res.duration_ms,
+        )
+        return {"ok": res.ok, "entry": entry, **self.get_terminal_state()}
+
+    def human_ensure_runtime(self, runtime_name: str) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        out = sb.terminal_mgr.ensure_runtime(runtime_name, sandbox=sb, event_cb=self.jobs.publish)
+        return {**out, "terminal": self.get_terminal_state()}
+
+    def get_browser_state(self) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.browser_mgr.get_status_meta()
+
+    def human_browser_navigate(self, url: str, approve_local_port: int = 0) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.browser_mgr.human_navigate(sb, url, approve_local_port=approve_local_port)
+
+    def human_browser_interact(self, payload: dict[str, Any]) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.browser_mgr.human_interact(sb, payload)
+
+    def human_browser_share(self, enabled: bool, all_domains: bool = False) -> dict[str, Any]:
+        sb = self.get_project_sandbox("project")
+        return sb.browser_mgr.set_sharing(enabled, all_domains=all_domains)
 
     def get_workspace_file(self, rel_path: str) -> dict[str, Any]:
         sb = self.get_project_sandbox("project")
@@ -737,31 +1012,60 @@ class CloverStudioRuntime:
         size_b = target.lstat().st_size
         raw = target.read_bytes()[: 512 * 1024]
         text = raw.decode("utf-8", errors="replace")
+        rel_f = target.relative_to(sb.workspace_root).as_posix()
         return {
             "ok": True,
-            "path": target.relative_to(sb.workspace_root).as_posix(),
+            "path": rel_f,
+            "read_only": rel_f.lower() in ("config/agents.md", "agents.md"),
             "size_bytes": size_b,
             "truncated": size_b > 512 * 1024,
             "total_lines": len(text.splitlines()),
             "content": text,
         }
 
-    def get_workspace_diff(self, rel_path: str = "") -> dict[str, Any]:
+    def get_workspace_raw_b64(self, rel_path: str) -> dict[str, Any]:
+        """Return JSON-wrapped base64 bytes for binary previews (`Opus F11`: never served as same-origin HTML/SVG!)."""
+        sb = self.get_project_sandbox("project")
+        target = sb.guard.resolve_inside_workspace(rel_path)
+        if not target.is_file():
+            return {"ok": False, "error": f"File not found: {rel_path}"}
+        size_b = target.lstat().st_size
+        cap = 4 * 1024 * 1024
+        raw = target.read_bytes()[:cap]
+        ext = target.suffix.lower()
+        mime_map = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+            ".gif": "image/gif",
+            ".svg": "image/svg+xml",
+            ".pdf": "application/pdf",
+            ".css": "text/css",
+            ".js": "text/javascript",
+            ".mp4": "video/mp4",
+            ".webm": "video/webm",
+        }
+        return {
+            "ok": True,
+            "path": target.relative_to(sb.workspace_root).as_posix(),
+            "mime": mime_map.get(ext, "application/octet-stream"),
+            "size_bytes": size_b,
+            "truncated": size_b > cap,
+            "data_base64": base64.b64encode(raw).decode("ascii"),
+        }
+
+    def get_workspace_diff(self, rel_path: str = "", *, staged: bool = False) -> dict[str, Any]:
         sb = self.get_project_sandbox("project")
         git_bin = shutil.which("git")
         if not git_bin:
-            return {"ok": True, "diff": "", "diff_summary": {"files_changed": 0, "insertions": 0, "deletions": 0}}
-        badges, diff_sum = self._collect_git_decorations(sb)
+            return {"ok": True, "diff": "", "staged": staged, "diff_summary": {"files_changed": 0, "insertions": 0, "deletions": 0}}
+        badges, diff_sum, _repo_br = self._collect_git_decorations(sb)
         chunks: list[str] = []
-        repos: list[tuple[str, Path]] = []
-        if (sb.workspace_root / ".git").exists():
-            repos.append(("", sb.workspace_root))
-        for child in sorted(sb.workspace_root.iterdir()):
-            if child.is_dir() and not child.name.startswith(".") and (child / ".git").exists():
-                repos.append((child.name + "/", child))
+        repos = self._discover_git_repos(sb.workspace_root)
 
         clean_filter = rel_path.strip().strip("/")
-        for prefix, rpath in repos[:6]:
+        for prefix, rpath in repos:
             prefix_dir = prefix.rstrip("/")
             if clean_filter and prefix_dir and clean_filter != prefix_dir and not clean_filter.startswith(prefix):
                 continue
@@ -769,46 +1073,215 @@ class CloverStudioRuntime:
                 sub_filter = ""
             else:
                 sub_filter = clean_filter[len(prefix) :] if (clean_filter and prefix) else clean_filter
-            cmd = [git_bin, "-c", "safe.directory=*", "--no-pager", "diff", "HEAD"]
+            diff_flags = ["--no-pager", "diff", "--no-ext-diff", "--no-textconv"]
+            if staged:
+                diff_flags.append("--cached")
+            cmd = self._safe_git_argv(git_bin, rpath, *diff_flags)
             if sub_filter:
                 cmd.extend(["--", sub_filter])
             res = sb.run_command(cmd, cwd=rpath, timeout_sec=10.0)
             if res.stdout.strip():
                 chunks.append(res.stdout)
-            elif not badges:
+            elif not staged and not badges:
                 # If changes were already committed onto a feature branch, show branch diff against upstream/parent!
-                br = sb.run_command([git_bin, "-c", "safe.directory=*", "rev-parse", "--abbrev-ref", "HEAD"], cwd=rpath, timeout_sec=5.0).stdout.strip()
+                br = sb.run_command(self._safe_git_argv(git_bin, rpath, "rev-parse", "--abbrev-ref", "HEAD"), cwd=rpath, timeout_sec=5.0).stdout.strip()
                 if br and br not in ("main", "master", "HEAD"):
-                    b_cmd = [git_bin, "-c", "safe.directory=*", "--no-pager", "diff", "origin/HEAD...HEAD"]
+                    b_cmd = self._safe_git_argv(git_bin, rpath, "--no-pager", "diff", "--no-ext-diff", "--no-textconv", "origin/HEAD...HEAD")
                     if sub_filter:
                         b_cmd.extend(["--", sub_filter])
                     b_res = sb.run_command(b_cmd, cwd=rpath, timeout_sec=10.0)
                     if not b_res.stdout.strip():
-                        b_cmd2 = [git_bin, "-c", "safe.directory=*", "--no-pager", "diff", "HEAD~1..HEAD"]
+                        b_cmd2 = self._safe_git_argv(git_bin, rpath, "--no-pager", "diff", "--no-ext-diff", "--no-textconv", "HEAD~1..HEAD")
                         if sub_filter:
                             b_cmd2.extend(["--", sub_filter])
                         b_res = sb.run_command(b_cmd2, cwd=rpath, timeout_sec=10.0)
                     if b_res.stdout.strip():
                         chunks.append(b_res.stdout)
-            # Also preview newly created untracked files (`U`) so the Diff tab shows new test/source files too!
-            for b_path, b_kind in sorted(badges.items()):
-                if b_kind != "U":
-                    continue
-                if clean_filter and b_path != clean_filter:
-                    continue
-                if prefix and not b_path.startswith(prefix):
-                    continue
-                f_abs = sb.workspace_root / b_path
-                if f_abs.is_file() and f_abs.lstat().st_size <= 128 * 1024:
-                    u_lines = f_abs.read_text(encoding="utf-8", errors="replace").splitlines()[:250]
-                    plus_body = "\n".join(f"+{ln}" for ln in u_lines)
-                    chunks.append(f"diff --git a/{b_path} b/{b_path}\nnew file\n--- /dev/null\n+++ b/{b_path}\n@@ -0,0 +1,{len(u_lines)} @@\n{plus_body}")
+            if not staged:
+                for b_path, b_kind in sorted(badges.items()):
+                    if b_kind != "U":
+                        continue
+                    if clean_filter and b_path != clean_filter:
+                        continue
+                    if prefix and not b_path.startswith(prefix):
+                        continue
+                    f_abs = sb.workspace_root / b_path
+                    if f_abs.is_file() and f_abs.lstat().st_size <= 128 * 1024:
+                        u_lines = f_abs.read_text(encoding="utf-8", errors="replace").splitlines()[:250]
+                        plus_body = "\n".join(f"+{ln}" for ln in u_lines)
+                        chunks.append(f"diff --git a/{b_path} b/{b_path}\nnew file\n--- /dev/null\n+++ b/{b_path}\n@@ -0,0 +1,{len(u_lines)} @@\n{plus_body}")
         full_diff = "\n".join(chunks)[: 384 * 1024]
         rich_sum = {
             **diff_sum,
             "files": [{"path": bp, "status": bk} for bp, bk in sorted(badges.items())],
         }
-        return {"ok": True, "path": clean_filter, "diff": full_diff, "diff_summary": rich_sum, "summary": rich_sum}
+        return {"ok": True, "path": clean_filter, "staged": staged, "diff": full_diff, "diff_summary": rich_sum, "summary": rich_sum}
+
+    def get_git_source_control(self) -> dict[str, Any]:
+        """VS Code Source Control snapshot across all workspace git repositories (`staged`, `unstaged`, `branch`, `ahead`/`behind`)."""
+        sb = self.get_project_sandbox("project")
+        git_bin = shutil.which("git")
+        if not git_bin or not sb.workspace_root.is_dir():
+            return {"ok": True, "repos": [], "total_changed": 0}
+        repos_out: list[dict[str, Any]] = []
+        total_changed = 0
+        skip_segs = {".clover", ".venv", ".home", ".tmp", "__pycache__", "node_modules"}
+
+        for prefix, rpath in self._discover_git_repos(sb.workspace_root):
+            repo_id = prefix.rstrip("/") or "."
+            repo_label = rpath.name if prefix else "(workspace root)"
+            br_res = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "rev-parse", "--abbrev-ref", "HEAD"),
+                cwd=rpath,
+                timeout_sec=3.0,
+            )
+            branch = br_res.stdout.strip() if (br_res.ok and br_res.stdout.strip()) else "main"
+
+            ahead = 0
+            behind = 0
+            ab_res = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "rev-list", "--left-right", "--count", "@{upstream}...HEAD"),
+                cwd=rpath,
+                timeout_sec=2.5,
+            )
+            if ab_res.ok and ab_res.stdout.strip():
+                ab_parts = ab_res.stdout.strip().split()
+                if len(ab_parts) == 2 and ab_parts[0].isdigit() and ab_parts[1].isdigit():
+                    behind, ahead = int(ab_parts[0]), int(ab_parts[1])
+
+            st = sb.run_command(
+                self._safe_git_argv(git_bin, rpath, "--no-optional-locks", "status", "--porcelain=v1", "-uall"),
+                cwd=rpath,
+                timeout_sec=4.0,
+            )
+            staged_files: list[dict[str, str]] = []
+            unstaged_files: list[dict[str, str]] = []
+            seen_paths: set[str] = set()
+            if st.ok:
+                for ln in st.stdout.splitlines()[:400]:
+                    if len(ln) < 4:
+                        continue
+                    x_st, y_st = ln[0], ln[1]
+                    rel_f = ln[3:].strip().strip('"').split(" -> ")[-1]
+                    if any(seg in rel_f.split("/") for seg in skip_segs):
+                        continue
+                    full_p = f"{prefix}{rel_f}"
+                    seen_paths.add(full_p)
+                    if x_st not in (" ", "?"):
+                        staged_files.append({"path": full_p, "repo_rel": rel_f, "status": x_st})
+                    if y_st != " " or (x_st == "?" and y_st == "?"):
+                        u_code = "U" if (x_st == "?" and y_st == "?") else y_st
+                        unstaged_files.append({"path": full_p, "repo_rel": rel_f, "status": u_code})
+            total_changed += len(seen_paths)
+            repos_out.append(
+                {
+                    "repo": repo_id,
+                    "label": repo_label,
+                    "branch": branch,
+                    "ahead": ahead,
+                    "behind": behind,
+                    "staged": staged_files,
+                    "changes": unstaged_files,
+                }
+            )
+        return {"ok": True, "repos": repos_out, "total_changed": total_changed}
+
+    def human_git_action(
+        self,
+        action: str,
+        *,
+        repo: str = "",
+        path: str = "",
+        message: str = "",
+    ) -> dict[str, Any]:
+        """Execute VS Code Source Control operations (`stage`, `stage_all`, `unstage`, `unstage_all`, `discard`, `commit`)."""
+        sb = self.get_project_sandbox("project")
+        git_bin = shutil.which("git")
+        if not git_bin:
+            return {"ok": False, "error": "git binary not found"}
+        act = action.strip().lower()
+        repos_map = {(pref.rstrip("/") or "."): (pref, rp) for pref, rp in self._discover_git_repos(sb.workspace_root)}
+        clean_path = path.strip().strip("/")
+
+        # Resolve target repo from explicit `repo` or longest matching `prefix` of `path`
+        target_entry: tuple[str, Path] | None = None
+        if repo and repo.strip().strip("/") in repos_map:
+            target_entry = repos_map[repo.strip().strip("/")]
+        elif repo == "." and "." in repos_map:
+            target_entry = repos_map["."]
+        elif clean_path:
+            for rk, (pref, rp) in sorted(repos_map.items(), key=lambda kv: -len(kv[1][0])):
+                if pref and (clean_path == rk or clean_path.startswith(pref)):
+                    target_entry = (pref, rp)
+                    break
+            if target_entry is None and "." in repos_map:
+                target_entry = repos_map["."]
+        elif len(repos_map) == 1:
+            target_entry = next(iter(repos_map.values()))
+
+        if target_entry is None:
+            return {"ok": False, "error": f"Could not resolve git repository for repo={repo!r} path={path!r}"}
+
+        prefix, rpath = target_entry
+        sub_rel = clean_path[len(prefix) :] if (prefix and clean_path.startswith(prefix)) else clean_path
+        if sub_rel and (".." in sub_rel.split("/") or sub_rel.startswith("-")):
+            return {"ok": False, "error": f"Invalid file path: {sub_rel!r}"}
+
+        if act == "stage":
+            if not sub_rel:
+                return {"ok": False, "error": "Missing file path to stage"}
+            res = sb.run_command(self._safe_git_argv(git_bin, rpath, "add", "--", sub_rel), cwd=rpath, timeout_sec=10.0)
+            if not res.ok:
+                return {"ok": False, "error": res.stderr or res.stdout}
+        elif act == "stage_all":
+            res = sb.run_command(self._safe_git_argv(git_bin, rpath, "add", "-A"), cwd=rpath, timeout_sec=10.0)
+            if not res.ok:
+                return {"ok": False, "error": res.stderr or res.stdout}
+        elif act == "unstage":
+            if not sub_rel:
+                return {"ok": False, "error": "Missing file path to unstage"}
+            res = sb.run_command(self._safe_git_argv(git_bin, rpath, "reset", "HEAD", "--", sub_rel), cwd=rpath, timeout_sec=10.0)
+            if not res.ok:
+                # Unborn HEAD (first commit not yet created) -> `git rm --cached -- <file>`
+                res2 = sb.run_command(self._safe_git_argv(git_bin, rpath, "rm", "--cached", "-f", "--", sub_rel), cwd=rpath, timeout_sec=10.0)
+                if not res2.ok:
+                    return {"ok": False, "error": res2.stderr or res.stderr}
+        elif act == "unstage_all":
+            res = sb.run_command(self._safe_git_argv(git_bin, rpath, "reset", "HEAD"), cwd=rpath, timeout_sec=10.0)
+            if not res.ok:
+                sb.run_command(self._safe_git_argv(git_bin, rpath, "rm", "--cached", "-r", "-f", "."), cwd=rpath, timeout_sec=10.0)
+        elif act == "discard":
+            if not sub_rel:
+                return {"ok": False, "error": "Missing file path to discard"}
+            ls_tracked = sb.run_command(self._safe_git_argv(git_bin, rpath, "ls-files", "--error-unmatch", "--", sub_rel), cwd=rpath, timeout_sec=5.0)
+            if ls_tracked.ok:
+                res = sb.run_command(self._safe_git_argv(git_bin, rpath, "checkout", "--", sub_rel), cwd=rpath, timeout_sec=10.0)
+                if not res.ok:
+                    return {"ok": False, "error": res.stderr or res.stdout}
+            else:
+                abs_u = sb.guard.resolve_inside_workspace(f"{prefix}{sub_rel}")
+                if abs_u.is_file() and not abs_u.is_symlink():
+                    abs_u.unlink(missing_ok=True)
+        elif act == "commit":
+            msg = message.strip()
+            if not msg:
+                return {"ok": False, "error": "Enter a commit message before committing."}
+            # If nothing is staged yet, smart-stage all modified/untracked files in this repo (like VS Code!)
+            cached_chk = sb.run_command(self._safe_git_argv(git_bin, rpath, "diff", "--cached", "--name-only"), cwd=rpath, timeout_sec=5.0)
+            if not cached_chk.stdout.strip():
+                sb.run_command(self._safe_git_argv(git_bin, rpath, "add", "-A"), cwd=rpath, timeout_sec=10.0)
+            # Ensure author identity exists in this repo
+            u_name = sb.run_command(self._safe_git_argv(git_bin, rpath, "config", "user.name"), cwd=rpath, timeout_sec=3.0).stdout.strip()
+            if not u_name:
+                sb.run_command(self._safe_git_argv(git_bin, rpath, "config", "user.name", os.environ.get("CLOVER_GIT_AUTHOR_NAME", "Clover Studio User")), cwd=rpath, timeout_sec=3.0)
+                sb.run_command(self._safe_git_argv(git_bin, rpath, "config", "user.email", os.environ.get("CLOVER_GIT_AUTHOR_EMAIL", "user@clover.local")), cwd=rpath, timeout_sec=3.0)
+            c_res = sb.run_command(self._safe_git_argv(git_bin, rpath, "commit", "-m", msg), cwd=rpath, timeout_sec=15.0)
+            if not c_res.ok:
+                return {"ok": False, "error": (c_res.stderr or c_res.stdout).strip()[:300]}
+        else:
+            return {"ok": False, "error": f"Unsupported git action: {action!r}"}
+
+        return {"ok": True, **self.get_git_source_control()}
 
     def get_workspace_snapshot(self, conversation_id: str = "", *, feature: str = "") -> dict[str, Any]:
         conv = self.get_or_create_conversation(conversation_id)
@@ -825,7 +1298,7 @@ class CloverStudioRuntime:
             if (f_dir / "todo.md").is_file():
                 todo_md = (f_dir / "todo.md").read_text(encoding="utf-8", errors="replace")
 
-        badges, diff_sum = self._collect_git_decorations(sb)
+        badges, diff_sum, _repo_br2 = self._collect_git_decorations(sb)
         files: list[dict[str, Any]] = []
         skip_dirs = {".venv", ".home", ".tmp", ".clover", "__pycache__", ".pytest_cache", ".git", "node_modules"}
         for dirpath, dirnames, filenames in os.walk(sb.workspace_root, followlinks=False):
@@ -916,7 +1389,8 @@ class CloverStudioRuntime:
                 headers=hdrs,
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=90) as resp:
+            t_out = 180 if sense_op in ("generate_image", "generate_video") else 90
+            with urllib.request.urlopen(req, timeout=t_out) as resp:
                 out = json.loads(resp.read().decode("utf-8"))
                 if out.get("ok"):
                     return out
@@ -924,6 +1398,162 @@ class CloverStudioRuntime:
         if mgr is not None:
             return mgr.invoke_remote_sense(sense_op, payload)
         return None
+
+    @staticmethod
+    def _pcm16_bytes_to_wav_b64(pcm16_raw: bytes, sample_rate: int = 16000) -> str:
+        import wave
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(max(8000, min(48000, int(sample_rate))))
+            wf.writeframes(pcm16_raw)
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+
+    def ingest_live_visual_frame_async(self, conversation_id: str, source: str, jpeg_b64: str) -> None:
+        """Continuous `/ws` live camera/screen ingestion gated by `JEPASemanticFocusTracker` (`0` chat `.jpg` spam!)."""
+        conv = self.get_or_create_conversation(conversation_id)
+        with self._conv_lock:
+            conv.live_visual_state["latest_jpeg_b64"] = jpeg_b64
+            conv.live_visual_state["source"] = source or "webcam"
+            conv.live_visual_state["frame_ts"] = time.time()
+            if conv.live_visual_busy:
+                return
+            conv.live_visual_busy = True
+
+        def _worker() -> None:
+            try:
+                raw_jpg = base64.b64decode(jpeg_b64)
+                jepa = conv.jepa_tracker.evaluate_frame(raw_jpg)
+                prev_desc = str(conv.live_visual_state.get("description") or "")
+                desc_age = time.time() - float(conv.live_visual_state.get("desc_ts") or 0.0)
+                if not jepa["should_attend"] and prev_desc and desc_age < 25.0:
+                    return
+                if not (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
+                    return
+                vlm_out = self._invoke_sense("see_describe", {"image_base64": jpeg_b64}) or {}
+                desc = str(vlm_out.get("description") or "").strip()
+                if jepa.get("focus_crop_b64"):
+                    roi_out = self._invoke_sense(
+                        "see_describe",
+                        {
+                            "image_base64": jepa["focus_crop_b64"],
+                            "prompt": "Describe the active changed detail or held item in this focused region in 1 sentence.",
+                            "max_tokens": 60,
+                        },
+                    ) or {}
+                    roi_txt = str(roi_out.get("description") or "").strip()
+                    if roi_txt and roi_txt not in desc:
+                        desc = f"{desc} [JEPA Focus ROI: {roi_txt}]".strip()
+                if desc:
+                    with self._conv_lock:
+                        conv.live_visual_state["description"] = desc
+                        conv.live_visual_state["desc_ts"] = time.time()
+                        conv.live_visual_state["jepa"] = {
+                            "mean_surprise": jepa["mean_surprise"],
+                            "skip_ratio_total": jepa["skip_ratio_total"],
+                        }
+                    self.jobs.publish(
+                        {
+                            "type": "LIVE_VISION_READY",
+                            "conversation_id": conv.conversation_id,
+                            "source": source,
+                            "summary": desc[:140],
+                            "jepa_skip_ratio": jepa["skip_ratio_total"],
+                        }
+                    )
+            except Exception:
+                pass
+            finally:
+                with self._conv_lock:
+                    conv.live_visual_busy = False
+
+        threading.Thread(target=_worker, name="clover-live-vlm", daemon=True).start()
+
+    def reset_live_audio_buffer(self, conversation_id: str) -> None:
+        conv = self.get_or_create_conversation(conversation_id)
+        with self._conv_lock:
+            conv.live_audio_pcm16.clear()
+            conv.live_audio_last_asr_bytes = 0
+
+    def append_live_audio_chunk_async(self, conversation_id: str, pcm16_b64: str, sample_rate: int = 16000) -> None:
+        """Continuous `/ws` audio chunk buffer + incremental `Parakeet` partial live captions."""
+        raw_pcm = base64.b64decode(pcm16_b64)
+        conv = self.get_or_create_conversation(conversation_id)
+        snap_pcm = b""
+        with self._conv_lock:
+            conv.live_audio_sr = sample_rate
+            conv.live_audio_pcm16.extend(raw_pcm)
+            max_b = sample_rate * 2 * 45
+            if len(conv.live_audio_pcm16) > max_b:
+                del conv.live_audio_pcm16[:-max_b]
+            cur_len = len(conv.live_audio_pcm16)
+            if (not conv.live_audio_busy) and (cur_len - conv.live_audio_last_asr_bytes >= sample_rate * 2):
+                conv.live_audio_busy = True
+                conv.live_audio_last_asr_bytes = cur_len
+                snap_pcm = bytes(conv.live_audio_pcm16)
+
+        if not snap_pcm or not (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
+            return
+
+        def _partial_asr() -> None:
+            try:
+                wav_b64 = self._pcm16_bytes_to_wav_b64(snap_pcm, sample_rate)
+                rem = self._invoke_sense("hear", {"wav_base64": wav_b64})
+                if rem and rem.get("transcript"):
+                    self.jobs.publish(
+                        {
+                            "type": "LIVE_PARTIAL_ASR",
+                            "conversation_id": conv.conversation_id,
+                            "text": str(rem["transcript"]).strip(),
+                        }
+                    )
+            except Exception:
+                pass
+            finally:
+                with self._conv_lock:
+                    conv.live_audio_busy = False
+
+        threading.Thread(target=_partial_asr, name="clover-live-asr", daemon=True).start()
+
+    def commit_live_audio_job(
+        self,
+        conversation_id: str,
+        *,
+        fallback_transcript: str = "",
+        execution_mode: str = "auto",
+        requested_job_id: str = "",
+    ) -> str:
+        """Finalize streamed PCM16 via `Parakeet` and immediately run `solve` with streamed `Kokoro` clauses over `/ws`."""
+        conv = self.get_or_create_conversation(conversation_id)
+        with self._conv_lock:
+            pcm_bytes = bytes(conv.live_audio_pcm16)
+            sr = conv.live_audio_sr
+            conv.live_audio_pcm16.clear()
+            conv.live_audio_last_asr_bytes = 0
+
+        def _runner(jid: str, cancel_ev: threading.Event, emit: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+            transcript = ""
+            if len(pcm_bytes) >= 3200 and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
+                wav_b64 = self._pcm16_bytes_to_wav_b64(pcm_bytes, sr)
+                rem = self._invoke_sense("hear", {"wav_base64": wav_b64}) or {}
+                transcript = str(rem.get("transcript") or "").strip()
+            if not transcript:
+                transcript = fallback_transcript.strip()
+            if not transcript:
+                return {"ok": True, "empty_utterance": True, "result": {"status": "VERIFIED", "final_answer": ""}}
+            emit({"type": "LIVE_USER_TURN", "conversation_id": conv.conversation_id, "text": transcript})
+            return self.solve(
+                transcript,
+                conversation_id=conv.conversation_id,
+                origin="live_voice",
+                execution_mode=execution_mode,
+                stream_live_tts=True,
+                cancel_event=cancel_ev,
+                event_cb=emit,
+            )
+
+        return self.jobs.start_job("solve", _runner, requested_job_id=requested_job_id)
 
     def get_combined_host_status(self) -> dict[str, Any]:
         if self.host_native:
@@ -968,6 +1598,13 @@ class CloverStudioRuntime:
         for mp in self._mounted_procs:
             try:
                 mp.terminate()
+            except Exception:
+                pass
+        with self._conv_lock:
+            sbs = list(self._sandboxes.values())
+        for sb_i in sbs:
+            try:
+                sb_i.browser_mgr.close()
             except Exception:
                 pass
         self._mounted_procs.clear()
@@ -1273,6 +1910,8 @@ class CloverStudioRuntime:
         attachment_ids: list[str] | None = None,
         origin: str = "user",
         execution_mode: str = "ask",
+        stream_live_tts: bool = False,
+        cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         conv = self.get_or_create_conversation(conversation_id)
@@ -1317,25 +1956,120 @@ class CloverStudioRuntime:
         if not clean_goal and turn_attachments:
             clean_goal = "Analyze the attached file(s) and summarize the key facts and figures."
 
+        # Check continuous `/ws` live camera/screen visual state (zero `.jpg` chat attachment spam!)
+        live_vis_desc = ""
+        live_vis_src = "webcam"
+        live_vis_b64 = ""
+        with self._conv_lock:
+            lvs = dict(conv.live_visual_state)
+        if lvs.get("latest_jpeg_b64") and (time.time() - float(lvs.get("frame_ts") or 0.0)) <= 45.0:
+            live_vis_b64 = str(lvs["latest_jpeg_b64"])
+            live_vis_src = str(lvs.get("source") or "webcam")
+            live_vis_desc = str(lvs.get("description") or "").strip()
+            if not live_vis_desc and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
+                try:
+                    sync_vlm = self._invoke_sense("see_describe", {"image_base64": live_vis_b64}) or {}
+                    live_vis_desc = str(sync_vlm.get("description") or "").strip()
+                    if live_vis_desc:
+                        with self._conv_lock:
+                            conv.live_visual_state["description"] = live_vis_desc
+                            conv.live_visual_state["desc_ts"] = time.time()
+                except Exception:
+                    pass
+
+        ctx_blocks: list[str] = []
+        if live_vis_desc:
+            ctx_blocks.append(
+                f"[Live {live_vis_src.title()} Feed — Clover Real-Time Vision Sense (you ARE seeing this live right now): {live_vis_desc}]"
+            )
+            grounding_sources.append(live_vis_desc)
         if turn_attachments:
-            att_ctx = "\n\n".join(r.build_prompt_context() for r in turn_attachments)
-            effective_goal = f"{att_ctx}\n\nUser Request: {clean_goal}"
-        else:
-            effective_goal = clean_goal
+            ctx_blocks.append("\n\n".join(r.build_prompt_context() for r in turn_attachments))
+        effective_goal = ("\n\n".join(ctx_blocks) + f"\n\nUser Request: {clean_goal}") if ctx_blocks else clean_goal
 
         multimodal_imgs: list[dict[str, str]] = [
             {"mime": r.mime, "data_base64": r.preview_b64, "label": r.filename}
             for r in turn_attachments
             if r.kind == "image" and r.preview_b64
         ]
+        if live_vis_b64 and not multimodal_imgs:
+            multimodal_imgs.append({"mime": "image/jpeg", "data_base64": live_vis_b64, "label": f"live_{live_vis_src}"})
 
         task_id = f"ui-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
 
-        def _bridge_ev(ev: dict[str, Any]) -> None:
+        tts_spoken_chars = 0
+        tts_clause_idx = 0
+        tts_q: list[tuple[int, str]] = []
+        tts_cond = threading.Condition()
+        tts_done = False
+
+        def _emit_raw(ev: dict[str, Any]) -> None:
             if event_cb is not None:
                 event_cb({"conversation_id": conv.conversation_id, **ev})
             else:
                 self.jobs.publish({"conversation_id": conv.conversation_id, **ev})
+
+        def _tts_streamer_worker() -> None:
+            while True:
+                with tts_cond:
+                    while not tts_q and not tts_done:
+                        tts_cond.wait(timeout=0.5)
+                    if not tts_q and tts_done:
+                        break
+                    c_idx, c_txt = tts_q.pop(0)
+                if cancel_event is not None and cancel_event.is_set():
+                    break
+                try:
+                    spk = self.synthesize_speak(c_txt)
+                    _emit_raw(
+                        {
+                            "type": "LIVE_TTS_CLAUSE",
+                            "idx": c_idx,
+                            "text": c_txt,
+                            "wav_base64": spk.get("wav_base64", ""),
+                            "fallback_browser_tts": bool(spk.get("fallback_browser_tts")),
+                        }
+                    )
+                except Exception:
+                    pass
+
+        tts_thread: threading.Thread | None = None
+        if stream_live_tts:
+            tts_thread = threading.Thread(target=_tts_streamer_worker, name=f"tts-{task_id}", daemon=True)
+            tts_thread.start()
+
+        def _enqueue_completed_clauses(stream_txt: str, *, flush_all: bool = False) -> None:
+            nonlocal tts_spoken_chars, tts_clause_idx
+            rem_s = stream_txt[tts_spoken_chars:]
+            if not rem_s:
+                return
+            while rem_s:
+                m_end = re.search(r"[.!?\n]+(?:\s+|$)", rem_s)
+                if m_end and m_end.end() >= 18:
+                    seg = rem_s[: m_end.end()].strip()
+                    tts_spoken_chars += m_end.end()
+                    rem_s = stream_txt[tts_spoken_chars:]
+                    if seg:
+                        with tts_cond:
+                            tts_q.append((tts_clause_idx, seg))
+                            tts_clause_idx += 1
+                            tts_cond.notify()
+                elif flush_all:
+                    seg = rem_s.strip()
+                    tts_spoken_chars = len(stream_txt)
+                    rem_s = ""
+                    if seg:
+                        with tts_cond:
+                            tts_q.append((tts_clause_idx, seg))
+                            tts_clause_idx += 1
+                            tts_cond.notify()
+                else:
+                    break
+
+        def _bridge_ev(ev: dict[str, Any]) -> None:
+            _emit_raw(ev)
+            if stream_live_tts and ev.get("type") == "TOKEN_DELTA" and ev.get("text"):
+                _enqueue_completed_clauses(str(ev["text"]), flush_all=False)
 
         is_auto = str(execution_mode or "ask").strip().lower() == "auto"
         pr_grant_from_user = bool(
@@ -1347,6 +2081,7 @@ class CloverStudioRuntime:
         )
         sandbox = self.get_project_sandbox("project")
         sandbox.guard.allow_cloned_repo_tests = is_auto
+        sandbox.guard.allow_auto_mcp_sync = is_auto
         sandbox.guard.allow_new_tests = is_auto or bool(
             re.search(
                 r"(?i)\b(?:add|create|write|include)\b[^\n.;]{0,90}\b(?:regression\s+|unit\s+|new\s+)?tests?\b",
@@ -1355,12 +2090,12 @@ class CloverStudioRuntime:
         )
         has_ws_files = any(
             (p.is_file() or p.is_dir())
-            and p.relative_to(sandbox.workspace_root).parts[0] not in (".clover", ".venv", ".home", ".tmp", ".git")
+            and p.relative_to(sandbox.workspace_root).parts[0] not in ("config", ".clover", ".venv", ".home", ".tmp", ".git")
             for p in sandbox.workspace_root.iterdir()
         )
         has_media_sources = bool(turn_attachments or conv.media_vault)
         turn_intent = classify_turn_intent_0b(
-            effective_goal,
+            clean_goal,
             has_grounding_sources=has_media_sources,
             has_active_rule=False,
             has_workspace_files=has_ws_files,
@@ -1407,6 +2142,7 @@ class CloverStudioRuntime:
 
         sub_cb = lambda r_role, r_prompt: self._run_subagent(r_role, r_prompt, sandbox)
         mount_cb = lambda repo_id, m_role, g_idx: self._port_and_mount_hf_model(repo_id, m_role, g_idx)
+        media_cb = lambda m_op, m_pay: (self._invoke_sense(m_op, m_pay) or {"ok": False, "error": "GPU media sense offline"})
 
         paused_entry: tuple[CloverCoordinatorBrain, Callable[[dict[str, Any]], None] | None] | None = None
         if len(worker_fns) >= 2 and primary_fn is not _local_0b_fallback_brain and turn_intent == "real_work_agentic":
@@ -1435,6 +2171,7 @@ class CloverStudioRuntime:
                     pr_auto_approved=pr_grant_from_user,
                     subagent_runner_cb=sub_cb,
                     model_mount_cb=mount_cb,
+                    media_gen_cb=media_cb,
                     event_cb=_bridge_ev,
                 )
                 p_id = str(result.get("pause_id") or "")
@@ -1468,16 +2205,18 @@ class CloverStudioRuntime:
                 workspace_mirror_dir=sandbox.workspace_root,
                 scoped_tape_per_task=True,
             )
-            for spec in build_workspace_tool_specs(
-                sandbox,
-                custom_tools=self.custom_tools,
-                scope_id=conv.conversation_id,
-                builder_writes_preauthorized=True,
-                pr_auto_approved=pr_grant_from_user,
-                subagent_runner_cb=sub_cb,
-                model_mount_cb=mount_cb,
-            ):
-                solve_brain.register_tool(spec)
+            if turn_intent != "direct_conversational":
+                for spec in build_workspace_tool_specs(
+                    sandbox,
+                    custom_tools=self.custom_tools,
+                    scope_id=conv.conversation_id,
+                    builder_writes_preauthorized=True,
+                    pr_auto_approved=pr_grant_from_user,
+                    subagent_runner_cb=sub_cb,
+                    model_mount_cb=mount_cb,
+                    media_gen_cb=media_cb,
+                ):
+                    solve_brain.register_tool(spec)
             try:
                 result = solve_brain.run_task(
                     task_id,
@@ -1496,6 +2235,15 @@ class CloverStudioRuntime:
             finally:
                 if paused_entry is None:
                     solve_brain.close()
+
+        if stream_live_tts and tts_thread is not None:
+            final_ans_s = str(result.get("spoken_summary") or result.get("final_answer") or "")
+            if final_ans_s:
+                _enqueue_completed_clauses(final_ans_s, flush_all=True)
+            with tts_cond:
+                tts_done = True
+                tts_cond.notify_all()
+            tts_thread.join(timeout=30.0)
 
         if not self.host_native and pr_grant_from_user:
             _fulfill_deferred_github_prs_locally(result)
@@ -1631,8 +2379,23 @@ class CloverStudioRuntime:
         result["citations"] = citations
         result["conversation_id"] = conv.conversation_id
 
-        _, diff_sum_after = self._collect_git_decorations(sandbox) if turn_intent == "real_work_agentic" else ({}, {"files_changed": 0, "insertions": 0, "deletions": 0})
+        used_ws_tools = bool(
+            turn_intent == "real_work_agentic"
+            and (result.get("tools_invoked") or result.get("feature_slug"))
+        )
+        _, diff_sum_after, _ = (
+            self._collect_git_decorations(sandbox)
+            if used_ws_tools
+            else ({}, {"files_changed": 0, "insertions": 0, "deletions": 0}, {})
+        )
         result["diff_summary"] = diff_sum_after
+        for abs_k, rel_k in (("context_file", "repo_context_rel"), ("todo_file", "repo_todo_rel")):
+            raw_fp = str(result.get(abs_k) or "")
+            if raw_fp:
+                try:
+                    result[rel_k] = Path(raw_fp).resolve().relative_to(sandbox.workspace_root.resolve()).as_posix()
+                except Exception:
+                    result[rel_k] = ""
 
         with self._conv_lock:
             if conv.title == "New Conversation" and clean_goal:
@@ -1674,6 +2437,8 @@ class CloverStudioRuntime:
                     "topology": result.get("topology", "A"),
                     "context_file": result.get("context_file", ""),
                     "todo_file": result.get("todo_file", ""),
+                    "repo_context_rel": result.get("repo_context_rel", ""),
+                    "repo_todo_rel": result.get("repo_todo_rel", ""),
                     "errors": result.get("errors", []),
                     "ts": round(time.time(), 3),
                 }
@@ -1690,8 +2455,10 @@ class CloverStudioRuntime:
             "conversation_id": conv.conversation_id,
             "conversation_title": conv.title,
             "result": result,
-            "workspace": self.get_workspace_snapshot(
-                conv.conversation_id, feature=str(result.get("feature_slug") or "")
+            "workspace": (
+                self.get_workspace_snapshot(conv.conversation_id, feature=str(result.get("feature_slug") or ""))
+                if used_ws_tools
+                else None
             ),
             "telemetry": telemetry,
         }
@@ -1951,7 +2718,17 @@ class CloverStudioRuntime:
                     "see_ocr", {"file_base64": data_base64, "page_index": 0}
                 ) or {}
                 ocr_text = str(ocr_out.get("text", "")).strip()
-                eng_summary = f"0b_regions(skip={reg['skipped_patch_ratio']:.0%})+{ocr_out.get('converter_id')}"
+                vlm_desc = ""
+                if len(ocr_text) < 40:
+                    vlm_out = self._invoke_sense(
+                        "see_describe", {"image_base64": prev_b64 or data_base64}
+                    ) or {}
+                    vlm_desc = str(vlm_out.get("description") or "").strip()
+                if vlm_desc and ocr_text:
+                    ocr_text = f"Scene: {vlm_desc}\nText: {ocr_text}"
+                elif vlm_desc:
+                    ocr_text = vlm_desc
+                eng_summary = f"0b_regions(skip={reg['skipped_patch_ratio']:.0%})+{vlm_out.get('converter_id') if vlm_desc else ocr_out.get('converter_id')}"
             except Exception as exc:
                 eng_summary = f"0b_regions_only(ocr_warn:{str(exc)[:40]})"
 
@@ -2516,16 +3293,21 @@ def create_web_studio_server(
         f"style-src 'self' 'unsafe-inline'; "
         f"img-src 'self' data: blob:; "
         f"media-src 'self' data: blob:; "
-        f"connect-src 'self'; "
+        f"connect-src 'self' ws: wss:; "
         f"worker-src 'self' blob:; "
         f"object-src 'none'; "
-        f"frame-src 'none'; "
+        f"frame-src 'self' blob:; "
         f"base-uri 'none'; "
         f"form-action 'none'; "
         f"frame-ancestors 'none'"
     )
 
+    relay_pool_lock = threading.Lock()
+    relay_conn_pool: dict[tuple[str, int], list[http.client.HTTPConnection]] = {}
+
     class _Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def log_message(self, fmt: str, *args: Any) -> None:
             return
 
@@ -2533,6 +3315,7 @@ def create_web_studio_server(
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
             self.send_header("Content-Security-Policy", csp_header)
 
         def _send_json(self, code: int, payload: dict[str, Any]) -> None:
@@ -2540,6 +3323,9 @@ def create_web_studio_server(
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
+            if code >= 400:
+                self.send_header("Connection", "close")
+                self.close_connection = True
             self._send_security_headers()
             self.end_headers()
             self.wfile.write(raw)
@@ -2575,8 +3361,16 @@ def create_web_studio_server(
             return effective_gate.has_valid_cookie(self.headers.get("Cookie", ""))
 
         def _verify_local_security(self, *, require_csrf: bool, require_human: bool = False) -> bool:
+            raw_origin = self.headers.get("Origin", "").strip()
+            if raw_origin.lower() == "null":
+                self._send_json(403, {"ok": False, "error": "Null/sandboxed Origin rejected"})
+                return False
+            sec_site = self.headers.get("Sec-Fetch-Site", "").strip().lower()
+            if sec_site in ("cross-site", "same-site") and urlparse(self.path).path.startswith("/api/"):
+                self._send_json(403, {"ok": False, "error": f"Cross-site Sec-Fetch-Site ({sec_site}) rejected"})
+                return False
             if not _is_loopback_origin(
-                self.headers.get("Origin", ""), allow_empty=True, extra_allowed_hosts=extra_hosts
+                raw_origin, allow_empty=True, extra_allowed_hosts=extra_hosts
             ) or not _is_loopback_origin(
                 self.headers.get("Host", ""), allow_empty=False, extra_allowed_hosts=extra_hosts
             ):
@@ -2620,28 +3414,32 @@ def create_web_studio_server(
             u_parsed = urlparse(upstream_base)
             u_host = u_parsed.hostname or "127.0.0.1"
             u_port = u_parsed.port or 8080
-            conn = http.client.HTTPConnection(u_host, u_port, timeout=75.0 if is_stream else 300.0)
-            try:
-                hdrs: dict[str, str] = {
-                    "Host": f"{u_host}:{u_port}",
-                    "Origin": f"http://{u_host}:{u_port}",
-                    "Connection": "close",
-                }
-                if d_tok:
-                    hdrs["Authorization"] = f"Bearer {d_tok}"
-                if include_human_token and h_tok:
-                    hdrs["X-Clover-Human-Token"] = h_tok
-                if raw_body is not None:
-                    hdrs["Content-Type"] = "application/json; charset=utf-8"
-                    hdrs["Content-Length"] = str(len(raw_body))
+            pool_key = (u_host, u_port)
 
-                conn.request(method, path_and_query, body=raw_body, headers=hdrs)
-                resp = conn.getresponse()
-                if is_stream:
+            if is_stream:
+                conn = http.client.HTTPConnection(u_host, u_port, timeout=75.0)
+                try:
+                    hdrs_s: dict[str, str] = {
+                        "Host": f"{u_host}:{u_port}",
+                        "Origin": f"http://{u_host}:{u_port}",
+                        "Connection": "close",
+                    }
+                    if d_tok:
+                        hdrs_s["Authorization"] = f"Bearer {d_tok}"
+                    if include_human_token and h_tok:
+                        hdrs_s["X-Clover-Human-Token"] = h_tok
+                    if raw_body is not None:
+                        hdrs_s["Content-Type"] = "application/json; charset=utf-8"
+                        hdrs_s["Content-Length"] = str(len(raw_body))
+                    conn.request(method, path_and_query, body=raw_body, headers=hdrs_s)
+                    resp = conn.getresponse()
                     self.send_response(int(resp.status))
                     self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                    self.send_header("X-Accel-Buffering", "no")
+                    self.send_header("Connection", "close")
                     self._send_security_headers()
                     self.end_headers()
+                    self.close_connection = True
                     while True:
                         line = resp.readline(2 * 1024 * 1024)
                         if not line:
@@ -2657,8 +3455,54 @@ def create_web_studio_server(
                                 pass
                         self.wfile.write(line)
                         self.wfile.flush()
-                    return
-                resp_bytes = resp.read(MAX_REQUEST_BYTES + 65536)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                    self.close_connection = True
+                finally:
+                    conn.close()
+                return
+
+            # Non-streaming `/api/*` relay: reuse warm HTTP/1.1 SSH tunnel socket (1 retry if idle-closed)!
+            hdrs: dict[str, str] = {
+                "Host": f"{u_host}:{u_port}",
+                "Origin": f"http://{u_host}:{u_port}",
+                "Connection": "keep-alive",
+            }
+            if d_tok:
+                hdrs["Authorization"] = f"Bearer {d_tok}"
+            if include_human_token and h_tok:
+                hdrs["X-Clover-Human-Token"] = h_tok
+            if raw_body is not None:
+                hdrs["Content-Type"] = "application/json; charset=utf-8"
+                hdrs["Content-Length"] = str(len(raw_body))
+
+            resp_status = 502
+            resp_bytes = b'{"ok":false,"error":"Upstream relay failed"}'
+            for attempt in range(2):
+                with relay_pool_lock:
+                    bucket = relay_conn_pool.get(pool_key)
+                    conn_ka = bucket.pop() if bucket else None
+                if conn_ka is None:
+                    conn_ka = http.client.HTTPConnection(u_host, u_port, timeout=300.0)
+                try:
+                    conn_ka.request(method, path_and_query, body=raw_body, headers=hdrs)
+                    resp_ka = conn_ka.getresponse()
+                    resp_status = int(resp_ka.status)
+                    resp_bytes = resp_ka.read(MAX_REQUEST_BYTES + 65536)
+                    if not resp_ka.will_close:
+                        with relay_pool_lock:
+                            b_ret = relay_conn_pool.setdefault(pool_key, [])
+                            if len(b_ret) < 8:
+                                b_ret.append(conn_ka)
+                            else:
+                                conn_ka.close()
+                    else:
+                        conn_ka.close()
+                    break
+                except (http.client.HTTPException, OSError):
+                    conn_ka.close()
+                    if attempt == 1:
+                        return
+            try:
                 if b"deferred_local_publish" in resp_bytes:
                     try:
                         j_obj = json.loads(resp_bytes.decode("utf-8"))
@@ -2667,17 +3511,15 @@ def create_web_studio_server(
                             resp_bytes = _json_safe_dumps(j_obj).encode("utf-8")
                     except Exception:
                         pass
-                self.send_response(int(resp.status))
+                self.send_response(resp_status)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(resp_bytes)))
                 self._send_security_headers()
                 self.end_headers()
                 self.wfile.write(resp_bytes)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                self.close_connection = True
                 return
-            finally:
-                # Immediately close upstream socket when browser disconnects (`Opus Relay Test #3`)!
-                conn.close()
 
         def _read_raw_checked_body(self) -> bytes | None:
             if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
@@ -2751,6 +3593,52 @@ def create_web_studio_server(
                 self._send_security_headers()
                 self.end_headers()
                 self.wfile.write(WORKLET_JS_BYTES)
+                return
+
+            if path == "/ws":
+                if self.headers.get("Upgrade", "").lower() != "websocket":
+                    self._send_json(400, {"ok": False, "error": "Expected Upgrade: websocket"})
+                    return
+                sec_ws_key = self.headers.get("Sec-WebSocket-Key", "").strip()
+                if not sec_ws_key:
+                    self._send_json(400, {"ok": False, "error": "Missing Sec-WebSocket-Key"})
+                    return
+                qs_ws = parse_qs(parsed_u.query)
+                q_tok = str((qs_ws.get("token") or [""])[0])
+                after_seq_ws = int((qs_ws.get("after_seq") or ["0"])[0] or 0)
+                has_daemon = self._has_daemon_bearer()
+                has_csrf_q = bool(q_tok and secrets.compare_digest(q_tok, runtime.csrf_token))
+                if not (has_csrf_q or has_daemon):
+                    self._send_json(403, {"ok": False, "error": "Invalid WebSocket token"})
+                    return
+                human_hdr_ws = self.headers.get("X-Clover-Human-Token", "")
+                has_human_ws = bool(
+                    has_csrf_q
+                    or (has_daemon and human_hdr_ws and secrets.compare_digest(human_hdr_ws, runtime.human_token))
+                )
+                self.close_connection = True
+                relay_ws = runtime.active_relay_config
+                if relay_ws is not None:
+                    try:
+                        splice_websocket_to_upstream(
+                            self.connection,
+                            sec_ws_key,
+                            f"/ws?after_seq={after_seq_ws}",
+                            relay_ws,
+                            include_human_token=has_human_ws,
+                        )
+                    except Exception:
+                        pass
+                    return
+                serve_host_websocket_session(
+                    self.connection,
+                    sec_ws_key,
+                    runtime,
+                    has_human_auth=has_human_ws,
+                    after_seq=after_seq_ws,
+                    dumps_fn=_json_safe_dumps,
+                    local_pr_hook=(None if runtime.host_native else _fulfill_deferred_github_prs_locally),
+                )
                 return
 
             if path == "/api/health":
@@ -2835,10 +3723,28 @@ def create_web_studio_server(
                 rel_f = str((qs.get("path") or [""])[0])
                 self._send_json(200, runtime.get_workspace_file(rel_f))
                 return
+            if path == "/api/workspace/raw":
+                qs = parse_qs(parsed_u.query)
+                rel_r = str((qs.get("path") or [""])[0])
+                self._send_json(200, runtime.get_workspace_raw_b64(rel_r))
+                return
             if path == "/api/workspace/diff":
                 qs = parse_qs(parsed_u.query)
                 rel_p = str((qs.get("path") or [""])[0])
-                self._send_json(200, runtime.get_workspace_diff(rel_p))
+                is_stg = str((qs.get("staged") or ["0"])[0]) in ("1", "true", "yes")
+                self._send_json(200, runtime.get_workspace_diff(rel_p, staged=is_stg))
+                return
+            if path == "/api/git/status":
+                self._send_json(200, runtime.get_git_source_control())
+                return
+            if path == "/api/mcp/status":
+                self._send_json(200, runtime.get_mcp_status())
+                return
+            if path == "/api/terminal/state":
+                self._send_json(200, runtime.get_terminal_state())
+                return
+            if path == "/api/browser/state":
+                self._send_json(200, runtime.get_browser_state())
                 return
             self._send_json(404, {"ok": False, "error": f"Not found: {path}"})
 
@@ -2896,7 +3802,19 @@ def create_web_studio_server(
                 self._send_json(401, {"ok": False, "error": "Password authentication required"})
                 return
 
-            needs_human = path == "/api/solve/resume"
+            needs_human = path in (
+                "/api/solve/resume",
+                "/api/workspace/create",
+                "/api/workspace/save",
+                "/api/workspace/delete",
+                "/api/git/action",
+                "/api/mcp/sync",
+                "/api/terminal/exec",
+                "/api/terminal/ensure-runtime",
+                "/api/browser/navigate",
+                "/api/browser/interact",
+                "/api/browser/share",
+            )
             if not self._verify_local_security(require_csrf=True, require_human=needs_human):
                 return
 
@@ -2929,7 +3847,19 @@ def create_web_studio_server(
                 path == "/api/jobs/start" and str(body.get("kind", "")) in ("host_connect", "host_connect_secondary")
             )
             if relay_cfg is not None and not is_local_ssh_mgmt and path in RELAY_ALLOWED_POST_PATHS:
-                inc_human = path == "/api/solve/resume" or (
+                inc_human = path in (
+                    "/api/solve/resume",
+                    "/api/workspace/create",
+                    "/api/workspace/save",
+                    "/api/workspace/delete",
+                    "/api/git/action",
+                    "/api/mcp/sync",
+                    "/api/terminal/exec",
+                    "/api/terminal/ensure-runtime",
+                    "/api/browser/navigate",
+                    "/api/browser/interact",
+                    "/api/browser/share",
+                ) or (
                     path == "/api/jobs/start" and str(body.get("kind", "")) == "resume"
                 )
                 self._relay_to_host(
@@ -2947,8 +3877,11 @@ def create_web_studio_server(
                 max_seconds = min(300.0, float(body.get("max_seconds", 180.0)))
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Connection", "close")
                 self._send_security_headers()
                 self.end_headers()
+                self.close_connection = True
                 deadline = time.monotonic() + max_seconds
                 latest_now = runtime.jobs.current_seq
                 cur_seq = min(max(0, after_seq), latest_now)
@@ -3048,6 +3981,57 @@ def create_web_studio_server(
                 elif path == "/api/conversations/clear":
                     out = runtime.clear_conversation(str(body.get("conversation_id", "")))
                     self._send_json(200, {"ok": True, "conversation": out, **runtime.list_conversations()})
+                elif path == "/api/workspace/create":
+                    out = runtime.human_workspace_create(
+                        str(body.get("kind", "")),
+                        str(body.get("path", "") or body.get("url", "")),
+                        str(body.get("content", "")),
+                    )
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/workspace/save":
+                    out = runtime.human_workspace_save(
+                        str(body.get("path", "")),
+                        str(body.get("content", "")),
+                    )
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/workspace/delete":
+                    out = runtime.human_workspace_delete(str(body.get("path", "")))
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/git/action":
+                    out = runtime.human_git_action(
+                        str(body.get("action", "")),
+                        repo=str(body.get("repo", "")),
+                        path=str(body.get("path", "")),
+                        message=str(body.get("message", "")),
+                    )
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/mcp/sync":
+                    out = runtime.human_mcp_sync()
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/terminal/exec":
+                    out = runtime.human_terminal_exec(
+                        str(body.get("command", "")),
+                        str(body.get("cwd", "")),
+                    )
+                    self._send_json(200, out)
+                elif path == "/api/terminal/ensure-runtime":
+                    out = runtime.human_ensure_runtime(str(body.get("runtime", "")))
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/browser/navigate":
+                    out = runtime.human_browser_navigate(
+                        str(body.get("url", "")),
+                        int(body.get("approve_local_port", 0) or 0),
+                    )
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/browser/interact":
+                    out = runtime.human_browser_interact(body)
+                    self._send_json(200 if out.get("ok") else 400, out)
+                elif path == "/api/browser/share":
+                    out = runtime.human_browser_share(
+                        bool(body.get("enabled", False)),
+                        bool(body.get("all_domains", False)),
+                    )
+                    self._send_json(200, out)
                 elif path == "/api/host/probe":
                     out = runtime.ssh_mgr.probe_host(
                         str(body.get("ssh", "")), key_name=str(body.get("key_name", ""))
@@ -3098,7 +4082,22 @@ def create_web_studio_server(
             except Exception as exc:
                 self._send_json(400, {"ok": False, "error": str(exc)})
 
-    return ThreadingHTTPServer((host, port), _Handler)
+    class _StudioHTTPServer(ThreadingHTTPServer):
+        allow_reuse_address = sys.platform != "win32"
+
+        def server_close(self) -> None:
+            with relay_pool_lock:
+                buckets = list(relay_conn_pool.values())
+                relay_conn_pool.clear()
+            for b in buckets:
+                for c in b:
+                    try:
+                        c.close()
+                    except Exception:
+                        pass
+            super().server_close()
+
+    return _StudioHTTPServer((host, port), _Handler)
 
 
 def main() -> None:

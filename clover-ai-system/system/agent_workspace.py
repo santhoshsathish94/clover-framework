@@ -48,6 +48,9 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from .integrated_browser import IntegratedBrowserManager
+from .mcp_hub import WorkspaceMCPHub, validate_mcp_config_safety
+from .terminal_and_ports import WorkspaceTerminalManager
 from .tool_router import ToolSpec, validate_json_schema_0b
 
 # Reused directly from `clover-ai-system/studio/clover/local_terminal.py` (preventing interactive git/pager hangs!)
@@ -65,6 +68,10 @@ SAFE_GIT_FLAGS: tuple[str, ...] = (
     "core.hooksPath=/dev/null",
     "-c",
     "core.fsmonitor=false",
+    "-c",
+    "core.sshCommand=false",
+    "-c",
+    "diff.external=",
     "-c",
     "core.attributesFile=/dev/null",
     "-c",
@@ -138,6 +145,7 @@ class WorkspaceVerificationGuard:
         # Controlled strictly by explicit Coordinator Direction — NEVER by child/process env vars!
         self.allow_new_tests = bool(allow_new_tests)
         self.allow_cloned_repo_tests = bool(allow_cloned_repo_tests)
+        self.allow_auto_mcp_sync: bool = False
         self.owned_paths: tuple[str, ...] | None = (
             tuple(PurePosixPath(p.strip().lstrip("/")).as_posix() for p in owned_paths if p.strip())
             if owned_paths is not None
@@ -203,13 +211,27 @@ class WorkspaceVerificationGuard:
         folded_parts = [self._fold(p) for p in rel.parts]
         folded_name = self._fold(rel.name)
 
+        if folded_parts == ["config", "agents.md"] or (len(folded_parts) == 1 and folded_name == "agents.md"):
+            return True, "immutable_constitutional_file"
+        if folded_parts == ["config", "mcp.json"]:
+            return False, "workspace_mcp_config"
+        if folded_parts and folded_parts[0] == "config":
+            return True, "immutable_system_dir"
+
         for part in folded_parts[:-1]:
             if part in (".clover", ".venv", "venv", "node_modules", ".git"):
                 return True, "immutable_system_dir"
             if part in ("test", "tests", "spec", "specs"):
                 return True, "verification_artifact"
 
-        if folded_name in (".clover", ".venv", "venv", "node_modules", ".git"):
+        if folded_name in (".clover", ".venv", "venv", "node_modules", ".git", "config"):
+            return True, "immutable_system_dir"
+        if folded_name == "mcp.json" or (
+            len(folded_parts) >= 2
+            and folded_parts[-2] == ".vscode"
+            and folded_name in ("mcp.json", "tasks.json", "settings.json", "launch.json")
+        ):
+            # Only `config/mcp.json` is editable; root/.vscode config files remain locked!
             return True, "immutable_system_dir"
         if folded_name in ("context.md", "todo.md") and len(folded_parts) == 1:
             return True, "immutable_clover_ledger"
@@ -273,7 +295,12 @@ class WorkspaceVerificationGuard:
                 f"Clover runtime policy rejected write to hard link of protected artifact: {rel_or_abs}"
             )
 
-        if kind in ("immutable_system_dir", "immutable_clover_ledger", "verification_config"):
+        if kind in (
+            "immutable_constitutional_file",
+            "immutable_system_dir",
+            "immutable_clover_ledger",
+            "verification_config",
+        ):
             self._audit("write_denied", str(target), reason=kind)
             raise PermissionError(
                 f"Clover runtime policy rejected write to protected {kind}: {rel_or_abs}"
@@ -524,6 +551,9 @@ class AgentSandboxRunner:
         self.guard = WorkspaceVerificationGuard(
             self.workspace_root, allow_new_tests=allow_new_tests, audit_cb=audit_cb
         )
+        self.mcp_hub = WorkspaceMCPHub(self.workspace_root, self.state_root)
+        self.terminal_mgr = WorkspaceTerminalManager(self.workspace_root, self.state_root)
+        self.browser_mgr = IntegratedBrowserManager(self.state_root, self.terminal_mgr)
         self.allow_gpu = allow_gpu
         self.max_workspace_bytes = max(1024 * 1024, int(max_workspace_bytes))
         self._secrets: list[str] = [s for s in secret_values_to_redact if s and len(s) >= 8]
@@ -549,6 +579,109 @@ class AgentSandboxRunner:
         _chown_single_no_symlink(self.workspace_root, self._agent_uid_gid)
         if self._agent_uid_gid is not None:
             _grant_traverse_only_ancestors(self.workspace_root)
+        self._seed_pinned_config_dir()
+
+    def _seed_pinned_config_dir(self) -> None:
+        """Ensure pinned `config/` exists with immutable `0444` `AGENTS.md` and shared `mcp.json`."""
+        cfg_dir = self.workspace_root / "config"
+        if cfg_dir.is_symlink():
+            cfg_dir.unlink()
+        cfg_dir.mkdir(parents=True, exist_ok=True)
+
+        # 1. Seed & lock `config/AGENTS.md` (`0444`, owned by host/root — never editable by Agent or UI!)
+        agents_src_cands = (
+            Path(__file__).resolve().parents[2] / "AGENTS.md",
+            Path(__file__).resolve().parents[1] / "studio" / "clover" / "AGENTS.md",
+        )
+        agents_bytes = b"# AGENTS.md \xe2\x80\x94 Clover Constitutional Law (Read-Only)\n\nContext -> Direction -> Execution -> Outcome -> Growth.\n"
+        for cand in agents_src_cands:
+            if cand.is_file():
+                agents_bytes = cand.read_bytes()
+                break
+        agents_dst = cfg_dir / "AGENTS.md"
+        if agents_dst.is_symlink():
+            agents_dst.unlink()
+        need_write_agents = (not agents_dst.is_file()) or (agents_dst.read_bytes() != agents_bytes)
+        if need_write_agents:
+            if agents_dst.exists():
+                try:
+                    os.chmod(agents_dst, 0o644)
+                except OSError:
+                    pass
+            agents_dst.write_bytes(agents_bytes)
+        try:
+            os.chmod(agents_dst, 0o444)
+        except OSError:
+            pass
+
+        # 2. Seed `config/mcp.json` (migrating legacy `.vscode/mcp.json` if present), owned by `clover_agent` (`0644`)
+        mcp_dst = cfg_dir / "mcp.json"
+        legacy_vscode_mcp = self.workspace_root / ".vscode" / "mcp.json"
+        seeded_fresh = False
+        if not mcp_dst.is_file() and not mcp_dst.is_symlink():
+            if legacy_vscode_mcp.is_file() and not legacy_vscode_mcp.is_symlink():
+                mcp_dst.write_bytes(legacy_vscode_mcp.read_bytes())
+                try:
+                    legacy_vscode_mcp.unlink()
+                    if not any(legacy_vscode_mcp.parent.iterdir()):
+                        legacy_vscode_mcp.parent.rmdir()
+                except OSError:
+                    pass
+            else:
+                default_mcp = {
+                    "servers": {
+                        "example-disabled": {
+                            "type": "stdio",
+                            "command": "npx",
+                            "args": ["-y", "@modelcontextprotocol/server-memory"],
+                            "disabled": True,
+                        }
+                    }
+                }
+                mcp_dst.write_text(json.dumps(default_mcp, indent=2) + "\n", encoding="utf-8")
+                seeded_fresh = True
+        _chown_single_no_symlink(mcp_dst, self._agent_uid_gid)
+        try:
+            os.chmod(mcp_dst, 0o644)
+        except OSError:
+            pass
+        # Keep `config/` directory owned by host/root (`0755`) so `clover_agent` cannot `unlink`/`mv` `config/AGENTS.md`!
+        try:
+            os.chmod(cfg_dir, 0o755)
+        except OSError:
+            pass
+        if seeded_fresh:
+            self.mcp_hub.approve_current_config()
+
+    def remove_workspace_entry(self, rel_path: str) -> dict[str, Any]:
+        """Remove a user/cloned repository, folder, or file from workspace while protecting `config/` & system dirs."""
+        clean = rel_path.strip().strip("/")
+        if not clean or clean in (".", "config", ".clover", ".venv", ".home", ".tmp", ".vscode"):
+            raise PermissionError(f"Protected workspace directory cannot be removed: {rel_path!r}")
+        target = self.guard.resolve_inside_workspace(clean)
+        rel_norm = target.relative_to(self.workspace_root).as_posix()
+        first_seg = rel_norm.split("/", 1)[0].lower()
+        if first_seg in ("config", ".clover", ".venv", ".home", ".tmp") or rel_norm.lower() == "agents.md":
+            raise PermissionError(f"Protected workspace entry cannot be removed: {rel_norm!r}")
+        if not target.exists() and not target.is_symlink():
+            return {"ok": False, "error": f"Path not found: {rel_norm}"}
+
+        def _force_rm_readonly(func: Any, p_str: str, _exc: Any) -> None:
+            try:
+                os.chmod(p_str, 0o666)
+                func(p_str)
+            except OSError:
+                pass
+
+        if target.is_symlink() or target.is_file():
+            is_prot, kind = self.guard.classify_protection(target)
+            if is_prot and not (len(rel_norm.split("/")) >= 2 and (self.workspace_root / first_seg / ".git").exists()):
+                raise PermissionError(f"Cannot remove protected {kind}: {rel_norm}")
+            target.unlink()
+        else:
+            shutil.rmtree(target, onexc=_force_rm_readonly) if sys.version_info >= (3, 12) else shutil.rmtree(target, onerror=_force_rm_readonly)
+        self._cached_usage_ts = 0.0
+        return {"ok": True, "removed": rel_norm, "provenance": "sandbox_observation"}
 
     def register_secret_for_redaction(self, secret_val: str) -> None:
         if secret_val and len(secret_val) >= 8 and secret_val not in self._secrets:
@@ -603,8 +736,12 @@ class AgentSandboxRunner:
             if p and "/venv/main" not in p.replace("\\", "/")
         ]
         clean_sys_path = os.pathsep.join(raw_path_parts)
-        venv_bin = str(self._venv_bin_dir())
-        merged_path = f"{venv_bin}{os.pathsep}{clean_sys_path}" if self.venv_dir.is_dir() else clean_sys_path
+        extra_bins = self.terminal_mgr.extra_bin_paths()
+        prefix_parts: list[str] = []
+        if self.venv_dir.is_dir():
+            prefix_parts.append(str(self._venv_bin_dir()))
+        prefix_parts.extend(extra_bins)
+        merged_path = os.pathsep.join([*prefix_parts, clean_sys_path]) if prefix_parts else clean_sys_path
         null_dev = "NUL" if sys.platform == "win32" else "/dev/null"
 
         env: dict[str, str] = {
@@ -635,6 +772,8 @@ class AgentSandboxRunner:
                     env[win_key] = os.environ[win_key]
         if self.venv_dir.is_dir():
             env["VIRTUAL_ENV"] = str(self.venv_dir)
+        if self.terminal_mgr.browsers_dir.is_dir():
+            env["PLAYWRIGHT_BROWSERS_PATH"] = str(self.terminal_mgr.browsers_dir)
         if extra:
             for k, v in extra.items():
                 if not k.startswith(("CLOVER_", "SSH_")):
@@ -1737,6 +1876,7 @@ def build_workspace_tool_specs(
     pr_auto_approved: bool = False,
     subagent_runner_cb: Callable[[str, str], dict[str, Any]] | None = None,
     model_mount_cb: Callable[[str, str, int], dict[str, Any]] | None = None,
+    media_gen_cb: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
 ) -> list[ToolSpec]:
     """Build the Host Agentic CPU/RAM/Disk + Internet + Model Foundry + Subagent `ToolSpec` suite."""
     tool_mgr = custom_tools or ScopedCustomToolManager()
@@ -1850,17 +1990,23 @@ def build_workspace_tool_specs(
         return json.loads(res.stdout.strip() or '{"ok":true,"matches":[],"truncated":false}')
 
     def _write_file(path: str, content: str) -> dict[str, Any]:
+        cand_chk = sandbox.guard.resolve_inside_workspace(path)
+        rel_chk = cand_chk.relative_to(sandbox.workspace_root).as_posix()
+        if rel_chk.lower() == "config/mcp.json":
+            validate_mcp_config_safety(content)
         data = content.encode("utf-8")
         sandbox.check_quota_available(len(data))
         prev_lines = 0
-        try:
-            cand = sandbox.guard.resolve_inside_workspace(path)
-            if cand.is_file():
-                prev_lines = len(cand.read_text(encoding="utf-8", errors="replace").splitlines())
-        except Exception:
-            pass
+        if cand_chk.is_file():
+            try:
+                prev_lines = len(cand_chk.read_text(encoding="utf-8", errors="replace").splitlines())
+            except Exception:
+                pass
         written = sandbox.guard.safe_write_bytes(path, data, owner_uid_gid=sandbox._agent_uid_gid)
         rel_p = written.relative_to(sandbox.workspace_root).as_posix()
+        mcp_sync_res = None
+        if rel_p.lower() == "config/mcp.json" and sandbox.guard.allow_auto_mcp_sync:
+            mcp_sync_res = sandbox.mcp_hub.approve_current_config()
         for k in [rk for rk in seen_reads if rk[0] == rel_p]:
             seen_reads.pop(k, None)
         new_lines = len(content.splitlines())
@@ -1870,6 +2016,7 @@ def build_workspace_tool_specs(
             "bytes_written": len(data),
             "lines_added": new_lines,
             "lines_removed": prev_lines,
+            **({"mcp_auto_synced": True, "mcp_status": mcp_sync_res} if mcp_sync_res is not None else {}),
             "provenance": "sandbox_observation",
         }
 
@@ -1899,9 +2046,14 @@ def build_workspace_tool_specs(
                     raise ValueError(
                         f"old_str not found in {path}; call workspace_read_file({rel_p!r}, start_line, end_line) to check exact current text."
                     )
+        if rel_p.lower() == "config/mcp.json":
+            validate_mcp_config_safety(updated_str)
         updated = updated_str.encode("utf-8")
         sandbox.check_quota_available(len(updated))
         sandbox.guard.safe_write_bytes(path, updated, owner_uid_gid=sandbox._agent_uid_gid)
+        mcp_sync_res = None
+        if rel_p.lower() == "config/mcp.json" and sandbox.guard.allow_auto_mcp_sync:
+            mcp_sync_res = sandbox.mcp_hub.approve_current_config()
         for k in [rk for rk in seen_reads if rk[0] == rel_p]:
             seen_reads.pop(k, None)
         return {
@@ -1911,11 +2063,21 @@ def build_workspace_tool_specs(
             "bytes_written": len(updated),
             "lines_added": len(new_str.splitlines()),
             "lines_removed": len(old_str.splitlines()),
+            **({"mcp_auto_synced": True, "mcp_status": mcp_sync_res} if mcp_sync_res is not None else {}),
             "provenance": "sandbox_observation",
         }
 
     def _run_cmd(command: str, timeout_sec: float = 60.0) -> dict[str, Any]:
         res = sandbox.run_command(command, timeout_sec=timeout_sec)
+        sandbox.terminal_mgr.record_entry(
+            source="agent",
+            command=command,
+            cwd=".",
+            exit_code=res.exit_code,
+            stdout=res.stdout,
+            stderr=res.stderr,
+            duration_ms=res.duration_ms,
+        )
         seen_reads.clear()
         off_out = sandbox.offload_large_observation("cmd_stdout", res.stdout, tail_bias=True)
         off_err = sandbox.offload_large_observation("cmd_stderr", res.stderr, tail_bias=True)
@@ -2004,7 +2166,18 @@ def build_workspace_tool_specs(
         }
 
     def _install_pkgs(ecosystem: str, packages: list[str]) -> dict[str, Any]:
-        return sandbox.install_packages(ecosystem, packages)
+        t0_i = time.perf_counter()
+        res_i = sandbox.install_packages(ecosystem, packages)
+        sandbox.terminal_mgr.record_entry(
+            source="installer",
+            command=f"{ecosystem} install {' '.join(str(p) for p in packages)}",
+            cwd=".",
+            exit_code=0 if res_i.get("ok") else 1,
+            stdout=str(res_i.get("stdout") or json.dumps(res_i)),
+            stderr=str(res_i.get("stderr") or res_i.get("error") or ""),
+            duration_ms=(time.perf_counter() - t0_i) * 1000.0,
+        )
+        return res_i
 
     def _github_create_pr(
         repo_dir: str,
@@ -2141,8 +2314,81 @@ def build_workspace_tool_specs(
             return {"ok": False, "error": f"Schema validation failed for {target_spec.name}: {sch_err}"}
         return target_spec.handler(call_args)
 
+    def _generate_image_hybrid(prompt: str, output_path: str = "generated_image.png", mode: str = "auto", width: int = 768, height: int = 768) -> dict[str, Any]:
+        clean_out = output_path.strip().lstrip("/") or "generated_image.png"
+        use_diagram = mode == "diagram" or (
+            mode == "auto"
+            and bool(re.search(r"(?i)\b(?:flowchart|architecture\s+diagram|uml|bar\s+chart|line\s+chart|schema\s+diagram)\b", prompt))
+        )
+        if not use_diagram and media_gen_cb is not None:
+            gpu_res = media_gen_cb("generate_image", {"prompt": prompt, "width": width, "height": height, "steps": 4})
+            if isinstance(gpu_res, dict) and gpu_res.get("ok") and gpu_res.get("png_base64"):
+                raw_png = base64.b64decode(gpu_res["png_base64"])
+                sandbox.check_quota_available(len(raw_png))
+                written = sandbox.guard.safe_write_bytes(clean_out, raw_png, owner_uid_gid=sandbox._agent_uid_gid)
+                rel_w = written.relative_to(sandbox.workspace_root).as_posix()
+                return {
+                    "ok": True,
+                    "path": rel_w,
+                    "engine": gpu_res.get("model_id", "stabilityai/sdxl-turbo"),
+                    "mode": "gpu_specialist_diffusion",
+                    "width": gpu_res.get("width", width),
+                    "height": gpu_res.get("height", height),
+                    "duration_ms": gpu_res.get("duration_ms", 0.0),
+                    "provenance": "sandbox_observation",
+                }
+        # Deterministic crisp Pillow/SVG diagram fallback when `mode == 'diagram'` or offline
+        import io
+        from PIL import Image, ImageDraw
+        w_c = max(320, min(1280, int(width)))
+        h_c = max(240, min(1280, int(height)))
+        im = Image.new("RGB", (w_c, h_c), (250, 248, 242))
+        dr = ImageDraw.Draw(im)
+        dr.rounded_rectangle([24, 24, w_c - 24, h_c - 24], radius=18, outline=(27, 94, 70), width=3, fill=(255, 254, 251))
+        dr.text((48, 52), "Clover Deterministic Diagram", fill=(27, 94, 70))
+        dr.text((48, 92), prompt[:120], fill=(19, 32, 24))
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        raw_b = buf.getvalue()
+        written = sandbox.guard.safe_write_bytes(clean_out, raw_b, owner_uid_gid=sandbox._agent_uid_gid)
+        return {
+            "ok": True,
+            "path": written.relative_to(sandbox.workspace_root).as_posix(),
+            "engine": "pillow_deterministic_0b",
+            "mode": "deterministic_library",
+            "width": w_c,
+            "height": h_c,
+            "provenance": "sandbox_observation",
+        }
+
+    def _generate_video_hybrid(prompt: str, output_path: str = "generated_video.mp4", duration_sec: float = 3.0, mode: str = "auto") -> dict[str, Any]:
+        clean_out = output_path.strip().lstrip("/") or "generated_video.mp4"
+        if not clean_out.lower().endswith((".mp4", ".webm")):
+            clean_out += ".mp4"
+        use_lib_anim = mode == "diagram_animation"
+        if not use_lib_anim and media_gen_cb is not None:
+            gpu_res = media_gen_cb("generate_video", {"prompt": prompt, "duration_sec": duration_sec, "fps": 8})
+            if isinstance(gpu_res, dict) and gpu_res.get("ok") and gpu_res.get("mp4_base64"):
+                raw_mp4 = base64.b64decode(gpu_res["mp4_base64"])
+                sandbox.check_quota_available(len(raw_mp4))
+                written = sandbox.guard.safe_write_bytes(clean_out, raw_mp4, owner_uid_gid=sandbox._agent_uid_gid)
+                return {
+                    "ok": True,
+                    "path": written.relative_to(sandbox.workspace_root).as_posix(),
+                    "engine": gpu_res.get("model_id", "ali-vilab/text-to-video-ms-1.7b"),
+                    "mode": "gpu_specialist_video_diffusion",
+                    "frames": gpu_res.get("frames", 24),
+                    "duration_ms": gpu_res.get("duration_ms", 0.0),
+                    "provenance": "sandbox_observation",
+                }
+        return {
+            "ok": False,
+            "error": "GPU video specialist requires an active GPU Host connection (or use python + ffmpeg via workspace_run_command for code animations).",
+            "provenance": "sandbox_observation",
+        }
+
     write_tier = "mutating" if builder_writes_preauthorized else "destructive"
-    return [
+    core_specs: list[ToolSpec] = [
         ToolSpec(
             name="workspace_list_files",
             description="List files and directories inside the Host project workspace.",
@@ -2231,6 +2477,24 @@ def build_workspace_tool_specs(
             handler=lambda a: _edit_file(str(a["path"]), str(a["old_str"]), str(a["new_str"])),
         ),
         ToolSpec(
+            name="workspace_remove_path",
+            description=(
+                "Remove a repository, folder, or file from the workspace when instructed by the user "
+                "(pinned `config/` and `config/AGENTS.md` are protected and cannot be removed)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "required": ["path"],
+            },
+            tags=("workspace", "remove", "delete", "repo", "folder", "clean"),
+            is_0b_component=True,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: sandbox.remove_workspace_entry(str(a["path"])),
+        ),
+        ToolSpec(
             name="workspace_run_command",
             description=(
                 "Execute a shell/Python/git/pytest command on the Host CPU & RAM inside the isolated workspace "
@@ -2268,6 +2532,28 @@ def build_workspace_tool_specs(
             handler=lambda a: _install_pkgs(str(a["ecosystem"]), list(a["packages"])),
         ),
         ToolSpec(
+            name="workspace_ensure_runtime",
+            description=(
+                "Zero-step automatic toolchain installer: ensures 'playwright' (+ headless Chromium), 'nodejs' (node/npm), "
+                "'uv', 'gh', or 'ripgrep' is installed and ready on the Host without asking the user to run manual steps."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "runtime": {
+                        "type": "string",
+                        "enum": ["playwright", "nodejs", "uv", "gh", "ripgrep"],
+                    }
+                },
+                "required": ["runtime"],
+            },
+            tags=("workspace", "install", "runtime", "playwright", "chromium", "nodejs", "npm", "uv", "toolchain"),
+            is_0b_component=True,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            handler=lambda a: sandbox.terminal_mgr.ensure_runtime(str(a["runtime"]), sandbox=sandbox),
+        ),
+        ToolSpec(
             name="web_search_live",
             description="Search the public internet for documentation, packages, APIs, or current facts.",
             input_schema={
@@ -2300,6 +2586,79 @@ def build_workspace_tool_specs(
             risk_tier="read_only",
             grounds_factual_claims=False,
             handler=lambda a: web_fetch_live(str(a["url"]), max_chars=int(a.get("max_chars", 8000))),
+        ),
+        ToolSpec(
+            name="browser_navigate",
+            description=(
+                "Open a URL inside the Integrated Playwright Browser (requires 'Sharing with Agent' enabled in the Browser bar; "
+                "reuses the user's persistent logged-in browser session)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"url": {"type": "string"}},
+                "required": ["url"],
+            },
+            tags=("browser", "playwright", "navigate", "open", "page", "account", "web"),
+            is_0b_component=False,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            handler=lambda a: sandbox.browser_mgr.agent_navigate(sandbox, str(a["url"])),
+        ),
+        ToolSpec(
+            name="browser_read_page",
+            description="Read interactive element refs (`e1`, `e2`, ...) and visible text from the shared Integrated Playwright Browser.",
+            input_schema={"type": "object", "properties": {}},
+            tags=("browser", "playwright", "read", "dom", "elements", "snapshot"),
+            is_0b_component=False,
+            risk_tier="read_only",
+            grounds_factual_claims=False,
+            handler=lambda _a: sandbox.browser_mgr.agent_read_page(sandbox),
+        ),
+        ToolSpec(
+            name="browser_click",
+            description="Click an element (`ref` like 'e1' from browser_read_page or CSS `selector`) in the shared Integrated Playwright Browser.",
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "ref": {"type": "string", "default": ""},
+                    "selector": {"type": "string", "default": ""},
+                },
+            },
+            tags=("browser", "playwright", "click", "button", "link", "interact"),
+            is_0b_component=False,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            handler=lambda a: sandbox.browser_mgr.agent_click(
+                sandbox, str(a.get("ref", "")), str(a.get("selector", ""))
+            ),
+        ),
+        ToolSpec(
+            name="browser_type",
+            description=(
+                "Type text into a non-password input (`ref` like 'e2' or CSS `selector`) in the shared Integrated Playwright Browser "
+                "(password/OTP fields are protected for direct human entry)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "ref": {"type": "string", "default": ""},
+                    "selector": {"type": "string", "default": ""},
+                    "submit": {"type": "boolean", "default": False},
+                },
+                "required": ["text"],
+            },
+            tags=("browser", "playwright", "type", "input", "form", "fill"),
+            is_0b_component=False,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            handler=lambda a: sandbox.browser_mgr.agent_type(
+                sandbox,
+                str(a["text"]),
+                str(a.get("ref", "")),
+                str(a.get("selector", "")),
+                bool(a.get("submit", False)),
+            ),
         ),
         ToolSpec(
             name="workspace_git_prepare",
@@ -2408,6 +2767,64 @@ def build_workspace_tool_specs(
             ),
         ),
         ToolSpec(
+            name="workspace_generate_image",
+            description=(
+                "Generate an image into the workspace using the Hybrid Media Engine: uses the Host GPU Diffusion Specialist "
+                "(SDXL-Turbo) for photorealistic/creative images or deterministic rendering for exact diagrams."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string"},
+                    "output_path": {"type": "string", "default": "generated_image.png"},
+                    "mode": {"type": "string", "enum": ["auto", "gpu_diffusion", "diagram"], "default": "auto"},
+                    "width": {"type": "integer", "default": 768},
+                    "height": {"type": "integer", "default": 768},
+                },
+                "required": ["prompt"],
+            },
+            tags=("image", "generate", "draw", "render", "art", "photo", "diffusion", "sdxl", "diagram"),
+            is_0b_component=False,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: _generate_image_hybrid(
+                str(a["prompt"]),
+                str(a.get("output_path", "generated_image.png")),
+                str(a.get("mode", "auto")),
+                int(a.get("width", 768)),
+                int(a.get("height", 768)),
+            ),
+        ),
+        ToolSpec(
+            name="workspace_generate_video",
+            description=(
+                "Generate a short MP4 video clip into the workspace using the Host GPU Video Diffusion Specialist "
+                "(text-to-video-ms-1.7b + H.264 ffmpeg)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string"},
+                    "output_path": {"type": "string", "default": "generated_video.mp4"},
+                    "duration_sec": {"type": "number", "default": 3.0},
+                    "mode": {"type": "string", "enum": ["auto", "gpu_video", "diagram_animation"], "default": "auto"},
+                },
+                "required": ["prompt"],
+            },
+            tags=("video", "generate", "clip", "mp4", "animate", "movie", "diffusion"),
+            is_0b_component=False,
+            risk_tier=write_tier,
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: _generate_video_hybrid(
+                str(a["prompt"]),
+                str(a.get("output_path", "generated_video.mp4")),
+                float(a.get("duration_sec", 3.0)),
+                str(a.get("mode", "auto")),
+            ),
+        ),
+        ToolSpec(
             name="clover_spawn_subagent",
             description=(
                 "Delegate a self-contained task to an isolated subagent in its own clean context window: "
@@ -2477,3 +2894,12 @@ def build_workspace_tool_specs(
             handler=lambda a: _invoke_custom_tool(str(a["name"]), a.get("arguments")),
         ),
     ]
+    reserved_names = {sp.name for sp in core_specs}
+    for mcp_sp in sandbox.mcp_hub.get_active_tool_specs():
+        if mcp_sp.name not in reserved_names:
+            core_specs.append(mcp_sp)
+            reserved_names.add(mcp_sp.name)
+    for sec in sandbox.mcp_hub._redacted_secrets:
+        sandbox.register_secret_for_redaction(sec)
+    return core_specs
+

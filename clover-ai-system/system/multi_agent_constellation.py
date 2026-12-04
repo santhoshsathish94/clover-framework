@@ -454,6 +454,7 @@ class MultiAgentConstellation:
         pr_auto_approved: bool = False,
         subagent_runner_cb: Callable[[str, str], dict[str, Any]] | None = None,
         model_mount_cb: Callable[[str, str, int], dict[str, Any]] | None = None,
+        media_gen_cb: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
     ) -> CloverCoordinatorBrain:
         fn = self._tag_worker_fn(self._workers[gpu_idx % len(self._workers)], gpu_idx)
         brain = CloverCoordinatorBrain(
@@ -475,6 +476,7 @@ class MultiAgentConstellation:
                 pr_auto_approved=pr_auto_approved,
                 subagent_runner_cb=subagent_runner_cb,
                 model_mount_cb=model_mount_cb,
+                media_gen_cb=media_gen_cb,
             ):
                 brain.register_tool(spec)
         return brain
@@ -498,6 +500,7 @@ class MultiAgentConstellation:
         pr_auto_approved: bool = False,
         subagent_runner_cb: Callable[[str, str], dict[str, Any]] | None = None,
         model_mount_cb: Callable[[str, str, int], dict[str, Any]] | None = None,
+        media_gen_cb: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
         force_parallel_candidates: bool = False,
         require_consensus_when_unverified: bool = False,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
@@ -621,6 +624,7 @@ class MultiAgentConstellation:
             pr_auto_approved=pr_auto_approved,
             subagent_runner_cb=subagent_runner_cb,
             model_mount_cb=model_mount_cb,
+            media_gen_cb=media_gen_cb,
         )
 
         combined_oracle = oracle_fn

@@ -196,7 +196,7 @@
   /* VS Code + Copilot 3-Pane Shell: Activity Bar (Left) -> Explorer -> Center Workbench -> Right Chat */
   .app-shell {
     flex: 1; display: flex; min-height: 0; position: relative; overflow: hidden;
-    --chat-width: 470px;
+    --chat-width: clamp(340px, 32vw, 450px);
   }
   .activity-bar {
     width: 44px; flex-shrink: 0; background: var(--surface-tint);
@@ -224,15 +224,18 @@
 
   /* Left Mode-Specific Sidebar (228px: Files tree in Files mode, Changed files in Diff mode, Visual list in Visuals mode, Logs list in Logs mode!) */
   .explorer-pane {
-    width: 228px; min-width: 185px; max-width: 300px; flex-shrink: 0;
+    width: 238px; min-width: 190px; max-width: 300px; flex-shrink: 0;
     background: var(--surface); border-right: 1px solid var(--line);
     display: flex; flex-direction: column; min-height: 0; user-select: none;
   }
   .explorer-head {
-    padding: 9px 12px 9px 14px; border-bottom: 1px solid var(--line);
-    display: flex; align-items: center; justify-content: space-between;
+    min-height: 36px; padding: 0 6px 0 11px; border-bottom: 1px solid var(--line);
+    background: var(--surface-tint);
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
     font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted);
   }
+  #files-toolbar { opacity: 0.55; transition: opacity 0.14s; }
+  .explorer-pane:hover #files-toolbar { opacity: 1; }
   .explorer-tree {
     flex: 1; overflow-y: auto; padding: 8px 6px; font-size: 13px;
   }
@@ -249,6 +252,50 @@
   .tree-git--M { color: var(--amber); }
   .tree-git--U, .tree-git--A { color: var(--green); }
   .tree-git--D { color: var(--red); }
+  .tree-branch {
+    font-family: var(--mono); font-size: 10px; color: var(--green-dark);
+    background: var(--green-bg); padding: 0 5px; border-radius: 999px; flex-shrink: 0;
+  }
+  .explorer-quick-bar {
+    padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--surface-tint);
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .explorer-quick-bar input {
+    width: 100%; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line-2);
+    font-size: 12px; font-family: var(--mono); background: var(--surface); color: var(--ink);
+  }
+  .code-editor-area {
+    width: 100%; min-height: 420px; flex: 1; border: none; outline: none; resize: vertical;
+    padding: 10px 14px; font-family: var(--mono); font-size: 12.3px; line-height: 1.55;
+    background: #fffefb; color: var(--ink);
+  }
+  .tree-preview-btn {
+    border: none; background: transparent; color: var(--muted); cursor: pointer;
+    padding: 2px 4px; border-radius: 4px; opacity: 0; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: opacity 0.12s, background 0.12s;
+  }
+  .tree-row:hover .tree-preview-btn, .tree-row.is-selected .tree-preview-btn { opacity: 0.72; }
+  .tree-preview-btn:hover { opacity: 1 !important; background: var(--green-bg); color: var(--green-dark); }
+  .preview-split-grid {
+    display: grid; grid-template-columns: 1fr 1fr; flex: 1; min-height: 0; height: 100%;
+  }
+  .preview-split-grid > *:first-child { border-right: 1px solid var(--line); min-width: 0; overflow: auto; }
+  .preview-split-grid > *:last-child { min-width: 0; overflow: auto; }
+  .preview-surface {
+    padding: 20px 26px; background: #fffefb; color: var(--ink); font-size: 14px; line-height: 1.65;
+    flex: 1; overflow: auto;
+  }
+  .preview-surface h1 { font-size: 22px; margin: 4px 0 10px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .preview-surface h2 { font-size: 18px; margin: 14px 0 8px; }
+  .preview-surface h3 { font-size: 15px; margin: 10px 0 5px; }
+  .preview-surface blockquote {
+    margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--green);
+    background: var(--surface-tint); color: var(--ink-2); border-radius: 0 6px 6px 0;
+  }
+  .preview-iframe {
+    width: 100%; height: 100%; min-height: 520px; border: none; background: #fff; display: block;
+  }
 
   /* Center Workbench (Code Editor / Unified Diff / OpenUI Visuals / Docs / Camera) */
   .stage-pane {
@@ -257,21 +304,86 @@
     display: flex; flex-direction: column; min-height: 0;
   }
   .open-tabs-bar {
-    display: flex; align-items: center; gap: 2px; overflow-x: auto;
-    background: var(--surface-tint); border-bottom: 1px solid var(--line); padding: 0 6px;
-    min-height: 34px;
+    display: flex; align-items: stretch; gap: 1px; overflow-x: auto; flex: 1; min-width: 0;
+    scrollbar-width: none;
   }
+  .open-tabs-bar::-webkit-scrollbar { display: none; }
   .file-tab {
     border: none; border-bottom: 2px solid transparent; background: transparent; color: var(--muted);
-    padding: 6px 10px; font-size: 12px; font-weight: 500; cursor: pointer;
-    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    padding: 0 10px; height: 35px; font-size: 12px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;
   }
   .file-tab:hover { background: var(--surface-soft); color: var(--ink); }
   .file-tab.is-active { background: var(--surface); color: var(--ink); font-weight: 600; border-bottom-color: var(--green); }
-  .file-tab-close { font-size: 11px; opacity: 0.6; padding: 0 2px; border-radius: 4px; }
-  .file-tab-close:hover { opacity: 1; background: rgba(0,0,0,0.07); }
+  .file-tab-close { font-size: 12px; opacity: 0.55; padding: 0 3px; border-radius: 4px; line-height: 1; }
+  .file-tab-close:hover { opacity: 1; background: rgba(0,0,0,0.08); }
 
-  /* Safe Line-by-Line Code & Diff Viewer (Zero innerHTML) */
+  /* Full-Bleed Clean File Editor, Diff, Browser & Terminal (Zero Box-in-Box, Zero innerHTML) */
+  #panel-code, #panel-diff, #panel-browser { padding: 0 !important; gap: 0 !important; background: #fffefb; overflow: hidden; }
+  #panel-terminal.is-shell-bleed { padding: 0 !important; gap: 0 !important; overflow: hidden; }
+  #panel-diff > .code-lines { flex: 1; height: 100%; overflow: auto; }
+  .scm-repo-box { padding: 6px 4px 10px; border-bottom: 1px solid var(--line); }
+  .scm-repo-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    padding: 3px 6px; font-size: 11.5px; font-weight: 700; color: var(--ink);
+  }
+  .scm-commit-wrap { display: flex; flex-direction: column; gap: 5px; padding: 4px 6px 6px; }
+  .scm-commit-inp {
+    width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line-2);
+    background: var(--bg); color: var(--ink); font-size: 12px; font-family: var(--sans); outline: none;
+  }
+  .scm-commit-inp:focus { border-color: var(--green); background: #fff; }
+  .scm-commit-btn {
+    width: 100%; height: 27px; border-radius: 6px; border: none;
+    background: var(--green); color: #fffefb; font-size: 12px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  .scm-commit-btn:hover { background: var(--green-dark); }
+  .scm-commit-btn:disabled { opacity: 0.55; cursor: default; }
+  .scm-sec-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 8px 2px; font-size: 10.8px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted);
+  }
+  .scm-row-acts {
+    display: inline-flex; align-items: center; gap: 1px; opacity: 0; transition: opacity 0.12s; flex-shrink: 0;
+  }
+  .tree-row:hover .scm-row-acts, .scm-sec-hdr:hover .scm-row-acts { opacity: 1; }
+  .scm-act-btn {
+    border: none; background: transparent; color: var(--muted); cursor: pointer;
+    width: 19px; height: 19px; border-radius: 4px; font-size: 13px; font-weight: 600; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .scm-act-btn:hover { background: var(--green-bg); color: var(--green-dark); }
+  #panel-code > .code-lines, #panel-code > .preview-surface, #panel-code > .code-editor-area {
+    flex: 1; height: 100%; overflow: auto;
+  }
+  #panel-code .code-editor-area {
+    border: none; border-radius: 0; min-height: 100%; padding: 12px 18px; background: #fffefb;
+  }
+  .browser-inline-bar {
+    display: flex; align-items: center; gap: 3px; flex: 1; min-width: 0;
+  }
+  .browser-inline-bar.hidden { display: none !important; }
+  .browser-url-pill {
+    flex: 1; min-width: 90px; height: 25px; padding: 0 10px;
+    border-radius: 6px; border: 1px solid var(--line-2); background: var(--surface);
+    color: var(--ink); font-size: 12px; font-family: var(--sans); outline: none;
+  }
+  .browser-url-pill:focus { border-color: var(--green); box-shadow: 0 0 0 2px rgba(27, 94, 70, 0.10); }
+  .browser-share-chip {
+    height: 25px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line-2);
+    background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap;
+    transition: background 0.14s, color 0.14s, border-color 0.14s;
+  }
+  .browser-share-chip:hover { border-color: var(--green); color: var(--ink); }
+  .browser-share-chip.is-shared {
+    background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark);
+  }
+  .browser-share-dot {
+    width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--subtle); flex-shrink: 0;
+  }
+  .browser-share-chip.is-shared .browser-share-dot { background: #16a34a; }
   .code-viewer {
     display: flex; flex-direction: column; min-height: 0;
     background: #fcfbf8; border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
@@ -282,19 +394,24 @@
     font-family: var(--mono); font-size: 11.8px; font-weight: 600; color: var(--ink-2);
   }
   .code-lines {
-    font-family: var(--mono); font-size: 12.2px; line-height: 1.55;
-    overflow: auto; padding: 4px 0;
+    font-family: var(--mono); font-size: 12.4px; line-height: 1.6;
+    overflow: auto; padding: 8px 0; background: #fffefb;
   }
   .code-ln {
-    display: flex; align-items: baseline; min-width: max-content; padding: 0 14px 0 0;
+    display: flex; align-items: flex-start; min-width: 0; padding: 0 14px 0 0;
   }
   .code-ln:hover { background: rgba(27, 94, 70, 0.04); }
   .code-ln-no {
-    width: 52px; flex-shrink: 0; text-align: right; padding-right: 10px;
+    width: 46px; flex-shrink: 0; text-align: right; padding-right: 10px;
     color: var(--subtle); user-select: none; border-right: 1px solid var(--line); margin-right: 12px;
     font-size: 11.2px;
   }
-  .code-ln-txt { white-space: pre; color: var(--ink); }
+  .code-ln-txt { white-space: pre-wrap; word-break: break-word; color: var(--ink); min-width: 0; flex: 1; }
+  .chat-head {
+    min-height: 36px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); background: var(--surface-tint);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted);
+  }
   .code-ln--add { background: #ecfdf5; }
   .code-ln--add .code-ln-txt { color: #065f46; }
   .code-ln--del { background: #fef2f2; }
@@ -629,6 +746,43 @@
     border-top: 1px solid var(--line); padding-top: 8px;
   }
   .composer-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  /* Compact Merged Composer ONLY When Shrunk into Right Sidebar (Full View Stays Untouched!) */
+  .app-shell.has-workbench:not(.max-right) .composer {
+    width: calc(100% - 20px); padding: 8px 10px; gap: 4px; border-radius: 16px;
+  }
+  .app-shell.has-workbench:not(.max-right) .composer textarea {
+    min-height: 24px; height: 24px; font-size: 13.3px; line-height: 1.4;
+    white-space: nowrap; overflow-x: hidden; text-overflow: ellipsis;
+  }
+  .app-shell.has-workbench:not(.max-right) .composer textarea:focus,
+  .app-shell.has-workbench:not(.max-right) .composer textarea:not(:placeholder-shown) {
+    white-space: pre-wrap; min-height: 36px; height: auto;
+  }
+  .app-shell.has-workbench:not(.max-right) .composer-bar {
+    border-top: none; padding-top: 2px; gap: 4px; flex-wrap: nowrap;
+  }
+  .app-shell.has-workbench:not(.max-right) .composer-tools {
+    gap: 2px; flex-wrap: nowrap; min-width: 0;
+  }
+  .app-shell.has-workbench:not(.max-right) .composer .sym-btn {
+    width: 28px; height: 28px; border-radius: 7px;
+  }
+  .app-shell.has-workbench:not(.max-right) .composer .sym-btn svg {
+    width: 15.5px; height: 15.5px;
+  }
+  .app-shell.has-workbench:not(.max-right) .composer .mode-pill-btn {
+    height: 24px; padding: 0 7px; font-size: 11px;
+  }
+  .app-shell.has-workbench:not(.max-right) .composer .live-sym-btn,
+  .app-shell.has-workbench:not(.max-right) .composer .send-sym-btn {
+    width: 31px; height: 31px; flex-shrink: 0;
+  }
+  .app-shell.has-workbench:not(.max-right) .composer .live-sym-btn svg,
+  .app-shell.has-workbench:not(.max-right) .composer .send-sym-btn svg {
+    width: 16px; height: 16px;
+  }
+  .app-shell.has-workbench:not(.max-right) #composer-hint { display: none; }
   .mic-meter {
     display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
     color: var(--red); font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--red-bg);
@@ -636,9 +790,14 @@
 
   /* Legacy Chat/Stage rules superseded by VS Code 3-Pane Shell above */
   .stage-head {
-    padding: 8px 12px; border-bottom: 1px solid var(--line);
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 0 8px 0 10px; min-height: 36px; border-bottom: 1px solid var(--line);
+    background: var(--surface-tint);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
   }
+  .stage-head .sym-btn { width: 25px; height: 25px; border-radius: 5px; }
+  .stage-head .sym-btn svg { width: 14px; height: 14px; stroke-width: 1.85; }
+  .explorer-head .sym-btn { width: 22px; height: 22px; border-radius: 5px; }
+  .explorer-head .sym-btn svg { width: 13.5px; height: 13.5px; stroke-width: 1.85; }
   .stage-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .stage-tab {
     border: none; background: transparent; color: var(--muted);
@@ -816,48 +975,87 @@
     <button id="act-visuals" class="act-btn" type="button" title="Visuals — Charts, Diagrams, Documents & Camera" aria-label="Visuals">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.6"/><polyline points="21 15 16 10 5 21"/></svg>
     </button>
-    <button id="act-context" class="act-btn" type="button" title="Logs — Execution Logs, Feature Context & Tasks" aria-label="Logs">
+    <button id="act-browser" class="act-btn" type="button" title="Integrated Browser — Playwright Session & Account Sharing" aria-label="Integrated Browser">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+    </button>
+    <button id="act-terminal" class="act-btn" type="button" title="Terminal — Shell, Auto-Installer & Ports" aria-label="Terminal">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2.5"/><polyline points="6 9 10 12 6 15"/><line x1="12" y1="15" x2="17" y2="15"/></svg>
+    </button>
+    <button id="act-context" class="act-btn" type="button" title="Logs — Execution Logs, Feature Context & Tasks" aria-label="Logs">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     </button>
   </nav>
 
-  <!-- 2. LEFT PANE — MODE-SPECIFIC ITEM LIST (Folders in Files mode | Changed files in Changes mode | Visual items in Visuals mode | Log features in Logs mode) -->
+  <!-- 2. LEFT PANE — MODE-SPECIFIC ITEM LIST -->
   <aside id="explorer-pane" class="explorer-pane hidden" aria-label="Mode Sidebar">
     <div class="explorer-head">
-      <span id="explorer-mode-title">FILES</span>
-      <div style="display:flex;gap:3px;align-items:center;">
-        <button id="btn-refresh-tree" class="sym-btn" type="button" title="Refresh" style="width:24px;height:24px;">↻</button>
-        <button id="btn-max-explorer" class="sym-btn" type="button" title="Expand Left Pane Full Screen" aria-label="Expand Left Pane" style="width:24px;height:24px;">⤢</button>
-        <button id="btn-close-explorer" class="sym-btn" type="button" title="Hide List" style="width:24px;height:24px;">✕</button>
+      <span id="explorer-mode-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">FILES</span>
+      <div style="display:flex;gap:1px;align-items:center;flex-shrink:0;">
+        <span id="files-toolbar" style="display:inline-flex;gap:1px;align-items:center;">
+          <button id="btn-new-file" class="sym-btn" type="button" title="New File" aria-label="New File">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          </button>
+          <button id="btn-new-folder" class="sym-btn" type="button" title="New Folder" aria-label="New Folder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+          </button>
+          <button id="btn-clone-repo" class="sym-btn" type="button" title="Clone or Init Git Repository in Workspace" aria-label="Add Repository">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+          </button>
+          <button id="btn-open-mcp" class="sym-btn" type="button" title="Workspace config/mcp.json" aria-label="Workspace mcp.json" style="font-family:var(--mono);font-size:10.5px;font-weight:700;">{}</button>
+          <button id="btn-collapse-dirs" class="sym-btn" type="button" title="Collapse All Folders" aria-label="Collapse All">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          </button>
+        </span>
+        <button id="btn-refresh-tree" class="sym-btn" type="button" title="Refresh" aria-label="Refresh">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+        <button id="btn-max-explorer" class="sym-btn" type="button" title="Expand Left Pane Full Screen" aria-label="Expand Left Pane">⤢</button>
+        <button id="btn-close-explorer" class="sym-btn" type="button" title="Hide List" aria-label="Hide List">✕</button>
+      </div>
+    </div>
+    <div id="explorer-quick-bar" class="explorer-quick-bar hidden">
+      <span id="explorer-quick-lbl" style="font-size:11px;font-weight:600;color:var(--muted);"></span>
+      <div style="display:flex;gap:4px;">
+        <input id="explorer-quick-inp" type="text" placeholder="">
+        <button id="explorer-quick-ok" class="btn btn--primary btn--sm" type="button" style="padding:3px 8px;">OK</button>
+        <button id="explorer-quick-cancel" class="btn btn--sm" type="button" style="padding:3px 7px;">✕</button>
       </div>
     </div>
     <div id="explorer-tree" class="explorer-tree" role="tree"></div>
   </aside>
 
-  <!-- 3. CENTER PANE — MODE-PURE VIEWER (Shows ONLY Files OR ONLY Diff OR ONLY Visuals OR ONLY Logs — Zero Mixed Tabs!) -->
+  <!-- 3. CENTER PANE — SINGLE CLEAN HEADER BAR (Tabs / URL Bar on Left, Symbol Icons + Expand + Close on Right!) -->
   <aside id="stage-pane" class="stage-pane hidden" aria-label="Center Viewer">
-    <div id="open-file-tabs" class="open-tabs-bar hidden"></div>
     <div class="stage-head">
-      <span id="stage-view-title" style="font-size:11.5px;font-weight:700;letter-spacing:0.06em;color:var(--muted);">FILES</span>
+      <div style="display:flex;align-items:center;min-width:0;flex:1;overflow:hidden;gap:4px;">
+        <span id="stage-view-title" style="font-size:11.5px;font-weight:700;letter-spacing:0.06em;color:var(--muted);white-space:nowrap;">FILES</span>
+        <div id="open-file-tabs" class="open-tabs-bar hidden"></div>
+        <div id="stage-browser-bar" class="browser-inline-bar hidden"></div>
+      </div>
       <!-- Hidden compatibility buttons -->
       <div class="hidden">
         <button id="tab-code" type="button">Code</button>
         <button id="tab-diff" type="button">Diff</button>
         <button id="tab-openui" type="button">Visuals</button>
+        <button id="tab-browser" type="button">Browser</button>
+        <button id="tab-terminal" type="button">Terminal</button>
         <button id="tab-workspace" type="button">Logs</button>
         <button id="tab-doc" type="button">Doc</button>
         <button id="tab-img" type="button">Image</button>
         <button id="tab-cam" type="button">Camera</button>
       </div>
-      <div style="display:flex;gap:3px;align-items:center;">
-        <button id="btn-max-stage" class="sym-btn" type="button" title="Expand Center Pane Full Screen" aria-label="Expand Center Pane" style="width:26px;height:26px;">⤢</button>
-        <button id="btn-close-stage" class="sym-btn" type="button" title="Close Center View" aria-label="Close Center View" style="width:26px;height:26px;">✕</button>
+      <div style="display:flex;gap:2px;align-items:center;flex-shrink:0;">
+        <div id="stage-file-actions" style="display:inline-flex;gap:2px;align-items:center;"></div>
+        <button id="btn-max-stage" class="sym-btn" type="button" title="Expand Center Pane Full Screen" aria-label="Expand Center Pane">⤢</button>
+        <button id="btn-close-stage" class="sym-btn" type="button" title="Close Center View" aria-label="Close Center View">✕</button>
       </div>
     </div>
 
     <div id="panel-code" class="stage-body hidden"></div>
     <div id="panel-diff" class="stage-body hidden"></div>
     <div id="panel-openui" class="stage-body"></div>
+    <div id="panel-browser" class="stage-body hidden"></div>
+    <div id="panel-terminal" class="stage-body hidden"></div>
     <div id="panel-workspace" class="stage-body hidden"></div>
     <div id="panel-doc" class="stage-body hidden"></div>
     <div id="panel-img" class="stage-body hidden"></div>
@@ -926,7 +1124,8 @@
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
             <span id="composer-hint" style="font-size:11.3px;color:var(--muted);"></span>
-            <button id="btn-live-voice" class="live-sym-btn" type="button" title="Start Live Voice Conversation" aria-label="Start Live Voice Conversation">
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <button id="btn-live-voice" class="live-sym-btn" type="button" title="Start Live Voice Conversation" aria-label="Start Live Voice Conversation">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
                 <line x1="4" y1="10" x2="4" y2="14"/>
                 <line x1="8" y1="7" x2="8" y2="17"/>
@@ -935,9 +1134,10 @@
                 <line x1="20" y1="10" x2="20" y2="14"/>
               </svg>
             </button>
-            <button id="btn-send" class="send-sym-btn" type="submit" title="Send (Enter)" aria-label="Send">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-            </button>
+              <button id="btn-send" class="send-sym-btn" type="submit" title="Send (Enter)" aria-label="Send">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+              </button>
+            </div>
           </div>
         </div>
       </form>
@@ -1154,13 +1354,34 @@
     return true;
   }
 
+  // --- Full-Duplex Live WebSocket Primary Transport (with HTTP NDJSON Fallback) ---
+  let liveWs = null;
+  let wsFallbackActive = false;
+  let eventsAbortCtrl = null;
+  let wsPingTimer = null;
+
+  function isLiveWsOpen() {
+    return Boolean(liveWs && liveWs.readyState === WebSocket.OPEN);
+  }
+
   function startBackgroundJob(kind, payload, onEvent) {
     return new Promise(async (resolve, reject) => {
       const randPart = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
       const clientJid = `job_${Date.now()}_${randPart}`;
-      // Pre-register BEFORE sending POST so <1ms /math or /pi jobs never race ahead of the waiter!
+      // Pre-register BEFORE dispatching so sub-millisecond 0B jobs never race ahead of the waiter!
       jobWaiters.set(clientJid, { resolve, reject, onEvent });
       if (kind === 'host_connect') activeConnectJobId = clientJid;
+
+      const isLocalSshMgmt = (kind === 'host_connect' || kind === 'host_connect_secondary');
+      if (!isLocalSshMgmt && isLiveWsOpen()) {
+        try {
+          liveWs.send(JSON.stringify({ op: kind, job_id: clientJid, req_id: clientJid, ...payload }));
+          return;
+        } catch (_) {
+          // Fall through cleanly to HTTP if socket closed mid-send
+        }
+      }
+
       try {
         const started = await apiPost('/api/jobs/start', { kind, job_id: clientJid, ...payload });
         const actualJid = started.job_id;
@@ -1179,18 +1400,64 @@
     });
   }
 
-  // --- Reconnectable Single-Tab NDJSON Event Stream ---
-  let eventsAbortCtrl = null;
-
   function restartEventStreamForHostSwitch() {
     eventSeq = 0;
+    if (liveWs) {
+      try { liveWs.close(); } catch (_) {}
+      liveWs = null;
+    }
     if (eventsAbortCtrl) {
       try { eventsAbortCtrl.abort(); } catch (_) {}
     }
   }
 
-  async function runEventStreamLoop() {
-    while (true) {
+  function connectLiveWebSocket() {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${proto}//${window.location.host}/ws?token=${encodeURIComponent(CSRF)}&after_seq=${eventSeq}`;
+    let openedOnce = false;
+    try {
+      const ws = new WebSocket(wsUrl);
+      liveWs = ws;
+      ws.onopen = () => {
+        openedOnce = true;
+        wsFallbackActive = false;
+        if (eventsAbortCtrl) {
+          try { eventsAbortCtrl.abort(); } catch (_) {}
+          eventsAbortCtrl = null;
+        }
+        if (wsPingTimer) clearInterval(wsPingTimer);
+        wsPingTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            try { ws.send(JSON.stringify({ op: 'ping' })); } catch (_) {}
+          }
+        }, 25000);
+      };
+      ws.onmessage = (msg) => {
+        if (!msg.data) return;
+        try {
+          handleStreamEvent(JSON.parse(String(msg.data)));
+        } catch (_) {}
+      };
+      ws.onclose = () => {
+        if (wsPingTimer) { clearInterval(wsPingTimer); wsPingTimer = null; }
+        if (liveWs === ws) liveWs = null;
+        if (!openedOnce && !wsFallbackActive) {
+          wsFallbackActive = true;
+          runHttpEventStreamFallback();
+        }
+        setTimeout(connectLiveWebSocket, openedOnce ? 350 : 2500);
+      };
+      ws.onerror = () => {};
+    } catch (_) {
+      if (!wsFallbackActive) {
+        wsFallbackActive = true;
+        runHttpEventStreamFallback();
+      }
+    }
+  }
+
+  async function runHttpEventStreamFallback() {
+    while (wsFallbackActive && !isLiveWsOpen()) {
       try {
         eventsAbortCtrl = new AbortController();
         const resp = await fetch('/api/events', {
@@ -1207,7 +1474,7 @@
         const reader = resp.body.getReader();
         const dec = new TextDecoder('utf-8');
         let tail = '';
-        while (true) {
+        while (wsFallbackActive && !isLiveWsOpen()) {
           const { value, done } = await reader.read();
           if (done) break;
           tail += dec.decode(value, { stream: true });
@@ -1228,9 +1495,18 @@
     }
   }
 
+  function runEventStreamLoop() {
+    connectLiveWebSocket();
+  }
+
   function handleStreamEvent(ev) {
     if (ev.type === 'STREAM_OPEN' && typeof ev.latest_seq === 'number' && ev.latest_seq < eventSeq) {
       eventSeq = ev.latest_seq;
+      // Clean up any in-flight spinners from before a server restart so turns never hang!
+      for (const [jid, w] of Array.from(jobWaiters.entries())) {
+        jobWaiters.delete(jid);
+        if (w && typeof w.reject === 'function') w.reject(new Error('Reconnected to Studio server'));
+      }
     }
     if (typeof ev.seq === 'number' && ev.seq > eventSeq) eventSeq = ev.seq;
     if (ev.type === 'HOST_STATUS' && ev.status) {
@@ -1238,6 +1514,16 @@
     }
     if (ev.type === 'STEP_PROGRESS') {
       updateConnectProgressUI(ev);
+    }
+    if (ev.type === 'LIVE_PARTIAL_ASR' && ev.text && liveSession.open && liveSession.state === 'user_speaking') {
+      el('live-user-caption').textContent = `“${ev.text}…”`;
+    }
+    if (ev.type === 'LIVE_VISION_READY' && liveSession.open) {
+      const engEl = el('live-engine-lbl');
+      if (engEl) {
+        const skipPct = Math.round(Number(ev.jepa_skip_ratio || 0) * 100);
+        engEl.textContent = `👁 Live Vision Active${skipPct > 0 ? ` (JEPA ${skipPct}% filtered)` : ''} · Parakeet ASR · Kokoro Voice`;
+      }
     }
     if (ev.job_id) {
       if (!dispatchJobEventToWaiter(ev.job_id, ev)) {
@@ -1373,7 +1659,7 @@
   let currentExecMode = localStorage.getItem('clover.execMode') === 'ask' ? 'ask' : 'auto';
   const openFileTabs = []; // [{ path, lines, totalLines, truncated }]
   let activeFileTabPath = '';
-  const expandedDirs = new Set();
+  const expandedDirs = new Set(['config']);
 
   // Trojan-Source / Bidi control-character sanitizer (Opus #14: strictly zero innerHTML anywhere)
   function sanitizeCodeLine(raw) {
@@ -1433,6 +1719,8 @@
     el('act-explorer').classList.toggle('is-active', hasWb && activeMode === 'files');
     el('act-diff').classList.toggle('is-active', hasWb && activeMode === 'diff');
     el('act-visuals').classList.toggle('is-active', hasWb && activeMode === 'visuals');
+    el('act-browser')?.classList.toggle('is-active', hasWb && activeMode === 'browser');
+    el('act-terminal')?.classList.toggle('is-active', hasWb && activeMode === 'terminal');
     el('act-context').classList.toggle('is-active', hasWb && activeMode === 'logs');
     const savedW = Number(localStorage.getItem('clover.chatRightW') || 0);
     if (stgOpen && !maximizedPane && savedW >= 340 && savedW <= 860) {
@@ -1464,26 +1752,162 @@
     addRow('📷', 'Live Camera & Screen', currentTab === 'cam', () => selectStageTab('cam'));
   }
 
-  async function renderDiffLeftSidebar(selectedRelPath = '') {
-    el('explorer-mode-title').textContent = 'CHANGES';
+  const scmCommitDrafts = new Map();
+
+  async function runGitScmAction(payload, reopenPath = '', reopenStaged = false) {
+    try {
+      const out = await apiPost('/api/git/action', payload);
+      if (!out.ok) { alert(out.error || 'Git action failed'); return; }
+      const badge = el('act-diff-badge');
+      if (badge) {
+        badge.textContent = String(out.total_changed || 0);
+        badge.classList.toggle('hidden', !(out.total_changed > 0));
+      }
+      await renderDiffLeftSidebar(reopenPath, reopenStaged, out);
+      await openDiffInWorkbench(reopenPath, reopenStaged, true);
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  async function renderDiffLeftSidebar(selectedRelPath = '', selectedStaged = false, preloaded = null) {
+    el('explorer-mode-title').textContent = 'SOURCE CONTROL';
     el('btn-refresh-tree').classList.remove('hidden');
     const root = el('explorer-tree');
     root.textContent = '';
     try {
-      const r = await fetch('/api/workspace/diff?path=');
-      const d = await r.json();
-      const files = (d.summary && d.summary.files) || [];
-      const allRow = mk('div', 'tree-row' + (!selectedRelPath ? ' is-selected' : ''));
-      allRow.append(mk('span', 'tree-chev', ''), mk('span', '', '🔀'), mk('span', 'tree-name', `All Changes (${files.length})`));
-      allRow.onclick = () => openDiffInWorkbench('');
-      root.appendChild(allRow);
-      for (const f of files) {
-        const row = mk('div', 'tree-row' + (selectedRelPath === f.path ? ' is-selected' : ''));
-        const g = String(f.status || 'M').charAt(0).toUpperCase();
-        const cls = g === 'M' ? 'tree-git--M' : (g === 'D' ? 'tree-git--D' : 'tree-git--U');
-        row.append(mk('span', 'tree-chev', ''), mk('span', '', '📄'), mk('span', 'tree-name', f.path), mk('span', `tree-git ${cls}`, g));
-        row.onclick = () => openDiffInWorkbench(f.path);
-        root.appendChild(row);
+      let data = preloaded;
+      if (!data) {
+        const r = await fetch('/api/git/status');
+        data = await r.json();
+      }
+      const repos = data.repos || [];
+      const badge = el('act-diff-badge');
+      if (badge) {
+        badge.textContent = String(data.total_changed || 0);
+        badge.classList.toggle('hidden', !(data.total_changed > 0));
+      }
+      if (!repos.length) {
+        const empty = mk('div', 'tree-row', 'No Git repositories initialized in workspace yet.');
+        empty.style.color = 'var(--muted)';
+        root.appendChild(empty);
+        return;
+      }
+
+      for (const rp of repos) {
+        const box = mk('div', 'scm-repo-box');
+        const hdr = mk('div', 'scm-repo-hdr');
+        const leftLbl = mk('div');
+        leftLbl.style.display = 'flex';
+        leftLbl.style.alignItems = 'center';
+        leftLbl.style.gap = '5px';
+        leftLbl.style.minWidth = '0';
+        leftLbl.append(
+          makeMiniIconSvg('repo'),
+          mk('span', 'tree-name', rp.label),
+          mk('span', 'tree-branch', rp.branch + (rp.ahead ? ` ↑${rp.ahead}` : '') + (rp.behind ? ` ↓${rp.behind}` : ''))
+        );
+        hdr.appendChild(leftLbl);
+        box.appendChild(hdr);
+
+        const hasRepoChanges = Boolean((rp.staged || []).length || (rp.changes || []).length);
+        if (hasRepoChanges || repos.length === 1) {
+          // Commit message input + Commit button (shown when repo has changes, keeping clean repos compact!)
+          const cWrap = mk('div', 'scm-commit-wrap');
+          const cInp = mk('input', 'scm-commit-inp');
+          cInp.type = 'text';
+          cInp.placeholder = `Message (Enter to commit)`;
+          cInp.value = scmCommitDrafts.get(rp.repo) || '';
+          cInp.oninput = () => scmCommitDrafts.set(rp.repo, cInp.value);
+          const cBtn = mk('button', 'scm-commit-btn', '✓ Commit');
+          cBtn.type = 'button';
+          const doCommit = async () => {
+            const msg = cInp.value.trim();
+            if (!msg) { cInp.focus(); return; }
+            cBtn.disabled = true;
+            cBtn.textContent = 'Committing…';
+            scmCommitDrafts.set(rp.repo, '');
+            await runGitScmAction({ action: 'commit', repo: rp.repo, message: msg }, '', false);
+          };
+          cBtn.onclick = doCommit;
+          cInp.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); doCommit(); }
+          });
+          cWrap.append(cInp, cBtn);
+          box.appendChild(cWrap);
+        }
+
+        const renderFileGroup = (titleTxt, items, isStagedGroup) => {
+          if (!items.length) return;
+          const sec = mk('div', 'scm-sec-hdr');
+          sec.appendChild(mk('span', '', `${titleTxt} (${items.length})`));
+          const secActs = mk('span', 'scm-row-acts');
+          const allBtn = mk('button', 'scm-act-btn', isStagedGroup ? '−' : '+');
+          allBtn.type = 'button';
+          allBtn.title = isStagedGroup ? 'Unstage All Changes' : 'Stage All Changes';
+          allBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            runGitScmAction({ action: isStagedGroup ? 'unstage_all' : 'stage_all', repo: rp.repo }, selectedRelPath, false);
+          };
+          secActs.appendChild(allBtn);
+          sec.appendChild(secActs);
+          box.appendChild(sec);
+
+          for (const f of items) {
+            const isSel = (selectedRelPath === f.path && Boolean(selectedStaged) === isStagedGroup);
+            const row = mk('div', 'tree-row' + (isSel ? ' is-selected' : ''));
+            row.style.paddingLeft = '10px';
+            const g = String(f.status || 'M').charAt(0).toUpperCase();
+            const cls = g === 'M' ? 'tree-git--M' : (g === 'D' ? 'tree-git--D' : 'tree-git--U');
+            const fBase = f.repo_rel.split('/').pop() || f.repo_rel;
+            const nameEl = mk('span', 'tree-name', fBase);
+            nameEl.title = f.path;
+
+            const acts = mk('span', 'scm-row-acts');
+            const openBtn = mk('button', 'scm-act-btn');
+            openBtn.type = 'button';
+            openBtn.title = 'Open File';
+            openBtn.appendChild(makeMiniIconSvg('file'));
+            openBtn.onclick = (ev) => { ev.stopPropagation(); openFileInWorkbench(f.path); };
+            acts.appendChild(openBtn);
+
+            if (!isStagedGroup) {
+              const discBtn = mk('button', 'scm-act-btn', '↶');
+              discBtn.type = 'button';
+              discBtn.title = 'Discard Changes';
+              discBtn.onclick = (ev) => {
+                ev.stopPropagation();
+                if (confirm(`Discard uncommitted changes in ${f.path}?`)) {
+                  runGitScmAction({ action: 'discard', repo: rp.repo, path: f.path }, '', false);
+                }
+              };
+              acts.appendChild(discBtn);
+            }
+
+            const stgBtn = mk('button', 'scm-act-btn', isStagedGroup ? '−' : '+');
+            stgBtn.type = 'button';
+            stgBtn.title = isStagedGroup ? 'Unstage Changes' : 'Stage Changes';
+            stgBtn.onclick = (ev) => {
+              ev.stopPropagation();
+              runGitScmAction({ action: isStagedGroup ? 'unstage' : 'stage', repo: rp.repo, path: f.path }, f.path, !isStagedGroup);
+            };
+            acts.appendChild(stgBtn);
+
+            row.append(makeMiniIconSvg('file'), nameEl, acts, mk('span', `tree-git ${cls}`, g));
+            row.onclick = () => openDiffInWorkbench(f.path, isStagedGroup);
+            box.appendChild(row);
+          }
+        };
+
+        renderFileGroup('STAGED CHANGES', rp.staged || [], true);
+        renderFileGroup('CHANGES', rp.changes || [], false);
+        if (!(rp.staged || []).length && !(rp.changes || []).length) {
+          const cleanNote = mk('div', 'tree-row', '✓ Working tree clean');
+          cleanNote.style.color = 'var(--muted)';
+          cleanNote.style.fontSize = '11.5px';
+          box.appendChild(cleanNote);
+        }
+        root.appendChild(box);
       }
     } catch (_) {
       root.appendChild(mk('div', 'tree-row', 'No git changes detected.'));
@@ -1522,15 +1946,491 @@
     stageUserCollapsed = false;
     activeMode = 'files';
     el('explorer-mode-title').textContent = 'FILES';
-    el('btn-refresh-tree').classList.remove('hidden');
+    el('btn-refresh-tree').classList.add('hidden');
     el('explorer-pane').classList.remove('hidden');
     loadExplorerTree();
     selectStageTab('code', true);
   }
 
+  async function openUrlInIntegratedBrowser(url, approvePort = 0) {
+    stageUserCollapsed = false;
+    selectStageTab('browser', true);
+    el('explorer-pane').classList.remove('hidden');
+    try {
+      const st = await apiPost('/api/browser/navigate', { url, approve_local_port: approvePort || 0 });
+      renderBrowserDOM(st);
+    } catch (err) {
+      alert(err.message);
+      renderBrowserMode();
+    }
+  }
+
+  function renderBrowserDOM(state) {
+    el('explorer-mode-title').textContent = 'BROWSER';
+    el('btn-refresh-tree').classList.add('hidden');
+    const left = el('explorer-tree');
+    left.textContent = '';
+
+    const isShared = Boolean(state.shared_with_agent);
+    const shareRow = mk('div', 'tree-row' + (isShared ? ' is-selected' : ''));
+    const dot = mk('span', 'browser-share-dot');
+    if (isShared) dot.style.background = '#16a34a';
+    shareRow.append(
+      mk('span', 'tree-chev', ''),
+      dot,
+      mk('span', 'tree-name', isShared ? 'Sharing with Agent' : 'Share Session with Agent')
+    );
+    shareRow.onclick = async () => {
+      const out = await apiPost('/api/browser/share', { enabled: !isShared, all_domains: true });
+      renderBrowserDOM(out);
+    };
+    left.appendChild(shareRow);
+
+    const bmHdr = mk('div', 'tree-row', 'BOOKMARKS');
+    bmHdr.style.fontSize = '10.5px';
+    bmHdr.style.fontWeight = '700';
+    bmHdr.style.color = 'var(--muted)';
+    bmHdr.style.marginTop = '6px';
+    left.appendChild(bmHdr);
+
+    const mkGlobeSvg = () => {
+      const s = mkSvg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      s.style.width = '13.5px'; s.style.height = '13.5px'; s.style.color = 'var(--muted)'; s.style.flexShrink = '0';
+      s.append(mkSvg('circle', { cx: '12', cy: '12', r: '10' }), mkSvg('line', { x1: '2', y1: '12', x2: '22', y2: '12' }), mkSvg('path', { d: 'M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z' }));
+      return s;
+    };
+
+    for (const [lbl, u] of [
+      ['github.com', 'https://github.com'],
+      ['huggingface.co', 'https://huggingface.co'],
+      ['example.com', 'https://example.com'],
+    ]) {
+      const r = mk('div', 'tree-row');
+      r.append(mk('span', 'tree-chev', ''), mkGlobeSvg(), mk('span', 'tree-name', lbl));
+      r.onclick = () => openUrlInIntegratedBrowser(u, 0);
+      left.appendChild(r);
+    }
+
+    if ((state.actions || []).length) {
+      const actHdr = mk('div', 'tree-row', 'ACTIVITY');
+      actHdr.style.fontSize = '10.5px';
+      actHdr.style.fontWeight = '700';
+      actHdr.style.color = 'var(--muted)';
+      actHdr.style.marginTop = '8px';
+      left.appendChild(actHdr);
+      for (const a of (state.actions || []).slice().reverse().slice(0, 12)) {
+        const r = mk('div', 'tree-row');
+        const tag = mk('span', 'tree-git', a.actor === 'agent' ? 'AI' : 'YOU');
+        tag.style.fontSize = '9.5px';
+        tag.style.color = a.actor === 'agent' ? 'var(--green)' : 'var(--muted)';
+        r.append(mk('span', 'tree-chev', ''), tag, mk('span', 'tree-name', `${a.action}: ${a.detail}`));
+        left.appendChild(r);
+      }
+    }
+
+    // Populate SINGLE top header bar (#stage-browser-bar on left + Share chip in #stage-file-actions on right!)
+    const bBar = el('stage-browser-bar');
+    const fActs = el('stage-file-actions');
+    if (bBar) {
+      bBar.textContent = '';
+      bBar.classList.remove('hidden');
+      el('stage-view-title')?.classList.add('hidden');
+
+      const navAct = async (kind) => {
+        try {
+          const out = await apiPost('/api/browser/interact', { kind });
+          if (out.ok) renderBrowserDOM(out);
+        } catch (_) {}
+      };
+      const mkNavBtn = (titleTxt, pathD, onClick) => {
+        const b = mk('button', 'sym-btn');
+        b.type = 'button';
+        b.title = titleTxt;
+        b.setAttribute('aria-label', titleTxt);
+        const s = mkSvg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+        for (const d of pathD) s.appendChild(mkSvg('path', { d }));
+        b.appendChild(s);
+        b.onclick = onClick;
+        return b;
+      };
+      const backBtn = mkNavBtn('Back', ['M19 12H5', 'M12 19l-7-7 7-7'], () => navAct('back'));
+      const fwdBtn = mkNavBtn('Forward', ['M5 12h14', 'M12 5l7 7-7 7'], () => navAct('forward'));
+      const relBtn = mkNavBtn('Reload', ['M23 4v6h-6', 'M20.49 15a9 9 0 1 1-2.12-9.36L23 10'], () => navAct('reload'));
+
+      const urlForm = mk('form');
+      urlForm.style.display = 'flex';
+      urlForm.style.flex = '1';
+      urlForm.style.minWidth = '0';
+      const urlInp = mk('input', 'browser-url-pill');
+      urlInp.id = 'browser-url-input';
+      urlInp.type = 'text';
+      urlInp.value = state.url && state.url !== 'about:blank' ? state.url : '';
+      urlInp.placeholder = 'Enter URL or localhost port…';
+      urlForm.appendChild(urlInp);
+      urlForm.onsubmit = async (ev) => {
+        ev.preventDefault();
+        if (!urlInp.value.trim()) return;
+        urlInp.disabled = true;
+        await openUrlInIntegratedBrowser(urlInp.value.trim(), 0);
+      };
+
+      bBar.append(backBtn, fwdBtn, relBtn, urlForm);
+    }
+
+    if (fActs) {
+      fActs.textContent = '';
+      const shareBtn = mk('button', 'browser-share-chip' + (isShared ? ' is-shared' : ''));
+      shareBtn.id = 'btn-browser-share';
+      shareBtn.type = 'button';
+      shareBtn.title = isShared
+        ? 'Sharing browser session with Clover Agent — click to stop sharing'
+        : 'Share this browser session & logged-in accounts with Clover Agent';
+      shareBtn.append(mk('span', 'browser-share-dot'), mk('span', '', isShared ? 'Sharing with Agent' : 'Share'));
+      shareBtn.onclick = async () => {
+        const out = await apiPost('/api/browser/share', { enabled: !isShared, all_domains: true });
+        renderBrowserDOM(out);
+      };
+      fActs.appendChild(shareBtn);
+    }
+
+    // Full-bleed viewport inside #panel-browser (ZERO outer card box, ZERO double header!)
+    const panel = el('panel-browser');
+    panel.textContent = '';
+
+    const stageBox = mk('div');
+    stageBox.id = 'browser-viewport-box';
+    stageBox.tabIndex = 0;
+    stageBox.style.position = 'relative';
+    stageBox.style.flex = '1';
+    stageBox.style.height = '100%';
+    stageBox.style.overflow = 'auto';
+    stageBox.style.background = '#fffefb';
+    stageBox.style.outline = 'none';
+
+    if (state.frame_jpeg_b64) {
+      const img = mk('img');
+      img.id = 'browser-viewport-img';
+      img.src = `data:image/jpeg;base64,${state.frame_jpeg_b64}`;
+      img.alt = state.title || state.url || 'Browser Viewport';
+      img.style.width = '100%';
+      img.style.height = 'auto';
+      img.style.display = 'block';
+      img.style.cursor = 'pointer';
+      img.draggable = false;
+
+      const vpW = (state.viewport && state.viewport.width) || 1280;
+      const vpH = (state.viewport && state.viewport.height) || 800;
+
+      img.addEventListener('click', async (ev) => {
+        stageBox.focus();
+        const rect = img.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const x = Math.round(((ev.clientX - rect.left) / rect.width) * vpW);
+        const y = Math.round(((ev.clientY - rect.top) / rect.height) * vpH);
+        const out = await apiPost('/api/browser/interact', { kind: 'click', x, y });
+        if (out.ok) renderBrowserDOM(out);
+      });
+
+      stageBox.addEventListener('wheel', async (ev) => {
+        ev.preventDefault();
+        const out = await apiPost('/api/browser/interact', { kind: 'wheel', delta_y: Math.round(ev.deltaY) });
+        if (out.ok) renderBrowserDOM(out);
+      }, { passive: false });
+
+      stageBox.addEventListener('keydown', async (ev) => {
+        if (ev.target && ev.target.id === 'browser-url-input') return;
+        const specialKeys = ['Enter', 'Backspace', 'Tab', 'Escape', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'];
+        if (specialKeys.includes(ev.key)) {
+          ev.preventDefault();
+          const out = await apiPost('/api/browser/interact', { kind: 'key', key: ev.key });
+          if (out.ok) renderBrowserDOM(out);
+        } else if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+          ev.preventDefault();
+          const out = await apiPost('/api/browser/interact', { kind: 'type', text: ev.key });
+          if (out.ok) renderBrowserDOM(out);
+        }
+      });
+
+      stageBox.appendChild(img);
+    } else {
+      stageBox.style.display = 'flex';
+      stageBox.style.flexDirection = 'column';
+      stageBox.style.alignItems = 'center';
+      stageBox.style.justifyContent = 'center';
+      stageBox.style.gap = '10px';
+      stageBox.style.padding = '32px';
+      stageBox.style.textAlign = 'center';
+
+      const sub = mk('div', '', 'Enter a URL in the top bar to browse, sign into your accounts, and click Share to let Clover act with Playwright.');
+      sub.style.color = 'var(--muted)';
+      sub.style.fontSize = '13px';
+      sub.style.maxWidth = '42ch';
+
+      const quickRow = mk('div');
+      quickRow.style.display = 'flex';
+      quickRow.style.gap = '6px';
+      quickRow.style.flexWrap = 'wrap';
+      quickRow.style.justifyContent = 'center';
+      quickRow.style.marginTop = '4px';
+      for (const [lbl, u] of [['github.com', 'https://github.com'], ['huggingface.co', 'https://huggingface.co'], ['example.com', 'https://example.com']]) {
+        const b = mk('button', 'cite-pill', lbl);
+        b.type = 'button';
+        b.onclick = () => openUrlInIntegratedBrowser(u, 0);
+        quickRow.appendChild(b);
+      }
+      stageBox.append(sub, quickRow);
+    }
+
+    panel.appendChild(stageBox);
+  }
+
+  async function renderBrowserMode() {
+    try {
+      const r = await fetch('/api/browser/state');
+      const d = await r.json();
+      renderBrowserDOM(d.ok ? d : { ok: true, url: 'about:blank', shared_with_agent: false, actions: [] });
+    } catch (_) {
+      renderBrowserDOM({ ok: true, url: 'about:blank', shared_with_agent: false, actions: [] });
+    }
+  }
+
+  let activeTerminalSection = 'shell'; // 'shell' | 'ports' | 'runtimes'
+  let activeTerminalCwd = '';
+
+  async function renderTerminalMode(section = activeTerminalSection) {
+    activeTerminalSection = section;
+    el('explorer-mode-title').textContent = 'TERMINAL';
+    el('btn-refresh-tree').classList.remove('hidden');
+    const root = el('explorer-tree');
+    root.textContent = '';
+
+    let state = { entries: [], ports: [], runtimes: {}, repos: [] };
+    try {
+      const r = await fetch('/api/terminal/state');
+      const d = await r.json();
+      if (d.ok) state = d;
+    } catch (_) {}
+
+    const addLeftItem = (ico, lbl, key) => {
+      const row = mk('div', 'tree-row' + (activeTerminalSection === key ? ' is-selected' : ''));
+      row.append(mk('span', 'tree-chev', ''), mk('span', '', ico), mk('span', 'tree-name', lbl));
+      row.onclick = () => renderTerminalMode(key);
+      root.appendChild(row);
+    };
+    addLeftItem('>_', `Shell & Agent Output (${(state.entries || []).length})`, 'shell');
+    addLeftItem('🔌', `Ports (${(state.ports || []).length})`, 'ports');
+    addLeftItem('📦', 'Toolchains & Auto-Install', 'runtimes');
+
+    if ((state.repos || []).length) {
+      const sep = mk('div', 'tree-row', 'WORKING REPO');
+      sep.style.fontSize = '10.5px';
+      sep.style.fontWeight = '700';
+      sep.style.color = 'var(--muted)';
+      sep.style.marginTop = '8px';
+      root.appendChild(sep);
+      for (const rp of ['.', ...state.repos]) {
+        const rRow = mk('div', 'tree-row' + ((activeTerminalCwd || '.') === rp ? ' is-selected' : ''));
+        rRow.append(mk('span', 'tree-chev', ''), mk('span', '', '📁'), mk('span', 'tree-name', rp === '.' ? '(workspace root)' : rp));
+        rRow.onclick = () => {
+          activeTerminalCwd = rp === '.' ? '' : rp;
+          renderTerminalMode('shell');
+        };
+        root.appendChild(rRow);
+      }
+    }
+
+    const panel = el('panel-terminal');
+    panel.textContent = '';
+    panel.classList.toggle('is-shell-bleed', activeTerminalSection === 'shell');
+
+    if (activeTerminalSection === 'ports') {
+      const card = mk('div', 'oui-card');
+      card.append(
+        mk('div', 'oui-card-title', 'Workspace Listening Ports'),
+        mk('div', 'oui-card-sub', 'Active localhost dev servers (internal SSH/GPU/Clover ports are automatically isolated).')
+      );
+      const ports = state.ports || [];
+      if (!ports.length) {
+        card.appendChild(mk('div', 'oui-callout', 'No active user dev-server ports detected yet. Start any server (e.g. python -m http.server 8123 or npm run dev) in the Shell tab.'));
+      } else {
+        const tbl = mk('table', 'oui-table');
+        const thead = mk('thead');
+        const hr = mk('tr');
+        hr.append(mk('th', '', 'Port'), mk('th', '', 'Local Address'), mk('th', '', 'Action'));
+        thead.appendChild(hr);
+        tbl.appendChild(thead);
+        const tbody = mk('tbody');
+        for (const p of ports) {
+          const tr = mk('tr');
+          const actTd = mk('td');
+          const openBtn = mk('button', 'btn btn--primary btn--sm', '🌐 Open in Integrated Browser');
+          openBtn.type = 'button';
+          openBtn.onclick = () => {
+            if (typeof openUrlInIntegratedBrowser === 'function') {
+              openUrlInIntegratedBrowser(p.url, p.port);
+            } else {
+              window.open(p.url, '_blank', 'noopener');
+            }
+          };
+          actTd.appendChild(openBtn);
+          tr.append(mk('td', '', String(p.port)), mk('td', '', p.url), actTd);
+          tbody.appendChild(tr);
+        }
+        tbl.appendChild(tbody);
+        card.appendChild(tbl);
+      }
+      panel.appendChild(card);
+      return;
+    }
+
+    if (activeTerminalSection === 'runtimes') {
+      const card = mk('div', 'oui-card');
+      card.append(
+        mk('div', 'oui-card-title', 'Zero-Step Toolchain Auto-Installer'),
+        mk('div', 'oui-card-sub', 'Clover installs required runtimes & packages automatically during tasks, or you can pre-install with 1 click below.')
+      );
+      const grid = mk('div', 'oui-grid oui-grid--2');
+      const items = [
+        ['playwright', 'Playwright + Chromium', 'Headless browser engine for Integrated Browser & E2E tests'],
+        ['nodejs', 'Node.js & npm', 'JavaScript/TypeScript runtime & package manager'],
+        ['uv', 'uv Fast Python Manager', 'Sub-second Python dependency resolver & installer'],
+        ['ripgrep', 'ripgrep (rg)', 'Ultra-fast multi-repo code search binary'],
+        ['gh', 'GitHub CLI (gh)', 'Repository & issue workflow tooling'],
+      ];
+      for (const [rtKey, title, desc] of items) {
+        const ready = Boolean((state.runtimes || {})[rtKey]);
+        const box = mk('div', 'oui-stat' + (ready ? ' oui-stat--verified' : ''));
+        box.append(
+          mk('div', 'oui-stat-lbl', ready ? '✓ Installed & Ready' : 'Not yet installed'),
+          mk('div', 'oui-stat-val', title),
+          mk('div', 'oui-stat-delta', desc)
+        );
+        const btn = mk('button', ready ? 'btn btn--sm' : 'btn btn--primary btn--sm', ready ? 'Re-verify / Update' : '⚡ Auto-Install');
+        btn.type = 'button';
+        btn.style.marginTop = '8px';
+        btn.onclick = async () => {
+          btn.disabled = true;
+          btn.textContent = 'Installing…';
+          try {
+            const out = await apiPost('/api/terminal/ensure-runtime', { runtime: rtKey });
+            if (!out.ok) throw new Error(out.error || 'Install failed');
+            renderTerminalMode('runtimes');
+          } catch (err) {
+            alert(err.message);
+            btn.disabled = false;
+            btn.textContent = '⚡ Auto-Install';
+          }
+        };
+        box.appendChild(btn);
+        grid.appendChild(box);
+      }
+      card.appendChild(grid);
+      panel.appendChild(card);
+      return;
+    }
+
+    // Default: Full-Bleed Interactive Shell + Live Agent Command Stream (Zero Nested Header Box!)
+    const termWrap = mk('div');
+    termWrap.style.display = 'flex';
+    termWrap.style.flexDirection = 'column';
+    termWrap.style.flex = '1';
+    termWrap.style.height = '100%';
+    termWrap.style.minHeight = '0';
+    termWrap.style.background = '#0f172a';
+    termWrap.style.color = '#e2e8f0';
+
+    const logOut = mk('div');
+    logOut.style.padding = '12px 14px';
+    logOut.style.fontFamily = 'var(--mono)';
+    logOut.style.fontSize = '12px';
+    logOut.style.lineHeight = '1.55';
+    logOut.style.flex = '1';
+    logOut.style.minHeight = '0';
+    logOut.style.overflowY = 'auto';
+    logOut.style.whiteSpace = 'pre-wrap';
+
+    const entries = state.entries || [];
+    if (!entries.length) {
+      const hint = mk('div', '', 'Ready. Run any git, pytest, python, or npm command below — agent tool commands also stream here automatically.');
+      hint.style.color = '#94a3b8';
+      logOut.appendChild(hint);
+    } else {
+      for (const e of entries) {
+        const block = mk('div');
+        block.style.marginBottom = '10px';
+        block.style.borderBottom = '1px solid rgba(148,163,184,0.14)';
+        block.style.paddingBottom = '8px';
+        const cmdLine = mk('div');
+        cmdLine.style.color = e.source === 'agent' ? '#38bdf8' : (e.source === 'installer' ? '#fbbf24' : '#4ade80');
+        cmdLine.style.fontWeight = '700';
+        cmdLine.textContent = `[${e.source}] (${e.cwd || '.'}) $ ${e.command}   → exit ${e.exit_code} (${e.duration_ms || 0}ms)`;
+        block.appendChild(cmdLine);
+        if (e.stdout) {
+          const so = mk('div', '', e.stdout);
+          so.style.color = '#e2e8f0';
+          block.appendChild(so);
+        }
+        if (e.stderr) {
+          const se = mk('div', '', e.stderr);
+          se.style.color = '#fca5a5';
+          block.appendChild(se);
+        }
+        logOut.appendChild(block);
+      }
+    }
+    termWrap.appendChild(logOut);
+
+    const form = mk('form');
+    form.style.display = 'flex';
+    form.style.gap = '8px';
+    form.style.padding = '10px 12px';
+    form.style.background = '#1e293b';
+    form.style.borderTop = '1px solid #334155';
+    const promptLbl = mk('span', '', `${activeTerminalCwd || '~'} $`);
+    promptLbl.style.fontFamily = 'var(--mono)';
+    promptLbl.style.fontSize = '12.5px';
+    promptLbl.style.color = '#4ade80';
+    promptLbl.style.alignSelf = 'center';
+    const cmdInp = mk('input');
+    cmdInp.id = 'terminal-cmd-input';
+    cmdInp.type = 'text';
+    cmdInp.placeholder = 'Enter command (e.g. git status, pytest -q, python3 -V)…';
+    cmdInp.style.flex = '1';
+    cmdInp.style.background = '#0f172a';
+    cmdInp.style.color = '#f8fafc';
+    cmdInp.style.border = '1px solid #475569';
+    cmdInp.style.borderRadius = '6px';
+    cmdInp.style.padding = '6px 10px';
+    cmdInp.style.fontFamily = 'var(--mono)';
+    cmdInp.style.fontSize = '12.5px';
+    const runBtn = mk('button', 'btn btn--primary btn--sm', 'Run');
+    runBtn.type = 'submit';
+    form.append(promptLbl, cmdInp, runBtn);
+    form.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const cmd = cmdInp.value.trim();
+      if (!cmd) return;
+      runBtn.disabled = true;
+      runBtn.textContent = 'Running…';
+      try {
+        await apiPost('/api/terminal/exec', { command: cmd, cwd: activeTerminalCwd });
+        cmdInp.value = '';
+        await renderTerminalMode('shell');
+        el('terminal-cmd-input')?.focus();
+      } catch (err) {
+        alert(err.message);
+        runBtn.disabled = false;
+        runBtn.textContent = 'Run';
+      }
+    };
+    termWrap.appendChild(form);
+    panel.appendChild(termWrap);
+    logOut.scrollTop = logOut.scrollHeight;
+  }
+
   // --- Mode-Pure 3-Pane Management (Left = Mode List, Center = Mode Content ONLY, Right = Chat) ---
   function selectStageTab(tabName, keepSidebar = false) {
-    const names = ['code', 'diff', 'openui', 'workspace', 'doc', 'img', 'cam'];
+    const names = ['code', 'diff', 'openui', 'browser', 'terminal', 'workspace', 'doc', 'img', 'cam'];
     for (const n of names) {
       const t = el(`tab-${n}`);
       const p = el(`panel-${n}`);
@@ -1539,6 +2439,8 @@
     }
     if (tabName === 'code') activeMode = 'files';
     else if (tabName === 'diff') activeMode = 'diff';
+    else if (tabName === 'browser') activeMode = 'browser';
+    else if (tabName === 'terminal') activeMode = 'terminal';
     else if (tabName === 'workspace') activeMode = 'logs';
     else activeMode = 'visuals';
 
@@ -1546,49 +2448,72 @@
       code: 'FILES',
       diff: 'CHANGES (GIT DIFF)',
       openui: 'VISUALS',
+      browser: 'INTEGRATED PLAYWRIGHT BROWSER',
+      terminal: 'TERMINAL · AUTO-INSTALLER · PORTS',
       doc: 'VISUALS · DOCUMENT',
       img: 'VISUALS · IMAGE',
       cam: 'VISUALS · LIVE CAMERA',
       workspace: 'LOGS & TASKS',
     };
     const titleEl = el('stage-view-title');
-    if (titleEl) titleEl.textContent = titles[tabName] || 'VIEW';
+    const bBar = el('stage-browser-bar');
+    const showTabsInline = (tabName === 'code' && openFileTabs.length > 0);
+    const isBrowserTab = (tabName === 'browser');
+    if (bBar && !isBrowserTab) bBar.classList.add('hidden');
+    if (titleEl) {
+      titleEl.textContent = titles[tabName] || 'VIEW';
+      titleEl.classList.toggle('hidden', showTabsInline || isBrowserTab);
+    }
+    if (tabName !== 'code' && tabName !== 'browser' && tabName !== 'diff') {
+      const fa = el('stage-file-actions');
+      if (fa) fa.textContent = '';
+    }
+
+    const tb = el('files-toolbar');
+    if (tb) tb.style.display = (activeMode === 'files') ? 'inline-flex' : 'none';
+    if (activeMode !== 'files') el('explorer-quick-bar')?.classList.add('hidden');
 
     // Ensure Left Sidebar matches the active mode (NEVER leave Workspace Folders open during Visuals or Logs!)
     if (!keepSidebar) {
       el('explorer-pane').classList.remove('hidden');
       if (activeMode === 'files') {
         el('explorer-mode-title').textContent = 'FILES';
-        el('btn-refresh-tree').classList.remove('hidden');
+        el('btn-refresh-tree').classList.add('hidden');
         loadExplorerTree(true);
       } else if (activeMode === 'visuals') {
         renderVisualsLeftSidebar(tabName);
+      } else if (activeMode === 'browser') {
+        renderBrowserMode();
+      } else if (activeMode === 'terminal') {
+        renderTerminalMode(activeTerminalSection);
       } else if (activeMode === 'logs') {
         renderLogsLeftSidebar('');
       }
     }
 
-    el('open-file-tabs').classList.toggle('hidden', tabName !== 'code' || openFileTabs.length === 0);
+    el('open-file-tabs').classList.toggle('hidden', !showTabsInline);
     el('stage-pane').classList.remove('hidden');
     if (tabName === 'code' && !openFileTabs.length) {
       const pCode = el('panel-code');
       pCode.textContent = '';
-      const emptyCard = mk('div', 'oui-card');
-      emptyCard.append(
-        mk('div', 'oui-card-title', 'Select a file from the left Files tree'),
-        mk('div', 'oui-card-sub', 'Click any file in the left sidebar to open it here in the center editor.')
-      );
-      pCode.appendChild(emptyCard);
+      const emptyNote = mk('div', 'preview-surface');
+      emptyNote.style.color = 'var(--muted)';
+      emptyNote.style.fontSize = '13px';
+      emptyNote.textContent = 'Select a file from the left tree to view or edit.';
+      pCode.appendChild(emptyNote);
     }
     updateStageToggleBadge();
     syncWorkbenchLayout();
     if (tabName === 'workspace') refreshWorkspacePanel();
-    if (tabName === 'diff' && !el('panel-diff').hasChildNodes()) openDiffInWorkbench('');
+    if (tabName === 'diff' && !keepSidebar && !el('panel-diff').hasChildNodes()) openDiffInWorkbench('');
   }
+
+  let explorerLoadSeq = 0;
 
   async function loadExplorerTree(silent = false) {
     const treeRoot = el('explorer-tree');
     if (!treeRoot) return;
+    const mySeq = ++explorerLoadSeq;
     if (!silent && !treeRoot.hasChildNodes()) {
       treeRoot.textContent = '';
       treeRoot.appendChild(mk('div', 'tree-row', 'Loading workspace…'));
@@ -1596,16 +2521,20 @@
     try {
       const r = await fetch('/api/workspace/tree?path=');
       const d = await r.json();
+      if (mySeq !== explorerLoadSeq || activeMode !== 'files') return;
       if (!d.ok) throw new Error(d.error || 'Tree unavailable');
-      treeRoot.textContent = '';
       const items = d.items || [];
+      const frag = document.createDocumentFragment();
       if (!items.length) {
         const empty = mk('div', 'tree-row', 'Workspace is empty.');
         empty.style.color = 'var(--muted)';
-        treeRoot.appendChild(empty);
+        frag.appendChild(empty);
       } else {
-        await renderExplorerLevel(treeRoot, items, 0);
+        await renderExplorerLevel(frag, items, 0);
       }
+      if (mySeq !== explorerLoadSeq || activeMode !== 'files') return;
+      treeRoot.textContent = '';
+      treeRoot.appendChild(frag);
       // Refresh changed-files badge from git decorations
       const changedCount = items.filter((it) => it.git_status).length;
       const diffBadge = el('act-diff-badge');
@@ -1614,6 +2543,7 @@
         diffBadge.classList.remove('hidden');
       }
     } catch (e) {
+      if (mySeq !== explorerLoadSeq) return;
       if (!silent) {
         treeRoot.textContent = '';
         treeRoot.appendChild(mk('div', 'tree-row', 'Connect or write files to browse workspace.'));
@@ -1621,22 +2551,127 @@
     }
   }
 
+  function makeMiniIconSvg(kind) {
+    const svg = mkSvg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    svg.style.width = '14px';
+    svg.style.height = '14px';
+    svg.style.flexShrink = '0';
+    if (kind === 'repo') {
+      svg.style.color = 'var(--green)';
+      svg.append(mkSvg('line', { x1: '6', y1: '3', x2: '6', y2: '15' }), mkSvg('circle', { cx: '18', cy: '6', r: '3' }), mkSvg('circle', { cx: '6', cy: '18', r: '3' }), mkSvg('path', { d: 'M18 9a9 9 0 0 1-9 9' }));
+    } else if (kind === 'folder') {
+      svg.style.color = 'var(--muted)';
+      svg.appendChild(mkSvg('path', { d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z' }));
+    } else if (kind === 'eye') {
+      svg.append(mkSvg('path', { d: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z' }), mkSvg('circle', { cx: '12', cy: '12', r: '3' }));
+    } else if (kind === 'code') {
+      svg.append(mkSvg('polyline', { points: '16 18 22 12 16 6' }), mkSvg('polyline', { points: '8 6 2 12 8 18' }));
+    } else if (kind === 'split') {
+      svg.append(mkSvg('rect', { x: '3', y: '3', width: '18', height: '18', rx: '2' }), mkSvg('line', { x1: '12', y1: '3', x2: '12', y2: '21' }));
+    } else if (kind === 'edit') {
+      svg.append(mkSvg('path', { d: 'M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7' }), mkSvg('path', { d: 'M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z' }));
+    } else if (kind === 'save') {
+      svg.appendChild(mkSvg('polyline', { points: '20 6 9 17 4 12' }));
+    } else if (kind === 'undo') {
+      svg.append(mkSvg('polyline', { points: '9 14 4 9 9 4' }), mkSvg('path', { d: 'M20 20v-7a4 4 0 0 0-4-4H4' }));
+    } else if (kind === 'diff') {
+      svg.append(mkSvg('line', { x1: '12', y1: '5', x2: '12', y2: '13' }), mkSvg('line', { x1: '8', y1: '9', x2: '16', y2: '9' }), mkSvg('line', { x1: '8', y1: '18', x2: '16', y2: '18' }));
+    } else if (kind === 'plug') {
+      svg.append(mkSvg('path', { d: 'M12 22v-5' }), mkSvg('path', { d: 'M9 8V2' }), mkSvg('path', { d: 'M15 8V2' }), mkSvg('path', { d: 'M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z' }));
+    } else if (kind === 'gear') {
+      svg.style.color = 'var(--green)';
+      svg.append(mkSvg('circle', { cx: '12', cy: '12', r: '3' }), mkSvg('path', { d: 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z' }));
+    } else if (kind === 'lock') {
+      svg.style.color = 'var(--muted)';
+      svg.append(mkSvg('rect', { x: '3', y: '11', width: '18', height: '11', rx: '2' }), mkSvg('path', { d: 'M7 11V7a5 5 0 0 1 10 0v4' }));
+    } else {
+      svg.style.color = 'var(--subtle)';
+      svg.append(mkSvg('path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' }), mkSvg('polyline', { points: '14 2 14 8 20 8' }));
+    }
+    return svg;
+  }
+
   async function renderExplorerLevel(container, items, depth) {
     for (const it of items) {
       const row = mk('div', 'tree-row' + (it.path === activeFileTabPath ? ' is-selected' : ''));
-      row.style.paddingLeft = `${8 + depth * 14}px`;
+      row.style.paddingLeft = `${8 + depth * 13}px`;
       row.setAttribute('role', 'treeitem');
       const isDir = it.type === 'dir';
       const isOpen = isDir && expandedDirs.has(it.path);
       const chev = mk('span', 'tree-chev', isDir ? (isOpen ? '▾' : '▸') : '');
-      const icon = mk('span', '', isDir ? (isOpen ? '📂' : '📁') : '📄');
-      icon.style.fontSize = '12px';
+      const isJsonCfg = !isDir && (it.name === 'mcp.json' || it.name === 'settings.json' || it.name === 'tasks.json');
+      let iconEl;
+      if (isJsonCfg) {
+        iconEl = mk('span', '', '{}');
+        iconEl.style.fontSize = '10.5px';
+        iconEl.style.fontFamily = 'var(--mono)';
+        iconEl.style.fontWeight = '700';
+        iconEl.style.color = 'var(--green)';
+      } else if (it.is_pinned_config) {
+        iconEl = makeMiniIconSvg('gear');
+      } else {
+        iconEl = makeMiniIconSvg(isDir ? (it.is_git_repo ? 'repo' : 'folder') : 'file');
+      }
       const nameSpan = mk('span', 'tree-name', it.name);
-      row.append(chev, icon, nameSpan);
+      if (it.is_pinned_config) nameSpan.style.fontWeight = '600';
+      row.append(chev, iconEl, nameSpan);
+      if (it.read_only) {
+        const lk = makeMiniIconSvg('lock');
+        lk.style.width = '11.5px';
+        lk.style.height = '11.5px';
+        lk.title = 'Read-Only Constitutional File';
+        row.appendChild(lk);
+      }
+      if (it.git_branch) {
+        row.appendChild(mk('span', 'tree-branch', it.git_branch));
+      }
       if (it.git_status) {
         const g = String(it.git_status).charAt(0).toUpperCase();
         const cls = g === 'M' ? 'tree-git--M' : (g === 'D' ? 'tree-git--D' : 'tree-git--U');
         row.appendChild(mk('span', `tree-git ${cls}`, g));
+      }
+      if (!isDir && isPreviewablePath(it.path)) {
+        const pvBtn = mk('button', 'tree-preview-btn');
+        pvBtn.type = 'button';
+        pvBtn.title = `Open Preview: ${it.name}`;
+        pvBtn.setAttribute('aria-label', `Open Preview: ${it.name}`);
+        pvBtn.appendChild(makeMiniIconSvg('eye'));
+        pvBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          openFileInWorkbench(it.path, 'preview');
+        };
+        row.appendChild(pvBtn);
+      }
+      if (it.removable && depth === 0) {
+        const rmBtn = mk('button', 'tree-preview-btn', '✕');
+        rmBtn.type = 'button';
+        rmBtn.style.fontSize = '10.5px';
+        rmBtn.title = `Remove ${it.name} from workspace`;
+        rmBtn.setAttribute('aria-label', `Remove ${it.name}`);
+        rmBtn.onclick = async (ev) => {
+          ev.stopPropagation();
+          if (!confirm(`Remove '${it.name}' from workspace?`)) return;
+          const res = await apiPost('/api/workspace/delete', { path: it.path });
+          if (!res.ok) { alert(res.error || 'Remove failed'); return; }
+          expandedDirs.delete(it.path);
+          for (let i = openFileTabs.length - 1; i >= 0; i--) {
+            if (openFileTabs[i].path === it.path || openFileTabs[i].path.startsWith(it.path + '/')) {
+              openFileTabs.splice(i, 1);
+            }
+          }
+          if (activeFileTabPath === it.path || activeFileTabPath.startsWith(it.path + '/')) {
+            activeFileTabPath = openFileTabs.length ? openFileTabs[0].path : '';
+          }
+          renderOpenFileTabs();
+          if (activeFileTabPath) {
+            const nextTab = openFileTabs.find((x) => x.path === activeFileTabPath);
+            if (nextTab) renderCodeViewerDOM(nextTab);
+          } else {
+            el('panel-code').textContent = '';
+          }
+          loadExplorerTree();
+        };
+        row.appendChild(rmBtn);
       }
       container.appendChild(row);
 
@@ -1657,12 +2692,10 @@
           if (expandedDirs.has(it.path)) {
             expandedDirs.delete(it.path);
             chev.textContent = '▸';
-            icon.textContent = '📁';
             childBox.classList.add('hidden');
           } else {
             expandedDirs.add(it.path);
             chev.textContent = '▾';
-            icon.textContent = '📂';
             childBox.classList.remove('hidden');
             await populateDir();
           }
@@ -1675,18 +2708,25 @@
 
   function renderOpenFileTabs() {
     const bar = el('open-file-tabs');
+    const titleEl = el('stage-view-title');
     if (!bar) return;
     bar.textContent = '';
     if (!openFileTabs.length) {
       bar.classList.add('hidden');
+      if (titleEl && activeMode === 'files') titleEl.classList.remove('hidden');
+      const fa = el('stage-file-actions');
+      if (fa) fa.textContent = '';
       return;
     }
-    bar.classList.remove('hidden');
+    if (activeMode === 'files') {
+      bar.classList.remove('hidden');
+      if (titleEl) titleEl.classList.add('hidden');
+    }
     for (const tab of openFileTabs) {
       const chip = mk('div', 'file-tab' + (tab.path === activeFileTabPath ? ' is-active' : ''));
       const baseName = tab.path.split('/').pop() || tab.path;
       const lbl = mk('span', '', baseName);
-      lbl.title = tab.path;
+      lbl.title = `${tab.path}${tab.totalLines ? ` (${tab.totalLines} lines)` : ''}`;
       const closeBtn = mk('span', 'file-tab-close', '×');
       closeBtn.title = 'Close tab';
       closeBtn.onclick = (ev) => {
@@ -1701,40 +2741,364 @@
           if (nextTab) renderCodeViewerDOM(nextTab);
         } else {
           el('panel-code').textContent = '';
+          const fa = el('stage-file-actions');
+          if (fa) fa.textContent = '';
         }
         renderOpenFileTabs();
       };
       chip.onclick = () => {
         activeFileTabPath = tab.path;
+        selectStageTab('code', true);
         renderOpenFileTabs();
         renderCodeViewerDOM(tab);
-        selectStageTab('code');
       };
       chip.append(lbl, closeBtn);
       bar.appendChild(chip);
     }
   }
 
-  function renderCodeViewerDOM(fileRec) {
-    const panel = el('panel-code');
-    panel.textContent = '';
-    const wrap = mk('div', 'code-viewer');
-    const head = mk('div', 'code-viewer-head');
-    head.append(
-      mk('span', '', fileRec.path),
-      mk('span', '', `${fileRec.totalLines || fileRec.lines.length} lines${fileRec.truncated ? ' (truncated)' : ''}`)
-    );
-    const diffBtn = mk('button', 'btn btn--sm', 'View File Diff');
-    diffBtn.type = 'button';
-    diffBtn.style.padding = '2px 8px';
-    diffBtn.style.fontSize = '11px';
-    diffBtn.onclick = () => openDiffInWorkbench(fileRec.path);
-    head.appendChild(diffBtn);
-    wrap.appendChild(head);
+  const PREVIEW_EXT_RE = /\.(md|markdown|html|htm|svg|csv|json|png|jpg|jpeg|webp|gif|pdf|mp4|webm)$/i;
+  const BINARY_PREVIEW_EXT_RE = /\.(png|jpg|jpeg|webp|gif|pdf|mp4|webm)$/i;
+  const activeBlobUrls = [];
 
+  function isPreviewablePath(relPath) {
+    return PREVIEW_EXT_RE.test(String(relPath || ''));
+  }
+
+  function revokeOldPreviewBlobs() {
+    while (activeBlobUrls.length > 16) {
+      const u = activeBlobUrls.shift();
+      if (u) URL.revokeObjectURL(u);
+    }
+  }
+
+  function b64ToBlobUrl(b64, mime) {
+    const bin = atob(b64 || '');
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([arr], { type: mime || 'application/octet-stream' }));
+    activeBlobUrls.push(url);
+    revokeOldPreviewBlobs();
+    return url;
+  }
+
+  function resolveRepoRelativePath(baseFilePath, relRef) {
+    if (!relRef || /^(?:[a-z]+:|\/\/|#|data:|blob:)/i.test(relRef)) return null;
+    const cleanRef = relRef.split('?')[0].split('#')[0];
+    const dirParts = String(baseFilePath || '').split('/');
+    dirParts.pop();
+    for (const seg of cleanRef.split('/')) {
+      if (!seg || seg === '.') continue;
+      if (seg === '..') {
+        if (!dirParts.length) return null;
+        dirParts.pop();
+      } else {
+        dirParts.push(seg);
+      }
+    }
+    return dirParts.join('/');
+  }
+
+  async function buildSandboxedHtmlSrcdoc(filePath, rawHtml) {
+    // Opus F11: Inject strict connect-src 'none' meta-CSP & inline relative CSS/JS/img inside repo, then render in null-origin sandbox="allow-scripts" (NEVER allow-same-origin)!
+    let html = String(rawHtml || '');
+    const linkMatches = Array.from(html.matchAll(/<link\b[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)["'][^>]*>/gi));
+    for (const m of linkMatches.slice(0, 8)) {
+      const resolved = resolveRepoRelativePath(filePath, m[1]);
+      if (!resolved) continue;
+      try {
+        const r = await fetch(`/api/workspace/file?path=${encodeURIComponent(resolved)}`);
+        const d = await r.json();
+        if (d.ok && d.content) {
+          const safeCss = String(d.content).replace(/<\/style/gi, '<\\/style');
+          html = html.replace(m[0], `<style>${safeCss}</style>`);
+        }
+      } catch (_) {}
+    }
+    const scriptMatches = Array.from(html.matchAll(/<script\b[^>]*src=["']([^"']+)["'][^>]*>\s*<\/script>/gi));
+    for (const m of scriptMatches.slice(0, 8)) {
+      const resolved = resolveRepoRelativePath(filePath, m[1]);
+      if (!resolved) continue;
+      try {
+        const r = await fetch(`/api/workspace/file?path=${encodeURIComponent(resolved)}`);
+        const d = await r.json();
+        if (d.ok && d.content) {
+          const safeJs = String(d.content).replace(/<\/script/gi, '<\\/script');
+          html = html.replace(m[0], `<script>${safeJs}<\/script>`);
+        }
+      } catch (_) {}
+    }
+    const imgMatches = Array.from(html.matchAll(/<img\b[^>]*src=["']([^"']+)["'][^>]*>/gi));
+    for (const m of imgMatches.slice(0, 12)) {
+      const resolved = resolveRepoRelativePath(filePath, m[1]);
+      if (!resolved) continue;
+      try {
+        const r = await fetch(`/api/workspace/raw?path=${encodeURIComponent(resolved)}`);
+        const d = await r.json();
+        if (d.ok && d.data_base64) {
+          html = html.replace(m[1], `data:${d.mime};base64,${d.data_base64}`);
+        }
+      } catch (_) {}
+    }
+    const metaCsp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline' data:; script-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">`;
+    if (/<head\b[^>]*>/i.test(html)) {
+      html = html.replace(/<head\b[^>]*>/i, (tag) => `${tag}${metaCsp}`);
+    } else {
+      html = `<!DOCTYPE html><html><head>${metaCsp}</head><body>${html}</body></html>`;
+    }
+    return html;
+  }
+
+  function renderRichMarkdownPreviewDOM(rawMd) {
+    const box = mk('div', 'preview-surface');
+    const lines = String(rawMd || '').split(/\r?\n/);
+    let curList = null;
+    let inFence = false;
+    let fenceBuf = [];
+    let tableRows = [];
+
+    const flushTable = () => {
+      if (!tableRows.length) return;
+      const tbl = mk('table', 'oui-table');
+      tbl.style.margin = '10px 0';
+      const thead = mk('thead');
+      const hr = mk('tr');
+      for (const cell of tableRows[0]) hr.appendChild(mk('th', '', cell));
+      thead.appendChild(hr);
+      tbl.appendChild(thead);
+      const tbody = mk('tbody');
+      for (let r = 1; r < tableRows.length; r++) {
+        if (tableRows[r].every((c) => /^[-:\s]+$/.test(c))) continue;
+        const tr = mk('tr');
+        for (const cell of tableRows[r]) {
+          const td = mk('td');
+          appendInlineMarkdown(td, cell);
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      box.appendChild(tbl);
+      tableRows = [];
+    };
+
+    for (const ln of lines) {
+      const t = ln.trim();
+      if (t.startsWith('```')) {
+        curList = null;
+        flushTable();
+        if (inFence) {
+          const pre = mk('pre', 'md-pre');
+          pre.appendChild(mk('code', '', sanitizeCodeLine(fenceBuf.join('\n'))));
+          box.appendChild(pre);
+          fenceBuf = [];
+          inFence = false;
+        } else {
+          inFence = true;
+          fenceBuf = [];
+        }
+        continue;
+      }
+      if (inFence) {
+        fenceBuf.push(ln);
+        continue;
+      }
+      if (t.startsWith('|') && t.endsWith('|') && t.length > 2) {
+        curList = null;
+        tableRows.push(t.slice(1, -1).split('|').map((s) => s.trim()));
+        continue;
+      }
+      flushTable();
+      if (!t) {
+        curList = null;
+        continue;
+      }
+      const mHead = t.match(/^(#{1,3})\s+(.*)$/);
+      if (mHead) {
+        curList = null;
+        const tag = mHead[1].length === 1 ? 'h1' : (mHead[1].length === 2 ? 'h2' : 'h3');
+        const h = mk(tag);
+        appendInlineMarkdown(h, mHead[2]);
+        box.appendChild(h);
+        continue;
+      }
+      if (t.startsWith('> ')) {
+        curList = null;
+        const bq = mk('blockquote');
+        appendInlineMarkdown(bq, t.slice(2));
+        box.appendChild(bq);
+        continue;
+      }
+      const mTask = t.match(/^[-*]\s+\[([ xX~!]?)\]\s+(.*)$/);
+      if (mTask) {
+        if (!curList) {
+          curList = mk('ul');
+          curList.style.listStyle = 'none';
+          curList.style.paddingLeft = '6px';
+          box.appendChild(curList);
+        }
+        const li = mk('li');
+        li.style.display = 'flex';
+        li.style.alignItems = 'baseline';
+        li.style.gap = '7px';
+        li.style.marginBottom = '4px';
+        const st = mTask[1].toLowerCase();
+        const glyph = st === 'x' ? '☑' : (st === '~' ? '◐' : (st === '!' ? '⚠' : '☐'));
+        const gSpan = mk('span', '', glyph);
+        gSpan.style.color = st === 'x' ? 'var(--green)' : 'var(--muted)';
+        const bodySpan = mk('span');
+        appendInlineMarkdown(bodySpan, mTask[2]);
+        li.append(gSpan, bodySpan);
+        curList.appendChild(li);
+        continue;
+      }
+      const mBullet = t.match(/^(?:[-*]|\d+\.)\s+(.*)$/);
+      if (mBullet) {
+        if (!curList) {
+          curList = mk('ul');
+          curList.style.paddingLeft = '20px';
+          curList.style.margin = '6px 0';
+          box.appendChild(curList);
+        }
+        const li = mk('li');
+        li.style.marginBottom = '4px';
+        appendInlineMarkdown(li, mBullet[1]);
+        curList.appendChild(li);
+        continue;
+      }
+      curList = null;
+      const p = mk('p');
+      p.style.marginBottom = '8px';
+      appendInlineMarkdown(p, t);
+      box.appendChild(p);
+    }
+    flushTable();
+    return box;
+  }
+
+  function buildPreviewElementForFile(fileRec) {
+    const ext = (fileRec.path.split('.').pop() || '').toLowerCase();
+    const rawText = (fileRec.lines || []).join('\n');
+
+    if (ext === 'md' || ext === 'markdown') {
+      return renderRichMarkdownPreviewDOM(rawText);
+    }
+    if (ext === 'html' || ext === 'htm') {
+      const holder = mk('div');
+      const note = mk('div', 'oui-card-sub', 'Sandboxed Preview (isolated null-origin iframe · scripts enabled, network/origin isolated)');
+      note.style.padding = '5px 12px';
+      note.style.background = 'var(--surface-tint)';
+      note.style.borderBottom = '1px solid var(--line)';
+      const ifr = document.createElement('iframe');
+      ifr.className = 'preview-iframe';
+      // Opus F11: Strictly NO allow-same-origin!
+      ifr.setAttribute('sandbox', 'allow-scripts');
+      ifr.setAttribute('referrerpolicy', 'no-referrer');
+      ifr.setAttribute('allow', '');
+      holder.append(note, ifr);
+      buildSandboxedHtmlSrcdoc(fileRec.path, rawText).then((safeDoc) => {
+        ifr.srcdoc = safeDoc;
+      });
+      return holder;
+    }
+    if (ext === 'svg') {
+      const box = mk('div', 'preview-surface');
+      box.style.display = 'grid';
+      box.style.placeItems = 'center';
+      const url = URL.createObjectURL(new Blob([rawText], { type: 'image/svg+xml' }));
+      activeBlobUrls.push(url);
+      revokeOldPreviewBlobs();
+      const img = mk('img');
+      img.src = url;
+      img.alt = fileRec.path;
+      img.style.maxWidth = '100%';
+      img.style.maxHeight = '520px';
+      box.appendChild(img);
+      return box;
+    }
+    if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'webp' || ext === 'gif') {
+      const box = mk('div', 'preview-surface');
+      box.style.display = 'grid';
+      box.style.placeItems = 'center';
+      if (fileRec.rawBase64) {
+        const img = mk('img');
+        img.src = b64ToBlobUrl(fileRec.rawBase64, fileRec.mime || 'image/png');
+        img.alt = fileRec.path;
+        img.style.maxWidth = '100%';
+        img.style.maxHeight = '540px';
+        img.style.borderRadius = '8px';
+        box.appendChild(img);
+      }
+      return box;
+    }
+    if (ext === 'mp4' || ext === 'webm') {
+      const box = mk('div', 'preview-surface');
+      box.style.display = 'grid';
+      box.style.placeItems = 'center';
+      if (fileRec.rawBase64) {
+        const vid = mk('video');
+        vid.src = b64ToBlobUrl(fileRec.rawBase64, fileRec.mime || (ext === 'webm' ? 'video/webm' : 'video/mp4'));
+        vid.controls = true;
+        vid.autoplay = true;
+        vid.loop = true;
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.style.maxWidth = '100%';
+        vid.style.maxHeight = '540px';
+        vid.style.borderRadius = '10px';
+        box.appendChild(vid);
+      }
+      return box;
+    }
+    if (ext === 'pdf') {
+      const holder = mk('div');
+      if (fileRec.rawBase64) {
+        const ifr = document.createElement('iframe');
+        ifr.className = 'preview-iframe';
+        ifr.src = b64ToBlobUrl(fileRec.rawBase64, 'application/pdf');
+        holder.appendChild(ifr);
+      }
+      return holder;
+    }
+    if (ext === 'csv') {
+      const box = mk('div', 'preview-surface');
+      const rows = rawText.split(/\r?\n/).filter((r) => r.trim()).slice(0, 250).map((r) => r.split(','));
+      const tbl = mk('table', 'oui-table');
+      if (rows.length) {
+        const thead = mk('thead');
+        const hr = mk('tr');
+        for (const c of rows[0]) hr.appendChild(mk('th', '', c.trim()));
+        thead.appendChild(hr);
+        tbl.appendChild(thead);
+        const tbody = mk('tbody');
+        for (let i = 1; i < rows.length; i++) {
+          const tr = mk('tr');
+          for (const c of rows[i]) tr.appendChild(mk('td', '', c.trim()));
+          tbody.appendChild(tr);
+        }
+        tbl.appendChild(tbody);
+      }
+      box.appendChild(tbl);
+      return box;
+    }
+    if (ext === 'json') {
+      const box = mk('div', 'preview-surface');
+      const pre = mk('pre', 'md-pre');
+      try {
+        pre.textContent = sanitizeCodeLine(JSON.stringify(JSON.parse(rawText), null, 2));
+      } catch (_) {
+        pre.textContent = sanitizeCodeLine(rawText);
+      }
+      box.appendChild(pre);
+      return box;
+    }
+    return mk('div', 'preview-surface', 'Preview unavailable for this file type.');
+  }
+
+  function buildCodeLinesDOM(fileRec) {
     const linesBox = mk('div', 'code-lines');
     const frag = document.createDocumentFragment();
-    for (let i = 0; i < fileRec.lines.length; i++) {
+    for (let i = 0; i < (fileRec.lines || []).length; i++) {
       const ln = mk('div', 'code-ln');
       ln.append(
         mk('span', 'code-ln-no', String(i + 1)),
@@ -1743,29 +3107,169 @@
       frag.appendChild(ln);
     }
     linesBox.appendChild(frag);
-    wrap.appendChild(linesBox);
-    panel.appendChild(wrap);
+    return linesBox;
   }
 
-  async function openFileInWorkbench(relPath) {
+  function renderCodeViewerDOM(fileRec, editing = false) {
+    const panel = el('panel-code');
+    panel.textContent = '';
+    const actions = el('stage-file-actions');
+    if (actions) actions.textContent = '';
+
+    const canPreview = isPreviewablePath(fileRec.path);
+    const viewMode = editing ? 'code' : (fileRec.viewMode || (BINARY_PREVIEW_EXT_RE.test(fileRec.path) ? 'preview' : 'code'));
+
+    const mkHeaderSymBtn = (iconKind, titleTxt, isActive, onClick) => {
+      const b = mk('button', 'sym-btn' + (isActive ? ' is-toggled' : ''));
+      b.type = 'button';
+      b.title = titleTxt;
+      b.setAttribute('aria-label', titleTxt);
+      b.appendChild(makeMiniIconSvg(iconKind));
+      b.onclick = onClick;
+      return b;
+    };
+
+    const isReadOnlyFile = Boolean(fileRec.readOnly) || fileRec.path.toLowerCase() === 'config/agents.md';
+    if (isReadOnlyFile) editing = false;
+
+    let editorArea = null;
+    if (actions) {
+      if (isReadOnlyFile) {
+        const roPill = mk('span', 'tree-branch', 'Read-Only');
+        roPill.style.display = 'inline-flex';
+        roPill.style.alignItems = 'center';
+        roPill.style.gap = '4px';
+        roPill.style.marginRight = '3px';
+        const lk = makeMiniIconSvg('lock');
+        lk.style.width = '11px';
+        lk.style.height = '11px';
+        roPill.prepend(lk);
+        actions.appendChild(roPill);
+      }
+
+      if (fileRec.path === 'config/mcp.json' || fileRec.path === 'mcp.json' || fileRec.path === '.vscode/mcp.json') {
+        const mcpBtn = mkHeaderSymBtn('plug', 'Trust & Sync Workspace MCP Servers', false, async () => {
+          mcpBtn.disabled = true;
+          try {
+            const st = await apiPost('/api/mcp/sync', {});
+            if (!st.ok) throw new Error(st.error || 'MCP sync failed');
+            mcpBtn.classList.add('is-toggled');
+            mcpBtn.title = `MCP Synced (${st.tools_count || 0} tools)`;
+          } catch (err) {
+            alert(err.message);
+          } finally {
+            mcpBtn.disabled = false;
+          }
+        });
+        fetch('/api/mcp/status').then((r) => r.json()).then((st) => {
+          if (st.ok && st.trusted) {
+            mcpBtn.classList.add('is-toggled');
+            mcpBtn.title = `MCP Connected (${st.tools_count || 0} tools) — Click to Re-sync`;
+          }
+        }).catch(() => {});
+        actions.appendChild(mcpBtn);
+      }
+
+      if (canPreview && !editing && !fileRec.isBinary) {
+        actions.append(
+          mkHeaderSymBtn('code', 'Code View', viewMode === 'code', () => {
+            fileRec.viewMode = 'code';
+            renderCodeViewerDOM(fileRec, false);
+          }),
+          mkHeaderSymBtn('eye', 'Open Preview', viewMode === 'preview', () => {
+            fileRec.viewMode = 'preview';
+            renderCodeViewerDOM(fileRec, false);
+          }),
+          mkHeaderSymBtn('split', 'Split Editor & Preview', viewMode === 'split', () => {
+            fileRec.viewMode = 'split';
+            renderCodeViewerDOM(fileRec, false);
+          })
+        );
+      }
+
+      if (!fileRec.isBinary && !fileRec.truncated && !isReadOnlyFile) {
+        if (editing) {
+          actions.append(
+            mkHeaderSymBtn('save', 'Save File', true, async () => {
+              if (!editorArea) return;
+              const res = await apiPost('/api/workspace/save', { path: fileRec.path, content: editorArea.value });
+              if (!res.ok) { alert(res.error || 'Save failed'); return; }
+              fileRec.lines = editorArea.value.split('\n');
+              fileRec.totalLines = fileRec.lines.length;
+              renderCodeViewerDOM(fileRec, false);
+              loadExplorerTree(true);
+            }),
+            mkHeaderSymBtn('undo', 'Cancel Editing', false, () => renderCodeViewerDOM(fileRec, false))
+          );
+        } else {
+          actions.appendChild(mkHeaderSymBtn('edit', 'Edit File', false, () => renderCodeViewerDOM(fileRec, true)));
+        }
+      }
+
+      if (!fileRec.isBinary && !fileRec.path.startsWith('config/')) {
+        actions.appendChild(mkHeaderSymBtn('diff', 'Open File Git Diff', false, () => openDiffInWorkbench(fileRec.path)));
+      }
+    }
+
+    if (editing && !fileRec.truncated && !fileRec.isBinary) {
+      editorArea = mk('textarea', 'code-editor-area');
+      editorArea.value = fileRec.lines.join('\n');
+      editorArea.spellcheck = false;
+      panel.appendChild(editorArea);
+      editorArea.focus();
+    } else if (viewMode === 'preview' && canPreview) {
+      panel.appendChild(buildPreviewElementForFile(fileRec));
+    } else if (viewMode === 'split' && canPreview && !fileRec.isBinary) {
+      const splitGrid = mk('div', 'preview-split-grid');
+      splitGrid.append(buildCodeLinesDOM(fileRec), buildPreviewElementForFile(fileRec));
+      panel.appendChild(splitGrid);
+    } else {
+      panel.appendChild(buildCodeLinesDOM(fileRec));
+    }
+  }
+
+  async function openFileInWorkbench(relPath, preferredMode = '') {
     if (!relPath) return;
     stageUserCollapsed = false;
     try {
-      const r = await fetch(`/api/workspace/file?path=${encodeURIComponent(relPath)}`);
-      const d = await r.json();
-      if (!d.ok) throw new Error(d.error || 'Could not read file');
-      const lines = String(d.content || '').split('\n');
-      const rec = { path: d.path || relPath, lines, totalLines: d.total_lines || lines.length, truncated: !!d.truncated };
+      let rec;
+      if (BINARY_PREVIEW_EXT_RE.test(relPath)) {
+        const r = await fetch(`/api/workspace/raw?path=${encodeURIComponent(relPath)}`);
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || 'Could not read binary file');
+        rec = {
+          path: d.path || relPath,
+          isBinary: true,
+          mime: d.mime,
+          rawBase64: d.data_base64,
+          sizeBytes: d.size_bytes,
+          lines: [],
+          viewMode: 'preview',
+        };
+      } else {
+        const r = await fetch(`/api/workspace/file?path=${encodeURIComponent(relPath)}`);
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || 'Could not read file');
+        const lines = String(d.content || '').split('\n');
+        rec = {
+          path: d.path || relPath,
+          isBinary: false,
+          readOnly: !!d.read_only,
+          lines,
+          totalLines: d.total_lines || lines.length,
+          truncated: !!d.truncated,
+          viewMode: preferredMode || (String(d.path || relPath).toLowerCase() === 'config/agents.md' ? 'preview' : 'code'),
+        };
+      }
       const existing = openFileTabs.findIndex((x) => x.path === rec.path);
       if (existing >= 0) openFileTabs[existing] = rec;
       else openFileTabs.push(rec);
       activeFileTabPath = rec.path;
-      // Auto-expand ancestor folders in Explorer
       const parts = rec.path.split('/');
       for (let i = 1; i < parts.length; i++) expandedDirs.add(parts.slice(0, i).join('/'));
+      selectStageTab('code');
       renderOpenFileTabs();
       renderCodeViewerDOM(rec);
-      selectStageTab('code');
       if (!el('explorer-pane').classList.contains('hidden')) loadExplorerTree(true);
     } catch (e) {
       const panel = el('panel-code');
@@ -1775,81 +3279,110 @@
     }
   }
 
-  async function openDiffInWorkbench(relPath = '') {
+  async function openDiffInWorkbench(relPath = '', staged = false, skipSidebarRefresh = false) {
     stageUserCollapsed = false;
     activeMode = 'diff';
     const panel = el('panel-diff');
     panel.textContent = '';
-    panel.appendChild(mk('div', 'oui-card', 'Loading git diff…'));
     el('explorer-pane').classList.remove('hidden');
-    renderDiffLeftSidebar(relPath);
     selectStageTab('diff', true);
+    if (!skipSidebarRefresh) renderDiffLeftSidebar(relPath, staged);
+
+    const titleEl = el('stage-view-title');
+    if (titleEl) {
+      titleEl.classList.remove('hidden');
+      titleEl.textContent = relPath
+        ? `${relPath} (${staged ? 'Staged' : 'Working Tree'})`
+        : 'SOURCE CONTROL';
+    }
+
+    const fActs = el('stage-file-actions');
+    if (fActs) {
+      fActs.textContent = '';
+      if (relPath) {
+        const openBtn = mk('button', 'sym-btn');
+        openBtn.type = 'button';
+        openBtn.title = `Open File: ${relPath}`;
+        openBtn.setAttribute('aria-label', 'Open File');
+        openBtn.appendChild(makeMiniIconSvg('file'));
+        openBtn.onclick = () => openFileInWorkbench(relPath);
+
+        const stgBtn = mk('button', 'sym-btn' + (staged ? ' is-toggled' : ''));
+        stgBtn.type = 'button';
+        stgBtn.title = staged ? 'Unstage File (−)' : 'Stage File (+)';
+        stgBtn.setAttribute('aria-label', stgBtn.title);
+        stgBtn.style.fontWeight = '700';
+        stgBtn.style.fontSize = '14px';
+        stgBtn.textContent = staged ? '−' : '+';
+        stgBtn.onclick = () => runGitScmAction({ action: staged ? 'unstage' : 'stage', path: relPath }, relPath, !staged);
+
+        fActs.append(openBtn, stgBtn);
+      }
+    }
+
     try {
-      const r = await fetch(`/api/workspace/diff?path=${encodeURIComponent(relPath || '')}`);
+      const r = await fetch(`/api/workspace/diff?path=${encodeURIComponent(relPath || '')}&staged=${staged ? '1' : '0'}`);
       const d = await r.json();
       panel.textContent = '';
-      const sum = d.summary || { files_changed: 0, insertions: 0, deletions: 0, files: [] };
-      const badge = el('act-diff-badge');
-      if (badge) {
-        badge.textContent = String(sum.files_changed || 0);
-        badge.classList.toggle('hidden', !(sum.files_changed > 0));
-      }
-      if (sum.files && sum.files.length) {
-        const fCard = mk('div', 'oui-card');
-        fCard.style.padding = '10px 12px';
-        const fHead = mk('div', 'oui-card-title', `${sum.files_changed} file(s) changed · +${sum.insertions || 0} -${sum.deletions || 0}`);
-        fCard.appendChild(fHead);
-        const chipWrap = mk('div', 'cite-row');
-        if (relPath) {
-          const allBtn = mk('button', 'cite-pill', 'All Changed Files');
-          allBtn.type = 'button';
-          allBtn.onclick = () => openDiffInWorkbench('');
-          chipWrap.appendChild(allBtn);
-        }
-        for (const f of sum.files.slice(0, 24)) {
-          const b = mk('button', 'cite-pill', `${f.status || 'M'} ${f.path} (+${f.added || 0} -${f.removed || 0})`);
-          b.type = 'button';
-          b.onclick = () => openDiffInWorkbench(f.path);
-          chipWrap.appendChild(b);
-        }
-        fCard.appendChild(chipWrap);
-        panel.appendChild(fCard);
-      }
 
-      const wrap = mk('div', 'code-viewer');
-      const head = mk('div', 'code-viewer-head');
-      head.append(
-        mk('span', '', relPath ? `git diff — ${relPath}` : `git diff — ${d.git_root || 'workspace'}`),
-        mk('span', '', `+${sum.insertions || 0}  -${sum.deletions || 0}`)
-      );
-      wrap.appendChild(head);
-
-      const linesBox = mk('div', 'code-lines');
       const rawDiff = String(d.diff || '').trim();
       if (!rawDiff) {
-        const none = mk('div', 'code-ln');
-        none.append(mk('span', 'code-ln-no', ''), mk('span', 'code-ln-txt', 'Working tree clean — no uncommitted git diff.'));
-        linesBox.appendChild(none);
-      } else {
-        const frag = document.createDocumentFragment();
-        const diffLines = rawDiff.split('\n');
-        for (let i = 0; i < diffLines.length; i++) {
-          const dl = diffLines[i];
-          let extra = '';
-          if (dl.startsWith('+') && !dl.startsWith('+++')) extra = ' code-ln--add';
-          else if (dl.startsWith('-') && !dl.startsWith('---')) extra = ' code-ln--del';
-          else if (dl.startsWith('@@') || dl.startsWith('diff --git')) extra = ' code-ln--hunk';
-          const row = mk('div', 'code-ln' + extra);
-          row.append(mk('span', 'code-ln-no', String(i + 1)), mk('span', 'code-ln-txt', sanitizeCodeLine(dl)));
-          frag.appendChild(row);
-        }
-        linesBox.appendChild(frag);
+        const none = mk('div', 'preview-surface');
+        none.style.color = 'var(--muted)';
+        none.style.fontSize = '13px';
+        none.textContent = relPath
+          ? `No ${staged ? 'staged' : 'unstaged'} diff for ${relPath}.`
+          : 'Select a changed file on the left to inspect its diff, stage (+), discard (↶), or commit.';
+        panel.appendChild(none);
+        return;
       }
-      wrap.appendChild(linesBox);
-      panel.appendChild(wrap);
+
+      const linesBox = mk('div', 'code-lines');
+      const frag = document.createDocumentFragment();
+      const diffLines = rawDiff.split('\n');
+      let oldLn = 0;
+      let newLn = 0;
+      for (let i = 0; i < diffLines.length; i++) {
+        const dl = diffLines[i];
+        if (dl.startsWith('index ') || dl.startsWith('--- ') || dl.startsWith('+++ ') || dl.startsWith('new file')) continue;
+        const mHunk = dl.match(/^@@\s+-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@/);
+        if (mHunk) {
+          oldLn = parseInt(mHunk[1], 10);
+          newLn = parseInt(mHunk[2], 10);
+          const row = mk('div', 'code-ln code-ln--hunk');
+          row.append(mk('span', 'code-ln-no', '@@'), mk('span', 'code-ln-txt', sanitizeCodeLine(dl)));
+          frag.appendChild(row);
+          continue;
+        }
+        if (dl.startsWith('diff --git ')) {
+          const fMatch = dl.match(/^diff --git a\/(.+?) b\/(.+)$/);
+          const row = mk('div', 'code-ln code-ln--hunk');
+          row.append(mk('span', 'code-ln-no', 'Δ'), mk('span', 'code-ln-txt', fMatch ? fMatch[2] : sanitizeCodeLine(dl)));
+          frag.appendChild(row);
+          continue;
+        }
+        let extra = '';
+        let gutterTxt = '';
+        if (dl.startsWith('+')) {
+          extra = ' code-ln--add';
+          gutterTxt = String(newLn++);
+        } else if (dl.startsWith('-')) {
+          extra = ' code-ln--del';
+          gutterTxt = String(oldLn++);
+        } else {
+          gutterTxt = newLn ? String(newLn) : String(i + 1);
+          if (oldLn) oldLn++;
+          if (newLn) newLn++;
+        }
+        const row = mk('div', 'code-ln' + extra);
+        row.append(mk('span', 'code-ln-no', gutterTxt), mk('span', 'code-ln-txt', sanitizeCodeLine(dl)));
+        frag.appendChild(row);
+      }
+      linesBox.appendChild(frag);
+      panel.appendChild(linesBox);
     } catch (e) {
       panel.textContent = '';
-      panel.appendChild(mk('div', 'oui-card', `Git diff failed: ${e.message}`));
+      panel.appendChild(mk('div', 'preview-surface', `Git diff failed: ${e.message}`));
     }
   }
 
@@ -2797,15 +4330,52 @@
     }
   }
 
-  function captureCurrentLiveFrameBase64() {
+  function encodePcm16ChunkBase64(framesList) {
+    let total = 0;
+    for (const f of framesList) total += f.length;
+    if (!total) return '';
+    const buf = new ArrayBuffer(total * 2);
+    const dv = new DataView(buf);
+    let off = 0;
+    for (const f of framesList) {
+      for (let i = 0; i < f.length; i++, off += 2) {
+        const s = Math.max(-1, Math.min(1, f[i]));
+        dv.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+      }
+    }
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 8192) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    }
+    return btoa(bin);
+  }
+
+  function captureCurrentLiveFrameBase64(maxDim = 576) {
     const vid = el('cam-video');
     if (!camStream || !vid || !vid.videoWidth) return '';
     const cnv = document.createElement('canvas');
-    const scale = Math.min(1, 1024 / Math.max(vid.videoWidth, vid.videoHeight));
+    const scale = Math.min(1, maxDim / Math.max(vid.videoWidth, vid.videoHeight));
     cnv.width = Math.max(1, Math.round(vid.videoWidth * scale));
     cnv.height = Math.max(1, Math.round(vid.videoHeight * scale));
     cnv.getContext('2d').drawImage(vid, 0, 0, cnv.width, cnv.height);
-    return cnv.toDataURL('image/jpeg', 0.86).split(',')[1] || '';
+    return cnv.toDataURL('image/jpeg', 0.80).split(',')[1] || '';
+  }
+
+  let liveFrameTimer = null;
+
+  function pushLiveVisualFrameNow() {
+    if (!liveSession.open || !camStream || !isLiveWsOpen()) return;
+    const jpg = captureCurrentLiveFrameBase64(576);
+    if (!jpg) return;
+    try {
+      liveWs.send(JSON.stringify({
+        op: 'live_frame',
+        conversation_id: activeConvId,
+        source: liveSession.videoSource || 'webcam',
+        jpeg_b64: jpg,
+      }));
+    } catch (_) {}
   }
 
   function syncLivePipVideo() {
@@ -2820,6 +4390,11 @@
     }
     camBtn?.classList.toggle('is-active', Boolean(camStream && liveSession.videoSource === 'webcam'));
     scrBtn?.classList.toggle('is-active', Boolean(camStream && liveSession.videoSource === 'screen'));
+    if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
+    if (hasVideo) {
+      setTimeout(pushLiveVisualFrameNow, 250);
+      liveFrameTimer = setInterval(pushLiveVisualFrameNow, 950);
+    }
   }
 
   function isIncompleteClauseHint(txt) {
@@ -2828,12 +4403,123 @@
     return /(?:,\s*|\b(?:and|or|but|so|because|if|when|while|like|um|uh|well|actually))$/i.test(clean);
   }
 
-  async function dispatchLiveVoiceTurn(pcmSamples, sampleRate, fallbackTranscript) {
+  async function playSingleWavOrFallback(clauseObj, genSnap) {
+    if (genSnap !== liveSpeakGen || !liveSession.open) return;
+    el('live-ai-caption').textContent = clauseObj.text || '';
+    if (clauseObj.wav_base64 && !clauseObj.fallback_browser_tts) {
+      const bin = atob(clauseObj.wav_base64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([arr], { type: 'audio/wav' }));
+      await new Promise((resolve) => {
+        const a = new Audio(url);
+        activeAudioEl = a;
+        const done = () => {
+          URL.revokeObjectURL(url);
+          if (activeAudioEl === a) activeAudioEl = null;
+          resolve();
+        };
+        a.onended = done;
+        a.onerror = done;
+        a.play().catch(done);
+      });
+    } else if (window.speechSynthesis && clauseObj.text) {
+      await new Promise((resolve) => {
+        const u = new SpeechSynthesisUtterance(clauseObj.text);
+        u.onend = resolve;
+        u.onerror = resolve;
+        window.speechSynthesis.speak(u);
+      });
+    }
+  }
+
+  async function dispatchLiveVoiceTurn(pcmSamples, sampleRate, fallbackTranscript, alreadyStreamedWs = false) {
     if (!liveSession.open || liveSession.dispatchingTurn) return;
     liveSession.dispatchingTurn = true;
-    setLiveOverlayState('thinking', 'Transcribing…');
+    setLiveOverlayState('thinking', 'Thinking…');
 
     try {
+      // Ensure latest camera/screen frame is pushed over `/ws` right now (zero `.jpg` chat spam!)
+      pushLiveVisualFrameNow();
+
+      const randHex = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
+      const jid = `job_live_${Date.now()}_${randHex}`;
+      liveSession.activeSolveJobId = jid;
+
+      // Full-Duplex Continuous WebSocket Path: audio chunks already streamed -> commit & play pipelined TTS clauses!
+      if (alreadyStreamedWs && isLiveWsOpen()) {
+        let liveTurnDom = null;
+        const ttsQueue = [];
+        let ttsPlayerRunning = false;
+        const mySpeakGen = ++liveSpeakGen;
+
+        const drainTtsQueue = async () => {
+          if (ttsPlayerRunning) return;
+          ttsPlayerRunning = true;
+          try {
+            while (ttsQueue.length && mySpeakGen === liveSpeakGen && liveSession.open) {
+              setLiveOverlayState('speaking', 'Speaking…');
+              const item = ttsQueue.shift();
+              await playSingleWavOrFallback(item, mySpeakGen);
+            }
+          } finally {
+            ttsPlayerRunning = false;
+          }
+        };
+
+        const out = await new Promise((resolve, reject) => {
+          jobWaiters.set(jid, {
+            resolve,
+            reject,
+            onEvent: (ev) => {
+              if (ev.type === 'LIVE_USER_TURN' && ev.text) {
+                el('live-user-caption').textContent = `“${ev.text}”`;
+                el('live-ai-caption').textContent = '';
+                appendUserTurnDOM(ev.text, []);
+                liveTurnDom = createLiveAssistantTurnDOM();
+              } else if (ev.type === 'LIVE_TTS_CLAUSE') {
+                ttsQueue.push(ev);
+                drainTtsQueue();
+              } else if (liveTurnDom) {
+                liveTurnDom.addEvent(ev);
+                if (ev.type === 'TOOL_CALL_START' && liveSession.state === 'thinking') {
+                  setLiveOverlayState('thinking', `Using ${ev.tool}…`);
+                }
+              }
+            },
+          });
+          try {
+            liveWs.send(JSON.stringify({
+              op: 'live_audio_commit',
+              job_id: jid,
+              req_id: jid,
+              conversation_id: activeConvId,
+              fallback_transcript: fallbackTranscript || '',
+              execution_mode: currentExecMode,
+            }));
+          } catch (e) {
+            jobWaiters.delete(jid);
+            reject(e);
+          }
+        });
+
+        liveSession.activeSolveJobId = '';
+        if (!out.empty_utterance && liveTurnDom) {
+          if (out.conversation_title) el('active-conv-title').textContent = out.conversation_title;
+          updateMetricsUI(out.telemetry);
+          liveTurnDom.finish(out.result);
+          if (out.workspace) refreshWorkspacePanel(out.workspace);
+        }
+        while (ttsPlayerRunning && mySpeakGen === liveSpeakGen && liveSession.open) {
+          await new Promise((r) => setTimeout(r, 60));
+        }
+        if (liveSession.open && !liveSession.muted) {
+          setLiveOverlayState('listening');
+        }
+        return;
+      }
+
+      // HTTP Fallback path (only used when WebSocket is unavailable or simulated utterance)
       let transcript = '';
       let converterLbl = '';
       if (pcmSamples && pcmSamples.length >= 1200) {
@@ -2856,31 +4542,9 @@
       el('live-ai-caption').textContent = '';
       setLiveOverlayState('thinking', 'Thinking…');
 
-      // Gemini Live Multimodal Grounding: attach latest camera/screen frame automatically if shared!
-      const attachmentIds = [];
-      const attachedRecords = [];
-      const frameB64 = captureCurrentLiveFrameBase64();
-      if (frameB64) {
-        setLiveOverlayState('thinking', 'Inspecting live view…');
-        const seeRec = await apiPost('/api/sense/see', {
-          filename: `live_${liveSession.videoSource || 'view'}_${Date.now()}.jpg`,
-          data_base64: frameB64,
-          conversation_id: activeConvId,
-        });
-        if (seeRec && seeRec.attachment_id) {
-          mediaMap.set(seeRec.attachment_id, seeRec);
-          attachmentIds.push(seeRec.attachment_id);
-          attachedRecords.push(seeRec);
-        }
-      }
-
       if (!liveSession.open) return;
-      appendUserTurnDOM(transcript, attachedRecords);
+      appendUserTurnDOM(transcript, []);
       const liveTurnDom = createLiveAssistantTurnDOM();
-
-      const randHex = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
-      const jid = `job_live_${Date.now()}_${randHex}`;
-      liveSession.activeSolveJobId = jid;
 
       const out = await new Promise(async (resolve, reject) => {
         jobWaiters.set(jid, {
@@ -2894,15 +4558,28 @@
           },
         });
         try {
-          await apiPost('/api/jobs/start', {
-            kind: 'solve',
-            job_id: jid,
-            goal: transcript,
-            conversation_id: activeConvId,
-            attachment_ids: attachmentIds,
-            origin: 'user',
-            execution_mode: currentExecMode,
-          });
+          if (isLiveWsOpen()) {
+            liveWs.send(JSON.stringify({
+              op: 'solve',
+              job_id: jid,
+              req_id: jid,
+              goal: transcript,
+              conversation_id: activeConvId,
+              attachment_ids: [],
+              origin: 'user',
+              execution_mode: currentExecMode,
+            }));
+          } else {
+            await apiPost('/api/jobs/start', {
+              kind: 'solve',
+              job_id: jid,
+              goal: transcript,
+              conversation_id: activeConvId,
+              attachment_ids: [],
+              origin: 'user',
+              execution_mode: currentExecMode,
+            });
+          }
         } catch (e) {
           jobWaiters.delete(jid);
           reject(e);
@@ -2953,7 +4630,11 @@
         jobWaiters.delete(cancelId);
         w.reject(new Error('Interrupted by voice barge-in'));
       }
-      apiPost('/api/jobs/cancel', { job_id: cancelId }).catch(() => {});
+      if (isLiveWsOpen()) {
+        liveWs.send(JSON.stringify({ op: 'cancel', job_id: cancelId }));
+      } else {
+        apiPost('/api/jobs/cancel', { job_id: cancelId }).catch(() => {});
+      }
     }
     liveSession.dispatchingTurn = false;
   }
@@ -3076,6 +4757,10 @@
                 liveSession.bargeInMs = 0;
                 triggerLiveBargeIn();
                 liveSession.utteranceFrames = liveSession.prerollFrames.slice();
+                liveSession.wsChunkBuf = liveSession.prerollFrames.slice();
+                if (isLiveWsOpen()) {
+                  liveWs.send(JSON.stringify({ op: 'live_audio_reset', conversation_id: activeConvId }));
+                }
                 liveSession.voicedMs = 200;
                 liveSession.silenceMs = 0;
                 liveSession.finalRecText = '';
@@ -3096,6 +4781,10 @@
               liveSession.voicedMs += frameMs;
               if (liveSession.voicedMs >= 130) {
                 liveSession.utteranceFrames = liveSession.prerollFrames.slice();
+                liveSession.wsChunkBuf = liveSession.prerollFrames.slice();
+                if (isLiveWsOpen()) {
+                  liveWs.send(JSON.stringify({ op: 'live_audio_reset', conversation_id: activeConvId }));
+                }
                 liveSession.silenceMs = 0;
                 liveSession.finalRecText = '';
                 liveSession.interimText = '';
@@ -3107,6 +4796,21 @@
             }
           } else if (liveSession.state === 'user_speaking') {
             liveSession.utteranceFrames.push(frame);
+            if (!liveSession.wsChunkBuf) liveSession.wsChunkBuf = [];
+            liveSession.wsChunkBuf.push(frame);
+            const wsBufSamples = liveSession.wsChunkBuf.reduce((a, b) => a + b.length, 0);
+            if (isLiveWsOpen() && wsBufSamples >= Math.round(ctx.sampleRate * 0.24)) {
+              const pcmB64 = encodePcm16ChunkBase64(liveSession.wsChunkBuf);
+              liveSession.wsChunkBuf = [];
+              if (pcmB64) {
+                liveWs.send(JSON.stringify({
+                  op: 'live_audio_chunk',
+                  conversation_id: activeConvId,
+                  pcm16_b64: pcmB64,
+                  sample_rate: ctx.sampleRate,
+                }));
+              }
+            }
             if (rms >= baseThresh * 0.82) {
               liveSession.voicedMs += frameMs;
               liveSession.silenceMs = 0;
@@ -3117,16 +4821,30 @@
             const endSilenceMs = isIncompleteClauseHint(curTxt) ? 1180 : 740;
             const totalSamples = liveSession.utteranceFrames.reduce((a, b) => a + b.length, 0);
             if (liveSession.silenceMs >= endSilenceMs || totalSamples >= ctx.sampleRate * 45) {
+              const streamedViaWs = isLiveWsOpen();
+              if (streamedViaWs && liveSession.wsChunkBuf && liveSession.wsChunkBuf.length) {
+                const tailB64 = encodePcm16ChunkBase64(liveSession.wsChunkBuf);
+                liveSession.wsChunkBuf = [];
+                if (tailB64) {
+                  liveWs.send(JSON.stringify({
+                    op: 'live_audio_chunk',
+                    conversation_id: activeConvId,
+                    pcm16_b64: tailB64,
+                    sample_rate: ctx.sampleRate,
+                  }));
+                }
+              }
               const merged = new Float32Array(totalSamples);
               let off = 0;
               for (const f of liveSession.utteranceFrames) { merged.set(f, off); off += f.length; }
               const recSnap = (liveSession.finalRecText + ' ' + liveSession.interimText).trim();
               liveSession.utteranceFrames = [];
+              liveSession.wsChunkBuf = [];
               liveSession.voicedMs = 0;
               liveSession.silenceMs = 0;
               liveSession.finalRecText = '';
               liveSession.interimText = '';
-              dispatchLiveVoiceTurn(merged, ctx.sampleRate, recSnap);
+              dispatchLiveVoiceTurn(merged, ctx.sampleRate, recSnap, streamedViaWs);
             }
           }
         };
@@ -3141,6 +4859,7 @@
   async function stopLiveConversation() {
     if (!liveSession.open) return;
     liveSession.open = false;
+    if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
     triggerLiveBargeIn();
     if (liveSession.rafId) { cancelAnimationFrame(liveSession.rafId); liveSession.rafId = 0; }
     if (liveSession.speechRec) {
@@ -3212,8 +4931,8 @@
     mascot.src = '/assets/robo-clover.png';
     mascot.alt = 'Robo Clover';
     box.appendChild(mascot);
-    box.appendChild(mk('h1', '', 'How can Clover help?'));
-    box.appendChild(mk('p', '', 'Build and test software, analyze documents and images, or work through a problem.'));
+    box.appendChild(mk('h1', '', "Hi, I'm Clover — what should we do today?"));
+    box.appendChild(mk('p', '', "Let's build things! I can write code, test, research — pretty much anything you instruct!"));
     feed.appendChild(box);
   }
 
@@ -3388,7 +5107,11 @@
 
     return {
       addEvent(ev) {
-        if (ev.type === 'BRAIN_STEP_DONE') {
+        if (ev.type === 'TOKEN_DELTA' && ev.text) {
+          sumLeft.textContent = '⚡ Responding…';
+          bodySlot.textContent = '';
+          bodySlot.appendChild(renderSafeMarkdownDOM(String(ev.text)));
+        } else if (ev.type === 'BRAIN_STEP_DONE') {
           const tps = Number(ev.decode_tok_s || 0);
           if (ev.thought && String(ev.thought).trim()) {
             const item = { kind: 'thought', thought: String(ev.thought).trim() };
@@ -3444,9 +5167,8 @@
         if (finalTimeline.length && !steps.hasChildNodes()) {
           for (const it of finalTimeline) steps.appendChild(buildTimelineActionRow(it));
         }
-        // Collapse verbose steps only if there were zero tool/thought items; keep concise SWE actions visible or 1-click expandable!
-        if (finalTimeline.length > 8) steps.classList.add('hidden');
-        if (!finalTimeline.length) spine.classList.add('hidden');
+        // Collapse verbose steps only if there were zero tool/thought items; keep speed & tok/s header visible!
+        if (finalTimeline.length > 8 || !finalTimeline.length) steps.classList.add('hidden');
 
         const tokRate = Number(res.decode_tok_s || 0);
         const modelMs = Number(res.model_ms || 0);
@@ -3603,21 +5325,23 @@
       slot.appendChild(cRow);
     }
 
-    // Feature-scoped context.md & todo.md chip (shown ONLY on real feature work, never on pass-by chat!)
+    // Feature-scoped repo-native context.md & todo.md chip -> opens directly inside Center File Viewer!
     if (res.feature_slug) {
       const gpusLbl = (res.gpu_workers_used && res.gpu_workers_used.length > 1)
         ? ` · GPUs [${res.gpu_workers_used.join(', ')}]`
         : '';
-      const featPill = mk('button', 'cite-pill', `feature: ${res.feature_slug}${gpusLbl}`);
-      featPill.type = 'button';
-      featPill.title = `Inspect ${res.feature_slug}/context.md & todo.md`;
-      featPill.onclick = () => {
-        stageUserCollapsed = false;
-        selectStageTab('workspace');
-        refreshWorkspacePanel(null, res.feature_slug);
-      };
+      const ctxRel = res.repo_context_rel || `.clover/features/${res.feature_slug}/context.md`;
+      const todoRel = res.repo_todo_rel || `.clover/features/${res.feature_slug}/todo.md`;
       const pRow = mk('div', 'cite-row');
-      pRow.appendChild(featPill);
+      const ctxPill = mk('button', 'cite-pill', `📄 ${ctxRel}`);
+      ctxPill.type = 'button';
+      ctxPill.title = `Open ${ctxRel} in Editor`;
+      ctxPill.onclick = () => openFileInWorkbench(ctxRel);
+      const todoPill = mk('button', 'cite-pill', `☑ ${todoRel}${gpusLbl}`);
+      todoPill.type = 'button';
+      todoPill.title = `Open ${todoRel} in Editor`;
+      todoPill.onclick = () => openFileInWorkbench(todoRel);
+      pRow.append(ctxPill, todoPill);
       slot.appendChild(pRow);
     }
 
@@ -4001,6 +5725,62 @@
       openFn();
     }
   };
+  // Multi-Repo Workspace Explorer Toolbar Actions (+File, +Folder, +Clone/Init Repo, {}, Collapse All)
+  let pendingQuickKind = '';
+  function openExplorerQuickPrompt(kind, label, placeholder) {
+    pendingQuickKind = kind;
+    el('explorer-quick-lbl').textContent = label;
+    const inp = el('explorer-quick-inp');
+    inp.value = '';
+    inp.placeholder = placeholder;
+    el('explorer-quick-bar').classList.remove('hidden');
+    inp.focus();
+  }
+  async function submitExplorerQuickPrompt() {
+    const val = el('explorer-quick-inp').value.trim();
+    if (!val || !pendingQuickKind) return;
+    const okBtn = el('explorer-quick-ok');
+    okBtn.disabled = true;
+    try {
+      let kindToSend = pendingQuickKind;
+      if (kindToSend === 'repo') {
+        kindToSend = val.startsWith('http://') || val.startsWith('https://') ? 'clone_repo' : 'init_repo';
+      }
+      const out = await apiPost('/api/workspace/create', { kind: kindToSend, path: val });
+      if (!out.ok) throw new Error(out.error || 'Create failed');
+      el('explorer-quick-bar').classList.add('hidden');
+      await loadExplorerTree();
+      if (kindToSend === 'file' && out.path) {
+        await openFileInWorkbench(out.path);
+      }
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      okBtn.disabled = false;
+    }
+  }
+  el('btn-new-file').onclick = () => openExplorerQuickPrompt('file', 'New file path:', 'e.g. app/main.py');
+  el('btn-new-folder').onclick = () => openExplorerQuickPrompt('folder', 'New folder path:', 'e.g. services/api');
+  el('btn-clone-repo').onclick = () => openExplorerQuickPrompt('repo', 'Clone HTTPS Git URL or new repo folder name:', 'https://github.com/owner/repo  or  my-new-repo');
+  el('btn-open-mcp').onclick = async () => {
+    const out = await apiPost('/api/workspace/create', { kind: 'mcp_template', path: 'config/mcp.json' });
+    if (out.path) {
+      expandedDirs.add('config');
+      await loadExplorerTree(true);
+      openFileInWorkbench(out.path);
+    }
+  };
+  el('btn-collapse-dirs').onclick = () => {
+    expandedDirs.clear();
+    loadExplorerTree();
+  };
+  el('explorer-quick-ok').onclick = submitExplorerQuickPrompt;
+  el('explorer-quick-cancel').onclick = () => el('explorer-quick-bar').classList.add('hidden');
+  el('explorer-quick-inp').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); submitExplorerQuickPrompt(); }
+    if (ev.key === 'Escape') el('explorer-quick-bar').classList.add('hidden');
+  });
+
   el('btn-max-explorer').onclick = () => setMaximizedPane('left');
   el('btn-max-stage').onclick = () => setMaximizedPane('center');
   el('btn-max-chat').onclick = () => setMaximizedPane('right');
@@ -4012,11 +5792,15 @@
   el('btn-refresh-tree').onclick = () => {
     if (activeMode === 'files') loadExplorerTree();
     else if (activeMode === 'diff') renderDiffLeftSidebar('');
+    else if (activeMode === 'browser') renderBrowserMode();
+    else if (activeMode === 'terminal') renderTerminalMode(activeTerminalSection);
     else if (activeMode === 'logs') renderLogsLeftSidebar('');
     else if (activeMode === 'visuals') renderVisualsLeftSidebar('openui');
   };
   el('act-diff').onclick = () => toggleMode('diff', () => openDiffInWorkbench(''));
   el('act-visuals').onclick = () => toggleMode('visuals', () => selectStageTab('openui'));
+  el('act-browser').onclick = () => toggleMode('browser', () => selectStageTab('browser'));
+  el('act-terminal').onclick = () => toggleMode('terminal', () => selectStageTab('terminal'));
   el('act-context').onclick = () => toggleMode('logs', () => selectStageTab('workspace'));
 
   el('btn-exec-mode').onclick = () => {

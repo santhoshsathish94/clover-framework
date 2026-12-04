@@ -26,6 +26,8 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -199,6 +201,7 @@ class BrainStepRequest:
     tail_context_note: str = ""
     tape_legend: tuple[tuple[str, str, str], ...] = ()
     seed: int = 0
+    stream_cb: Callable[[str], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -235,8 +238,9 @@ _REAL_WORK_INTENT_RE = re.compile(
     r"write\s+(?:a\s+)?(?:file|script|app|tool|cli|server|api|module|package|tests?)|"
     r"save\s+(?:to|in)|edit\s+(?:file|the)|fix\s+(?:the\s+|an?\s+|open\s+)?(?:bug|issue|file|code|import|test)|debug|compile|"
     r"run\s+(?:command|pytest|tests?|the\s+script|the\s+app)|execute|workspace|custom\s+tool|register\s+tool|"
+    r"generate\s+(?:an?\s+|me\s+)?(?:short\s+)?(?:image|picture|photo|art|logo|diagram|video|clip|animation)|draw\s+(?:an?\s+|me\s+)?\w+|"
     r"search\s+(?:the\s+)?(?:web|internet|online)|look\s+up\s+online|fetch\s+https?://|scrape"
-    r")\b|\b[A-Za-z0-9_./-]+\.(?:py|js|ts|tsx|rs|go|c|cpp|h|cu|java|sh|html|css|json|yaml|toml|sql|md|stl)\b)"
+    r")\b|\b[A-Za-z0-9_./-]+\.(?:py|js|ts|tsx|rs|go|c|cpp|h|cu|java|sh|html|css|json|yaml|toml|sql|md|stl|png|mp4|webm)\b)"
 )
 _QUANT_TOOL_INTENT_RE = re.compile(
     r"(?i)(?:^\s*/(?:math|forecast|pi|ast)\b|\b(?:forecast|conformal|bbp|linear\s+system|constraint\s+schedule|factorial)\b|\b\d{7,}\b|\d+\s*(?:\*\*|\^)\s*\d{2,})"
@@ -484,36 +488,135 @@ def make_http_hg_brain_callable(
             "model": model_id,
             "messages": messages,
             "temperature": 0.0,
-            "max_tokens": max_tokens,
+            "max_tokens": min(1024, max_tokens) if not openai_tools else max_tokens,
         }
         if req.seed:
             payload_dict["seed"] = int(req.seed)
         if openai_tools:
             payload_dict["tools"] = openai_tools
 
-        body = json.dumps(
-            payload_dict, ensure_ascii=False, sort_keys=True, separators=(",", ":")
-        ).encode("utf-8")
         headers = {"Content-Type": "application/json; charset=utf-8"}
         resolved_key = api_key if api_key is not None else os.environ.get("CLOVER_GATEWAY_API_KEY", "")
         if resolved_key:
             headers["Authorization"] = f"Bearer {resolved_key}"
 
-        http_req = urllib.request.Request(
-            endpoint_url,
-            data=body,
-            headers=headers,
-            method="POST",
-        )
-        with urllib.request.urlopen(http_req, timeout=timeout_sec) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        msg = data["choices"][0]["message"]
-        content = msg.get("content") or ""
-        comp_toks = int(data.get("usage", {}).get("completion_tokens") or 0)
+        def _extract_visible_stream_prefix(raw_acc: str) -> str:
+            s = _THINK_BLOCK_RE.sub("", raw_acc)
+            if "<think>" in s:
+                s = s.split("<think>", 1)[0]
+            if "<tool_call>" in s:
+                s = s.split("<tool_call>", 1)[0]
+            s = _DISCERNMENT_TAG_RE.sub("", s)
+            return s.lstrip()
+
+        def _open_completion_req(use_stream: bool):
+            p_copy = dict(payload_dict)
+            if use_stream:
+                p_copy["stream"] = True
+                p_copy["stream_options"] = {"include_usage": True}
+            else:
+                p_copy.pop("stream", None)
+                p_copy.pop("stream_options", None)
+            b_bytes = json.dumps(p_copy, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            return urllib.request.urlopen(
+                urllib.request.Request(endpoint_url, data=b_bytes, headers=headers, method="POST"),
+                timeout=timeout_sec,
+            )
+
+        try:
+            resp_ctx = _open_completion_req(req.stream_cb is not None)
+        except urllib.error.HTTPError:
+            if req.stream_cb is None:
+                raise
+            resp_ctx = _open_completion_req(False)
+
+        with resp_ctx as resp:
+            resp_hdrs = getattr(resp, "headers", None)
+            ctype = (resp_hdrs.get("Content-Type") or "").lower() if resp_hdrs is not None else ""
+            if req.stream_cb is not None and "text/event-stream" in ctype:
+                content_chunks: list[str] = []
+                reasoning_chunks: list[str] = []
+                tc_acc: dict[int, dict[str, Any]] = {}
+                tel: dict[str, Any] = {}
+                timings: dict[str, Any] = {}
+                usage_d: dict[str, Any] = {}
+                data: dict[str, Any] = {}
+                last_emit_t = 0.0
+                emitted_first = False
+                while True:
+                    raw_ln = resp.readline()
+                    if not raw_ln:
+                        break
+                    ln_s = raw_ln.decode("utf-8", errors="replace").strip()
+                    if not ln_s.startswith("data:"):
+                        continue
+                    data_s = ln_s[5:].strip()
+                    if not data_s or data_s == "[DONE]":
+                        if data_s == "[DONE]":
+                            break
+                        continue
+                    try:
+                        ev_j = json.loads(data_s)
+                    except Exception:
+                        continue
+                    if isinstance(ev_j.get("x_clover_telemetry"), dict):
+                        tel = ev_j["x_clover_telemetry"]
+                    if isinstance(ev_j.get("timings"), dict):
+                        timings = ev_j["timings"]
+                    if isinstance(ev_j.get("usage"), dict):
+                        usage_d = ev_j["usage"]
+                    choices = ev_j.get("choices") or []
+                    if not choices:
+                        continue
+                    delta = choices[0].get("delta") or {}
+                    r_piece = delta.get("reasoning_content") or delta.get("reasoning")
+                    if r_piece:
+                        reasoning_chunks.append(str(r_piece))
+                    c_piece = delta.get("content")
+                    if c_piece:
+                        content_chunks.append(str(c_piece))
+                        now_m = time.monotonic()
+                        if not emitted_first or (now_m - last_emit_t) >= 0.030:
+                            vis = _extract_visible_stream_prefix("".join(content_chunks))
+                            if vis:
+                                emitted_first = True
+                                last_emit_t = now_m
+                                try:
+                                    req.stream_cb(vis)
+                                except Exception:
+                                    pass
+                    for tc_d in delta.get("tool_calls") or []:
+                        idx_tc = int(tc_d.get("index", 0))
+                        slot = tc_acc.setdefault(idx_tc, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                        if tc_d.get("id"):
+                            slot["id"] = str(tc_d["id"])
+                        fn_d = tc_d.get("function") or {}
+                        if fn_d.get("name"):
+                            slot["function"]["name"] += str(fn_d["name"])
+                        if fn_d.get("arguments"):
+                            slot["function"]["arguments"] += str(fn_d["arguments"])
+                content = "".join(content_chunks)
+                if emitted_first:
+                    vis_final = _extract_visible_stream_prefix(content)
+                    if vis_final:
+                        try:
+                            req.stream_cb(vis_final)
+                        except Exception:
+                            pass
+                comp_toks = int(usage_d.get("completion_tokens") or 0)
+                raw_calls = [tc_acc[k] for k in sorted(tc_acc)]
+                msg = {"reasoning_content": "".join(reasoning_chunks)}
+            else:
+                data = json.loads(resp.read().decode("utf-8"))
+                msg = data["choices"][0]["message"]
+                content = msg.get("content") or ""
+                comp_toks = int(data.get("usage", {}).get("completion_tokens") or 0)
+                tel = data.get("x_clover_telemetry") or {}
+                timings = data.get("timings") or {}
+                raw_calls = list(msg.get("tool_calls") or [])
+
         # Read ONLY true engine-measured GPU decode tok/s & model_ms (`x_clover_telemetry` / `timings`);
         # NEVER divide completion_tokens by client HTTP round-trip + queue wait time!
-        tel = data.get("x_clover_telemetry") or {}
-        timings = data.get("timings") or {}
         engine_tok_s = float(
             tel.get("decode_tokens_per_sec")
             or tel.get("decode_tok_per_s")
@@ -528,7 +631,6 @@ def make_http_hg_brain_callable(
             )
         else:
             engine_model_ms = float(tel.get("wall_ms") or timings.get("predicted_ms") or 0.0)
-        raw_calls = list(msg.get("tool_calls") or [])
         parsed_calls: list[BrainToolCall] = []
         parse_errors: list[str] = []
 
@@ -866,12 +968,89 @@ class CloverCoordinatorBrain:
         else:
             self.metrics.register_inventory(models=[spec.name])
 
+    def _ensure_git_info_exclude_clover(self, repo_dir: Path) -> None:
+        """Atomically append `.clover/` to `git rev-parse --git-path info/exclude` (`Opus F9`: worktree-safe, never touches `.gitignore`)."""
+        if not (repo_dir / ".git").exists():
+            return
+        git_bin = shutil.which("git")
+        if not git_bin:
+            return
+        try:
+            proc = subprocess.run(
+                [
+                    git_bin,
+                    "-c", "core.hooksPath=/dev/null",
+                    "-c", "core.fsmonitor=false",
+                    "-c", f"safe.directory={repo_dir}",
+                    "-c", f"safe.directory={repo_dir.as_posix()}",
+                    "rev-parse",
+                    "--git-path",
+                    "info/exclude",
+                ],
+                cwd=str(repo_dir),
+                capture_output=True,
+                text=True,
+                timeout=3.0,
+                check=False,
+            )
+            if proc.returncode != 0 or not proc.stdout.strip():
+                return
+            raw_excl = Path(proc.stdout.strip())
+            excl_p = raw_excl if raw_excl.is_absolute() else (repo_dir / raw_excl)
+            if excl_p.is_symlink():
+                return
+            excl_p.parent.mkdir(parents=True, exist_ok=True)
+            cur = excl_p.read_text(encoding="utf-8", errors="ignore") if excl_p.is_file() else ""
+            existing_lines = {ln.strip() for ln in cur.splitlines()}
+            if ".clover/" in existing_lines or ".clover" in existing_lines:
+                return
+            updated = cur.rstrip("\r\n") + ("\n" if cur.strip() else "") + "# clover-managed\n.clover/\n"
+            tmp_excl = excl_p.parent / f".exclude_{secrets.token_hex(4)}.tmp"
+            tmp_excl.write_text(updated, encoding="utf-8")
+            os.replace(tmp_excl, excl_p)
+        except Exception:
+            pass
+
+    def _resolve_repo_native_clover_dir(self, goal: str = "") -> Path | None:
+        """Locate `<repo>/.clover` when `goal` targets a repo folder inside `workspace_mirror_dir`, else `<workspace>/.clover`."""
+        if self.workspace_mirror_dir is None:
+            return None
+        ws_root = self.workspace_mirror_dir.resolve()
+        ws_root.mkdir(parents=True, exist_ok=True)
+        target_repo: Path = ws_root
+        goal_l = (goal or "").lower()
+        skip = {".clover", ".venv", ".home", ".tmp", ".git", ".vscode", "node_modules", "__pycache__"}
+        candidates = [
+            p for p in sorted(ws_root.iterdir(), key=lambda x: x.name.lower())
+            if p.is_dir() and not p.is_symlink() and p.name not in skip and not p.name.startswith(".")
+        ]
+        matched = [
+            p for p in candidates
+            if re.search(rf"(?<![a-z0-9_-]){re.escape(p.name.lower())}(?![a-z0-9_-])", goal_l)
+        ]
+        if len(matched) == 1:
+            target_repo = matched[0]
+        elif len(matched) > 1:
+            git_matched = [p for p in matched if (p / ".git").exists()]
+            target_repo = git_matched[0] if git_matched else matched[0]
+        elif len(candidates) == 1 and (candidates[0] / ".git").exists() and not (ws_root / ".git").exists():
+            target_repo = candidates[0]
+
+        self._ensure_git_info_exclude_clover(target_repo)
+        clover_dir = (target_repo / ".clover").resolve()
+        try:
+            clover_dir.relative_to(ws_root)
+        except ValueError:
+            return None
+        return None if clover_dir.is_symlink() else clover_dir
+
     def _mirror_todo_markdown_if_needed(
         self,
         task_id: str,
         *,
         feature_slug: str = "",
         persist_files: bool = True,
+        goal: str = "",
     ) -> str:
         if not persist_files:
             return ""
@@ -913,18 +1092,18 @@ class CloverCoordinatorBrain:
                     p_auth.write_text(md_text, encoding="utf-8")
                     written_path = str(p_auth)
 
-        if self.workspace_mirror_dir is not None:
-            clover_dir = self.workspace_mirror_dir.resolve() / ".clover"
-            if not clover_dir.is_symlink():
-                if feature_slug:
-                    f_mirror_dir = clover_dir / "features" / _safe_task_filename(feature_slug)
-                    f_mirror_dir.mkdir(parents=True, exist_ok=True)
-                    mirror_p = f_mirror_dir / "todo.md"
-                else:
-                    clover_dir.mkdir(parents=True, exist_ok=True)
-                    mirror_p = clover_dir / "todo.md"
-                if not mirror_p.is_symlink():
-                    mirror_p.write_text(md_text, encoding="utf-8")
+        clover_dir = self._resolve_repo_native_clover_dir(goal)
+        if clover_dir is not None:
+            if feature_slug:
+                f_mirror_dir = clover_dir / "features" / _safe_task_filename(feature_slug)
+                f_mirror_dir.mkdir(parents=True, exist_ok=True)
+                mirror_p = f_mirror_dir / "todo.md"
+            else:
+                clover_dir.mkdir(parents=True, exist_ok=True)
+                mirror_p = clover_dir / "todo.md"
+            if not mirror_p.is_symlink():
+                mirror_p.write_text(md_text, encoding="utf-8")
+                written_path = str(mirror_p)
         return written_path
 
     def _write_cycle_context_handoff(
@@ -1016,21 +1195,21 @@ class CloverCoordinatorBrain:
         if ctx_path_str:
             Path(ctx_path_str).write_text(full_md, encoding="utf-8")
 
-        if self.workspace_mirror_dir is not None:
-            clover_dir = self.workspace_mirror_dir.resolve() / ".clover"
-            if not clover_dir.is_symlink():
-                if feature_slug:
-                    f_mirror_dir = clover_dir / "features" / _safe_task_filename(feature_slug)
-                    f_mirror_dir.mkdir(parents=True, exist_ok=True)
-                    mirror_ctx = f_mirror_dir / "context.md"
-                else:
-                    clover_dir.mkdir(parents=True, exist_ok=True)
-                    mirror_ctx = clover_dir / "context.md"
-                if not mirror_ctx.is_symlink():
-                    mirror_ctx.write_text(full_md, encoding="utf-8")
+        clover_dir = self._resolve_repo_native_clover_dir(goal)
+        if clover_dir is not None:
+            if feature_slug:
+                f_mirror_dir = clover_dir / "features" / _safe_task_filename(feature_slug)
+                f_mirror_dir.mkdir(parents=True, exist_ok=True)
+                mirror_ctx = f_mirror_dir / "context.md"
+            else:
+                clover_dir.mkdir(parents=True, exist_ok=True)
+                mirror_ctx = clover_dir / "context.md"
+            if not mirror_ctx.is_symlink():
+                mirror_ctx.write_text(full_md, encoding="utf-8")
+                ctx_path_str = str(mirror_ctx)
 
         todo_path_str = self._mirror_todo_markdown_if_needed(
-            task_id, feature_slug=feature_slug, persist_files=persist_files
+            task_id, feature_slug=feature_slug, persist_files=persist_files, goal=goal
         )
         return rec, ctx_path_str, todo_path_str
 
@@ -1300,7 +1479,7 @@ class CloverCoordinatorBrain:
             if self.workspace_mirror_dir is not None and self.workspace_mirror_dir.is_dir():
                 has_ws_files = any(
                     (p.is_file() or p.is_dir())
-                    and p.relative_to(self.workspace_mirror_dir).parts[0] not in (".clover", ".venv", ".home", ".tmp", ".git")
+                    and p.relative_to(self.workspace_mirror_dir).parts[0] not in ("config", ".clover", ".venv", ".home", ".tmp", ".git")
                     for p in self.workspace_mirror_dir.iterdir()
                 )
             turn_intent = classify_turn_intent_0b(
@@ -1318,7 +1497,7 @@ class CloverCoordinatorBrain:
                 for s in cand_custom:
                     if (
                         s.name not in self._builtin_default_names
-                        and not s.name.startswith(("workspace_", "web_", "ws_"))
+                        and not s.name.startswith(("workspace_", "web_", "ws_", "browser_", "clover_", "mcp_"))
                     ):
                         exposed_map[s.name] = s
             elif turn_intent == "math_or_quant":
@@ -1473,6 +1652,11 @@ class CloverCoordinatorBrain:
                         tail_context_note=tail_digest,
                         tape_legend=tuple((k, v.kind, v.value) for k, v in task_tape.entries.items()),
                         seed=self.seed,
+                        stream_cb=(
+                            (lambda vis_txt, _cyc=cycle: _emit("TOKEN_DELTA", cycle=_cyc, text=task_tape.resolve_text(vis_txt, strict=False)))
+                            if event_cb is not None
+                            else None
+                        ),
                     )
                     resp = self.brain_fn(step_req)
                     models_used.add(resp.model_id)
