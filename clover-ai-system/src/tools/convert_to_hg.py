@@ -78,11 +78,12 @@ FP16_MAX_GUARD = 65504.0
 _SKIP_QUANT_PATTERNS = re.compile(
     r"(?:^|\.)(norm|layernorm|rmsnorm|ln_|bias|rotary|inv_freq|A_log|dt_bias|"
     r"conv1d|shortconv|router|gate\.weight|e_score_correction_bias|"
-    r"hc_in|hc_out|hc_gate|stream_gate|indexer)(?:\.|$)",
+    r"hc_in|hc_out|hc_gate|stream_gate|hyper_connection|hyper_connection_mixer|"
+    r"layer_multipliers|indexer)(?:\.|$)",
     re.IGNORECASE,
 )
 _QWEN4_PLE_NGRAM_PATTERN = re.compile(
-    r"(?:^|\.)(ple|ngram_embed|per_layer_embed)[^.]*\.weight$",
+    r"(?:^|\.)(?:ple_embedding|ngram_embedding|ple_embed|ngram_embed|per_layer_embed)(?:\.|$|_)",
     re.IGNORECASE,
 )
 _MOE_EXPERT_INDEX_PATTERN = re.compile(
@@ -561,6 +562,18 @@ def _decode_raw_safetensor_bytes(raw: bytes, dtype_str: str, shape: tuple[int, .
     if dtype_str in ("I8", "U8"):
         dt = np.int8 if dtype_str == "I8" else np.uint8
         return np.frombuffer(raw, dtype=dt).astype(np.float32).reshape(shape)
+    if dtype_str in ("I16", "U16", "I32", "U32", "I64", "U64", "F64", "BOOL"):
+        dt_map = {
+            "I16": np.int16,
+            "U16": np.uint16,
+            "I32": np.int32,
+            "U32": np.uint32,
+            "I64": np.int64,
+            "U64": np.uint64,
+            "F64": np.float64,
+            "BOOL": np.bool_,
+        }
+        return np.frombuffer(raw, dtype=dt_map[dtype_str]).astype(np.float32).reshape(shape)
     raise ValueError(f"Unsupported safetensors dtype {dtype_str!r}; install torch/safetensors or convert to BF16/FP16.")
 
 
@@ -619,6 +632,12 @@ def iter_safetensor_file(sf_path: Path) -> Iterator[tuple[str, np.ndarray, str]]
                         yield base_name, decoded, "MXFP4"
                     continue
             arr = _decode_raw_safetensor_bytes(raw, info["dtype"], tuple(info["shape"]))
+            if arr.ndim == 3 and ".experts." in name and arr.shape[1] >= 16 and arr.shape[2] >= 16:
+                stem = name[:-7] if name.endswith(".weight") else name
+                pfx, sfx = stem.split(".experts.", 1)
+                for e_i in range(arr.shape[0]):
+                    yield f"{pfx}.experts.{e_i}.{sfx}.weight", arr[e_i], info["dtype"]
+                continue
             yield name, arr, info["dtype"]
 
 
@@ -761,7 +780,12 @@ def convert_checkpoint(
     verify_records: list[dict[str, Any]] = []
     orig_total_bytes = 0
     hg_total_bytes = 0
-    dtype_bytes_map = {"F32": 4, "F16": 2, "BF16": 2, "F8_E4M3": 1, "FLOAT8_E4M3FN": 1, "I8": 1, "U8": 1}
+    dtype_bytes_map = {
+        "F64": 8, "I64": 8, "U64": 8,
+        "F32": 4, "I32": 4, "U32": 4,
+        "F16": 2, "BF16": 2, "I16": 2, "U16": 2,
+        "F8_E4M3": 1, "FLOAT8_E4M3FN": 1, "I8": 1, "U8": 1, "BOOL": 1,
+    }
 
     for shard_idx, (sf_label, local_sf) in enumerate(shard_specs, start=1):
         if local_sf is not None:
