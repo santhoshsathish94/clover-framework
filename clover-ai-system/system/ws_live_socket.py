@@ -271,12 +271,16 @@ def serve_host_websocket_session(
                 fb_txt = str(cmd.get("fallback_transcript", ""))
                 exec_mc = str(cmd.get("execution_mode", "auto"))
                 req_jid = str(cmd.get("job_id", ""))
+                lf_b64 = str(cmd.get("live_frame_b64", ""))
+                lf_src = str(cmd.get("live_frame_source", "webcam"))
                 if hasattr(runtime, "commit_live_audio_job"):
                     jid = runtime.commit_live_audio_job(
                         cid_c,
                         fallback_transcript=fb_txt,
                         execution_mode=exec_mc,
                         requested_job_id=req_jid,
+                        live_frame_b64=lf_b64,
+                        live_frame_source=lf_src,
                     )
                     ws_send_json(client_sock, send_lock, {"type": "WS_ACK", "req_id": req_id, "ok": True, "job_id": jid}, dumps_fn)
     except (EOFError, OSError, ValueError):
