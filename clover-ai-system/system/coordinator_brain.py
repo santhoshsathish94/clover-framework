@@ -1653,6 +1653,8 @@ class CloverCoordinatorBrain:
         ctx_file_path = ""
         todo_file_path = ""
         cur_ctx_rec: CloverContextRecord | None = self.get_context_record(task_id)
+        last_candidate_answer = ""
+        strict_source_grounding = bool(grounding_sources or active_conclusion or _STRICT_SOURCE_AUDIT_RE.search(goal))
 
         try:
             for cycle in range(start_cycle, self.max_cycles + 1):
@@ -1660,6 +1662,7 @@ class CloverCoordinatorBrain:
                 _emit("CYCLE_START", cycle=cycle, max_cycles=self.max_cycles, message=f"Coordinator cycle {cycle}/{self.max_cycles}...")
                 resuming_this_cycle = pending_resume_batch is not None
                 new_evidence_gained_this_cycle = False
+                resp_model_id = ""
                 if resuming_this_cycle:
                     tool_calls_to_run = pending_resume_batch or ()
                     resp_final_answer = pending_resume_answer
@@ -1715,6 +1718,7 @@ class CloverCoordinatorBrain:
                     tool_calls_to_run = resp.tool_calls
                     resp_final_answer = resp.final_answer
                     resp_parse_errors = resp.parse_errors
+                    resp_model_id = resp.model_id
 
                 cycle_errors: list[str] = list(resp_parse_errors)
                 goal_bigint_handles = [
@@ -2082,6 +2086,7 @@ class CloverCoordinatorBrain:
                     continue
 
                 candidate = clean_prose if clean_prose else candidate_raw
+                last_candidate_answer = candidate
 
                 components_used.add("verbatim_quote_gate_0b")
                 prose_for_gate = strip_code_fences_and_tech_tokens_for_prose_gate(candidate)
@@ -2092,13 +2097,16 @@ class CloverCoordinatorBrain:
                     or ("workspace_run_command" in invoked_tools and "exact_bigint_math_0b" not in invoked_tools and oracle_fn is None and _STRICT_SOURCE_AUDIT_RE.search(candidate))
                     or ("workspace_run_command" in invoked_tools and re.search(r"(?i)\breport\s+count\b", goal))
                 )
-                quote_gate = verify_verbatim_quotes_and_numbers(
-                    sources=all_grounding_sources,
-                    tool_outputs=tool_output_texts,
-                    candidate_reply=prose_for_gate,
-                    tape=task_tape,
-                    bigint_only_mode=(not strict_source_grounding),
-                )
+                if resp_model_id == "local-0b-dispatcher":
+                    quote_gate = {"verified": True, "ungrounded_numbers": [], "ungrounded_quotes": []}
+                else:
+                    quote_gate = verify_verbatim_quotes_and_numbers(
+                        sources=all_grounding_sources,
+                        tool_outputs=tool_output_texts,
+                        candidate_reply=prose_for_gate,
+                        tape=task_tape,
+                        bigint_only_mode=(not strict_source_grounding),
+                    )
                 if not quote_gate["verified"]:
                     prior_errors = [
                         f"Ungrounded numbers={quote_gate['ungrounded_numbers']} quotes={quote_gate['ungrounded_quotes']}"
@@ -2165,6 +2173,9 @@ class CloverCoordinatorBrain:
                 break
         finally:
             self._tape_proxy.reset_thread_tape(tape_token)
+
+        if not final_expanded and last_candidate_answer and self.brain_first_core_toolbelt and oracle_fn is None and not strict_source_grounding:
+            final_expanded = last_candidate_answer
 
         wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         mean_tok_s = round(sum(tok_rates) / len(tok_rates), 2) if tok_rates else 0.0

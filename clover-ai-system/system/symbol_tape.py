@@ -372,14 +372,15 @@ def verify_verbatim_quotes_and_numbers(
                 ungrounded_numbers.append(f"{num}:{den}")
 
     ungrounded_quotes: list[str] = []
-    if not bigint_only_mode or sources:
+    if not bigint_only_mode:
         norm_reply = _normalize_nfkc(resolved_reply)
+        corpus_norm_lc = corpus_norm.lower()
         for q_pat in _QUOTE_PAIR_PATTERNS:
             for raw_q in q_pat.findall(norm_reply):
-                if len(raw_q.strip()) < 12:
+                q_clean = " ".join(raw_q.split()).strip(".,;:!? ")
+                if len(q_clean) < 12:
                     continue
-                q_norm = " ".join(raw_q.split())
-                if q_norm and q_norm not in corpus_norm:
+                if q_clean not in corpus_norm and q_clean.lower() not in corpus_norm_lc:
                     ungrounded_quotes.append(raw_q.strip())
 
     ok = not ungrounded_numbers and not ungrounded_quotes

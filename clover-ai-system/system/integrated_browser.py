@@ -106,6 +106,10 @@ def _registrable_domain(url: str) -> str:
     if not host:
         return ""
     parts = host.split(".")
+    if len(parts) >= 4 and parts[-2:] == ["amazonaws", "com"] and (
+        parts[-3] == "s3" or parts[-3].startswith("s3-") or (len(parts) >= 5 and parts[-4] == "s3")
+    ):
+        return ".".join(parts[-5:]) if (len(parts) >= 5 and parts[-4] == "s3") else ".".join(parts[-4:])
     if len(parts) >= 3 and ".".join(parts[-2:]) in _MULTI_LABEL_PUBLIC_SUFFIXES:
         return ".".join(parts[-3:])
     return ".".join(parts[-2:]) if len(parts) >= 2 else host

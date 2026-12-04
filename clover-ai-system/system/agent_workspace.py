@@ -1909,7 +1909,17 @@ def _fast_apply_slm_window_merge(
         }
     ).encode("utf-8")
     try:
-        req = urllib.request.Request(endpoint_url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        hdrs = {"Content-Type": "application/json"}
+        gw_key_file = os.environ.get("CLOVER_GATEWAY_KEY_FILE", "/root/.clover/gateway_key").strip()
+        gw_key = os.environ.get("CLOVER_FAST_APPLY_API_KEY", "").strip()
+        if not gw_key and gw_key_file and os.path.isfile(gw_key_file):
+            try:
+                gw_key = Path(gw_key_file).read_text(encoding="utf-8").strip()
+            except OSError:
+                gw_key = ""
+        if gw_key:
+            hdrs["Authorization"] = f"Bearer {gw_key}"
+        req = urllib.request.Request(endpoint_url, data=body, headers=hdrs, method="POST")
         with urllib.request.urlopen(req, timeout=15.0) as r:
             resp = json.loads(r.read().decode("utf-8"))
         raw_out = str(((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
