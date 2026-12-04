@@ -421,6 +421,56 @@ class TestPiece9OpenUIStreamingAndConversations(unittest.TestCase):
         self.assertLess(time.perf_counter() - t_start, 2.0)
         self.assertEqual(mgr.status["phase"], "cancelled")
 
+    def test_interactive_openui_form_tool_and_lang_surfaces(self) -> None:
+        from system.openui_engine import (
+            auto_emit_openui_surfaces_0b,
+            build_openui_surface_from_spec_0b,
+            extract_and_validate_model_openui_0b,
+        )
+        from system.symbol_tape import ExactSymbolTape
+
+        tape = ExactSymbolTape(scoped_nonce=True)
+        surf_spec = build_openui_surface_from_spec_0b(
+            {
+                "title": "Customer Onboarding",
+                "subtitle": "Capture contact and role preferences",
+                "submit_label": "Create Account",
+                "columns": 2,
+                "fields": [
+                    {"name": "full_name", "label": "Full Name", "type": "text", "required": True},
+                    {"name": "email", "label": "Work Email", "type": "email", "required": True},
+                    {"name": "role", "label": "Role", "type": "select", "options": ["Engineer", "Designer", "PM"]},
+                    {"name": "seats", "label": "Team Seats", "type": "slider", "min": 1, "max": 500, "default_value": 25},
+                ],
+            },
+            tape=tape,
+        )
+        self.assertIsNotNone(surf_spec)
+        assert surf_spec is not None
+        self.assertEqual(surf_spec.nodes[surf_spec.root_id]["type"], "Form")
+        emitted = auto_emit_openui_surfaces_0b(
+            [{"tool": "render_openui", "arguments": {"title": "Customer Onboarding"}, "result": {"ok": True, "surface": surf_spec.to_dict()}}]
+        )
+        self.assertEqual(len(emitted), 1)
+        self.assertEqual(emitted[0].title, "Customer Onboarding")
+
+        raw_ans = (
+            "Here is your interactive form:\n"
+            "```openui\n"
+            'f1 = TextInput("name", "Your Name", "Jane Doe", "text", true, "", "")\n'
+            'f2 = TextInput("email", "Email", "jane@acme.com", "email", true, "", "")\n'
+            'root = Form("Quick Sign-Up", "Interactive OpenUI form", "Submit", [f1, f2], 1)\n'
+            "```\n"
+            "Fill it out right in chat!"
+        )
+        prose, model_surfs, errs = extract_and_validate_model_openui_0b(
+            raw_ans, sources=["Build a form"], tool_outputs=[], tape=tape, strict_source_grounding=False
+        )
+        self.assertEqual(errs, [])
+        self.assertEqual(len(model_surfs), 1)
+        self.assertEqual(model_surfs[0].nodes["root"]["type"], "Form")
+        self.assertNotIn("```openui", prose)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -932,6 +932,58 @@
   .oui-chart-box { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: #fff; }
   .oui-chart-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
 
+  /* Interactive OpenUI v2 Inline Chat Forms, Controls & Toolbar */
+  .oui-inline-shell {
+    border: 1px solid var(--green-border); border-radius: 12px; background: var(--surface);
+    overflow: hidden; box-shadow: 0 2px 10px rgba(18, 32, 24, 0.04); margin-top: 4px;
+  }
+  .oui-inline-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 7px 12px; background: var(--green-bg); border-bottom: 1px solid var(--green-border);
+    font-size: 11.6px; font-weight: 700; color: var(--emerald);
+  }
+  .oui-inline-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .oui-inline-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .oui-form { display: flex; flex-direction: column; gap: 12px; }
+  .oui-form-grid { display: grid; gap: 11px; grid-template-columns: 1fr; }
+  .oui-form-grid--2 { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 640px) { .oui-form-grid--2 { grid-template-columns: 1fr; } }
+  .oui-field { display: flex; flex-direction: column; gap: 4px; }
+  .oui-label { font-size: 12.2px; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 4px; }
+  .oui-req { color: var(--red); font-weight: 700; }
+  .oui-input, .oui-select, .oui-textarea {
+    width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+    font-size: 13px; font-family: inherit; color: var(--ink); background: #fff;
+    transition: border-color 0.14s, box-shadow 0.14s;
+  }
+  .oui-input:focus, .oui-select:focus, .oui-textarea:focus {
+    outline: none; border-color: var(--emerald); box-shadow: 0 0 0 3px rgba(21, 115, 71, 0.12);
+  }
+  .oui-input.is-invalid, .oui-select.is-invalid, .oui-textarea.is-invalid { border-color: var(--red); background: #fffafa; }
+  .oui-helper { font-size: 11.2px; color: var(--muted); }
+  .oui-err { font-size: 11.2px; color: var(--red); font-weight: 600; }
+  .oui-radio-group { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
+  .oui-radio-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 12.4px; cursor: pointer;
+  }
+  .oui-check-row {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 12.8px; font-weight: 500;
+    cursor: pointer; padding: 4px 0;
+  }
+  .oui-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+  .oui-tabs-bar { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+  .oui-tab-btn {
+    padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-soft);
+    font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer;
+  }
+  .oui-tab-btn.is-active { background: var(--emerald); border-color: var(--emerald); color: #fff; }
+  .oui-badge-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .oui-badge {
+    padding: 3px 9px; border-radius: 999px; background: var(--green-bg); border: 1px solid var(--green-border);
+    color: var(--emerald); font-size: 11.2px; font-weight: 700;
+  }
+
   /* Image Inspector + Crop Canvas */
   .img-stage-wrap {
     position: relative; display: inline-block; width: 100%; border: 1px solid var(--line);
@@ -3268,19 +3320,22 @@
     }
     if (ext === 'html' || ext === 'htm') {
       const holder = mk('div');
-      const note = mk('div', 'oui-card-sub', 'Sandboxed Preview (isolated null-origin iframe · scripts enabled, network/origin isolated)');
+      const note = mk('div', 'oui-card-sub', 'Interactive Sandboxed Preview (isolated null-origin iframe · scripts & forms enabled, network isolated)');
       note.style.padding = '5px 12px';
       note.style.background = 'var(--surface-tint)';
       note.style.borderBottom = '1px solid var(--line)';
       const ifr = document.createElement('iframe');
       ifr.className = 'preview-iframe';
-      // Opus F11: Strictly NO allow-same-origin!
-      ifr.setAttribute('sandbox', 'allow-scripts');
+      // Opus F11: Strictly NO allow-same-origin! Blob URL runs under buildSandboxedHtmlSrcdoc's strict connect-src 'none' meta-CSP.
+      ifr.setAttribute('sandbox', 'allow-scripts allow-forms');
       ifr.setAttribute('referrerpolicy', 'no-referrer');
       ifr.setAttribute('allow', '');
       holder.append(note, ifr);
       buildSandboxedHtmlSrcdoc(fileRec.path, rawText).then((safeDoc) => {
-        ifr.srcdoc = safeDoc;
+        const blobUrl = URL.createObjectURL(new Blob([safeDoc], { type: 'text/html;charset=utf-8' }));
+        activeBlobUrls.push(blobUrl);
+        revokeOldPreviewBlobs();
+        ifr.src = blobUrl;
       });
       return holder;
     }
@@ -3542,7 +3597,7 @@
           lines,
           totalLines: d.total_lines || lines.length,
           truncated: !!d.truncated,
-          viewMode: preferredMode || (String(d.path || relPath).toLowerCase() === 'config/agents.md' ? 'preview' : 'code'),
+          viewMode: preferredMode || ((/\.html?$/i.test(String(d.path || relPath)) || String(d.path || relPath).toLowerCase() === 'config/agents.md') ? 'preview' : 'code'),
         };
       }
       const existing = openFileTabs.findIndex((x) => x.path === rec.path);
@@ -4149,30 +4204,422 @@
       }
       return row;
     }],
+    ['BadgeRow', (props) => {
+      const row = mk('div', 'oui-badge-row');
+      for (const bTxt of (Array.isArray(props.badges) ? props.badges : [])) {
+        row.appendChild(mk('span', 'oui-badge', String(bTxt)));
+      }
+      return row;
+    }],
+    ['ProgressBar', (props) => {
+      const maxV = Math.max(1, Number(props.max) || 100);
+      const curV = Math.max(0, Math.min(maxV, Number(props.value) || 0));
+      const pct = Math.round((curV / maxV) * 100);
+      const wrap = mk('div', 'oui-field');
+      const top = mk('div', 'oui-chart-top');
+      top.style.marginBottom = '3px';
+      top.append(mk('span', 'oui-label', props.label || 'Progress'), mk('span', 'oui-helper', `${pct}%`));
+      const track = mk('div');
+      track.style.cssText = 'height:8px;border-radius:999px;background:var(--surface-soft);border:1px solid var(--line);overflow:hidden;';
+      const fill = mk('div');
+      fill.style.cssText = `height:100%;width:${pct}%;background:var(--emerald);transition:width 0.2s;`;
+      track.appendChild(fill);
+      wrap.append(top, track);
+      return wrap;
+    }],
+    ['Tabs', (props, renderChild) => {
+      const box = mk('div', 'oui-card');
+      const labels = Array.isArray(props.tabs) ? props.tabs : [];
+      const childIds = Array.isArray(props.children) ? props.children : [];
+      const bar = mk('div', 'oui-tabs-bar');
+      const panes = [];
+      const btns = [];
+      childIds.forEach((cid, idx) => {
+        const b = mk('button', 'oui-tab-btn' + (idx === 0 ? ' is-active' : ''), String(labels[idx] || `Tab ${idx + 1}`));
+        b.type = 'button';
+        const p = mk('div', idx === 0 ? '' : 'hidden');
+        const ch = renderChild(cid);
+        if (ch) p.appendChild(ch);
+        b.onclick = () => {
+          btns.forEach((x, j) => x.classList.toggle('is-active', j === idx));
+          panes.forEach((x, j) => x.classList.toggle('hidden', j !== idx));
+        };
+        btns.push(b);
+        panes.push(p);
+        bar.appendChild(b);
+      });
+      box.append(bar, ...panes);
+      return box;
+    }],
+    ['TextInput', (props) => {
+      const wrap = mk('div', 'oui-field');
+      const lbl = mk('label', 'oui-label', props.label || props.name || 'Field');
+      if (props.required) lbl.appendChild(mk('span', 'oui-req', '*'));
+      const inp = mk('input', 'oui-input');
+      const allowedTypes = ['text', 'email', 'tel', 'number', 'password', 'date', 'time', 'url'];
+      inp.type = allowedTypes.includes(String(props.input_type || '').toLowerCase()) ? String(props.input_type).toLowerCase() : 'text';
+      inp.name = String(props.name || 'field');
+      if (props.placeholder) inp.placeholder = String(props.placeholder);
+      if (props.default_value !== undefined && props.default_value !== null && props.default_value !== '') inp.value = String(props.default_value);
+      if (props.required) inp.dataset.ouiRequired = '1';
+      inp.dataset.ouiControl = 'input';
+      inp.dataset.ouiLabel = String(props.label || props.name || 'Field');
+      const err = mk('div', 'oui-err hidden');
+      inp.dataset.errRef = '1';
+      wrap._errEl = err;
+      wrap._readValue = () => inp.value.trim();
+      wrap._resetValue = () => { inp.value = props.default_value ? String(props.default_value) : ''; inp.classList.remove('is-invalid'); err.classList.add('hidden'); };
+      wrap._validate = () => {
+        const v = inp.value.trim();
+        let msg = '';
+        if (props.required && !v) msg = `${props.label || 'This field'} is required.`;
+        else if (v && inp.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) msg = 'Enter a valid email address.';
+        else if (v && inp.type === 'url' && !/^https?:\/\/.+/i.test(v)) msg = 'Enter a valid http(s):// URL.';
+        else if (v && inp.type === 'number' && Number.isNaN(Number(v))) msg = 'Enter a valid number.';
+        inp.classList.toggle('is-invalid', Boolean(msg));
+        err.textContent = msg;
+        err.classList.toggle('hidden', !msg);
+        return !msg;
+      };
+      inp.addEventListener('input', () => { if (inp.classList.contains('is-invalid')) wrap._validate(); });
+      wrap.append(lbl, inp);
+      if (props.helper) wrap.appendChild(mk('div', 'oui-helper', String(props.helper)));
+      wrap.appendChild(err);
+      wrap.dataset.ouiFieldName = inp.name;
+      return wrap;
+    }],
+    ['TextArea', (props) => {
+      const wrap = mk('div', 'oui-field');
+      const lbl = mk('label', 'oui-label', props.label || props.name || 'Details');
+      if (props.required) lbl.appendChild(mk('span', 'oui-req', '*'));
+      const ta = mk('textarea', 'oui-textarea');
+      ta.name = String(props.name || 'notes');
+      ta.rows = Math.max(2, Math.min(8, Number(props.rows) || 3));
+      if (props.placeholder) ta.placeholder = String(props.placeholder);
+      if (props.default_value) ta.value = String(props.default_value);
+      const err = mk('div', 'oui-err hidden');
+      wrap._readValue = () => ta.value.trim();
+      wrap._resetValue = () => { ta.value = props.default_value ? String(props.default_value) : ''; ta.classList.remove('is-invalid'); err.classList.add('hidden'); };
+      wrap._validate = () => {
+        const v = ta.value.trim();
+        const msg = (props.required && !v) ? `${props.label || 'This field'} is required.` : '';
+        ta.classList.toggle('is-invalid', Boolean(msg));
+        err.textContent = msg;
+        err.classList.toggle('hidden', !msg);
+        return !msg;
+      };
+      ta.addEventListener('input', () => { if (ta.classList.contains('is-invalid')) wrap._validate(); });
+      wrap.append(lbl, ta, err);
+      wrap.dataset.ouiFieldName = ta.name;
+      return wrap;
+    }],
+    ['SelectField', (props) => {
+      const wrap = mk('div', 'oui-field');
+      const lbl = mk('label', 'oui-label', props.label || props.name || 'Select');
+      if (props.required) lbl.appendChild(mk('span', 'oui-req', '*'));
+      const sel = mk('select', 'oui-select');
+      sel.name = String(props.name || 'select');
+      const opts = Array.isArray(props.options) ? props.options : [];
+      if (props.required && !props.default_value) {
+        const phOpt = mk('option', '', '— Select an option —');
+        phOpt.value = '';
+        sel.appendChild(phOpt);
+      }
+      for (const o of opts) {
+        const opt = mk('option', '', String(o));
+        opt.value = String(o);
+        if (props.default_value && String(props.default_value) === String(o)) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      const err = mk('div', 'oui-err hidden');
+      wrap._readValue = () => sel.value;
+      wrap._resetValue = () => { sel.selectedIndex = 0; sel.classList.remove('is-invalid'); err.classList.add('hidden'); };
+      wrap._validate = () => {
+        const msg = (props.required && !sel.value) ? `Please select ${props.label || 'an option'}.` : '';
+        sel.classList.toggle('is-invalid', Boolean(msg));
+        err.textContent = msg;
+        err.classList.toggle('hidden', !msg);
+        return !msg;
+      };
+      wrap.append(lbl, sel, err);
+      wrap.dataset.ouiFieldName = sel.name;
+      return wrap;
+    }],
+    ['RadioGroup', (props) => {
+      const wrap = mk('div', 'oui-field');
+      wrap.appendChild(mk('div', 'oui-label', props.label || props.name || 'Choice'));
+      const grp = mk('div', 'oui-radio-group');
+      const opts = Array.isArray(props.options) ? props.options : [];
+      const rName = `oui_rad_${Math.random().toString(36).slice(2, 8)}`;
+      let inputs = [];
+      opts.forEach((o, idx) => {
+        const chip = mk('label', 'oui-radio-chip');
+        const r = document.createElement('input');
+        r.type = 'radio';
+        r.name = rName;
+        r.value = String(o);
+        if (props.default_value ? String(props.default_value) === String(o) : idx === 0) r.checked = true;
+        inputs.push(r);
+        chip.append(r, document.createTextNode(String(o)));
+        grp.appendChild(chip);
+      });
+      wrap._readValue = () => (inputs.find((x) => x.checked)?.value || '');
+      wrap._resetValue = () => { if (inputs[0]) inputs[0].checked = true; };
+      wrap._validate = () => true;
+      wrap.appendChild(grp);
+      wrap.dataset.ouiFieldName = String(props.name || 'choice');
+      return wrap;
+    }],
+    ['CheckboxField', (props) => {
+      const wrap = mk('div', 'oui-field');
+      const row = mk('label', 'oui-check-row');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = Boolean(props.checked);
+      row.append(cb, document.createTextNode(String(props.label || props.name || 'Enable')));
+      wrap._readValue = () => cb.checked;
+      wrap._resetValue = () => { cb.checked = Boolean(props.checked); };
+      wrap._validate = () => true;
+      wrap.appendChild(row);
+      wrap.dataset.ouiFieldName = String(props.name || 'checked');
+      return wrap;
+    }],
+    ['SliderField', (props) => {
+      const wrap = mk('div', 'oui-field');
+      const minV = Number.isFinite(Number(props.min)) ? Number(props.min) : 0;
+      const maxV = Number.isFinite(Number(props.max)) ? Number(props.max) : 100;
+      const stepV = Number.isFinite(Number(props.step)) ? Number(props.step) : 1;
+      const defV = Number.isFinite(Number(props.default_value)) ? Number(props.default_value) : minV;
+      const rawUnit = String(props.unit || '').trim();
+      const unit = rawUnit ? (/^[A-Za-z]/.test(rawUnit) ? ` ${rawUnit}` : rawUnit) : '';
+      const top = mk('div', 'oui-chart-top');
+      top.style.marginBottom = '2px';
+      const valBadge = mk('span', 'oui-badge', `${defV}${unit}`);
+      top.append(mk('span', 'oui-label', props.label || props.name || 'Value'), valBadge);
+      const rng = document.createElement('input');
+      rng.type = 'range';
+      rng.min = String(minV);
+      rng.max = String(maxV);
+      rng.step = String(stepV);
+      rng.value = String(defV);
+      rng.style.width = '100%';
+      rng.style.accentColor = 'var(--emerald)';
+      rng.oninput = () => { valBadge.textContent = `${rng.value}${unit}`; };
+      wrap._readValue = () => Number(rng.value);
+      wrap._resetValue = () => { rng.value = String(defV); valBadge.textContent = `${defV}${unit}`; };
+      wrap._validate = () => true;
+      wrap.append(top, rng);
+      wrap.dataset.ouiFieldName = String(props.name || 'slider');
+      return wrap;
+    }],
+    ['Form', (props, renderChild) => {
+      const box = mk('div', 'oui-card');
+      const formEl = mk('form', 'oui-form');
+      formEl.noValidate = true;
+      if (props.title || props.subtitle) {
+        const hdr = mk('div');
+        if (props.title) hdr.appendChild(mk('div', 'oui-card-title', props.title));
+        if (props.subtitle) hdr.appendChild(mk('div', 'oui-card-sub', props.subtitle));
+        formEl.appendChild(hdr);
+      }
+      const cols = Math.max(1, Math.min(2, Number(props.columns) || 1));
+      const grid = mk('div', `oui-form-grid${cols === 2 ? ' oui-form-grid--2' : ''}`);
+      const fieldEls = [];
+      for (const fid of (props.fields || [])) {
+        const fDom = renderChild(fid);
+        if (fDom) {
+          fieldEls.push(fDom);
+          grid.appendChild(fDom);
+        }
+      }
+      formEl.appendChild(grid);
+      const statusBox = mk('div', 'oui-callout oui-callout--verified hidden');
+      const footer = mk('div', 'oui-form-footer');
+      const resetBtn = mk('button', 'btn btn--sm', 'Reset');
+      resetBtn.type = 'button';
+      const subBtn = mk('button', 'btn btn--primary btn--sm', String(props.submit_label || 'Submit'));
+      subBtn.type = 'submit';
+      resetBtn.onclick = () => {
+        fieldEls.forEach((f) => f._resetValue && f._resetValue());
+        statusBox.classList.add('hidden');
+      };
+      formEl.onsubmit = (e) => {
+        e.preventDefault();
+        let allValid = true;
+        const payload = {};
+        for (const f of fieldEls) {
+          if (f._validate && !f._validate()) allValid = false;
+          if (f.dataset?.ouiFieldName && f._readValue) {
+            payload[f.dataset.ouiFieldName] = f._readValue();
+          }
+        }
+        if (!allValid) return;
+        statusBox.textContent = `✓ Submitted: ${Object.entries(payload).map(([k, v]) => `${k}=${v}`).join(' · ')}`;
+        statusBox.classList.remove('hidden');
+        submitPrompt(`Submitted OpenUI form "${props.title || 'Form'}": ${JSON.stringify(payload)}`);
+      };
+      const rightBtns = mk('div');
+      rightBtns.style.cssText = 'display:flex;gap:6px;margin-left:auto;';
+      rightBtns.append(resetBtn, subBtn);
+      footer.appendChild(rightBtns);
+      formEl.append(footer, statusBox);
+      box.appendChild(formEl);
+      return box;
+    }],
   ]);
+
+  function renderSingleOpenUISurfaceCoreDOM(surf) {
+    if (!surf || !surf.nodes) return null;
+    const nodes = surf.nodes || {};
+    const visited = new Set();
+    const renderNode = (nid) => {
+      if (!nid || visited.has(nid)) return null;
+      const spec = nodes[nid];
+      if (!spec) return mk('div', 'oui-callout', `Loading ${nid}…`);
+      const fn = OPENUI_RENDERERS.get(spec.type);
+      if (!fn) return null;
+      visited.add(nid);
+      return fn(spec.props || {}, renderNode);
+    };
+    return renderNode(surf.root_id || 'root');
+  }
+
+  function buildStandaloneHtmlFromOpenUI(surf) {
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const nodes = surf.nodes || {};
+    const root = nodes[surf.root_id || 'root'] || {};
+    const formNode = root.type === 'Form' ? root : (Object.values(nodes).find((n) => n && n.type === 'Form') || null);
+    const title = esc(surf.title || formNode?.props?.title || 'Interactive Form');
+    const subtitle = esc(formNode?.props?.subtitle || root?.props?.subtitle || '');
+    let fieldsHtml = '';
+    if (formNode && Array.isArray(formNode.props?.fields)) {
+      for (const fid of formNode.props.fields) {
+        const fn = nodes[fid];
+        if (!fn) continue;
+        const p = fn.props || {};
+        const reqAttr = p.required ? ' required' : '';
+        const reqStar = p.required ? ' <span style="color:#dc2626">*</span>' : '';
+        if (fn.type === 'TextArea') {
+          fieldsHtml += `<label class="field"><span>${esc(p.label || p.name)}${reqStar}</span><textarea name="${esc(p.name)}" rows="${Number(p.rows) || 3}" placeholder="${esc(p.placeholder || '')}"${reqAttr}>${esc(p.default_value || '')}</textarea></label>\n`;
+        } else if (fn.type === 'SelectField') {
+          const opts = (p.options || []).map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+          fieldsHtml += `<label class="field"><span>${esc(p.label || p.name)}${reqStar}</span><select name="${esc(p.name)}"${reqAttr}>${opts}</select></label>\n`;
+        } else if (fn.type === 'CheckboxField') {
+          fieldsHtml += `<label class="check"><input type="checkbox" name="${esc(p.name)}"${p.checked ? ' checked' : ''}> <span>${esc(p.label || p.name)}</span></label>\n`;
+        } else if (fn.type === 'SliderField') {
+          fieldsHtml += `<label class="field"><span>${esc(p.label || p.name)} (<b id="v_${esc(p.name)}">${esc(p.default_value ?? 50)}${esc(p.unit || '')}</b>)</span><input type="range" name="${esc(p.name)}" min="${Number(p.min) || 0}" max="${Number(p.max) || 100}" step="${Number(p.step) || 1}" value="${Number(p.default_value ?? 50)}" oninput="document.getElementById('v_${esc(p.name)}').textContent=this.value+'${esc(p.unit || '')}'"></label>\n`;
+        } else {
+          fieldsHtml += `<label class="field"><span>${esc(p.label || p.name)}${reqStar}</span><input type="${esc(p.input_type || 'text')}" name="${esc(p.name)}" placeholder="${esc(p.placeholder || '')}" value="${esc(p.default_value || '')}"${reqAttr}></label>\n`;
+        }
+      }
+    } else {
+      fieldsHtml = `<p>Exported from Clover OpenUI surface: <b>${title}</b></p>`;
+    }
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #faf8f2; color: #16221b; margin: 0; padding: 28px 16px; }
+  .card { max-width: 560px; margin: 0 auto; background: #fff; border: 1px solid #dfe5dc; border-radius: 14px; padding: 24px; box-shadow: 0 8px 24px rgba(18,32,24,0.06); }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #5b6b61; font-size: 13.5px; margin-bottom: 18px; }
+  form { display: flex; flex-direction: column; gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; }
+  input:not([type=checkbox]):not([type=range]), select, textarea { padding: 9px 11px; border: 1px solid #cbd5cc; border-radius: 8px; font-size: 14px; font-family: inherit; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+  button { background: #157347; color: #fff; border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  #out { display: none; margin-top: 12px; padding: 11px; border-radius: 8px; background: #eaf6ee; border: 1px solid #b7dfc4; color: #135e3b; font-size: 13px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>${title}</h1>
+    ${subtitle ? `<div class="sub">${subtitle}</div>` : ''}
+    <form id="f">
+      ${fieldsHtml}
+      <button type="submit">${esc(formNode?.props?.submit_label || 'Submit')}</button>
+    </form>
+    <div id="out"></div>
+  </div>
+  <script>
+    document.getElementById('f').addEventListener('submit', function(e) {
+      e.preventDefault();
+      var data = Object.fromEntries(new FormData(this).entries());
+      var out = document.getElementById('out');
+      out.style.display = 'block';
+      out.textContent = 'Submitted: ' + JSON.stringify(data, null, 2);
+    });
+  <\/script>
+</body>
+</html>`;
+  }
+
+  function renderInlineChatOpenUISurfaceDOM(surf, allSurfaces) {
+    const core = renderSingleOpenUISurfaceCoreDOM(surf);
+    if (!core) return null;
+    const shell = mk('div', 'oui-inline-shell');
+    const bar = mk('div', 'oui-inline-bar');
+    bar.appendChild(mk('span', '', `✨ OpenUI · ${surf.title || 'Interactive Interface'}`));
+    const acts = mk('div', 'oui-inline-actions');
+
+    const btnCanvas = mk('button', 'btn btn--sm', '⤢ Canvas');
+    btnCanvas.type = 'button';
+    btnCanvas.title = 'Open full-size side-by-side in Center Canvas';
+    btnCanvas.onclick = () => {
+      stageUserCollapsed = false;
+      openUISurfaces = allSurfaces || [surf];
+      mountOpenUISurfaces(openUISurfaces);
+      selectStageTab('openui');
+      if (isMobileViewport()) setMobilePane('stage');
+    };
+
+    const btnRefine = mk('button', 'btn btn--sm', '✨ Customize');
+    btnRefine.type = 'button';
+    btnRefine.title = 'Refine or add fields/validation to this OpenUI interface in Chat';
+    btnRefine.onclick = () => {
+      const inp = el('inp-goal');
+      inp.value = `Improve the "${surf.title || 'form'}" OpenUI interface: add `;
+      inp.focus();
+      if (isMobileViewport()) setMobilePane('chat');
+    };
+
+    const btnHtml = mk('button', 'btn btn--sm', '</> Edit HTML');
+    btnHtml.type = 'button';
+    btnHtml.title = 'Save as standalone HTML5 in Workspace & open Split Code + Live Preview';
+    btnHtml.onclick = async () => {
+      btnHtml.disabled = true;
+      try {
+        const slug = String(surf.title || 'form').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'form';
+        const relPath = `forms/${slug}.html`;
+        await apiPost('/api/workspace/save', { path: relPath, content: buildStandaloneHtmlFromOpenUI(surf) });
+        await openFileInWorkbench(relPath, 'split');
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btnHtml.disabled = false;
+      }
+    };
+
+    acts.append(btnCanvas, btnRefine, btnHtml);
+    bar.appendChild(acts);
+    const body = mk('div', 'oui-inline-body');
+    body.appendChild(core);
+    shell.append(bar, body);
+    return shell;
+  }
 
   function mountOpenUISurfaces(surfaces) {
     const panel = el('panel-openui');
     panel.textContent = '';
     if (!surfaces || !surfaces.length) {
-      panel.appendChild(mk('div', '', 'Interactive charts, proofs, schedules, and tables generated during your conversation appear here.'));
+      panel.appendChild(mk('div', '', 'Interactive forms, charts, proofs, schedules, and tables generated during your conversation appear here.'));
       return;
     }
     for (const surf of surfaces) {
-      const nodes = surf.nodes || {};
-      const visited = new Set();
-      const renderNode = (nid) => {
-        if (!nid || visited.has(nid)) return null;
-        const spec = nodes[nid];
-        if (!spec) {
-          return mk('div', 'oui-callout', `Loading ${nid}…`);
-        }
-        const fn = OPENUI_RENDERERS.get(spec.type);
-        if (!fn) return null;
-        visited.add(nid);
-        return fn(spec.props || {}, renderNode);
-      };
-      const dom = renderNode(surf.root_id || 'root');
+      const dom = renderSingleOpenUISurfaceCoreDOM(surf);
       if (dom) panel.appendChild(dom);
     }
   }
@@ -5698,13 +6145,22 @@
             } else if (activeMode === 'files') {
               loadExplorerTree(true);
             }
+            if (ev.path && /\.html?$/i.test(String(ev.path)) && !stageUserCollapsed) {
+              openFileInWorkbench(String(ev.path), 'preview');
+            }
+          } else if (ev.tool === 'workspace_ensure_runtime' || ev.tool === 'workspace_install_packages') {
+            if (activeMode === 'terminal') {
+              renderTerminalMode(activeTerminalSection);
+            }
           }
         } else if (ev.type === 'MEDIA_ARTIFACT' && ev.artifact && ev.artifact.path) {
           bodySlot.appendChild(renderGeneratedMediaCardDOM(ev.artifact));
         } else if (ev.type === 'OPENUI_SURFACE' && ev.surface) {
           const row = mk('div', 'tl-row');
-          row.append(mk('span', 'tl-ico', '📊'), mk('span', 'tl-lbl', 'Visual'), mk('span', 'tl-path', ev.surface.title));
+          row.append(mk('span', 'tl-ico', '✨'), mk('span', 'tl-lbl', 'OpenUI'), mk('span', 'tl-path', ev.surface.title));
           steps.appendChild(row);
+          const inlineDom = renderInlineChatOpenUISurfaceDOM(ev.surface, [ev.surface]);
+          if (inlineDom) bodySlot.appendChild(inlineDom);
         }
         feed.scrollTop = feed.scrollHeight;
       },
@@ -5981,8 +6437,41 @@
       slot.appendChild(cRow);
     }
 
-    // Feature-scoped repo-native context.md & todo.md chip -> opens directly inside Center File Viewer!
-    if (res.feature_slug) {
+    // Render Interactive OpenUI surfaces DIRECTLY INLINE inside the Chat conversation!
+    if (res.openui_surfaces && res.openui_surfaces.length) {
+      openUISurfaces = res.openui_surfaces;
+      mountOpenUISurfaces(openUISurfaces);
+      updateStageToggleBadge();
+      for (const surf of res.openui_surfaces) {
+        const inlineDom = renderInlineChatOpenUISurfaceDOM(surf, res.openui_surfaces);
+        if (inlineDom) slot.appendChild(inlineDom);
+      }
+    }
+
+    // Quick Live Preview button for any HTML apps/forms written during the turn
+    const htmlEvents = Array.isArray(res.timeline_events)
+      ? res.timeline_events.filter((e) => e && e.kind === 'tool' && (e.tool === 'workspace_write_file' || e.tool === 'workspace_edit_file') && /\.html?$/i.test(String(e.path || '')))
+      : [];
+    if (htmlEvents.length) {
+      const seenHtml = new Set();
+      for (const hev of htmlEvents) {
+        if (seenHtml.has(hev.path)) continue;
+        seenHtml.add(hev.path);
+        const linkCard = mk('div', 'surface-link-card');
+        linkCard.append(
+          mk('span', '', `🌐 Interactive Web Preview: ${hev.path}`),
+          mk('b', '', 'Preview & Edit →')
+        );
+        linkCard.onclick = () => openFileInWorkbench(hev.path, 'split');
+        slot.appendChild(linkCard);
+      }
+    }
+
+    // Feature-scoped repo-native context.md & todo.md chip -> show only when real workspace code/command work ran!
+    const hadRepoWork = Array.isArray(res.tools_invoked) && res.tools_invoked.some((t) =>
+      t === 'workspace_write_file' || t === 'workspace_edit_file' || t === 'workspace_run_command' || t === 'clover_spawn_subagent'
+    );
+    if (res.feature_slug && hadRepoWork) {
       const gpusLbl = (res.gpu_workers_used && res.gpu_workers_used.length > 1)
         ? ` · GPUs [${res.gpu_workers_used.join(', ')}]`
         : '';
@@ -5999,27 +6488,6 @@
       todoPill.onclick = () => openFileInWorkbench(todoRel);
       pRow.append(ctxPill, todoPill);
       slot.appendChild(pRow);
-    }
-
-    // OpenUI surfaces preview link + auto-mount in Stage
-    if (res.openui_surfaces && res.openui_surfaces.length) {
-      openUISurfaces = res.openui_surfaces;
-      mountOpenUISurfaces(openUISurfaces);
-      updateStageToggleBadge();
-      if (!stageUserCollapsed) selectStageTab('openui');
-
-      const titles = res.openui_surfaces.map((s) => s.title).join(' · ');
-      const linkCard = mk('div', 'surface-link-card');
-      linkCard.append(
-        mk('span', '', `📊 Interactive View: ${titles}`),
-        mk('b', '', 'Open in Stage →')
-      );
-      linkCard.onclick = () => {
-        stageUserCollapsed = false;
-        mountOpenUISurfaces(res.openui_surfaces);
-        selectStageTab('openui');
-      };
-      slot.appendChild(linkCard);
     }
 
     // Inline STOP_AND_ASK human confirmation card

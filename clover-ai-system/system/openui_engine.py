@@ -19,6 +19,7 @@ Clover's `ExactSymbolTape` and `Gate D` (`verify_verbatim_quotes_and_numbers`):
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from dataclasses import dataclass, field
@@ -61,6 +62,61 @@ COMPONENT_SCHEMAS: dict[str, tuple[tuple[str, str], ...]] = {
     "DataTable": (("title", "datum"), ("columns", "datum"), ("rows", "datum")),
     "ScheduleMatrix": (("title", "datum"), ("assignments", "datum"), ("status", "layout")),
     "ActionRow": (("actions", "action"),),
+    # Interactive OpenUI v2 Chat Interfaces (Forms, Inputs, Controls, Tabs)
+    "Form": (
+        ("title", "datum"),
+        ("subtitle", "datum"),
+        ("submit_label", "layout"),
+        ("fields", "ref"),
+        ("columns", "layout"),
+    ),
+    "TextInput": (
+        ("name", "layout"),
+        ("label", "datum"),
+        ("placeholder", "layout"),
+        ("input_type", "layout"),
+        ("required", "layout"),
+        ("default_value", "layout"),
+        ("helper", "datum"),
+    ),
+    "TextArea": (
+        ("name", "layout"),
+        ("label", "datum"),
+        ("placeholder", "layout"),
+        ("rows", "layout"),
+        ("required", "layout"),
+        ("default_value", "layout"),
+    ),
+    "SelectField": (
+        ("name", "layout"),
+        ("label", "datum"),
+        ("options", "layout"),
+        ("default_value", "layout"),
+        ("required", "layout"),
+    ),
+    "RadioGroup": (
+        ("name", "layout"),
+        ("label", "datum"),
+        ("options", "layout"),
+        ("default_value", "layout"),
+    ),
+    "CheckboxField": (
+        ("name", "layout"),
+        ("label", "datum"),
+        ("checked", "layout"),
+    ),
+    "SliderField": (
+        ("name", "layout"),
+        ("label", "datum"),
+        ("min", "layout"),
+        ("max", "layout"),
+        ("step", "layout"),
+        ("default_value", "layout"),
+        ("unit", "layout"),
+    ),
+    "Tabs": (("tabs", "layout"), ("children", "ref")),
+    "ProgressBar": (("label", "datum"), ("value", "layout"), ("max", "layout"), ("tone", "layout")),
+    "BadgeRow": (("badges", "layout"),),
 }
 
 _ALLOWED_TONES = frozenset({"neutral", "verified", "info", "warning"})
@@ -262,17 +318,304 @@ def _resolve_tape_in_value(val: Any, tape: ExactSymbolTape | None, datum_sink: l
     return str(val)
 
 
+def build_openui_surface_from_spec_0b(
+    spec: dict[str, Any],
+    *,
+    tape: ExactSymbolTape | None = None,
+    surface_id: str = "openui-spec-1",
+) -> OpenUISurface | None:
+    """Deterministically build an interactive `OpenUISurface` from a structured JSON/tool dict."""
+    if not isinstance(spec, dict):
+        return None
+    raw_code = str(spec.get("openui_code") or "").strip()
+    if raw_code:
+        parsed = parse_openui_lang_0b(raw_code, tape=tape, surface_id=surface_id)
+        if parsed is not None:
+            return parsed
+
+    if isinstance(spec.get("nodes"), dict) and spec.get("root_id") in spec["nodes"]:
+        title_s = str(spec.get("title") or spec["nodes"][spec["root_id"]].get("props", {}).get("title") or "Interactive UI")[:160]
+        return OpenUISurface(
+            surface_id=surface_id,
+            title=title_s,
+            source="0b_tool",
+            root_id=str(spec["root_id"]),
+            nodes=spec["nodes"],
+        )
+
+    def _s(v: Any, max_len: int = 240) -> str:
+        s = str(v if v is not None else "")
+        if tape is not None:
+            s = tape.resolve_text(s, strict=False)
+        return s[:max_len]
+
+    title = _s(spec.get("title") or "Interactive Interface", 140)
+    subtitle = _s(spec.get("subtitle") or spec.get("description") or "", 240)
+    kind = str(spec.get("kind") or ("form" if spec.get("fields") else "card")).strip().lower()
+    nodes: dict[str, dict[str, Any]] = {}
+    datum_texts: list[str] = [t for t in (title, subtitle) if t]
+
+    fields_raw = spec.get("fields")
+    if isinstance(fields_raw, list) and fields_raw:
+        field_ids: list[str] = []
+        for idx, f in enumerate(fields_raw[:24]):
+            if not isinstance(f, dict):
+                continue
+            fid = f"f_{idx + 1}"
+            ftype = str(f.get("type") or f.get("input_type") or "text").strip().lower()
+            fname = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(f.get("name") or f.get("id") or fid)).strip("_") or fid
+            flabel = _s(f.get("label") or fname.replace("_", " ").title(), 120)
+            req = bool(f.get("required", False))
+            ph = _s(f.get("placeholder") or "", 140)
+            dval = _s(f.get("default_value", f.get("default", "")), 200)
+            helper = _s(f.get("helper") or f.get("help") or "", 180)
+            opts = [_s(o, 100) for o in (f.get("options") or [])[:24]] if isinstance(f.get("options"), list) else []
+
+            if ftype in ("textarea", "multiline", "longtext"):
+                nodes[fid] = {
+                    "type": "TextArea",
+                    "props": {
+                        "name": fname,
+                        "label": flabel,
+                        "placeholder": ph,
+                        "rows": max(2, min(8, int(f.get("rows") or 3))),
+                        "required": req,
+                        "default_value": dval,
+                    },
+                }
+            elif ftype in ("select", "dropdown"):
+                nodes[fid] = {
+                    "type": "SelectField",
+                    "props": {
+                        "name": fname,
+                        "label": flabel,
+                        "options": opts or ["Option 1", "Option 2"],
+                        "default_value": dval,
+                        "required": req,
+                    },
+                }
+            elif ftype == "radio":
+                nodes[fid] = {
+                    "type": "RadioGroup",
+                    "props": {
+                        "name": fname,
+                        "label": flabel,
+                        "options": opts or ["Yes", "No"],
+                        "default_value": dval,
+                    },
+                }
+            elif ftype in ("checkbox", "boolean", "toggle"):
+                nodes[fid] = {
+                    "type": "CheckboxField",
+                    "props": {
+                        "name": fname,
+                        "label": flabel,
+                        "checked": bool(f.get("checked", str(dval).lower() in ("true", "1", "yes"))),
+                    },
+                }
+            elif ftype in ("slider", "range"):
+                nodes[fid] = {
+                    "type": "SliderField",
+                    "props": {
+                        "name": fname,
+                        "label": flabel,
+                        "min": float(f.get("min", 0)),
+                        "max": float(f.get("max", 100)),
+                        "step": float(f.get("step", 1)),
+                        "default_value": float(f.get("default_value", f.get("default", f.get("min", 50)))),
+                        "unit": _s(f.get("unit") or "", 24),
+                    },
+                }
+            else:
+                allowed_inp = ftype if ftype in ("text", "email", "tel", "number", "password", "date", "time", "url") else "text"
+                nodes[fid] = {
+                    "type": "TextInput",
+                    "props": {
+                        "name": fname,
+                        "label": flabel,
+                        "placeholder": ph,
+                        "input_type": allowed_inp,
+                        "required": req,
+                        "default_value": dval,
+                        "helper": helper,
+                    },
+                }
+            field_ids.append(fid)
+
+        if field_ids:
+            cols = max(1, min(2, int(spec.get("columns") or 1)))
+            submit_lbl = _s(spec.get("submit_label") or "Submit", 60)
+            nodes["form_main"] = {
+                "type": "Form",
+                "props": {
+                    "title": title,
+                    "subtitle": subtitle,
+                    "submit_label": submit_lbl,
+                    "fields": field_ids,
+                    "columns": cols,
+                },
+            }
+            root_id = "form_main"
+            if isinstance(spec.get("actions"), list) and spec["actions"]:
+                acts = []
+                for a in spec["actions"][:6]:
+                    if isinstance(a, dict) and a.get("prompt"):
+                        acts.append({"label": _s(a.get("label") or a["prompt"], 80), "prompt": _s(a["prompt"], 400)})
+                    elif isinstance(a, str):
+                        acts.append({"label": _s(a, 80), "prompt": _s(a, 400)})
+                if acts:
+                    nodes["act_row"] = {"type": "ActionRow", "props": {"actions": acts}}
+                    nodes["root"] = {"type": "Card", "props": {"title": "", "subtitle": "", "children": ["form_main", "act_row"]}}
+                    root_id = "root"
+            return OpenUISurface(
+                surface_id=surface_id,
+                title=title,
+                source="0b_tool",
+                root_id=root_id,
+                nodes=nodes,
+                datum_texts_for_gate=tuple(datum_texts),
+            )
+
+    # Rich dashboard / card / stats / table / chart / tabs spec
+    child_ids: list[str] = []
+    badges_raw = spec.get("badges")
+    if isinstance(badges_raw, list) and badges_raw:
+        nodes["badges"] = {"type": "BadgeRow", "props": {"badges": [_s(b, 60) for b in badges_raw[:10]]}}
+        child_ids.append("badges")
+
+    stats_raw = spec.get("stats")
+    if isinstance(stats_raw, list) and stats_raw:
+        stat_ids: list[str] = []
+        for idx, st in enumerate(stats_raw[:8]):
+            if not isinstance(st, dict):
+                continue
+            sid_n = f"st_{idx + 1}"
+            tone = str(st.get("tone") or "neutral").lower()
+            nodes[sid_n] = {
+                "type": "StatCard",
+                "props": {
+                    "label": _s(st.get("label") or "Metric", 80),
+                    "value": _s(st.get("value") or "—", 80),
+                    "delta": _s(st.get("delta") or "", 80),
+                    "tone": tone if tone in _ALLOWED_TONES else "neutral",
+                },
+            }
+            stat_ids.append(sid_n)
+        if stat_ids:
+            nodes["stats_grid"] = {"type": "Grid", "props": {"columns": min(4, max(1, len(stat_ids))), "children": stat_ids}}
+            child_ids.append("stats_grid")
+
+    callout_txt = _s(spec.get("callout") or "", 600)
+    if callout_txt:
+        nodes["callout"] = {"type": "Callout", "props": {"title": _s(spec.get("callout_title") or "Note", 80), "text": callout_txt, "tone": "info"}}
+        child_ids.append("callout")
+
+    tbl_raw = spec.get("table")
+    if isinstance(tbl_raw, dict) and isinstance(tbl_raw.get("columns"), list):
+        nodes["tbl"] = {
+            "type": "DataTable",
+            "props": {
+                "title": _s(tbl_raw.get("title") or "", 120),
+                "columns": [_s(c, 80) for c in tbl_raw["columns"][:16]],
+                "rows": [[_s(cell, 200) for cell in (r if isinstance(r, list) else [r])[:16]] for r in (tbl_raw.get("rows") or [])[:200]],
+            },
+        }
+        child_ids.append("tbl")
+
+    chart_raw = spec.get("chart")
+    if isinstance(chart_raw, dict) and isinstance(chart_raw.get("labels"), list) and isinstance(chart_raw.get("values"), list):
+        ctype = "LineChart" if str(chart_raw.get("type") or "").lower() == "line" else "BarChart"
+        vals_num = []
+        for x in chart_raw["values"][:64]:
+            try:
+                vals_num.append(float(x))
+            except Exception:
+                vals_num.append(0.0)
+        nodes["chart"] = {
+            "type": ctype,
+            "props": {
+                "title": _s(chart_raw.get("title") or "Chart", 120),
+                "labels": [_s(lb, 40) for lb in chart_raw["labels"][:64]],
+                "series": [{"name": _s(chart_raw.get("series_name") or "Series", 60), "values": vals_num}],
+            },
+        }
+        child_ids.append("chart")
+
+    tabs_raw = spec.get("tabs")
+    if isinstance(tabs_raw, list) and tabs_raw:
+        tab_labels: list[str] = []
+        tab_child_ids: list[str] = []
+        for idx, tb in enumerate(tabs_raw[:8]):
+            if not isinstance(tb, dict):
+                continue
+            tid = f"tab_{idx + 1}"
+            t_lbl = _s(tb.get("label") or tb.get("title") or f"Tab {idx + 1}", 60)
+            sub_surf = build_openui_surface_from_spec_0b(tb, tape=tape, surface_id=f"{surface_id}_t{idx + 1}")
+            if sub_surf is not None:
+                for nk, nv in sub_surf.nodes.items():
+                    nodes[f"{tid}_{nk}"] = {
+                        "type": nv["type"],
+                        "props": {
+                            pk: ([f"{tid}_{ pv_item }" for pv_item in pv] if pk in ("children", "fields") and isinstance(pv, list) else pv)
+                            for pk, pv in nv.get("props", {}).items()
+                        },
+                    }
+                tab_labels.append(t_lbl)
+                tab_child_ids.append(f"{tid}_{sub_surf.root_id}")
+            elif tb.get("content") or tb.get("text"):
+                nodes[tid] = {"type": "Callout", "props": {"title": t_lbl, "text": _s(tb.get("content") or tb.get("text"), 800), "tone": "neutral"}}
+                tab_labels.append(t_lbl)
+                tab_child_ids.append(tid)
+        if tab_child_ids:
+            nodes["tabs_box"] = {"type": "Tabs", "props": {"tabs": tab_labels, "children": tab_child_ids}}
+            child_ids.append("tabs_box")
+
+    if isinstance(spec.get("actions"), list) and spec["actions"]:
+        acts = []
+        for a in spec["actions"][:6]:
+            if isinstance(a, dict) and a.get("prompt"):
+                acts.append({"label": _s(a.get("label") or a["prompt"], 80), "prompt": _s(a["prompt"], 400)})
+            elif isinstance(a, str):
+                acts.append({"label": _s(a, 80), "prompt": _s(a, 400)})
+        if acts:
+            nodes["actions"] = {"type": "ActionRow", "props": {"actions": acts}}
+            child_ids.append("actions")
+
+    if not child_ids:
+        return None
+    nodes["root"] = {"type": "Card", "props": {"title": title, "subtitle": subtitle, "children": child_ids}}
+    return OpenUISurface(
+        surface_id=surface_id,
+        title=title,
+        source="0b_tool",
+        root_id="root",
+        nodes=nodes,
+        datum_texts_for_gate=tuple(datum_texts),
+    )
+
+
 def parse_openui_lang_0b(
     program_text: str,
     *,
     tape: ExactSymbolTape | None = None,
     surface_id: str = "openui-model-1",
 ) -> OpenUISurface | None:
-    """Parse an `OpenUI Lang` program (`id = Component(...)`) into a safe `OpenUISurface`.
+    """Parse an `OpenUI Lang` program (`id = Component(...)`) or JSON object into a safe `OpenUISurface`.
 
     Supports forward references (`root = Card("Title", "", [kpi1, chart1])` before `kpi1` is defined)
     and never raises on malformed model output (returns `None` for graceful prose fallback).
     """
+    stripped_prog = program_text.strip()
+    if stripped_prog.startswith("{") and stripped_prog.endswith("}"):
+        try:
+            json_spec = json.loads(stripped_prog)
+            if isinstance(json_spec, dict):
+                built = build_openui_surface_from_spec_0b(json_spec, tape=tape, surface_id=surface_id)
+                if built is not None:
+                    return built
+        except Exception:
+            pass
+
     raw_lines: list[str] = []
     buf = ""
     depth = 0
@@ -487,6 +830,7 @@ def extract_and_validate_model_openui_0b(
     sources: list[str],
     tool_outputs: list[str],
     tape: ExactSymbolTape,
+    strict_source_grounding: bool = False,
 ) -> tuple[str, list[OpenUISurface], list[str]]:
     """Extract fenced ```` ```openui ```` blocks from model text, validate datum props via Gate D,
     and return `(clean_prose_text, verified_surfaces, gate_errors)`.
@@ -497,6 +841,7 @@ def extract_and_validate_model_openui_0b(
     if not matches:
         return answer_text, [], []
 
+    spans_to_strip: list[tuple[int, int]] = []
     for idx, m in enumerate(matches):
         block = m.group(1)
         surf = parse_openui_lang_0b(block, tape=tape, surface_id=f"openui-model-{idx + 1}")
@@ -508,6 +853,7 @@ def extract_and_validate_model_openui_0b(
             tool_outputs=tool_outputs,
             candidate_reply=joined_datums,
             tape=tape,
+            bigint_only_mode=(not strict_source_grounding),
         )
         if not gate_res["verified"]:
             gate_errors.append(
@@ -515,8 +861,17 @@ def extract_and_validate_model_openui_0b(
             )
         else:
             surfaces.append(surf)
+            spans_to_strip.append((m.start(), m.end()))
 
-    clean_prose = _FENCE_RE.sub("", answer_text).strip()
+    if not spans_to_strip:
+        return answer_text, surfaces, gate_errors
+    parts: list[str] = []
+    last_end = 0
+    for st, en in spans_to_strip:
+        parts.append(answer_text[last_end:st])
+        last_end = en
+    parts.append(answer_text[last_end:])
+    clean_prose = "".join(parts).strip()
     return clean_prose, surfaces, gate_errors
 
 
@@ -539,7 +894,20 @@ def auto_emit_openui_surfaces_0b(
 
         sid = f"openui-tool-{idx + 1}"
 
-        if tname == "conformal_forecast_0b" and ("p50" in res or "forecast" in res):
+        if tname == "render_openui" and isinstance(res.get("surface"), dict):
+            sdict = res["surface"]
+            if isinstance(sdict.get("nodes"), dict) and sdict.get("root_id") in sdict["nodes"]:
+                surfaces.append(
+                    OpenUISurface(
+                        surface_id=str(sdict.get("surface_id") or sid),
+                        title=str(sdict.get("title") or "Interactive UI"),
+                        source="0b_tool",
+                        root_id=str(sdict["root_id"]),
+                        nodes=sdict["nodes"],
+                    )
+                )
+
+        elif tname == "conformal_forecast_0b" and ("p50" in res or "forecast" in res):
             def _safe_num(x: Any) -> float | None:
                 try:
                     fv = float(x)

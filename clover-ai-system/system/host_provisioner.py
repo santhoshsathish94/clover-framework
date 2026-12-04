@@ -689,7 +689,7 @@ try:
         elif "gateway.py" in line:
             if p_num not in gw_cands:
                 gw_cands.append(p_num)
-        elif "clover_hg_serve.py" in line:
+        elif "clover_hg_serve.py" in line and p_num != 8796:
             if p_num not in wk_cands:
                 wk_cands.append(p_num)
     wk_cands.sort()
@@ -1779,7 +1779,7 @@ try:
         p_num = int(m.group(1))
         if "gateway.py" in line and p_num not in gw_cands:
             gw_cands.append(p_num)
-        elif "clover_hg_serve.py" in line and p_num not in wk_cands:
+        elif "clover_hg_serve.py" in line and p_num != 8796 and p_num not in wk_cands:
             wk_cands.append(p_num)
     wk_cands.sort()
     if 8790 in gw_cands:
@@ -1790,16 +1790,17 @@ try:
             try:
                 models = check_port(cand, kcand)
                 if models:
+                    sel = "clover-35b-a3b" if "clover-35b-a3b" in models else models[0]
                     live_workers = []
                     for wp in wk_cands:
                         try:
-                            if check_port(wp, kcand):
+                            wp_models = check_port(wp, kcand)
+                            if wp_models and sel in wp_models:
                                 live_workers.append(wp)
                         except Exception:
                             pass
                     emit_prog(75, f"Attached to running HG4 engine on :{{cand}} (workers={{len(live_workers) or 1}}) - warming Senses & Host Studio...")
                     sp, sk = ensure_sense_daemon()
-                    sel = "clover-35b-a3b" if "clover-35b-a3b" in models else models[0]
                     stp, dtok, htok = ensure_host_studio_daemon(cand, kcand, live_workers, sp, sk, sel)
                     print("CLOVER_READY_JSON:" + json.dumps({{"gateway_port": cand, "worker_ports": live_workers, "api_key": kcand, "models": models, "selected_brain": sel, "sense_port": sp, "sense_key": sk, "studio_port": stp, "daemon_token": dtok, "human_token": htok}}), flush=True)
                     raise SystemExit(0)

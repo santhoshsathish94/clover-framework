@@ -40,6 +40,7 @@ from .canary_ratchet import SystemMetricsLedger, TaskRunMetric
 from .defeasible_rules import DefeasibleRuleBook, evaluate_boundary_gate
 from .openui_engine import (
     auto_emit_openui_surfaces_0b,
+    build_openui_surface_from_spec_0b,
     build_spoken_summary_0b,
     extract_and_validate_model_openui_0b,
 )
@@ -346,7 +347,7 @@ def make_http_hg_brain_callable(
     timeout_sec: float = 60.0,
     max_tokens: int = 4096,
     supports_vision: bool = False,
-    enable_openui_hint: bool = False,
+    enable_openui_hint: bool = True,
     pinned_gpu_worker: int = -1,
 ) -> Callable[[BrainStepRequest], BrainStepResponse]:
     """Build an OpenAI-compatible HTTP client hook with 100% prefix-stable `messages[0]` & deterministic JSON (`Manus` + `Clover S7`)."""
@@ -356,12 +357,14 @@ def make_http_hg_brain_callable(
         "(Context -> Direction -> Execution -> Outcome -> Growth). "
         "Communicate naturally and concisely. For casual greetings, general questions, explanations, coding examples in chat, "
         "and small everyday math, answer directly in one pass without calling tools. "
-        "YOU HAVE FULL MULTIMODAL & WORKSPACE TOOLS — USE THEM DIRECTLY WHENEVER NEEDED (even if the user prompt has typos or voice ASR errors): "
-        "1) Image generation ('generate/draw an image/picture/diagram'): ALWAYS call `workspace_generate_image` directly — NEVER say you cannot generate images! "
-        "2) Video generation ('generate/make a short video/clip'): ALWAYS call `workspace_generate_video` directly! "
-        "3) Seeing the user/camera/screen ('look at me', 'what am I holding/wearing', 'see my screen'): ALWAYS call `sense_look_camera` (or use `[Live ... Feed]` if present) — NEVER say you cannot see in real time! "
-        "4) Coding/files/commands: use `workspace_list_files`, `workspace_read_file`, `workspace_write_file`, `workspace_edit_file`, `workspace_search`, `workspace_run_command`. "
-        "5) Extended tools (Playwright `browser_*`, `workspace_git_prepare`, `workspace_github_create_pr`, `workspace_install_packages`, `workspace_ensure_runtime`, `clover_spawn_subagent`, `exact_bigint_math_0b`, and `mcp_*` tools from `config/mcp.json`): discover & invoke via `clover_tool_search` and `clover_tool_invoke`! "
+        "YOU HAVE FULL MULTIMODAL, OPENUI & WORKSPACE TOOLS — USE THEM DIRECTLY WHENEVER NEEDED (even if the user prompt has typos or voice ASR errors): "
+        "1) Interactive OpenUI in Chat ('build a form', 'survey', 'onboarding', 'calculator', 'dashboard', 'quiz', 'openUI'): ALWAYS call `render_openui` (or emit a ```openui block) so an interactive form/card renders directly inside the chat conversation! If the user also wants a standalone custom web page/app, write an `.html` file via `workspace_write_file`. "
+        "2) Toolchain & package installation ('install tools/nodejs/npm/ripgrep/rg/gh/playwright/uv', 'install packages'): ALWAYS call `workspace_ensure_runtime` (for 'playwright', 'nodejs', 'uv', 'gh', 'ripgrep') or `workspace_install_packages` (for pip/npm packages) directly! "
+        "3) Image generation ('generate/draw an image/picture/diagram'): ALWAYS call `workspace_generate_image` directly — NEVER say you cannot generate images! "
+        "4) Video generation ('generate/make a short video/clip'): ALWAYS call `workspace_generate_video` directly! "
+        "5) Seeing the user/camera/screen ('look at me', 'what am I holding/wearing', 'see my screen'): ALWAYS call `sense_look_camera` (or use `[Live ... Feed]` if present) — NEVER say you cannot see in real time! "
+        "6) Coding/files/commands: use `workspace_list_files`, `workspace_read_file`, `workspace_write_file`, `workspace_edit_file`, `workspace_search`, `workspace_run_command`. "
+        "7) Extended tools (Playwright `browser_*`, `workspace_git_prepare`, `workspace_github_create_pr`, `clover_spawn_subagent`, `exact_bigint_math_0b`, and `mcp_*` tools from `config/mcp.json`): discover & invoke via `clover_tool_search` and `clover_tool_invoke`! "
         "Preserve all ⟦lit:...⟧ and ⟦box:...⟧ handles verbatim. "
         "If a required fact is genuinely unknown and cannot be checked, emit [CLOVER_STATE: DO_NOT_KNOW]; "
         "if human clarification is needed, emit [CLOVER_STATE: ASK_CLARIFY]. "
@@ -369,11 +372,16 @@ def make_http_hg_brain_callable(
     )
     if enable_openui_hint:
         base_sys_prompt += (
-            "\nWhen presenting structured comparisons, KPIs, or tables, you may include a ```openui block "
-            "using: Card(title, subtitle, [children]), Grid(columns, [children]), "
-            "StatCard(label, value, delta, tone), DataTable(title, columns, rows), "
-            "BarChart(title, labels, [Series(name, values)]), LineChart(title, labels, [Series(name, values)]), "
-            "Callout(title, text, tone), ActionRow([@ToAssistant(label, prompt)]) — with `root = Card(...)`."
+            "\nInteractive OpenUI components (via `render_openui` tool or ```openui fence): "
+            "Form(title, subtitle, submit_label, [fields], columns), "
+            "TextInput(name, label, placeholder, input_type, required, default_value, helper), "
+            "TextArea(name, label, placeholder, rows, required), SelectField(name, label, options, default_value, required), "
+            "RadioGroup(name, label, options, default_value), CheckboxField(name, label, checked), "
+            "SliderField(name, label, min, max, step, default_value, unit), Tabs(tabs, [children]), "
+            "Card(title, subtitle, [children]), Grid(columns, [children]), StatCard(label, value, delta, tone), "
+            "DataTable(title, columns, rows), BarChart(title, labels, [Series(name, values)]), "
+            "LineChart(title, labels, [Series(name, values)]), Callout(title, text, tone), "
+            "ActionRow([@ToAssistant(label, prompt)]) — with `root = Form(...)` or `root = Card(...)`."
         )
 
     def _call(req: BrainStepRequest) -> BrainStepResponse:
@@ -779,9 +787,12 @@ def _safe_task_filename(task_id: str) -> str:
 
 
 BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
+    "render_openui",
     "sense_look_camera",
     "workspace_generate_image",
     "workspace_generate_video",
+    "workspace_ensure_runtime",
+    "workspace_install_packages",
     "workspace_list_files",
     "workspace_read_file",
     "workspace_write_file",
@@ -913,7 +924,78 @@ class CloverCoordinatorBrain:
             self._mirror_todo_markdown_if_needed(tid)
             return res
 
+        def _render_openui(args: dict[str, Any]) -> dict[str, Any]:
+            active_tape = _ACTIVE_TAPE_CVAR.get() or self.tape
+            surf = build_openui_surface_from_spec_0b(args, tape=active_tape, surface_id=f"openui_{int(time.time() * 1000) % 1000000}")
+            if surf is None:
+                raise ValueError(
+                    "Invalid OpenUI specification: pass `fields=[{\"name\": ..., \"label\": ..., \"type\": \"text\"|\"email\"|\"select\"|\"textarea\"|\"checkbox\"|\"radio\"|\"slider\", ...}]` "
+                    "for forms, or `stats`/`table`/`chart`/`tabs`, or `openui_code`."
+                )
+            return {
+                "ok": True,
+                "title": surf.title,
+                "surface": surf.to_dict(),
+                "message": f"Interactive OpenUI surface '{surf.title}' rendered inline in Chat.",
+                "provenance": "deterministic_0b",
+            }
+
         return [
+            ToolSpec(
+                name="render_openui",
+                description=(
+                    "Render an interactive OpenUI interface (form, survey, multi-tab view, KPI dashboard, sortable table, chart, or follow-up actions) "
+                    "directly inline inside the user's chat conversation. Use `fields` for interactive forms (types: text, email, tel, number, date, url, "
+                    "textarea, select, radio, checkbox, slider) or `stats`/`table`/`chart`/`tabs`/`openui_code`."
+                ),
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "title": {"type": "string", "description": "Header title of the interactive form or card"},
+                        "subtitle": {"type": "string", "description": "Short helper subtitle"},
+                        "kind": {"type": "string", "enum": ["form", "dashboard", "tabs", "card"], "default": "form"},
+                        "submit_label": {"type": "string", "default": "Submit"},
+                        "columns": {"type": "integer", "default": 1, "description": "1 or 2 column form layout"},
+                        "fields": {
+                            "type": "array",
+                            "description": "Interactive form fields",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {"type": "string"},
+                                    "label": {"type": "string"},
+                                    "type": {
+                                        "type": "string",
+                                        "enum": ["text", "email", "tel", "number", "date", "url", "password", "textarea", "select", "radio", "checkbox", "slider"],
+                                    },
+                                    "placeholder": {"type": "string"},
+                                    "required": {"type": "boolean"},
+                                    "options": {"type": "array", "items": {"type": "string"}},
+                                    "default_value": {"type": ["string", "number", "boolean"]},
+                                    "min": {"type": "number"},
+                                    "max": {"type": "number"},
+                                    "step": {"type": "number"},
+                                    "unit": {"type": "string"},
+                                    "helper": {"type": "string"},
+                                },
+                                "required": ["name", "label"],
+                            },
+                        },
+                        "stats": {"type": "array", "items": {"type": "object"}},
+                        "table": {"type": "object"},
+                        "chart": {"type": "object"},
+                        "tabs": {"type": "array", "items": {"type": "object"}},
+                        "actions": {"type": "array", "items": {"type": "object"}},
+                        "openui_code": {"type": "string", "description": "Optional raw OpenUI Lang program (`root = Form(...)`)"},
+                    },
+                    "required": ["title"],
+                },
+                tags=("openui", "ui", "form", "interactive", "widget", "dashboard", "survey", "table", "chart"),
+                is_0b_component=True,
+                risk_tier="read_only",
+                grounds_factual_claims=False,
+                handler=_render_openui,
+            ),
             ToolSpec(
                 name="clover_tool_search",
                 description="Search all registered Clover tools by keyword and inspect their JSON schemas without changing the prompt prefix.",
@@ -2072,11 +2154,19 @@ class CloverCoordinatorBrain:
                         break
                     candidate_raw = stripped_ans or candidate_raw
 
+                strict_source_grounding = bool(
+                    grounding_sources
+                    or active_conclusion
+                    or _STRICT_SOURCE_AUDIT_RE.search(goal)
+                    or ("workspace_run_command" in invoked_tools and "exact_bigint_math_0b" not in invoked_tools and oracle_fn is None and _STRICT_SOURCE_AUDIT_RE.search(candidate_raw))
+                    or ("workspace_run_command" in invoked_tools and re.search(r"(?i)\breport\s+count\b", goal))
+                )
                 clean_prose, model_surfaces, openui_gate_errs = extract_and_validate_model_openui_0b(
                     candidate_raw,
                     sources=all_grounding_sources,
                     tool_outputs=tool_output_texts,
                     tape=task_tape,
+                    strict_source_grounding=strict_source_grounding,
                 )
                 if openui_gate_errs:
                     prior_errors = openui_gate_errs
@@ -2090,13 +2180,6 @@ class CloverCoordinatorBrain:
 
                 components_used.add("verbatim_quote_gate_0b")
                 prose_for_gate = strip_code_fences_and_tech_tokens_for_prose_gate(candidate)
-                strict_source_grounding = bool(
-                    grounding_sources
-                    or active_conclusion
-                    or _STRICT_SOURCE_AUDIT_RE.search(goal)
-                    or ("workspace_run_command" in invoked_tools and "exact_bigint_math_0b" not in invoked_tools and oracle_fn is None and _STRICT_SOURCE_AUDIT_RE.search(candidate))
-                    or ("workspace_run_command" in invoked_tools and re.search(r"(?i)\breport\s+count\b", goal))
-                )
                 if resp_model_id == "local-0b-dispatcher":
                     quote_gate = {"verified": True, "ungrounded_numbers": [], "ungrounded_quotes": []}
                 else:
