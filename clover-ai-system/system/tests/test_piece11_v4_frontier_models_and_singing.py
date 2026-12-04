@@ -171,3 +171,49 @@ def test_fifo_gpu_media_lease_and_singing_voice_router_and_song_artifact(tmp_pat
         assert wf.getframerate() == 24000
         assert wf.getnframes() >= 48000
     assert V4_MODEL_CATALOG["ace-step-1.5-xl"].license_spdx == "MIT"
+
+
+def test_qwen4_convert_to_hg_ple_mmap_routing_and_v4_sense_daemon_syntax(tmp_path: Path) -> None:
+    import json
+    import sys
+    import numpy as np
+
+    tools_dir = Path(__file__).resolve().parents[2] / "src" / "tools"
+    if str(tools_dir) not in sys.path:
+        sys.path.insert(0, str(tools_dir))
+    import convert_to_hg as cth
+    from system.host_provisioner import _REMOTE_SENSE_DAEMON_PY
+
+    # 1. Verify v4 _REMOTE_SENSE_DAEMON_PY compiles cleanly and exposes all v4 specialist ops
+    compiled = compile(_REMOTE_SENSE_DAEMON_PY, "clover_sense_daemon_v4.py", "exec")
+    assert compiled is not None
+    for op_tok in ("generate_song", "generate_video", "generate_image", "live_omni_see", "qwen3_tts"):
+        assert op_tok in _REMOTE_SENSE_DAEMON_PY
+
+    # 2. Verify convert_checkpoint routes Qwen4 PLE n-gram table to ple_mmap/ (0 GPU VRAM) & HC/indexer gates to passthrough
+    src_dir = tmp_path / "tiny_qwen4"
+    out_dir = tmp_path / "tiny_qwen4_hg4"
+    src_dir.mkdir(parents=True, exist_ok=True)
+    (src_dir / "config.json").write_text(json.dumps({"model_type": "qwen4_moe"}), encoding="utf-8")
+
+    rng = np.random.Generator(np.random.PCG64(123))
+    tensors = {
+        "model.layers.0.self_attn.q_proj.weight": rng.standard_normal((64, 128), dtype=np.float32),
+        "model.layers.2.ple_embed.weight": rng.standard_normal((128, 128), dtype=np.float32),
+        "model.layers.0.hc_in.weight": rng.standard_normal((4, 128), dtype=np.float32),
+        "model.layers.3.self_attn.indexer.weight": rng.standard_normal((64, 128), dtype=np.float32),
+    }
+    cth.write_safetensor_file(src_dir / "model.safetensors", tensors)
+    summary = cth.convert_checkpoint(str(src_dir), out_dir, bits=4, verify=True)
+    assert summary["format"].startswith("HG4")
+
+    manifest = json.loads((out_dir / "hg_manifest.json").read_text(encoding="utf-8"))
+    by_name = {t["name"]: t for t in manifest["tensors"]}
+    assert by_name["model.layers.0.self_attn.q_proj.weight"]["file"].startswith("weights/")
+    assert by_name["model.layers.0.self_attn.q_proj.weight"]["gpu_resident"] is True
+    assert by_name["model.layers.2.ple_embed.weight"]["file"].startswith("ple_mmap/")
+    assert by_name["model.layers.2.ple_embed.weight"]["tier"] == "ple_host_mmap"
+    assert by_name["model.layers.2.ple_embed.weight"]["gpu_resident"] is False
+    assert by_name["model.layers.0.hc_in.weight"]["kind"] == "passthrough_f32"
+    assert by_name["model.layers.3.self_attn.indexer.weight"]["kind"] == "passthrough_f32"
+

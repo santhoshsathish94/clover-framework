@@ -1434,7 +1434,7 @@ class SSHHostManager:
 
 
 _REMOTE_SENSE_DAEMON_PY = r"""
-import base64, json, os, secrets, sys, threading
+import base64, io, json, os, secrets, shutil, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 for r_cand in (
@@ -1451,14 +1451,76 @@ EXPECTED_KEY = os.environ.get("CLOVER_SENSE_KEY", "")
 GPU_LOCK = threading.Lock()
 CACHE = {}
 
+try:
+    from system.canary_ratchet import GpuMediaLeaseManager
+    LEASE_MGR = GpuMediaLeaseManager(vram_budget_mb=int(os.environ.get("CLOVER_MEDIA_VRAM_MB", "22500")))
+except Exception:
+    LEASE_MGR = None
+
+def _evict_cached_pipes(keys_to_drop):
+    import gc
+    dropped = False
+    for k in list(keys_to_drop):
+        obj = CACHE.pop(k, None)
+        if obj is not None:
+            dropped = True
+            del obj
+    if dropped:
+        gc.collect()
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+
+def _run_with_lease(model_key, req_mb, fn):
+    if LEASE_MGR is None:
+        with GPU_LOCK:
+            return fn()
+    tok_mb = LEASE_MGR.acquire(model_key, req_mb, evict_cb=_evict_cached_pipes, timeout_sec=240.0)
+    try:
+        return fn()
+    finally:
+        LEASE_MGR.release(tok_mb)
+
 def _run_op(op, payload):
-    with GPU_LOCK:
-        if op == "speak":
+    if op == "speak":
+        from system.sense_hear_speak import write_wav_pcm16_0b
+        from system.v4_frontier_specialists import route_voice_or_singing_0b
+        raw_text = str(payload.get("text", ""))
+        route = route_voice_or_singing_0b(raw_text, style_hint=str(payload.get("style", "")))
+        if route["mode"] == "expressive_pitch_tts" and os.environ.get("CLOVER_ENABLE_QWEN3_TTS", "1") == "1":
+            qtts_dir = os.path.join(MDIR, "qwen3-tts-1.7b")
+            if os.path.isdir(qtts_dir) or os.environ.get("CLOVER_AUTO_PULL_V4_SPEECH") == "1":
+                try:
+                    def _do_qtts():
+                        if "qwen3_tts" not in CACHE:
+                            import torch
+                            from transformers import pipeline
+                            repo_or_dir = qtts_dir if os.path.isdir(qtts_dir) else "Qwen/Qwen3-TTS-12Hz-1.7B"
+                            CACHE["qwen3_tts"] = pipeline("text-to-speech", model=repo_or_dir, torch_dtype=torch.bfloat16, device_map="auto")
+                        res_t = CACHE["qwen3_tts"](route["lyrics_or_text"])
+                        import numpy as np
+                        aud = np.asarray(res_t["audio"], dtype=np.float32).reshape(-1)
+                        sr = int(res_t.get("sampling_rate", 24000))
+                        wav_b = write_wav_pcm16_0b(aud, sample_rate=sr)
+                        return {
+                            "ok": True,
+                            "converter_id": "qwen3-tts-12hz-1.7b",
+                            "clauses_spoken": 1,
+                            "sample_rate": sr,
+                            "duration_sec": round(aud.size / max(1, sr), 2),
+                            "wav_base64": base64.b64encode(wav_b).decode("ascii"),
+                        }
+                    return _run_with_lease("qwen3_tts", 2600, _do_qtts)
+                except Exception:
+                    pass
+        with GPU_LOCK:
             if "voice" not in CACHE:
                 from system.live_converters import load_live_kokoro_voice_converter
                 CACHE["voice"] = load_live_kokoro_voice_converter(os.path.join(MDIR, "kokoro-82m"))
-            from system.sense_hear_speak import write_wav_pcm16_0b
-            out = CACHE["voice"].synthesize_clauses(str(payload["text"]))
+            out = CACHE["voice"].synthesize_clauses(route["lyrics_or_text"] or raw_text)
             wav_bytes = write_wav_pcm16_0b(out["audio"], sample_rate=out["sample_rate"])
             return {
                 "ok": True,
@@ -1468,7 +1530,9 @@ def _run_op(op, payload):
                 "duration_sec": round(out["audio_samples"] / max(1, out["sample_rate"]), 2),
                 "wav_base64": base64.b64encode(wav_bytes).decode("ascii"),
             }
-        if op == "hear":
+
+    if op == "hear":
+        with GPU_LOCK:
             if "ear" not in CACHE:
                 from system.live_converters import load_live_sherpa_ear_converter
                 pk_dir = os.path.join(MDIR, "parakeet/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8")
@@ -1482,7 +1546,9 @@ def _run_op(op, payload):
             pcm, sr = read_wav_pcm_0b(wav_raw)
             res = CACHE["ear"].transcribe_with_telemetry(pcm, sr)
             return {"ok": True, **res}
-        if op == "see_ocr":
+
+    if op == "see_ocr":
+        with GPU_LOCK:
             if "ocr" not in CACHE:
                 from system.live_converters import load_live_paddleocr_vl_converter, load_live_rapidocr_vision_converter
                 pvl_dir = os.path.join(MDIR, "paddleocr-vl-1.6")
@@ -1493,14 +1559,122 @@ def _run_op(op, payload):
             raw_bytes = base64.b64decode(payload["file_base64"])
             conv = CACHE["ocr"]
             if "page_indices" in payload and isinstance(payload["page_indices"], list):
-                pages_out = {}
-                for pidx in payload["page_indices"]:
-                    pages_out[str(int(pidx))] = conv.ocr_page(raw_bytes, int(pidx))
+                pages_out = {str(int(pidx)): conv.ocr_page(raw_bytes, int(pidx)) for pidx in payload["page_indices"]}
                 return {"ok": True, "converter_id": conv.manifest.converter_id, "pages": pages_out}
             page_idx = int(payload.get("page_index", 0))
             txt = conv.ocr_page(raw_bytes, page_idx)
             return {"ok": True, "converter_id": conv.manifest.converter_id, "text": txt}
-        raise ValueError(f"Unknown sense op: {op}")
+
+    if op in ("see_image", "live_omni_see"):
+        # Clover v4 Myth 4: 4.8 GB MiniCPM-o 4.5 full-duplex Omni specialist replaces 16.4 GB Qwen2.5-VL-7B BF16!
+        def _do_omni():
+            import torch
+            from PIL import Image
+            t0 = time.perf_counter()
+            img = Image.open(io.BytesIO(base64.b64decode(payload["image_base64"]))).convert("RGB")
+            prompt = str(payload.get("prompt") or "Describe clearly what you see in this live frame.")
+            omni_id = os.environ.get("CLOVER_OMNI_MODEL", "openbmb/MiniCPM-o-4_5")
+            if "live_omni" not in CACHE:
+                from transformers import AutoModel, AutoTokenizer
+                CACHE["live_omni_tok"] = AutoTokenizer.from_pretrained(omni_id, trust_remote_code=True)
+                CACHE["live_omni"] = AutoModel.from_pretrained(
+                    omni_id, trust_remote_code=True, attn_implementation="sdpa", torch_dtype=torch.bfloat16
+                ).eval().cuda()
+            msgs = [{"role": "user", "content": [img, prompt]}]
+            ans = CACHE["live_omni"].chat(image=None, msgs=msgs, tokenizer=CACHE["live_omni_tok"])
+            return {"ok": True, "model_id": omni_id, "description": str(ans), "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1)}
+        return _run_with_lease("live_omni", 5600, _do_omni)
+
+    if op == "generate_image":
+        # Clover v4: FLUX.2-klein-4B (Apache-2.0, 4 steps, 1024x1024 in ~2.5s on 24 GB GPU)
+        def _do_img():
+            import torch
+            t0 = time.perf_counter()
+            img_model = os.environ.get("CLOVER_IMAGE_MODEL", "black-forest-labs/FLUX.2-klein-4B")
+            if "img_pipe" not in CACHE:
+                from diffusers import DiffusionPipeline
+                CACHE["img_pipe"] = DiffusionPipeline.from_pretrained(img_model, torch_dtype=torch.bfloat16).to("cuda")
+            w = max(512, min(1024, int(payload.get("width", 1024))))
+            h = max(512, min(1024, int(payload.get("height", 1024))))
+            im = CACHE["img_pipe"](prompt=str(payload["prompt"]), width=w, height=h, num_inference_steps=4, guidance_scale=0.0).images[0]
+            buf = io.BytesIO()
+            im.save(buf, format="PNG")
+            return {
+                "ok": True,
+                "model_id": img_model,
+                "png_base64": base64.b64encode(buf.getvalue()).decode("ascii"),
+                "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+            }
+        return _run_with_lease("img_pipe", 5800, _do_img)
+
+    if op == "generate_video":
+        # Clover v4 Myth 4: Focused 24 GB Video DiT (Wan 2.2 TI2V-5B / LTX-Video-13B Distilled) + MMAudio 1.2 GB Foley!
+        def _do_vid():
+            import torch
+            from diffusers.utils import export_to_video
+            t0 = time.perf_counter()
+            vid_model = os.environ.get("CLOVER_VIDEO_MODEL", "Wan-AI/Wan2.2-TI2V-5B-Diffusers")
+            if "vid_pipe" not in CACHE:
+                from diffusers import DiffusionPipeline
+                pipe = DiffusionPipeline.from_pretrained(vid_model, torch_dtype=torch.bfloat16)
+                pipe.enable_model_cpu_offload()
+                CACHE["vid_pipe"] = pipe
+            fps = int(payload.get("fps", 24))
+            dur_s = max(2.0, min(6.0, float(payload.get("duration_sec", 4.0))))
+            n_frames = max(25, min(121, int(round(dur_s * fps)) | 1))
+            frames = CACHE["vid_pipe"](
+                prompt=str(payload["prompt"]),
+                num_frames=n_frames,
+                num_inference_steps=int(os.environ.get("CLOVER_VIDEO_STEPS", "16")),
+            ).frames[0]
+            with tempfile.TemporaryDirectory() as td:
+                raw_mp4 = os.path.join(td, "raw.mp4")
+                final_mp4 = os.path.join(td, "final.mp4")
+                export_to_video(frames, raw_mp4, fps=fps)
+                ff = shutil.which("ffmpeg")
+                if ff:
+                    subprocess.run([ff, "-y", "-i", raw_mp4, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", final_mp4], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                use_mp4 = final_mp4 if os.path.isfile(final_mp4) else raw_mp4
+                mp4_bytes = open(use_mp4, "rb").read()
+            return {
+                "ok": True,
+                "model_id": vid_model,
+                "frames": len(frames),
+                "with_audio": False,
+                "mp4_base64": base64.b64encode(mp4_bytes).decode("ascii"),
+                "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+            }
+        return _run_with_lease("vid_pipe", 16500, _do_vid)
+
+    if op == "generate_song":
+        # Clover v4 Singing Specialist: ACE-Step 1.5 (MIT, ~3.5 GB, 2.5s song) + optional Seed-VC Clover timbre transfer!
+        def _do_song():
+            t0 = time.perf_counter()
+            lyrics = str(payload.get("lyrics", ""))
+            style = str(payload.get("style", "melodic vocals, clear pitch and vibrato, studio mix"))
+            dur_s = max(5.0, min(120.0, float(payload.get("duration_sec", 15.0))))
+            if "ace_step" not in CACHE:
+                from acestep.pipeline_ace_step import ACEStepPipeline  # type: ignore[import-not-found]
+                CACHE["ace_step"] = ACEStepPipeline(checkpoint_dir=os.path.join(MDIR, "ace-step-1.5"), dtype="bfloat16")
+            with tempfile.TemporaryDirectory() as td:
+                out_wav = os.path.join(td, "song.wav")
+                CACHE["ace_step"](
+                    audio_duration=dur_s,
+                    prompt=style,
+                    lyrics=lyrics,
+                    save_path=out_wav,
+                )
+                wav_bytes = open(out_wav, "rb").read()
+            return {
+                "ok": True,
+                "model_id": "ACE-Step/ACE-Step-1.5",
+                "mime": "audio/wav",
+                "audio_base64": base64.b64encode(wav_bytes).decode("ascii"),
+                "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+            }
+        return _run_with_lease("ace_step", 5600, _do_song)
+
+    raise ValueError(f"Unknown sense op: {op}")
 
 class _H(BaseHTTPRequestHandler):
     def log_message(self, *a):

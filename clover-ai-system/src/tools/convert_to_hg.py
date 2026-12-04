@@ -707,6 +707,7 @@ def convert_checkpoint(
     t_start = time.perf_counter()
     out_dir = out_dir.resolve()
     weights_dir = out_dir / "weights"
+    ple_mmap_dir = out_dir / "ple_mmap"
     ops_dir = out_dir / "precomputed_ops"
     weights_dir.mkdir(parents=True, exist_ok=True)
     ops_dir.mkdir(parents=True, exist_ok=True)
@@ -812,21 +813,30 @@ def convert_checkpoint(
                 })
                 continue
 
+            is_ple_ngram = bool(_QWEN4_PLE_NGRAM_PATTERN.search(name))
             exp_idx = _expert_index_from_name(name)
             target_bits = bits
-            tier = "hg4_hot" if bits == 4 else "hg2_cold"
-            if exp_idx is not None and moe_cold_bits == 2 and exp_idx >= hot_experts:
+            tier = "ple_host_mmap" if is_ple_ngram else ("hg4_hot" if bits == 4 else "hg2_cold")
+            if not is_ple_ngram and exp_idx is not None and moe_cold_bits == 2 and exp_idx >= hot_experts:
                 target_bits = 2
                 tier = "hg2_cold"
 
-            blob, meta = pack_matrix_hg(arr, name=name, bits=target_bits, use_ldlq=use_ldlq)
+            blob, meta = pack_matrix_hg(arr, name=name, bits=target_bits, use_ldlq=(use_ldlq and not is_ple_ngram))
             ext = ".hg4" if target_bits == 4 else ".hg2"
             safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "__", name) + ext
-            out_file = weights_dir / safe_name
+            if is_ple_ngram:
+                ple_mmap_dir.mkdir(parents=True, exist_ok=True)
+                out_file = ple_mmap_dir / safe_name
+                rel_out = f"ple_mmap/{safe_name}"
+                meta["gpu_resident"] = False
+            else:
+                out_file = weights_dir / safe_name
+                rel_out = f"weights/{safe_name}"
+                meta["gpu_resident"] = True
             out_file.write_bytes(blob)
             hg_total_bytes += len(blob)
 
-            meta["file"] = f"weights/{safe_name}"
+            meta["file"] = rel_out
             meta["tier"] = tier
             meta["orig_dtype"] = orig_dtype
             meta["sha256_16"] = hashlib.sha256(blob).hexdigest()[:16]
