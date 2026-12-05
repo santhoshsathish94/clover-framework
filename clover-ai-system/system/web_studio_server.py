@@ -3568,7 +3568,8 @@ class CloverStudioRuntime:
             sandbox.guard.allow_auto_mcp_sync = is_auto
             sandbox.guard.allow_new_tests = is_auto or bool(
                 re.search(
-                    r"(?i)\b(?:add|create|write|include)\b[^\n.;]{0,90}\b(?:regression\s+|unit\s+|new\s+)?tests?\b",
+                    r"(?i)\b(?:add|create|write|include)\b(?:(?![.!?]\s)[^\n;]){0,120}\b(?:(?:regression|unit|new|pytest|integration)\s+)*tests?\b"
+                    r"|\b(?:add|create|write|include)\b(?:(?![.!?]\s)[^\n;]){0,120}\btest_[A-Za-z0-9_]+\.py\b",
                     clean_goal,
                 )
             )
