@@ -808,4 +808,70 @@ FP_AVX2 int k31_pack_layer_from_safetensor_mmap(
 }
 #endif
 
+/* ============================================================================================================
+ * Fast OpenMP + AVX2 Row-Wise `HG4` (`66 B/row`: `uint16 scale_fp16` + `64 B` nibbles) Packer for `Qwen4` `PLE`
+ * ============================================================================================================ */
+FP_AVX2 void hg4_pack_ple_rows_bf16(
+    const uint16_t *w_bf16,      /* [n_rows, 128] BF16 raw uint16 bits */
+    const float    *pre_diag,    /* [128] */
+    int             n_rows,
+    uint8_t        *out_rows_66  /* [n_rows * 66] */
+) {
+    float ipd[128];
+    for (int i = 0; i < 128; i++) ipd[i] = 1.0f / pre_diag[i];
+    static const float MULTS[5] = {0.86f, 0.93f, 1.00f, 1.07f, 1.14f};
+
+    #pragma omp parallel for schedule(static)
+    for (int r = 0; r < n_rows; r++) {
+        const uint16_t *src = w_bf16 + (size_t)r * 128;
+        float wr[128];
+        for (int i = 0; i < 128; i++) {
+            uint32_t u = ((uint32_t)src[i]) << 16;
+            float f;
+            memcpy(&f, &u, 4);
+            wr[i] = f * ipd[i];
+        }
+        fwht128_inplace(wr);
+
+        float ss = 0.0f;
+        for (int i = 0; i < 128; i++) ss += wr[i] * wr[i];
+        float std_b = sqrtf(ss * (1.0f / 128.0f) + 1e-12f) * (2.7326f / 127.0f);
+        uint16_t best_h = f32_to_fp16_guarded(std_b);
+        float best_mse = 1e30f;
+
+        for (int m = 0; m < 5; m++) {
+            uint16_t ch = f32_to_fp16_guarded(std_b * MULTS[m]);
+            float csc = fp16_to_f32_c(ch);
+            if (csc < 1e-12f) csc = 1e-12f;
+            float icsc = 1.0f / csc, num = 0.0f, den = 0.0f;
+            for (int i = 0; i < 128; i++) {
+                float qv = LUT16_S8_F[lut16_nearest_idx(wr[i] * icsc)];
+                num += wr[i] * qv;
+                den += qv * qv;
+            }
+            uint16_t oh = f32_to_fp16_guarded(num / (den > 1e-12f ? den : 1e-12f));
+            float osc = fp16_to_f32_c(oh);
+            float iosc = 1.0f / (osc > 1e-12f ? osc : 1e-12f), mse = 0.0f;
+            for (int i = 0; i < 128; i++) {
+                float qv = LUT16_S8_F[lut16_nearest_idx(wr[i] * iosc)];
+                float d = wr[i] - qv * osc;
+                mse += d * d;
+            }
+            if (mse < best_mse) { best_mse = mse; best_h = oh; }
+        }
+
+        uint8_t *dst = out_rows_66 + (size_t)r * 66;
+        memcpy(dst, &best_h, 2);
+        float sc_f = fp16_to_f32_c(best_h);
+        float inv_sc = (sc_f > 1e-12f) ? (1.0f / sc_f) : 0.0f;
+        uint8_t *pk = dst + 2;
+        for (int j = 0; j < 64; j++) {
+            uint8_t lo = lut16_nearest_idx(wr[2 * j + 0] * inv_sc);
+            uint8_t hi = lut16_nearest_idx(wr[2 * j + 1] * inv_sc);
+            pk[j] = (uint8_t)(lo | (hi << 4));
+        }
+    }
+}
+
+
 

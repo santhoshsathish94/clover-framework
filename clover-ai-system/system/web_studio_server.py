@@ -767,8 +767,8 @@ class CloverStudioRuntime:
         model_id = (os.environ.get("CLOVER_SELECTED_MODEL") or "clover-35b-a3b").strip()
         gw_key = _read_secret_file("CLOVER_GATEWAY_KEY_FILE")
         m_low = model_id.lower()
-        supports_vis = any(tag in m_low for tag in ("27b", "vl", "omni", "vision"))
-        enable_openui = any(tag in m_low for tag in ("27b", "35b", "32b", "120b"))
+        supports_vis = any(tag in m_low for tag in ("27b", "vl", "omni", "vision", "qwen4"))
+        enable_openui = any(tag in m_low for tag in ("27b", "35b", "32b", "120b", "qwen4"))
 
         gw_fn = make_http_hg_brain_callable(
             f"http://127.0.0.1:{gw_port}/v1/chat/completions",
@@ -1220,7 +1220,7 @@ class CloverStudioRuntime:
         if not target.is_file():
             return {"ok": False, "error": f"File not found: {rel_path}"}
         size_b = target.lstat().st_size
-        cap = 4 * 1024 * 1024
+        cap = 16 * 1024 * 1024
         raw = target.read_bytes()[:cap]
         ext = target.suffix.lower()
         mime_map = {
@@ -1235,6 +1235,9 @@ class CloverStudioRuntime:
             ".js": "text/javascript",
             ".mp4": "video/mp4",
             ".webm": "video/webm",
+            ".wav": "audio/wav",
+            ".mp3": "audio/mpeg",
+            ".ogg": "audio/ogg",
         }
         return {
             "ok": True,
@@ -2150,8 +2153,8 @@ class CloverStudioRuntime:
         model_id = str(snap.get("selected_brain_model") or "clover-35b-a3b")
         api_key = self.ssh_mgr.remote_api_key
         m_low = model_id.lower()
-        supports_vis = any(tag in m_low for tag in ("27b", "vl", "omni", "vision"))
-        enable_openui = any(tag in m_low for tag in ("27b", "35b", "32b", "120b"))
+        supports_vis = any(tag in m_low for tag in ("27b", "vl", "omni", "vision", "qwen4"))
+        enable_openui = any(tag in m_low for tag in ("27b", "35b", "32b", "120b", "qwen4"))
         new_fn = make_http_hg_brain_callable(
             endpoint,
             model_id=model_id,
@@ -2207,8 +2210,8 @@ class CloverStudioRuntime:
         model_id = str(snap.get("selected_brain_model") or "clover-35b-a3b")
         api_key = self.secondary_ssh_mgr.remote_api_key
         m_low = model_id.lower()
-        supports_vis = any(tag in m_low for tag in ("27b", "vl", "omni", "vision"))
-        enable_openui = any(tag in m_low for tag in ("27b", "35b", "32b", "120b"))
+        supports_vis = any(tag in m_low for tag in ("27b", "vl", "omni", "vision", "qwen4"))
+        enable_openui = any(tag in m_low for tag in ("27b", "35b", "32b", "120b", "qwen4"))
         sec_fn = make_http_hg_brain_callable(
             endpoint,
             model_id=model_id,

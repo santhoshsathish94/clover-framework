@@ -148,7 +148,32 @@ typedef struct {
     const float   *gate_w, *gate_b, *sh_g, *pre_diag_up;
     const uint8_t *exp_base;
     hg_mat_desc_t  fc1, fc2, sh_up, sh_dn;
+
+    /* Optional Multi-Stream Gated Hyper-Connections (`hc_count > 1`, e.g. `4` streams x `D`) */
+    const float   *attn_hc_norm, *attn_hc_inj;
+    hg_mat_desc_t  attn_hc_dn, attn_hc_up;
+    const float   *mlp_hc_norm, *mlp_hc_inj;
+    hg_mat_desc_t  mlp_hc_dn, mlp_hc_up;
+
+    /* Optional `GDN` output gate mode (`0` = SiLU, `1` = Sigmoid) */
+    int            gdn_gate_sigmoid;
+
+    /* Optional Per-Layer N-Gram Embedding (`PLE`) injection (`has_ple == 1`, `0 B` GPU table VRAM via host mmap) */
+    int            has_ple;
+    uint32_t       ple_conv_dilation; /* e.g. 3 -> short_conv_state_len = 9 */
+    const float   *ple_norm_key, *ple_norm_query, *ple_norm_conv, *ple_conv_w;
+    hg_mat_desc_t  ple_key_proj, ple_val_proj;
+
+    /* Optional Sparse Block-Compressed Attention Indexer (`QSA`, `has_qsa_indexer == 1`, up to 1M context) */
+    int            has_qsa_indexer;
+    uint32_t       qsa_n_heads, qsa_head_dim, qsa_budget, qsa_compress_ratio;
+    const float   *qsa_qn, *qsa_kn;
+    hg_mat_desc_t  qsa_qk_proj;
 } hg_layer_desc_t;
+
+typedef void (*hg_ple_lookup_fn)(
+    void *user_ctx, const int *h_ids, const int *h_slots, const int *h_pos, int T, float *out_ple_emb
+);
 
 typedef struct {
     int              n_layers, max_seq, max_slots;
@@ -160,6 +185,13 @@ typedef struct {
     uint32_t         inv_freq_len;
     hg_mat_desc_t    emb_mat, lm_mat;
     hg_layer_desc_t *layers;
+
+    /* Optional Multi-Stream Hyper-Connection final mixer & host-mmap PLE lookup callback */
+    uint32_t         hc_count, hc_lowrank;
+    const float     *final_hc_norm;
+    hg_mat_desc_t    final_hc_dn, final_hc_up;
+    hg_ple_lookup_fn ple_lookup_cb;
+    void            *ple_user_ctx;
 } hg_model_desc_t;
 
 typedef void *(*hg_engine_gpu_init_fn)(const hg_model_desc_t *desc);

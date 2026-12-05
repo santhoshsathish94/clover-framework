@@ -209,6 +209,62 @@ class TiktokenFallbackTokenizer:
         return self._t.decode(list(ids), skip_special_tokens=False)
 
 
+_QWEN4_PAT_STR = (
+    r"(?i:'s|'t|'re|'ve|'m|'ll|'d)"
+    r"|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+"
+    r"|\p{N}"
+    r"| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*"
+    r"|\s*[\r\n]+"
+    r"|\s+(?!\S)"
+    r"|\s+"
+)
+
+
+class Qwen4TiktokenTokenizer:
+    """Official Qwen4 `tiktoken.model` (`248,044` base + `276` special tokens = `248,320`) implementing `TokenizerProtocol`."""
+
+    def __init__(self, model_dir: Path):
+        self.model_dir = Path(model_dir)
+        cfg = json.loads((self.model_dir / "tokenizer_config.json").read_text(encoding="utf-8"))
+        known = {int(k): str(v.get("content") or "") for k, v in (cfg.get("added_tokens_decoder") or {}).items()}
+        import tiktoken  # type: ignore[import-not-found]
+        from tiktoken.load import load_tiktoken_bpe  # type: ignore[import-not-found]
+
+        ranks = load_tiktoken_bpe(str(self.model_dir / "tiktoken.model"))
+        base_n = len(ranks)
+        self.special_tokens: dict[str, int] = {
+            known.get(i, f"<|reserved_token_{i}|>"): i for i in range(base_n, base_n + 276)
+        }
+        self._enc = tiktoken.Encoding(
+            name="qwen4_bpe", pat_str=_QWEN4_PAT_STR, mergeable_ranks=ranks, special_tokens=self.special_tokens
+        )
+        self.chat_encoder: Any = None
+        if (self.model_dir / "encoding_qwen4.py").is_file():
+            if str(self.model_dir) not in sys.path:
+                sys.path.insert(0, str(self.model_dir))
+            import encoding_qwen4  # type: ignore[import-not-found]
+
+            self.chat_encoder = encoding_qwen4.Qwen4ChatEncoder(self)
+
+    def token_to_id(self, s: str) -> int | None:
+        return self.special_tokens.get(s)
+
+    def tokenize_segment(self, text: str, *, allow_special: bool = False) -> list[int]:
+        if not text:
+            return []
+        if allow_special:
+            return list(self._enc.encode(text, allowed_special="all"))
+        return list(self._enc.encode(text, disallowed_special=()))
+
+    def encode(self, text: str) -> list[int]:
+        return self.tokenize_segment(text, allow_special=True)
+
+    def decode(self, ids: int | list[int], **kwargs: Any) -> str:
+        del kwargs
+        arr = [ids] if isinstance(ids, int) else list(ids)
+        return self._enc.decode(arr) if arr else ""
+
+
 MOCK_SPECIALS = (
     "<|startoftext|>", "<|im_start|>", "<|im_end|>", "<|endoftext|>", "<think>", "</think>",
     "<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>",
@@ -384,6 +440,12 @@ TEMPLATES: dict[str, ChatTemplate] = {
         name="lfm3", bos="<|startoftext|>", sys_open="<|im_start|>system\n", user_open="<|im_start|>user\n",
         asst_open="<|im_start|>assistant\n<think></think>", tool_open="<|im_start|>tool\n", end="<|im_end|>\n",
         tool_style="xml", stop_markers=("<|im_end|>", "<|endoftext|>", "<tool_response>"),
+    ),
+    "qwen4": ChatTemplate(
+        name="qwen4", bos="", sys_open="<|im_start|>system\n", user_open="<|im_start|>user\n",
+        asst_open="<|im_start|>assistant\n<think></think>", tool_open="<|im_start|>tool\n",
+        end="<|im_end|>\n", tool_style="xml", wrap_tool_response=False,
+        stop_markers=("<|im_end|>", "<|endoftext|>"),
     ),
     "qwen-chatml": ChatTemplate(
         name="qwen-chatml", bos="", sys_open="<|im_start|>system\n", user_open="<|im_start|>user\n",
@@ -665,6 +727,48 @@ class Lfm3Engine(_FeedEngine):
 
     def feed(self, ids: list[int]) -> np.ndarray:
         return self._call_feed(self.lib.lfm3_hg4_cache_feed, ids)
+
+
+class Qwen4_35bEngine(_FeedEngine):
+    name = "libqwen4_35b_hg4_engine"
+
+    def __init__(self, lib_path: Path, hg4_dir: Path, max_seq: int = 32768):
+        super().__init__(248320, 2048)
+        os.environ.setdefault("CLOVER_QWEN4_CTX", str(int(max_seq)))
+        lib = _load_cdll(lib_path)
+        lib.qwen4_hg4_init.argtypes = [ctypes.c_char_p]
+        lib.qwen4_hg4_init.restype = ctypes.c_int
+        lib.qwen4_hg4_cache_reset.argtypes = []
+        lib.qwen4_hg4_cache_reset.restype = None
+        lib.qwen4_hg4_cache_feed.argtypes = [_c_int_p, ctypes.c_int, _c_flt_p, _c_flt_p]
+        lib.qwen4_hg4_cache_feed.restype = ctypes.c_int
+        lib.qwen4_hg4_cache_feed_argmax.argtypes = [_c_int_p, ctypes.c_int, _c_int_p]
+        lib.qwen4_hg4_cache_feed_argmax.restype = ctypes.c_int
+        self._has_argmax = True
+        lib.qwen4_hg4_generate.argtypes = [
+            _c_int_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, _c_int_p, _c_dbl_p, _c_dbl_p
+        ]
+        lib.qwen4_hg4_generate.restype = ctypes.c_int
+        rc = lib.qwen4_hg4_init(str(hg4_dir).encode("utf-8"))
+        if rc != 0:
+            raise RuntimeError(f"qwen4_hg4_init({hg4_dir}) rc={rc}")
+        self.lib = lib
+        self.max_seq = int(max_seq)
+        self._bind_multi_slot(lib, "qwen4_hg4_multi_slot_step", "qwen4_hg4_is_gpu_resident", max_slots=32)
+
+    def reset(self) -> None:
+        self.lib.qwen4_hg4_cache_reset()
+
+    def feed(self, ids: list[int]) -> np.ndarray:
+        return self._call_feed(self.lib.qwen4_hg4_cache_feed, ids)
+
+    def feed_argmax(self, ids: list[int]) -> int:
+        arr = (ctypes.c_int * len(ids))(*ids)
+        best = ctypes.c_int(0)
+        rc = self.lib.qwen4_hg4_cache_feed_argmax(arr, len(ids), ctypes.byref(best))
+        if rc < 0:
+            raise RuntimeError(f"qwen4_hg4_cache_feed_argmax rc={rc}")
+        return int(best.value)
 
 
 class Clover35bEngine(_FeedEngine):
@@ -1229,6 +1333,51 @@ class StatefulBackend(BackendBase):
                 self._account(r)
                 out_results.append(r)
             return out_results
+
+
+class Qwen4Backend(StatefulBackend):
+    """Stateful Qwen4 backend using `encoding_qwen4.Qwen4ChatEncoder` with exact control-token IDs & 32-slot clubbing."""
+
+    def build_prompt_ids(self, messages, tools, tool_choice) -> list[int]:
+        enc = getattr(self.tok, "chat_encoder", None)
+        if enc is None:
+            return super().build_prompt_ids(messages, tools, tool_choice)
+        effort = (os.environ.get("CLOVER_QWEN4_REASONING_EFFORT") or "off").strip().lower()
+        if effort not in ("off", "low", "high", "xhigh"):
+            effort = "off"
+        norm_msgs: list[dict[str, Any]] = []
+        for m in messages or []:
+            if not isinstance(m, dict):
+                continue
+            role = str(m.get("role") or "user")
+            if role == "developer":
+                role = "system"
+            elif role == "function":
+                role = "tool"
+            cm: dict[str, Any] = {"role": role, "content": _content_text(m.get("content"))}
+            if role == "assistant" and m.get("tool_calls"):
+                cm["tool_calls"] = m["tool_calls"]
+            if role == "tool" and m.get("tool_call_id"):
+                cm["tool_call_id"] = str(m["tool_call_id"])
+            norm_msgs.append(cm)
+        effective_tools = None if tool_choice == "none" else tools
+        try:
+            return list(
+                enc.render_tokens(
+                    norm_msgs,
+                    tools=effective_tools,
+                    add_generation_prompt=True,
+                    reasoning_effort=effort,
+                )
+            )
+        except Exception:
+            return super().build_prompt_ids(messages, tools, tool_choice)
+
+    def stream(self, messages, tools, tool_choice, params: GenParams):
+        for ev, payload in super().stream(messages, tools, tool_choice, params):
+            if ev == "done" and isinstance(payload, GenResult) and "</think>" in payload.text:
+                payload.text = payload.text.split("</think>", 1)[1].lstrip()
+            yield ev, payload
 
 
 class NemotronBackend(StatefulBackend):
@@ -2112,13 +2261,15 @@ class RemoteOpenAIBackend(BackendBase):
 # Registry / discovery
 # --------------------------------------------------------------------------------------------------------------------
 
-DIRECT_MODELS = ("lfm3-omni-2b", "clover-35b-a3b", "nemotron-3.5-super-vl", "kimi-k3")
+DIRECT_MODELS = ("lfm3-omni-2b", "qwen4-35b-a3b", "clover-35b-a3b", "nemotron-3.5-super-vl", "kimi-k3")
 SPECIALIST_MODELS = ("goedel-prover-v2-32b", "boltz-2", "vjepa-2.1", "chronos-2")
 MODEL_ALIASES = {
     "kimi-k3.1-pro": "kimi-k3",
     "lfm3-omni": "lfm3-omni-2b",
+    "qwen4": "qwen4-35b-a3b",
+    "qwen4-35b": "qwen4-35b-a3b",
+    "35b": "qwen4-35b-a3b",
     "clover-35b": "clover-35b-a3b",
-    "qwen3.6-35b-a3b": "clover-35b-a3b",
     "nemotron-120b": "nemotron-3.5-super-vl",
     "nemotron": "nemotron-3.5-super-vl",
     "goedel-prover": "goedel-prover-v2-32b",
@@ -2128,6 +2279,8 @@ MODEL_ALIASES = {
 
 MODEL_SPECS: dict[str, dict[str, Any]] = {
     "lfm3-omni-2b": {"template": "lfm3", "family": "lfm3", "truncate": True, "eos": ("<|im_end|>", "<|endoftext|>")},
+    "qwen4-35b-a3b": {"template": "qwen4", "family": "qwen4", "truncate": False,
+                      "eos": ("<|im_end|>", "<|endoftext|>"), "eos_fallback": 248046},
     "clover-35b-a3b": {"template": "qwen-chatml", "family": "clover35b", "truncate": False,
                        "eos": ("<|im_end|>", "<|endoftext|>"), "eos_fallback": 248046},
     "nemotron-3.5-super-vl": {"template": "nemotron-chatml", "family": "nemotron", "truncate": False,
@@ -2174,9 +2327,11 @@ def discover_paths() -> dict[str, dict[str, Path | None]]:
     omni_dir = _first_dir(_env_path("CLOVER_OMNI_HG4_DIR") + [
         home / "CloverAI" / "data" / "omni" / "hg4", Path("/opt/clover-k3/lfm3-omni-hg4"),
         Path("/opt/clover-k3/web-studio/data/omni/hg4")])
+    q4_dir = _first_dir(_env_path("CLOVER_QWEN4_35B_HG4_DIR") + [
+        Path("/workspace/models/qwen4-35b-a3b-hg4-16r-op"),
+        Path("/opt/clover-k3/qwen4-35b-a3b-hg4-16r-op"),
+    ])
     c35_dir = _first_dir(_env_path("CLOVER35B_HG4_DIR") + [
-        Path("/mnt/nvme1/clover-models/qwen3.6-35b-a3b-lora-hg4"),
-        Path("/mnt/nvme1/clover-models/qwen3.6-35b-a3b-hg4"),
         Path("/opt/clover-k3/clover35b-full-hg4"),
     ])
     nemo_dir = _first_dir(_env_path("CLOVER_NEMO_HG4_DIR") + [Path("/opt/clover-k3/nemotron-full-hg4")])
@@ -2184,6 +2339,10 @@ def discover_paths() -> dict[str, dict[str, Path | None]]:
     return {
         "lfm3-omni-2b": {"dir": omni_dir, "lib": lib("lfm3_hg4_engine", [
             STUDIO_CLOVER / "fused", *( [omni_dir] if omni_dir else [] ), Path("/opt/clover-k3/lfm3-omni-hg4")])},
+        "qwen4-35b-a3b": {"dir": q4_dir, "lib": lib("qwen4_35b_hg4_engine", [
+            *([q4_dir] if q4_dir else []), Path("/workspace/native_libs"),
+            Path("/opt/clover-k3/qwen4-src"),
+            SYSTEM_ROOT / "src" / "models" / "qwen4-35b-a3b"])},
         "clover-35b-a3b": {"dir": c35_dir, "lib": lib("clover35b_hg4_engine", [
             *([c35_dir] if c35_dir else []), Path("/opt/clover-k3/clover35b-full-hg4"),
             SYSTEM_ROOT / "src" / "models" / "clover-35b-a3b"])},
@@ -2228,6 +2387,10 @@ def make_native_backend(model_id: str, paths: dict[str, Path | None]) -> Backend
         eng: EngineAdapter = Lfm3Engine(lp, d, max_seq=ctx)
         tok = HFTokenizer(d / "tokenizer.json", vocab_size=128000)
         return StatefulBackend(model_id, eng, tok, tpl, _eos_ids(tok, spec["eos"], 7), spec["family"])
+    if model_id == "qwen4-35b-a3b":
+        eng = Qwen4_35bEngine(lp, d, max_seq=int(os.environ.get("CLOVER_QWEN4_CTX", "32768")))
+        tok_q4 = Qwen4TiktokenTokenizer(d)
+        return Qwen4Backend(model_id, eng, tok_q4, tpl, _eos_ids(tok_q4, spec["eos"], 248046), spec["family"])
     if model_id == "clover-35b-a3b":
         eng = Clover35bEngine(lp, d, max_seq=int(os.environ.get("CLOVER35B_CTX", "32768")))
         tok = HFTokenizer(d / "tokenizer.json")
