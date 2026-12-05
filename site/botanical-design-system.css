@@ -3630,102 +3630,158 @@ body.clover-app-body .site-head {
 }
 
 /* ==========================================================================
-   Floating Official Robo Clover Chatbot Launcher (Bottom-Right Site Widget)
+   Floating Official Robo Clover Chatbot Widget (Bottom-Right, z-index 9999)
    ========================================================================== */
 
-.clover-chat-fab {
-  position: fixed;
-  right: clamp(1rem, 2.4vw, 1.65rem);
-  bottom: calc(clamp(1rem, 2.4vw, 1.65rem) + env(safe-area-inset-bottom, 0px));
-  z-index: 95;
-  width: 58px;
-  height: 58px;
+.clover-chat-widget {
+  position: fixed !important;
+  right: clamp(1rem, 2.2vw, 1.5rem) !important;
+  left: auto !important;
+  bottom: calc(clamp(1rem, 2.2vw, 1.5rem) + env(safe-area-inset-bottom, 0px)) !important;
+  top: auto !important;
+  z-index: 9999 !important;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.65rem;
+  pointer-events: none;
+}
+
+.clover-chat-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  pointer-events: auto;
+  animation: clover-fade-in 0.28s var(--ease-nature) both;
+}
+
+.clover-chat-prompt[hidden] {
+  display: none !important;
+}
+
+.clover-chat-prompt__close {
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  background: var(--surface);
-  border: 2px solid var(--accent);
-  box-shadow: 0 10px 28px rgba(10, 106, 95, 0.26), 0 2px 8px rgba(10, 40, 32, 0.12);
+  border: 1px solid var(--line);
+  background: #fffefb;
+  color: var(--ink-2);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(10, 40, 32, 0.12);
+  transition: background-color 0.16s var(--ease-nature), color 0.16s var(--ease-nature), transform 0.16s var(--ease-nature);
+}
+
+.clover-chat-prompt__close:hover,
+.clover-chat-prompt__close:focus-visible {
+  background: var(--soft);
+  color: var(--ink);
+  transform: scale(1.06);
+  outline: none;
+}
+
+.clover-chat-prompt__pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 0.98rem;
+  border-radius: var(--radius-pill);
+  background: #fffefb;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-family: var(--font);
+  font-size: 0.88rem;
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-decoration: none;
+  box-shadow: 0 6px 20px rgba(10, 40, 32, 0.14);
+  transition: border-color 0.18s var(--ease-nature), color 0.18s var(--ease-nature), transform 0.18s var(--ease-nature), box-shadow 0.18s var(--ease-nature);
+}
+
+.clover-chat-prompt__pill:hover,
+.clover-chat-prompt__pill:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(10, 106, 95, 0.2);
+  outline: none;
+}
+
+.clover-chat-fab {
+  position: relative;
+  pointer-events: auto;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2.5px solid #fffefb;
+  box-shadow: 0 10px 28px rgba(10, 106, 95, 0.36), 0 3px 10px rgba(10, 40, 32, 0.18);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   text-decoration: none;
-  transition: transform 0.2s var(--ease-nature), box-shadow 0.2s var(--ease-nature), border-color 0.2s var(--ease-nature);
+  transition: transform 0.2s var(--ease-nature), box-shadow 0.2s var(--ease-nature), background-color 0.2s var(--ease-nature);
 }
 
 .clover-chat-fab:hover,
 .clover-chat-fab:focus-visible {
-  transform: translateY(-3px) scale(1.04);
-  border-color: var(--accent-hover);
-  box-shadow: 0 14px 34px rgba(10, 106, 95, 0.34), 0 4px 12px rgba(10, 40, 32, 0.16);
+  transform: translateY(-3px) scale(1.05);
+  background: var(--accent-hover);
+  box-shadow: 0 14px 34px rgba(10, 106, 95, 0.44), 0 5px 14px rgba(10, 40, 32, 0.22);
   outline: none;
 }
 
 .clover-chat-fab:focus-visible {
-  box-shadow: 0 0 0 3px rgba(10, 106, 95, 0.24), 0 14px 34px rgba(10, 106, 95, 0.34);
+  box-shadow: 0 0 0 3px rgba(10, 106, 95, 0.3), 0 14px 34px rgba(10, 106, 95, 0.44);
 }
 
 .clover-chat-fab img {
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   object-fit: cover;
   display: block;
-  background: var(--accent-soft);
+  background: #fffefb;
 }
 
 .clover-chat-fab__status {
   position: absolute;
   right: 1px;
   bottom: 1px;
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #12b76a;
-  border: 2px solid var(--surface);
-  box-shadow: 0 0 0 1px rgba(10, 106, 95, 0.18);
-}
-
-.clover-chat-fab::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  right: calc(100% + 10px);
-  top: 50%;
-  transform: translateY(-50%) translateX(4px);
-  background: var(--ink);
-  color: #fffefb;
-  font-size: 0.8rem;
-  font-weight: 650;
-  line-height: 1.2;
-  white-space: nowrap;
-  padding: 0.42rem 0.72rem;
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-sm);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s var(--ease-nature), transform 0.18s var(--ease-nature);
-}
-
-.clover-chat-fab:hover::after,
-.clover-chat-fab:focus-visible::after {
-  opacity: 1;
-  transform: translateY(-50%) translateX(0);
+  border: 2.5px solid #fffefb;
+  box-shadow: 0 0 0 1px rgba(10, 106, 95, 0.22);
 }
 
 @media (max-width: 640px) {
+  .clover-chat-widget {
+    right: 0.9rem !important;
+    bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px)) !important;
+    gap: 0.45rem;
+  }
+  .clover-chat-prompt {
+    display: none !important;
+  }
   .clover-chat-fab {
-    width: 52px;
-    height: 52px;
+    width: 54px;
+    height: 54px;
   }
   .clover-chat-fab img {
-    width: 42px;
-    height: 42px;
-  }
-  .clover-chat-fab::after {
-    display: none;
+    width: 46px;
+    height: 46px;
   }
 }
 
 @media print {
-  .clover-chat-fab {
+  .clover-chat-widget {
     display: none !important;
   }
 }

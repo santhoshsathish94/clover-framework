@@ -944,4 +944,27 @@
   var variable_accessible_tab_and_glossary_controller =
     new class_accessible_tab_and_glossary_controller();
   variable_accessible_tab_and_glossary_controller.function_initialize_tabs_and_glossary();
+
+  // Floating Robo Clover Chatbot Prompt Dismissal (sessionStorage-backed)
+  (function function_initialize_floating_chat_prompt() {
+    var variable_prompt_box = document.querySelector('[data-clover-chat-prompt]');
+    var variable_close_button = document.querySelector('[data-clover-chat-close]');
+    if (!variable_prompt_box || !variable_close_button) {
+      return;
+    }
+    var constant_dismissed_storage_key = 'clover.chatPromptDismissed';
+    try {
+      if (window.sessionStorage && window.sessionStorage.getItem(constant_dismissed_storage_key) === '1') {
+        variable_prompt_box.hidden = true;
+      }
+    } catch (_err) {}
+    variable_close_button.addEventListener('click', function () {
+      variable_prompt_box.hidden = true;
+      try {
+        if (window.sessionStorage) {
+          window.sessionStorage.setItem(constant_dismissed_storage_key, '1');
+        }
+      } catch (_err) {}
+    });
+  })();
 })();
