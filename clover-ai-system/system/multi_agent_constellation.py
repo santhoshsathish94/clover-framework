@@ -468,6 +468,7 @@ class MultiAgentConstellation:
         media_gen_cb: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
         extra_tools: Sequence[ToolSpec] = (),
         brain_first_core_toolbelt: bool = False,
+        brain_role: str = "worker",
     ) -> CloverCoordinatorBrain:
         fn = self._tag_worker_fn(self._workers[gpu_idx % len(self._workers)], gpu_idx)
         brain = CloverCoordinatorBrain(
@@ -480,6 +481,7 @@ class MultiAgentConstellation:
             scoped_tape_per_task=True,
             brain_first_core_toolbelt=brain_first_core_toolbelt,
             seed=seed,
+            brain_role=brain_role,
         )
         if sandbox is not None:
             for spec in build_workspace_tool_specs(

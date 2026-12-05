@@ -74,3 +74,18 @@
   1) **Real Samsung S23 (`SM_S911B`) Wireless ADB:** `micFrames: 253, micNonZero: 252`, `camera 2, facing back` (`720×1280`, `environment`, `mirror: none`) $\leftrightarrow$ `camera 1, facing front` (`720×1280`, `user`, `mirror: scaleX(-1)`), `miniPillWorked: true`.
   2) **VS Code Integrated Browser (Windows Laptop):** `sawStopButtonMorph: true`, embodied reply at `55.8 tok/s` (`1.46s`).
   3) **`k3` Chromium (Desktop `1440×900` + Android Mobile `360×691`):** All 8 items passed with `0` console errors.
+
+### Verified & Shipped in v4.2–v4.6 (`PR #31` — GPS/Weather, Dual-GPU `75%/85%` Compaction, Standalone GitHub Memory Repo, Living `SKILL.md`, Social Ledger, Peer API & Headed `Xvfb` Integrated Browser)
+- [x] `v42-gps-localtime-weather-share-attach`:
+  - Opt-in RAM-only GPS (`#btn-location-pill` in `#conv-drawer`, `Permissions-Policy: geolocation=(self)`, zero coordinate disk writes), local timezone/clock (`format_user_local_time`), `180 ms` Open-Meteo Forecast + AQI (`weather_forecast_live`), native `Share` (`navigator.share`), and UTF-8 `.txt/.md/.csv/.json/.py` + `.gif` attachments.
+- [x] `v43-dual-gpu-compaction-and-clean-ui`:
+  - Dual-GPU role affinity (`GPU 0` Conversational Primary, `GPU 1` Worker & Background Consolidation with elastic spillover) + token-counted `75%` async / `85%` sync `checkpoint_NNN.md` compaction (`context_compactor.py`).
+  - Moved `Memory & Context`, `GPS Location`, and `AI Peers` into `#conv-drawer` (`PERSONAL CONTEXT`), and stripped redundant symbols from word buttons (`Auto`/`Ask`, `Live`, `Listen`, `Copy`, `Share`, `Retry`).
+- [x] `v44-standalone-github-memory-social-peer`:
+  - Standalone private GitHub repo `https://github.com/santhoshsathish94/clover-memory.git` (`/root/.clover-memory-repo` on `80.15.7.37`, `0600` `/root/.clover_secrets/memory_git_askpass`, `MemoryGitRepoSyncer`) storing 3-tier `INDEX.md`, `topics/*.md`, `episodes/*.md`, `skills/<slug>/SKILL.md`, `relationships/<actor>.md`, and `SOCIAL_PLAYBOOK.md` (with `.fts-cache/` SQLite FTS5 gitignored).
+  - Evidence-cited `SocialSkillLedger` (`candidate -> active` across 2+ conversations; proven live `54.3 tok/s`, `187` words calibrated vs `506` words control) + authenticated `POST /api/peer/chat` (`PeerTokenRegistry`, `PEER_TOOL_ALLOWLIST`, `mode=ask`).
+  - Comma-formatted bigint `Gate B` hardening (`symbol_tape.py`) ensuring exact 26-digit `25! = 15511210043330985984000000` fidelity.
+- [x] `v45-v46-living-skills-and-integrated-browser`:
+  - Claude & `CLI-Anything` compatible `skills/<slug>/SKILL.md` tier (`8`-rule promotion gate + `2`-failure quarantine + `memory_recall`).
+  - Upgraded `integrated_browser.py` to two-tier SSRF routing (allowing `data:`, `blob:`, `about:blank`, `about:srcdoc` on subresources with single-flight TTL DNS caching while blocking `file:`, `javascript:`, loopback/RFC1918/metadata/NAT64/mapped-IPv6), real headed Chromium on private `-displayfd -nolisten tcp` `Xvfb` (`ignore_default_args=["--enable-automation"]`, `--disable-blink-features=AutomationControlled`), multi-frame masked DOM snapshots, adaptive live viewport refresh, promoted `browser_navigate` / `browser_read_page` / `browser_click` / `browser_type` into the 28-tool `BRAIN_FIRST_CORE_TOOL_NAMES`, added origin-only `browser=...` to `LiveProprioceptionState`, and wired 4-branch `sense_look_screen` visual inspection (`Qwen2.5-VL-3B`) over the shared Integrated Browser.
+
