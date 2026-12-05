@@ -1398,17 +1398,31 @@ __global__ void k_dev_hg_16r(
         int acc[4] = {0, 0, 0, 0};
 
         if (bits == 4) {
-            #pragma unroll
-            for (int it = 0; it < 8; it++) {
-                uint32_t pk = __ldg(&wb32[it * 32 + lane]);
-                int wlo = d_lut16_lo(pk, my_lut_u8);
-                int whi = d_lut16_hi(pk, my_lut_u8);
-                int s = (it << 1) + sub;
-                for (int ti = 0; ti < tblk; ti++) {
-                    const int *xp = reinterpret_cast<const int *>(X_q + (size_t)(t_base + ti) * K_pad + b * 128);
-                    int2 xv = __ldg(reinterpret_cast<const int2 *>(&xp[2 * s]));
-                    acc[ti] = d_dp4a(wlo, xv.x, acc[ti]);
-                    acc[ti] = d_dp4a(whi, xv.y, acc[ti]);
+            if (tblk == 1) {
+                const int2 *xp2 = reinterpret_cast<const int2 *>(X_q + (size_t)t_base * K_pad + b * 128);
+                int acc0 = 0;
+                #pragma unroll
+                for (int it = 0; it < 8; it++) {
+                    uint32_t pk = __ldg(&wb32[it * 32 + lane]);
+                    int s = (it << 1) + sub;
+                    int2 xv = __ldg(&xp2[s]);
+                    acc0 = d_dp4a(d_lut16_lo(pk, my_lut_u8), xv.x, acc0);
+                    acc0 = d_dp4a(d_lut16_hi(pk, my_lut_u8), xv.y, acc0);
+                }
+                acc[0] = acc0;
+            } else {
+                #pragma unroll
+                for (int it = 0; it < 8; it++) {
+                    uint32_t pk = __ldg(&wb32[it * 32 + lane]);
+                    int wlo = d_lut16_lo(pk, my_lut_u8);
+                    int whi = d_lut16_hi(pk, my_lut_u8);
+                    int s = (it << 1) + sub;
+                    for (int ti = 0; ti < tblk; ti++) {
+                        const int *xp = reinterpret_cast<const int *>(X_q + (size_t)(t_base + ti) * K_pad + b * 128);
+                        int2 xv = __ldg(reinterpret_cast<const int2 *>(&xp[2 * s]));
+                        acc[ti] = d_dp4a(wlo, xv.x, acc[ti]);
+                        acc[ti] = d_dp4a(whi, xv.y, acc[ti]);
+                    }
                 }
             }
         } else if (bits == 8) {
@@ -3833,6 +3847,10 @@ typedef struct {
     float       *d_qsa_qn, *d_qsa_kn, *d_qsa_tail;
     uint16_t    *d_qsa_k_comp;
     dev_hg_mat_t qsa_qk_proj;
+
+    /* Slot-0 System+Tools-ONLY Base Prefix Snapshot Buffers (lazy-allocated, ~145 MB total) */
+    float       *d_snap_rec, *d_snap_conv, *d_snap_ple, *d_snap_qsa_tail;
+    uint16_t    *d_snap_k, *d_snap_v, *d_snap_qsa_comp;
 } dev_hg_layer_t;
 
 typedef struct {
@@ -3849,6 +3867,7 @@ typedef struct {
     int             T;
     int             n_runs;
     int             slot_stride;
+    int             qsa_mode;
     cudaGraph_t     graph;
     cudaGraphExec_t exec;
 } hg_graph_slot_t;
@@ -3863,6 +3882,7 @@ typedef struct hg_engine_gpu_ctx_s {
     float          *h_pipe_in, *h_pipe_out;
 
     int             n_layers, max_seq, max_slots, use_cuda_graphs, bf16_round;
+    int             snap_len, snap_kv_cap, multi_slot_dirty;
     uint32_t        d_model, vocab_size, hc_count, hc_lowrank;
     float           rms_eps;
     float          *d_norm_w, *d_inv_freq;
@@ -5424,6 +5444,13 @@ static void free_hg_engine_ctx_locked(hg_engine_gpu_ctx_t *C) {
             if (L->d_qsa_tail) cudaFree(L->d_qsa_tail);
             if (L->d_qsa_k_comp) cudaFree(L->d_qsa_k_comp);
             free_hg_dev_mat(&L->qsa_qk_proj);
+            if (L->d_snap_rec) cudaFree(L->d_snap_rec);
+            if (L->d_snap_conv) cudaFree(L->d_snap_conv);
+            if (L->d_snap_ple) cudaFree(L->d_snap_ple);
+            if (L->d_snap_qsa_tail) cudaFree(L->d_snap_qsa_tail);
+            if (L->d_snap_k) cudaFree(L->d_snap_k);
+            if (L->d_snap_v) cudaFree(L->d_snap_v);
+            if (L->d_snap_qsa_comp) cudaFree(L->d_snap_qsa_comp);
         }
         free(C->layers);
     }
@@ -5510,15 +5537,163 @@ extern "C" void hg_engine_gpu_reset(void *raw_ctx) {
     pthread_mutex_lock(&g_dev_mu[dev]);
     cudaSetDevice(dev);
     cudaStream_t st = g_st[dev];
+    size_t n_clr_slots = C->multi_slot_dirty ? (size_t)C->max_slots : 1u;
     for (int l = 0; l < C->n_layers; l++) {
         dev_hg_layer_t *L = &C->layers[l];
-        if (L->d_rec_state) cudaMemsetAsync(L->d_rec_state, 0, (size_t)C->max_slots * L->rec_elems_per_slot * sizeof(float), st);
-        if (L->d_conv_hist) cudaMemsetAsync(L->d_conv_hist, 0, (size_t)C->max_slots * L->conv_elems_per_slot * sizeof(float), st);
-        if (L->d_ple_conv_hist) cudaMemsetAsync(L->d_ple_conv_hist, 0, (size_t)C->max_slots * L->ple_hist_elems_per_slot * sizeof(float), st);
-        if (L->d_qsa_tail) cudaMemsetAsync(L->d_qsa_tail, 0, (size_t)C->max_slots * L->qsa_compress_ratio * L->qsa_head_dim * sizeof(float), st);
+        if (L->d_rec_state) cudaMemsetAsync(L->d_rec_state, 0, n_clr_slots * L->rec_elems_per_slot * sizeof(float), st);
+        if (L->d_conv_hist) cudaMemsetAsync(L->d_conv_hist, 0, n_clr_slots * L->conv_elems_per_slot * sizeof(float), st);
+        if (L->d_ple_conv_hist) cudaMemsetAsync(L->d_ple_conv_hist, 0, n_clr_slots * L->ple_hist_elems_per_slot * sizeof(float), st);
+        if (L->d_qsa_tail) cudaMemsetAsync(L->d_qsa_tail, 0, n_clr_slots * L->qsa_compress_ratio * L->qsa_head_dim * sizeof(float), st);
     }
+    C->multi_slot_dirty = 0;
     cudaStreamSynchronize(st);
     pthread_mutex_unlock(&g_dev_mu[dev]);
+}
+
+extern "C" int hg_engine_gpu_save_prefix(void *raw_ctx, int prefix_len) {
+    if (!raw_ctx || prefix_len <= 0) return 0;
+    hg_engine_gpu_ctx_t *C = (hg_engine_gpu_ctx_t *)raw_ctx;
+    if (C->n_stages > 1) {
+        for (int s = 0; s < C->n_stages; s++) {
+            if (C->stages[s] && !hg_engine_gpu_save_prefix(C->stages[s], prefix_len)) return 0;
+        }
+        C->snap_len = prefix_len;
+        return 1;
+    }
+    if (prefix_len > C->max_seq) return 0;
+    int dev = C->dev;
+    pthread_mutex_lock(&g_dev_mu[dev]);
+    cudaSetDevice(dev);
+    cudaStream_t st = g_st[dev];
+
+    int need_cap = prefix_len > C->snap_kv_cap ? ((prefix_len + 1023) & ~1023) : C->snap_kv_cap;
+    if (need_cap > C->max_seq) need_cap = C->max_seq;
+    int realloc_kv = (need_cap > C->snap_kv_cap) ? 1 : 0;
+
+    for (int l = 0; l < C->n_layers; l++) {
+        dev_hg_layer_t *L = &C->layers[l];
+        if (L->d_rec_state) {
+            size_t nb = L->rec_elems_per_slot * sizeof(float);
+            if (!L->d_snap_rec && cudaMalloc(&L->d_snap_rec, nb) != cudaSuccess) {
+                cudaGetLastError(); pthread_mutex_unlock(&g_dev_mu[dev]); return 0;
+            }
+            cudaMemcpyAsync(L->d_snap_rec, L->d_rec_state, nb, cudaMemcpyDeviceToDevice, st);
+        }
+        if (L->d_conv_hist) {
+            size_t nb = L->conv_elems_per_slot * sizeof(float);
+            if (!L->d_snap_conv && cudaMalloc(&L->d_snap_conv, nb) != cudaSuccess) {
+                cudaGetLastError(); pthread_mutex_unlock(&g_dev_mu[dev]); return 0;
+            }
+            cudaMemcpyAsync(L->d_snap_conv, L->d_conv_hist, nb, cudaMemcpyDeviceToDevice, st);
+        }
+        if (L->d_ple_conv_hist) {
+            size_t nb = L->ple_hist_elems_per_slot * sizeof(float);
+            if (!L->d_snap_ple && cudaMalloc(&L->d_snap_ple, nb) != cudaSuccess) {
+                cudaGetLastError(); pthread_mutex_unlock(&g_dev_mu[dev]); return 0;
+            }
+            cudaMemcpyAsync(L->d_snap_ple, L->d_ple_conv_hist, nb, cudaMemcpyDeviceToDevice, st);
+        }
+        if (L->seq_kind == HG_SEQ_GQA && L->d_k_cache && L->d_v_cache) {
+            size_t kv_dim = (size_t)L->n_kv_heads * L->head_dim;
+            if (realloc_kv || !L->d_snap_k || !L->d_snap_v) {
+                if (L->d_snap_k) { cudaFree(L->d_snap_k); L->d_snap_k = NULL; }
+                if (L->d_snap_v) { cudaFree(L->d_snap_v); L->d_snap_v = NULL; }
+                size_t cap_b = (size_t)need_cap * kv_dim * sizeof(uint16_t);
+                if (cudaMalloc(&L->d_snap_k, cap_b) != cudaSuccess ||
+                    cudaMalloc(&L->d_snap_v, cap_b) != cudaSuccess) {
+                    cudaGetLastError(); pthread_mutex_unlock(&g_dev_mu[dev]); return 0;
+                }
+            }
+            size_t copy_b = (size_t)prefix_len * kv_dim * sizeof(uint16_t);
+            cudaMemcpyAsync(L->d_snap_k, L->d_k_cache, copy_b, cudaMemcpyDeviceToDevice, st);
+            cudaMemcpyAsync(L->d_snap_v, L->d_v_cache, copy_b, cudaMemcpyDeviceToDevice, st);
+        }
+        if (L->has_qsa_indexer && L->d_qsa_tail && L->d_qsa_k_comp) {
+            size_t tail_b = (size_t)L->qsa_compress_ratio * L->qsa_head_dim * sizeof(float);
+            if (!L->d_snap_qsa_tail && cudaMalloc(&L->d_snap_qsa_tail, tail_b) != cudaSuccess) {
+                cudaGetLastError(); pthread_mutex_unlock(&g_dev_mu[dev]); return 0;
+            }
+            cudaMemcpyAsync(L->d_snap_qsa_tail, L->d_qsa_tail, tail_b, cudaMemcpyDeviceToDevice, st);
+            uint32_t cr = L->qsa_compress_ratio > 0u ? L->qsa_compress_ratio : 4u;
+            size_t cap_g = ((size_t)need_cap + cr - 1u) / cr;
+            if (realloc_kv || !L->d_snap_qsa_comp) {
+                if (L->d_snap_qsa_comp) { cudaFree(L->d_snap_qsa_comp); L->d_snap_qsa_comp = NULL; }
+                if (cudaMalloc(&L->d_snap_qsa_comp, cap_g * L->qsa_head_dim * sizeof(uint16_t)) != cudaSuccess) {
+                    cudaGetLastError(); pthread_mutex_unlock(&g_dev_mu[dev]); return 0;
+                }
+            }
+            size_t copy_g = ((size_t)prefix_len + cr - 1u) / cr;
+            cudaMemcpyAsync(L->d_snap_qsa_comp, L->d_qsa_k_comp, copy_g * L->qsa_head_dim * sizeof(uint16_t), cudaMemcpyDeviceToDevice, st);
+        }
+    }
+    if (cudaStreamSynchronize(st) != cudaSuccess) {
+        cudaGetLastError();
+        pthread_mutex_unlock(&g_dev_mu[dev]);
+        return 0;
+    }
+    C->snap_kv_cap = need_cap;
+    C->snap_len = prefix_len;
+    pthread_mutex_unlock(&g_dev_mu[dev]);
+    return 1;
+}
+
+extern "C" int hg_engine_gpu_restore_prefix(void *raw_ctx, int prefix_len) {
+    if (!raw_ctx || prefix_len <= 0) return 0;
+    hg_engine_gpu_ctx_t *C = (hg_engine_gpu_ctx_t *)raw_ctx;
+    if (C->n_stages > 1) {
+        if (C->snap_len != prefix_len) return 0;
+        for (int s = 0; s < C->n_stages; s++) {
+            if (C->stages[s] && !hg_engine_gpu_restore_prefix(C->stages[s], prefix_len)) return 0;
+        }
+        return 1;
+    }
+    int dev = C->dev;
+    pthread_mutex_lock(&g_dev_mu[dev]);
+    if (C->snap_len != prefix_len) {
+        pthread_mutex_unlock(&g_dev_mu[dev]);
+        return 0;
+    }
+    cudaSetDevice(dev);
+    cudaStream_t st = g_st[dev];
+    for (int l = 0; l < C->n_layers; l++) {
+        dev_hg_layer_t *L = &C->layers[l];
+        if (L->d_rec_state && L->d_snap_rec) {
+            cudaMemcpyAsync(L->d_rec_state, L->d_snap_rec, L->rec_elems_per_slot * sizeof(float), cudaMemcpyDeviceToDevice, st);
+        }
+        if (L->d_conv_hist && L->d_snap_conv) {
+            cudaMemcpyAsync(L->d_conv_hist, L->d_snap_conv, L->conv_elems_per_slot * sizeof(float), cudaMemcpyDeviceToDevice, st);
+        }
+        if (L->d_ple_conv_hist && L->d_snap_ple) {
+            cudaMemcpyAsync(L->d_ple_conv_hist, L->d_snap_ple, L->ple_hist_elems_per_slot * sizeof(float), cudaMemcpyDeviceToDevice, st);
+        }
+        /* Only restore KV/QSA slot-0 prefix if a multi-slot batch could have overwritten slot 0 */
+        if (C->multi_slot_dirty && L->seq_kind == HG_SEQ_GQA && L->d_k_cache && L->d_snap_k) {
+            size_t copy_b = (size_t)prefix_len * (size_t)L->n_kv_heads * L->head_dim * sizeof(uint16_t);
+            cudaMemcpyAsync(L->d_k_cache, L->d_snap_k, copy_b, cudaMemcpyDeviceToDevice, st);
+            cudaMemcpyAsync(L->d_v_cache, L->d_snap_v, copy_b, cudaMemcpyDeviceToDevice, st);
+        }
+        if (L->has_qsa_indexer && L->d_qsa_tail && L->d_snap_qsa_tail) {
+            size_t tail_b = (size_t)L->qsa_compress_ratio * L->qsa_head_dim * sizeof(float);
+            cudaMemcpyAsync(L->d_qsa_tail, L->d_snap_qsa_tail, tail_b, cudaMemcpyDeviceToDevice, st);
+            uint32_t cr = L->qsa_compress_ratio > 0u ? L->qsa_compress_ratio : 4u;
+            size_t copy_g = ((size_t)prefix_len + cr - 1u) / cr;
+            if (C->multi_slot_dirty && L->d_snap_qsa_comp) {
+                cudaMemcpyAsync(L->d_qsa_k_comp, L->d_snap_qsa_comp, copy_g * L->qsa_head_dim * sizeof(uint16_t), cudaMemcpyDeviceToDevice, st);
+            } else if (copy_g > 0 && L->d_snap_qsa_comp) {
+                /* Always restore boundary group in case partial tail completed it */
+                size_t bg = copy_g - 1u;
+                size_t g_b = (size_t)L->qsa_head_dim * sizeof(uint16_t);
+                cudaMemcpyAsync(L->d_qsa_k_comp + bg * L->qsa_head_dim, L->d_snap_qsa_comp + bg * L->qsa_head_dim, g_b, cudaMemcpyDeviceToDevice, st);
+            }
+        }
+    }
+    if (cudaStreamSynchronize(st) != cudaSuccess) {
+        cudaGetLastError();
+        pthread_mutex_unlock(&g_dev_mu[dev]);
+        return 0;
+    }
+    pthread_mutex_unlock(&g_dev_mu[dev]);
+    return 1;
 }
 
 static hg_engine_gpu_ctx_t *hg_engine_gpu_init_dev(
@@ -6084,7 +6259,9 @@ static void emit_hg_engine_slotted_ops(
                         (int)L->qsa_compress_ratio, (int)L->qsa_max_groups, C->rms_eps
                     );
                 }
-                if (L->has_qsa_indexer && C->max_pos_hint >= (int)(L->qsa_budget + L->qsa_compress_ratio)) {
+                int qsa_min_pos = (int)(L->qsa_budget + L->qsa_compress_ratio);
+                if (qsa_min_pos < 32768) qsa_min_pos = 32768;
+                if (L->has_qsa_indexer && C->max_pos_hint >= qsa_min_pos) {
                     int sel_stride = (int)(L->qsa_budget + L->qsa_compress_ratio + 4u);
                     k_hg_qsa_select_indices<<<(unsigned int)T, 256, 0, st>>>(
                         C->d_qsa_qk_buf, L->d_qsa_k_comp, d_slots, d_pos, T,
@@ -6254,6 +6431,8 @@ static int hg_engine_gpu_step_wave_single(
     int max_p = 0;
     for (int t = 0; t < T; t++) {
         if (h_pos[t] > max_p) max_p = h_pos[t];
+        if (h_slots[t] != 0) C->multi_slot_dirty = 1;
+        if (C->snap_len > 0 && h_slots[t] == 0 && h_pos[t] < C->snap_len) C->multi_slot_dirty = 1;
     }
     C->max_pos_hint = max_p;
     if (C->any_ple_in_stage && C->ple_lookup_cb && C->h_ple_pin) {
@@ -6276,22 +6455,23 @@ static int hg_engine_gpu_step_wave_single(
     int used_graph = 0;
 
 #ifndef __HIP_PLATFORM_AMD__
-    int qsa_sparse_active = (C->d_qsa_sel_idx != NULL && max_p >= 2052) ? 1 : 0;
-    int can_graph = C->use_cuda_graphs && !qsa_sparse_active && n_runs == T && T <= (int)C->out_cap &&
+    int qsa_sparse_active = (C->d_qsa_sel_idx != NULL && max_p >= 32768) ? 1 : 0;
+    int can_graph = C->use_cuda_graphs && n_runs == T && T <= (int)C->out_cap &&
                     ((!C->has_head && n_out == 0) || (C->has_head && do_lm_mode == 1 && !h_out_hidden && !h_out_logits && T == n_out));
     if (can_graph) {
         hg_graph_slot_t *gs = NULL;
         int free_i = -1;
         for (int i = 0; i < 8; i++) {
             if ((C->graphs[i].ready || C->graphs[i].warmup_done) &&
-                C->graphs[i].T == T && C->graphs[i].n_runs == n_runs && C->graphs[i].slot_stride == slot_stride) {
+                C->graphs[i].T == T && C->graphs[i].n_runs == n_runs &&
+                C->graphs[i].slot_stride == slot_stride && C->graphs[i].qsa_mode == qsa_sparse_active) {
                 gs = &C->graphs[i]; break;
             }
             if (free_i < 0 && !C->graphs[i].ready && !C->graphs[i].warmup_done) free_i = i;
         }
         if (!gs && free_i >= 0) {
             gs = &C->graphs[free_i];
-            gs->T = T; gs->n_runs = n_runs; gs->slot_stride = slot_stride;
+            gs->T = T; gs->n_runs = n_runs; gs->slot_stride = slot_stride; gs->qsa_mode = qsa_sparse_active;
         }
         if (gs) {
             int g_lm = C->has_head ? 1 : -1;

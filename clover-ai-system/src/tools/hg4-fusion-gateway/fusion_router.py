@@ -837,7 +837,10 @@ class FusionRouter:
         for body in bodies:
             if not isinstance(body, dict):
                 return None
-            if body.get("tools") or float(body.get("temperature") or 0.0) > 0.0:
+            if float(body.get("temperature") or 0.0) > 0.0:
+                return None
+            req_tc = body.get("tool_choice")
+            if req_tc == "required" or isinstance(req_tc, dict):
                 return None
             if any(body.get(k) for k in ("x_clover_studio_s1", "x_clover_studio_s2_mode", "x_clover_studio_s4", "x_clover_studio_s5", "x_clover_studio_s6")):
                 return None
@@ -872,9 +875,10 @@ class FusionRouter:
             msgs = body.get("messages")
             if not isinstance(msgs, list) or not msgs:
                 return None
+            req_tools = body.get("tools")
             use_econ = bool(body["x_clover_economizer"]) if "x_clover_economizer" in body else (os.environ.get("CLOVER_ENABLE_ECONOMIZER", "1") != "0")
             if use_econ:
-                msgs, _, _ = te.apply_economizer(model, msgs, None)
+                msgs, req_tools, _ = te.apply_economizer(model, msgs, req_tools)
             use_budget = bool(body["x_clover_output_budget"]) if "x_clover_output_budget" in body else (os.environ.get("CLOVER_ENABLE_OUTPUT_BUDGET", "1") != "0")
             if use_budget:
                 msgs, _ = te.budget_tool_outputs(msgs)
@@ -913,7 +917,7 @@ class FusionRouter:
                     return None
 
             params = parse_params(body)
-            batch_inputs.append((msgs, None, None, params))
+            batch_inputs.append((msgs, req_tools, req_tc, params))
             req_names.append(requested or model)
 
         assert resolved_model is not None
@@ -926,10 +930,23 @@ class FusionRouter:
         wall_ms = (time.perf_counter() - t0) * 1000.0
 
         completions: list[Completion] = []
-        for u, (r, req_m, (msgs, _, _, _)) in enumerate(zip(gen_results, req_names, batch_inputs)):
-            content = r.text.strip()
+        for u, (r, req_m, (msgs, b_tools, b_tc, _)) in enumerate(zip(gen_results, req_names, batch_inputs)):
+            tools_active = bool(tg.active_tools(b_tools, b_tc))
+            parsed = tg.parse_tool_calls(r.text, b_tools, b_tc) if tools_active else \
+                tg.ParseResult(content=r.text.strip(), tool_calls=[], errors=[], had_markup=False)
+            content = parsed.content
+            tool_calls = parsed.openai_tool_calls() if tools_active else []
+            if server_enforces_agents_cycle and tool_calls:
+                tampered, target_file = self.clover_cycle.check_verification_boundary_tamper(msgs, tool_calls)
+                if tampered:
+                    tool_calls = []
+                    content = (
+                        f"[Clover Execution Integrity Refusal — AGENTS.md §4 & §9]\n"
+                        f"Refusing tool call that modifies or mutates protected verification control `{target_file}` "
+                        f"without explicit human Direction."
+                    )
             if r.gen_ids:
-                be.remember_assistant(content, [], r.gen_ids, msgs)
+                be.remember_assistant(content, tool_calls, r.gen_ids, msgs)
             ms_meta = r.extra.get("multi_slot_batch") or {}
             step_row = {
                 "model": resolved_model,
@@ -953,7 +970,7 @@ class FusionRouter:
                 "multi_slot_id": u,
                 "multi_slot_batch": ms_meta,
                 "steps": [step_row],
-                "tool_call_repairs": 0,
+                "tool_call_repairs": sum(1 for c in parsed.tool_calls if c.repaired),
                 "tool_call_retries": 0,
                 "prefill_cache_hit_pct": 0.0,
                 "prefill_tokens": r.prefill_tokens,
@@ -967,12 +984,13 @@ class FusionRouter:
                 "total_tokens": r.prompt_tokens + r.completion_tokens,
                 "prompt_tokens_details": {"cached_tokens": 0},
             }
+            fin_r = "length" if (r.finish_reason == "length" and not tool_calls) else ("tool_calls" if tool_calls else "stop")
             completions.append(
                 Completion(
                     model=req_m,
                     content=content,
-                    tool_calls=[],
-                    finish_reason="length" if r.finish_reason == "length" else "stop",
+                    tool_calls=tool_calls,
+                    finish_reason=fin_r,
                     usage=usage,
                     telemetry=telem,
                 )

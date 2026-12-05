@@ -731,6 +731,7 @@ class Lfm3Engine(_FeedEngine):
 
 class Qwen4_35bEngine(_FeedEngine):
     name = "libqwen4_35b_hg4_engine"
+    supports_prefix_snapshot = True
 
     def __init__(self, lib_path: Path, hg4_dir: Path, max_seq: int = 32768):
         super().__init__(248320, 2048)
@@ -745,6 +746,13 @@ class Qwen4_35bEngine(_FeedEngine):
         lib.qwen4_hg4_cache_feed_argmax.argtypes = [_c_int_p, ctypes.c_int, _c_int_p]
         lib.qwen4_hg4_cache_feed_argmax.restype = ctypes.c_int
         self._has_argmax = True
+        self._has_prefix_snap = False
+        if hasattr(lib, "qwen4_hg4_save_prefix") and hasattr(lib, "qwen4_hg4_restore_prefix"):
+            lib.qwen4_hg4_save_prefix.argtypes = []
+            lib.qwen4_hg4_save_prefix.restype = ctypes.c_int
+            lib.qwen4_hg4_restore_prefix.argtypes = [ctypes.c_int]
+            lib.qwen4_hg4_restore_prefix.restype = ctypes.c_int
+            self._has_prefix_snap = True
         lib.qwen4_hg4_generate.argtypes = [
             _c_int_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, _c_int_p, _c_dbl_p, _c_dbl_p
         ]
@@ -758,6 +766,25 @@ class Qwen4_35bEngine(_FeedEngine):
 
     def reset(self) -> None:
         self.lib.qwen4_hg4_cache_reset()
+
+    def save_prefix(self) -> int:
+        if not self._has_prefix_snap:
+            return 0
+        return int(self.lib.qwen4_hg4_save_prefix())
+
+    def restore_prefix(self, prefix_len: int) -> int:
+        if not self._has_prefix_snap or prefix_len <= 0:
+            return 0
+        return int(self.lib.qwen4_hg4_restore_prefix(int(prefix_len)))
+
+    def feed_state_only(self, ids: list[int]) -> int:
+        if not ids:
+            return 0
+        arr = (ctypes.c_int * len(ids))(*ids)
+        rc = self.lib.qwen4_hg4_cache_feed(arr, len(ids), None, None)
+        if rc < 0:
+            raise RuntimeError(f"qwen4_hg4_cache_feed(state_only) rc={rc}")
+        return int(rc)
 
     def feed(self, ids: list[int]) -> np.ndarray:
         return self._call_feed(self.lib.qwen4_hg4_cache_feed, ids)
@@ -1055,6 +1082,7 @@ class StatefulBackend(BackendBase):
         self.family = family
         self.kind = kind
         self.last_cached_ids: list[int] = []
+        self._saved_sys_prefix_ids: list[int] = []
         self._last_logits: np.ndarray | None = None
         self._seg_cache: collections.OrderedDict[str, list[int]] = collections.OrderedDict()
         self._splice: collections.OrderedDict[str, list[int]] = collections.OrderedDict()
@@ -1063,8 +1091,18 @@ class StatefulBackend(BackendBase):
         # without blocking sibling backends on the same node.
         self._lock = ENGINE_LOCK if os.environ.get("CLOVER_SHARE_CPU_LOCK", "1") != "0" else threading.RLock()
 
+    def _sys_prefix_only_mode(self) -> bool:
+        return (
+            getattr(self, "system_prefix_cache_only", False)
+            or os.environ.get("CLOVER_SYSTEM_PREFIX_CACHE_ONLY", "0") == "1"
+        )
+
     # -- prompt construction ---------------------------------------------------------------------------------------
-    def _encode_seg(self, text: str) -> list[int]:
+    def _encode_seg(self, text: str, *, cacheable: bool = True) -> list[int]:
+        if not text:
+            return []
+        if not cacheable and self._sys_prefix_only_mode():
+            return self.tok.encode(text)
         ids = self._seg_cache.get(text)
         if ids is None:
             ids = self.tok.encode(text)
@@ -1075,13 +1113,34 @@ class StatefulBackend(BackendBase):
             self._seg_cache.move_to_end(text)
         return ids
 
+    def build_sys_prefix_ids(self, messages, tools, tool_choice) -> list[int]:
+        msgs = list(messages or [])
+        n_sys = 0
+        while n_sys < len(msgs) and isinstance(msgs[n_sys], dict) and msgs[n_sys].get("role") in ("system", "developer"):
+            n_sys += 1
+        effective_tools = None if tool_choice == "none" else tools
+        if n_sys == 0 and not effective_tools:
+            return []
+        sys_ids: list[int] = []
+        for text, _ in self.template.segments(msgs[:n_sys], tools, tool_choice):
+            sys_ids.extend(self._encode_seg(text, cacheable=True))
+        asst_ids = self._encode_seg(self.template.asst_open, cacheable=True)
+        if asst_ids and len(sys_ids) >= len(asst_ids) and sys_ids[-len(asst_ids):] == asst_ids:
+            del sys_ids[-len(asst_ids):]
+        return sys_ids
+
     def build_prompt_ids(self, messages, tools, tool_choice) -> list[int]:
         ids: list[int] = []
-        asst_ids = self._encode_seg(self.template.asst_open)
-        end_ids = self._encode_seg(self.template.end)
-        for text, key in self.template.segments(messages, tools, tool_choice):
+        sys_only = self._sys_prefix_only_mode()
+        asst_ids = self._encode_seg(self.template.asst_open, cacheable=True)
+        end_ids = self._encode_seg(self.template.end, cacheable=True)
+        msgs = list(messages or [])
+        n_sys = 0
+        while n_sys < len(msgs) and isinstance(msgs[n_sys], dict) and msgs[n_sys].get("role") in ("system", "developer"):
+            n_sys += 1
+        for seg_idx, (text, key) in enumerate(self.template.segments(msgs, tools, tool_choice)):
             cand = None
-            if key is not None:
+            if not sys_only and key is not None:
                 k_scoped, _, k_plain = key.partition("|")
                 cand = self._splice.get(k_scoped)
                 if cand is None and k_plain:
@@ -1091,12 +1150,12 @@ class StatefulBackend(BackendBase):
                 ids.extend(cand)
                 ids.extend(end_ids)
             else:
-                ids.extend(self._encode_seg(text))
+                ids.extend(self._encode_seg(text, cacheable=(seg_idx < n_sys)))
         return ids
 
     def remember_assistant(self, content: Any, tool_calls: Any, gen_ids: list[int],
                            prefix_messages: list[dict[str, Any]] | None = None) -> None:
-        if not gen_ids:
+        if not gen_ids or self._sys_prefix_only_mode():
             return
         key = assistant_signature(content, tool_calls, prefix_messages)
         with self._lock:
@@ -1124,10 +1183,56 @@ class StatefulBackend(BackendBase):
         with self._lock:
             self.engine.reset()
             self.last_cached_ids = []
+            self._saved_sys_prefix_ids = []
             self._last_logits = None
             self._splice.clear()
 
-    def _prefill(self, ids: list[int]) -> tuple[np.ndarray, int, int]:
+    def _prefill(self, ids: list[int], sys_prefix_ids: list[int] | None = None) -> tuple[np.ndarray, int, int]:
+        if self._sys_prefix_only_mode():
+            sys_p = sys_prefix_ids or []
+            sys_len = len(sys_p) if (0 < len(sys_p) < len(ids) and ids[:len(sys_p)] == sys_p) else 0
+            if getattr(self.engine, "supports_prefix_snapshot", False):
+                if sys_len > 0:
+                    if self._saved_sys_prefix_ids == sys_p and self.engine.restore_prefix(sys_len) == sys_len:  # type: ignore[attr-defined]
+                        suffix = ids[sys_len:]
+                        logits = self.engine.feed(suffix)
+                        self.last_cached_ids = []
+                        self._last_logits = None
+                        return logits, sys_len, len(suffix)
+                    self.engine.reset()
+                    if hasattr(self.engine, "feed_state_only"):
+                        self.engine.feed_state_only(sys_p)  # type: ignore[attr-defined]
+                    else:
+                        self.engine.feed(sys_p)
+                    if self.engine.save_prefix() == sys_len:  # type: ignore[attr-defined]
+                        self._saved_sys_prefix_ids = list(sys_p)
+                    suffix = ids[sys_len:]
+                    logits = self.engine.feed(suffix)
+                    self.last_cached_ids = []
+                    self._last_logits = None
+                    return logits, 0, len(ids)
+                self.engine.reset()
+                logits = self.engine.feed(ids)
+                self.last_cached_ids = []
+                self._last_logits = None
+                return logits, 0, len(ids)
+            if self.engine.supports_truncate and sys_len > 0:
+                if self.last_cached_ids == sys_p:
+                    self.engine.truncate(sys_len)
+                    logits = self.engine.feed(ids[sys_len:])
+                    self.engine.truncate(sys_len)
+                    return logits, sys_len, len(ids) - sys_len
+                self.engine.reset()
+                self.engine.feed(sys_p)
+                self.last_cached_ids = list(sys_p)
+                logits = self.engine.feed(ids[sys_len:])
+                self.engine.truncate(sys_len)
+                return logits, 0, len(ids)
+            self.engine.reset()
+            self.last_cached_ids = []
+            self._last_logits = None
+            return self.engine.feed(ids), 0, len(ids)
+
         cached = self.last_cached_ids
         if cached and cached == ids and self._last_logits is not None:
             return self._last_logits.copy(), len(ids), 0
@@ -1150,7 +1255,50 @@ class StatefulBackend(BackendBase):
         self._last_logits = logits
         return logits, lcp, len(suffix)
 
-    def _prefill_greedy(self, ids: list[int]) -> tuple[int, int, int]:
+    def _prefill_greedy(self, ids: list[int], sys_prefix_ids: list[int] | None = None) -> tuple[int, int, int]:
+        if self._sys_prefix_only_mode():
+            sys_p = sys_prefix_ids or []
+            sys_len = len(sys_p) if (0 < len(sys_p) < len(ids) and ids[:len(sys_p)] == sys_p) else 0
+            if getattr(self.engine, "supports_prefix_snapshot", False):
+                if sys_len > 0:
+                    if self._saved_sys_prefix_ids == sys_p and self.engine.restore_prefix(sys_len) == sys_len:  # type: ignore[attr-defined]
+                        suffix = ids[sys_len:]
+                        tok0 = int(self.engine.feed_argmax(suffix))  # type: ignore[attr-defined]
+                        self.last_cached_ids = []
+                        self._last_logits = None
+                        return tok0, sys_len, len(suffix)
+                    self.engine.reset()
+                    if hasattr(self.engine, "feed_state_only"):
+                        self.engine.feed_state_only(sys_p)  # type: ignore[attr-defined]
+                    else:
+                        self.engine.feed(sys_p)
+                    if self.engine.save_prefix() == sys_len:  # type: ignore[attr-defined]
+                        self._saved_sys_prefix_ids = list(sys_p)
+                    suffix = ids[sys_len:]
+                    tok0 = int(self.engine.feed_argmax(suffix))  # type: ignore[attr-defined]
+                    self.last_cached_ids = []
+                    self._last_logits = None
+                    return tok0, 0, len(ids)
+                self.engine.reset()
+                tok0 = int(self.engine.feed_argmax(ids))  # type: ignore[attr-defined]
+                self.last_cached_ids = []
+                self._last_logits = None
+                return tok0, 0, len(ids)
+            if self.engine.supports_truncate and sys_len > 0:
+                if self.last_cached_ids == sys_p:
+                    self.engine.truncate(sys_len)
+                    tok0 = int(self.engine.feed_argmax(ids[sys_len:]))  # type: ignore[attr-defined]
+                    return tok0, sys_len, len(ids) - sys_len
+                self.engine.reset()
+                self.engine.feed(sys_p)
+                self.last_cached_ids = list(sys_p)
+                tok0 = int(self.engine.feed_argmax(ids[sys_len:]))  # type: ignore[attr-defined]
+                return tok0, 0, len(ids)
+            self.engine.reset()
+            self.last_cached_ids = []
+            self._last_logits = None
+            return int(self.engine.feed_argmax(ids)), 0, len(ids)  # type: ignore[attr-defined]
+
         cached = self.last_cached_ids
         if cached and cached == ids and self._last_logits is not None:
             return int(np.argmax(self._last_logits)), len(ids), 0
@@ -1175,15 +1323,17 @@ class StatefulBackend(BackendBase):
     def stream(self, messages, tools, tool_choice, params: GenParams) -> Iterator[tuple[str, Any]]:
         with self._lock:
             ids = self._fit_context(messages, tools, tool_choice, params.max_tokens)
+            sys_only = self._sys_prefix_only_mode()
+            sys_prefix_ids = self.build_sys_prefix_ids(messages, tools, tool_choice) if sys_only else None
             max_new = max(1, min(int(params.max_tokens), self.engine.max_seq - len(ids) - 1))
             use_fast_argmax = (params.temperature <= 0.0 and hasattr(self.engine, "feed_argmax"))
             t0 = time.perf_counter()
             try:
                 if use_fast_argmax:
-                    next_greedy_tok, lcp, n_fed = self._prefill_greedy(ids)
+                    next_greedy_tok, lcp, n_fed = self._prefill_greedy(ids, sys_prefix_ids)
                     logits = None
                 else:
-                    logits, lcp, n_fed = self._prefill(ids)
+                    logits, lcp, n_fed = self._prefill(ids, sys_prefix_ids)
                     next_greedy_tok = -1
             except Exception:
                 self.last_cached_ids = []
@@ -1198,6 +1348,8 @@ class StatefulBackend(BackendBase):
             hold = max([len(s) for s in stops + markers] + [1]) - 1
             gen: list[int] = []
             text = ""
+            confirmed_text = ""
+            confirmed_tok_idx = 0
             emitted = 0
             finish = "length"
             splice_ok = True
@@ -1208,7 +1360,12 @@ class StatefulBackend(BackendBase):
                     finish = "stop"
                     break
                 gen.append(tok)
-                text = self.tok.decode(gen)
+                if len(gen) - confirmed_tok_idx >= 24:
+                    head_s = self.tok.decode(gen[confirmed_tok_idx:-8])
+                    if not head_s.endswith("\ufffd"):
+                        confirmed_text += head_s
+                        confirmed_tok_idx = len(gen) - 8
+                text = confirmed_text + self.tok.decode(gen[confirmed_tok_idx:])
                 cut = -1
                 for s in markers + stops:
                     k = text.find(s, max(0, emitted - len(s)))
@@ -1231,12 +1388,17 @@ class StatefulBackend(BackendBase):
                 if step + 1 < max_new:
                     if use_fast_argmax:
                         next_greedy_tok = int(self.engine.feed_argmax([tok]))  # type: ignore[attr-defined]
-                        self.last_cached_ids.append(tok)
+                        if not sys_only:
+                            self.last_cached_ids.append(tok)
                         self._last_logits = None
                     else:
                         logits = self.engine.feed([tok])
-                        self.last_cached_ids.append(tok)
+                        if not sys_only:
+                            self.last_cached_ids.append(tok)
                         self._last_logits = logits
+            if sys_only and self.engine.supports_truncate and sys_prefix_ids:
+                if self.last_cached_ids == sys_prefix_ids and len(sys_prefix_ids) < len(ids):
+                    self.engine.truncate(len(sys_prefix_ids))
             if len(text) > emitted:
                 tail = text[emitted:].replace("\ufffd", "")
                 if tail:
@@ -1245,7 +1407,7 @@ class StatefulBackend(BackendBase):
             res.finish_reason = finish
             res.completion_tokens = len(gen)
             res.decode_ms = (time.perf_counter() - t1) * 1000.0
-            res.gen_ids = list(gen) if splice_ok else []
+            res.gen_ids = [] if sys_only else (list(gen) if splice_ok else [])
             self._account(res)
             yield "done", res
 
@@ -1336,7 +1498,37 @@ class StatefulBackend(BackendBase):
 
 
 class Qwen4Backend(StatefulBackend):
-    """Stateful Qwen4 backend using `encoding_qwen4.Qwen4ChatEncoder` with exact control-token IDs & 32-slot clubbing."""
+    """Stateful Qwen4 backend using `encoding_qwen4.Qwen4ChatEncoder` with System+Tools-ONLY GPU prefix snapshot & 32-slot clubbing."""
+    system_prefix_cache_only = True
+
+    def build_sys_prefix_ids(self, messages, tools, tool_choice) -> list[int]:
+        enc = getattr(self.tok, "chat_encoder", None)
+        if enc is None:
+            return super().build_sys_prefix_ids(messages, tools, tool_choice)
+        msgs = list(messages or [])
+        n_sys = 0
+        while n_sys < len(msgs) and isinstance(msgs[n_sys], dict) and msgs[n_sys].get("role") in ("system", "developer"):
+            n_sys += 1
+        effective_tools = None if tool_choice == "none" else tools
+        if n_sys == 0 and not effective_tools:
+            return []
+        norm_sys: list[dict[str, Any]] = []
+        for m in msgs[:n_sys]:
+            norm_sys.append({"role": "system", "content": _content_text(m.get("content"))})
+        effort = (os.environ.get("CLOVER_QWEN4_REASONING_EFFORT") or "off").strip().lower()
+        if effort not in ("off", "low", "high", "xhigh"):
+            effort = "off"
+        try:
+            return list(
+                enc.render_tokens(
+                    norm_sys,
+                    tools=effective_tools,
+                    add_generation_prompt=False,
+                    reasoning_effort=effort,
+                )
+            )
+        except Exception:
+            return super().build_sys_prefix_ids(messages, tools, tool_choice)
 
     def build_prompt_ids(self, messages, tools, tool_choice) -> list[int]:
         enc = getattr(self.tok, "chat_encoder", None)
@@ -2269,6 +2461,7 @@ MODEL_ALIASES = {
     "qwen4": "qwen4-35b-a3b",
     "qwen4-35b": "qwen4-35b-a3b",
     "35b": "qwen4-35b-a3b",
+    "qwen3.6-35b-a3b": "clover-35b-a3b",
     "clover-35b": "clover-35b-a3b",
     "nemotron-120b": "nemotron-3.5-super-vl",
     "nemotron": "nemotron-3.5-super-vl",
@@ -2371,7 +2564,8 @@ def make_mock_backend(model_id: str, responder: Responder | None = None) -> Stat
     tok = MockTokenizer()
     eos = tok.specials["<|im_end|>"]
     eng = MockEngine(model_id, tok, tpl, eos, responder=responder, supports_truncate=spec["truncate"])
-    return StatefulBackend(model_id, eng, tok, tpl, {eos, tok.specials["<|endoftext|>"]}, spec["family"], kind="mock")
+    cls = Qwen4Backend if model_id == "qwen4-35b-a3b" else StatefulBackend
+    return cls(model_id, eng, tok, tpl, {eos, tok.specials["<|endoftext|>"]}, spec["family"], kind="mock")
 
 
 def make_native_backend(model_id: str, paths: dict[str, Path | None]) -> BackendBase:

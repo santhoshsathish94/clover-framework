@@ -275,6 +275,8 @@ static struct {
     int        n_layers;
     int        max_seq;
     int        cache_len;
+    int        snap_len;
+    int64_t    snap_ple_hist[2];
     int        eos_token_id;
     uint32_t   qsa_budget, qsa_comp_ratio;
     uint8_t    lut16_u8[16];
@@ -1043,6 +1045,24 @@ Q4_API void qwen4_hg4_cache_reset(void) {
         if (g_q4.layers[l].gdn_state) memset(g_q4.layers[l].gdn_state, 0, 32 * 128 * 128 * sizeof(float));
         if (g_q4.layers[l].conv_hist) memset(g_q4.layers[l].conv_hist, 0, 3 * 8192 * sizeof(float));
     }
+}
+
+Q4_API int qwen4_hg4_save_prefix(void) {
+    if (!g_q4.ready || g_q4.cache_len <= 0 || !g_q4.gpu_ctx) return 0;
+    if (!hg_cuda_dispatch_engine_save_prefix(g_q4.gpu_ctx, g_q4.cache_len)) return 0;
+    g_q4.snap_len = g_q4.cache_len;
+    g_q4.snap_ple_hist[0] = g_q4.ple.slot_hist[0][0];
+    g_q4.snap_ple_hist[1] = g_q4.ple.slot_hist[0][1];
+    return g_q4.snap_len;
+}
+
+Q4_API int qwen4_hg4_restore_prefix(int prefix_len) {
+    if (!g_q4.ready || prefix_len <= 0 || g_q4.snap_len != prefix_len || !g_q4.gpu_ctx) return 0;
+    if (!hg_cuda_dispatch_engine_restore_prefix(g_q4.gpu_ctx, prefix_len)) return 0;
+    g_q4.cache_len = prefix_len;
+    g_q4.ple.slot_hist[0][0] = g_q4.snap_ple_hist[0];
+    g_q4.ple.slot_hist[0][1] = g_q4.snap_ple_hist[1];
+    return prefix_len;
 }
 
 Q4_API int qwen4_hg4_init(const char *hg4_dir) {
