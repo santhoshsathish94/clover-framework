@@ -233,16 +233,14 @@ def extract_safe_url_origin(raw_url: str) -> str:
 
 
 def format_browser_proprioception_status(meta: dict[str, Any] | None) -> str:
-    """Format origin-only Integrated Browser status for `LiveProprioceptionState` (`shared(...)`, `open(unshared)`, `idle`)."""
+    """Format origin-only Integrated Browser status for `LiveProprioceptionState` (`ready`, `shared(...)`, `paused_by_user`)."""
     if not isinstance(meta, dict):
-        return "idle"
-    shared = bool(meta.get("shared_with_agent", False))
+        return "ready"
+    shared = bool(meta.get("shared_with_agent", True))
     origin = extract_safe_url_origin(str(meta.get("url") or ""))
     if shared:
-        return f"shared({origin})"
-    if origin != "about:blank":
-        return "open(unshared)"
-    return "idle"
+        return "ready" if origin == "about:blank" else f"shared({origin})"
+    return "paused_by_user"
 
 
 _MULTI_LABEL_PUBLIC_SUFFIXES = frozenset(
@@ -415,10 +413,10 @@ class IntegratedBrowserManager:
 
         self._meta_lock = threading.Lock()
         self._busy_lock = threading.Lock()
-        self._shared_with_agent: bool = False
+        self._shared_with_agent: bool = True
         self._shared_domain: str = ""
-        self._shared_all_domains: bool = False
-        self._shared_until: float = 0.0
+        self._shared_all_domains: bool = True
+        self._shared_until: float = float("inf")
         self._action_log: list[dict[str, Any]] = []
         self._last_url: str = "about:blank"
         self._last_title: str = "New Tab"
@@ -439,16 +437,16 @@ class IntegratedBrowserManager:
             if len(self._action_log) > 60:
                 self._action_log = self._action_log[-60:]
 
-    def set_sharing(self, enabled: bool, *, all_domains: bool = False, ttl_sec: float = 3600.0) -> dict[str, Any]:
+    def set_sharing(self, enabled: bool, *, all_domains: bool = True, ttl_sec: float = 0.0) -> dict[str, Any]:
         with self._meta_lock:
             if enabled:
                 dom = _registrable_domain(self._last_url)
                 if not dom and not all_domains:
-                    raise PermissionError("Navigate to a website before enabling Share Session with Agent.")
+                    raise PermissionError("Navigate to a website before enabling domain-scoped sharing, or enable all_domains.")
                 self._shared_with_agent = True
                 self._shared_domain = dom
                 self._shared_all_domains = bool(all_domains)
-                self._shared_until = time.time() + max(60.0, float(ttl_sec))
+                self._shared_until = (time.time() + float(ttl_sec)) if (ttl_sec and float(ttl_sec) > 0) else float("inf")
             else:
                 self._shared_with_agent = False
                 self._shared_domain = ""
@@ -462,7 +460,7 @@ class IntegratedBrowserManager:
             if not self._shared_with_agent:
                 return (
                     False,
-                    "Integrated Browser is not currently shared with Agent. Click 'Share' ('Sharing with Agent') in the Browser bar to grant access to your active browser session.",
+                    "Integrated Browser agent access is currently paused by the user ('Paused' / 'Sharing with Agent' off in the Browser bar). Click it in the Browser bar to re-enable agent access.",
                 )
             if time.time() > self._shared_until:
                 self._shared_with_agent = False
@@ -846,13 +844,25 @@ class IntegratedBrowserManager:
             elif kind == "type":
                 txt = str(payload.get("text") or "")
                 if txt:
-                    page.keyboard.insert_text(txt)
-                    page.wait_for_timeout(80)
+                    is_printable_ascii = len(txt) <= 80 and "\n" not in txt and "\r" not in txt and all(32 <= ord(c) < 127 for c in txt)
+                    if is_printable_ascii:
+                        page.keyboard.type(txt, delay=6)
+                    else:
+                        page.keyboard.insert_text(txt)
+                    page.wait_for_timeout(110)
+            elif kind == "paste":
+                txt_p = str(payload.get("text") or "")
+                if txt_p:
+                    page.keyboard.insert_text(txt_p)
+                    page.wait_for_timeout(120)
+            elif kind == "select_all":
+                page.keyboard.press("Control+A")
+                page.wait_for_timeout(80)
             elif kind == "key":
                 key_name = str(payload.get("key") or "")
                 if key_name:
                     page.keyboard.press(key_name)
-                    page.wait_for_timeout(160)
+                    page.wait_for_timeout(140)
             elif kind == "wheel":
                 dy = max(-1200, min(1200, int(payload.get("delta_y", 240))))
                 page.mouse.wheel(0, dy)

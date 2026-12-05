@@ -3024,6 +3024,17 @@
     if (ev.type === 'CONTEXT_CHECKPOINT_SAVED') {
       appendCheckpointSavedBadge(ev);
     }
+    if (ev.type === 'BROWSER_STATE_UPDATED' && (!ev.conversation_id || ev.conversation_id === activeConvId)) {
+      if (!isMobileViewport() && ev.tool === 'browser_navigate' && el('panel-browser').classList.contains('hidden')) {
+        stageUserCollapsed = false;
+        selectStageTab('browser');
+      } else if (!el('panel-browser').classList.contains('hidden')) {
+        fetch('/api/browser/state')
+          .then((r) => r.json())
+          .then((d) => { if (d && d.ok) updateBrowserFrameInPlace(d); })
+          .catch(() => {});
+      }
+    }
     if (ev.job_id) {
       if (!dispatchJobEventToWaiter(ev.job_id, ev)) {
         if (earlyJobEvents.size >= 64) {
@@ -3549,24 +3560,82 @@
     }
   }
 
-  function renderBrowserDOM(state) {
-    el('explorer-mode-title').textContent = 'BROWSER';
-    el('btn-refresh-tree').classList.add('hidden');
+  let browserInteractQueue = [];
+  let browserInteractRunning = false;
+  let pendingTypedBuffer = '';
+  let pendingTypeTimer = null;
+
+  function enqueueBrowserInteract(payload) {
+    // If a non-type action (like click/Enter/Backspace) arrives while typed chars are buffered, flush typed chars first in order!
+    if (payload.kind !== 'type' && pendingTypedBuffer) {
+      if (pendingTypeTimer) {
+        clearTimeout(pendingTypeTimer);
+        pendingTypeTimer = null;
+      }
+      const flushed = pendingTypedBuffer;
+      pendingTypedBuffer = '';
+      browserInteractQueue.push({ kind: 'type', text: flushed });
+    }
+    browserInteractQueue.push(payload);
+    drainBrowserInteractQueue();
+  }
+
+  function queueBrowserTypedText(chunk) {
+    if (!chunk) return;
+    pendingTypedBuffer += chunk;
+    if (pendingTypeTimer) clearTimeout(pendingTypeTimer);
+    pendingTypeTimer = setTimeout(() => {
+      pendingTypeTimer = null;
+      if (!pendingTypedBuffer) return;
+      const toSend = pendingTypedBuffer;
+      pendingTypedBuffer = '';
+      browserInteractQueue.push({ kind: 'type', text: toSend });
+      drainBrowserInteractQueue();
+    }, 45);
+  }
+
+  async function drainBrowserInteractQueue() {
+    if (browserInteractRunning) return;
+    browserInteractRunning = true;
+    try {
+      while (browserInteractQueue.length > 0) {
+        const nextPayload = browserInteractQueue.shift();
+        // Coalesce consecutive 'type' items in queue so rapid typing never stalls
+        if (nextPayload.kind === 'type') {
+          while (browserInteractQueue.length > 0 && browserInteractQueue[0].kind === 'type') {
+            nextPayload.text += browserInteractQueue.shift().text;
+          }
+        }
+        try {
+          const out = await apiPost('/api/browser/interact', nextPayload);
+          if (out && out.ok) {
+            updateBrowserFrameInPlace(out);
+          }
+        } catch (_) {}
+      }
+    } finally {
+      browserInteractRunning = false;
+    }
+  }
+
+  function renderBrowserLeftSidebar(state) {
+    if (el('explorer-mode-title')?.textContent !== 'BROWSER') return;
     const left = el('explorer-tree');
+    if (!left) return;
     left.textContent = '';
 
-    const isShared = Boolean(state.shared_with_agent);
+    const isShared = state.shared_with_agent !== false;
     const shareRow = mk('div', 'tree-row' + (isShared ? ' is-selected' : ''));
     const dot = mk('span', 'browser-share-dot');
     if (isShared) dot.style.background = '#16a34a';
     shareRow.append(
       mk('span', 'tree-chev', ''),
       dot,
-      mk('span', 'tree-name', isShared ? 'Sharing with Agent' : 'Share Session with Agent')
+      mk('span', 'tree-name', isShared ? 'Agent Access: On' : 'Agent Access: Paused')
     );
     shareRow.onclick = async () => {
       const out = await apiPost('/api/browser/share', { enabled: !isShared, all_domains: true });
-      renderBrowserDOM(out);
+      updateBrowserFrameInPlace(out);
     };
     left.appendChild(shareRow);
 
@@ -3611,21 +3680,71 @@
         left.appendChild(r);
       }
     }
+  }
+
+  function updateBrowserShareButton(state) {
+    const fActs = el('stage-file-actions');
+    if (!fActs || el('panel-browser')?.classList.contains('hidden')) return;
+    const isShared = state.shared_with_agent !== false;
+    let shareBtn = el('btn-browser-share');
+    if (!shareBtn) {
+      fActs.textContent = '';
+      shareBtn = mk('button', 'browser-share-chip');
+      shareBtn.id = 'btn-browser-share';
+      shareBtn.type = 'button';
+      fActs.appendChild(shareBtn);
+    }
+    shareBtn.className = 'browser-share-chip' + (isShared ? ' is-shared' : '');
+    shareBtn.title = isShared
+      ? 'Clover Agent can browse & interact freely — click to pause agent access'
+      : 'Agent access paused — click to re-enable Clover Agent access';
+    shareBtn.textContent = '';
+    shareBtn.append(mk('span', 'browser-share-dot'), mk('span', '', isShared ? 'Agent: On' : 'Agent: Paused'));
+    shareBtn.onclick = async () => {
+      const out = await apiPost('/api/browser/share', { enabled: !isShared, all_domains: true });
+      updateBrowserFrameInPlace(out);
+    };
+  }
+
+  function updateBrowserFrameInPlace(state) {
+    if (!state || !state.ok) return;
+    renderBrowserLeftSidebar(state);
+    updateBrowserShareButton(state);
+    const urlInp = el('browser-url-input');
+    if (urlInp) {
+      urlInp.disabled = false;
+      if (document.activeElement !== urlInp) {
+        urlInp.value = state.url && state.url !== 'about:blank' ? state.url : '';
+      }
+    }
+    const img = el('browser-viewport-img');
+    if (img && state.frame_jpeg_b64) {
+      lastBrowserFrameHash = state.frame_hash || '';
+      browserIdleStreak = 0;
+      img.src = `data:image/jpeg;base64,${state.frame_jpeg_b64}`;
+      img.alt = state.title || state.url || 'Browser Viewport';
+      scheduleBrowserLiveTick(1500);
+      return;
+    }
+    // If transitioning from empty welcome state to first loaded frame (or back to blank), mount full DOM once
+    if (Boolean(img) !== Boolean(state.frame_jpeg_b64)) {
+      renderBrowserDOM(state);
+    }
+  }
+
+  function renderBrowserDOM(state) {
+    el('explorer-mode-title').textContent = 'BROWSER';
+    el('btn-refresh-tree').classList.add('hidden');
+    renderBrowserLeftSidebar(state);
 
     // Populate SINGLE top header bar (#stage-browser-bar on left + Share chip in #stage-file-actions on right!)
     const bBar = el('stage-browser-bar');
-    const fActs = el('stage-file-actions');
     if (bBar) {
       bBar.textContent = '';
       bBar.classList.remove('hidden');
       el('stage-view-title')?.classList.add('hidden');
 
-      const navAct = async (kind) => {
-        try {
-          const out = await apiPost('/api/browser/interact', { kind });
-          if (out.ok) renderBrowserDOM(out);
-        } catch (_) {}
-      };
+      const navAct = (kind) => enqueueBrowserInteract({ kind });
       const mkNavBtn = (titleTxt, pathD, onClick) => {
         const b = mk('button', 'sym-btn');
         b.type = 'button';
@@ -3661,20 +3780,12 @@
       bBar.append(backBtn, fwdBtn, relBtn, urlForm);
     }
 
-    if (fActs) {
-      fActs.textContent = '';
-      const shareBtn = mk('button', 'browser-share-chip' + (isShared ? ' is-shared' : ''));
-      shareBtn.id = 'btn-browser-share';
-      shareBtn.type = 'button';
-      shareBtn.title = isShared
-        ? 'Sharing browser session with Clover Agent — click to stop sharing'
-        : 'Share this browser session & logged-in accounts with Clover Agent';
-      shareBtn.append(mk('span', 'browser-share-dot'), mk('span', '', isShared ? 'Sharing with Agent' : 'Share'));
-      shareBtn.onclick = async () => {
-        const out = await apiPost('/api/browser/share', { enabled: !isShared, all_domains: true });
-        renderBrowserDOM(out);
-      };
-      fActs.appendChild(shareBtn);
+    updateBrowserShareButton(state);
+
+    // If #browser-viewport-img already exists and we still have a frame, update in-place so focus is NEVER lost!
+    if (el('browser-viewport-img') && state.frame_jpeg_b64) {
+      updateBrowserFrameInPlace(state);
+      return;
     }
 
     // Full-bleed viewport inside #panel-browser (ZERO outer card box, ZERO double header!)
@@ -3683,7 +3794,7 @@
 
     const stageBox = mk('div');
     stageBox.id = 'browser-viewport-box';
-    stageBox.tabIndex = 0;
+    stageBox.tabIndex = -1;
     stageBox.style.position = 'relative';
     stageBox.style.flex = '1';
     stageBox.style.height = '100%';
@@ -3694,6 +3805,57 @@
     if (state.frame_jpeg_b64) {
       lastBrowserFrameHash = state.frame_hash || '';
       browserIdleStreak = 0;
+
+      // Hidden keyboard & IME/mobile input proxy — never destroyed on frame updates so typing never drops focus!
+      const kbdProxy = mk('input');
+      kbdProxy.id = 'browser-kbd-proxy';
+      kbdProxy.type = 'text';
+      kbdProxy.autocomplete = 'off';
+      kbdProxy.autocapitalize = 'off';
+      kbdProxy.spellcheck = false;
+      kbdProxy.setAttribute('aria-label', 'Type into Integrated Browser');
+      kbdProxy.style.cssText = 'position:absolute;left:8px;top:8px;width:1px;height:1px;opacity:0;border:0;padding:0;margin:0;z-index:-1;';
+
+      let isComposingBrowser = false;
+      kbdProxy.addEventListener('compositionstart', () => { isComposingBrowser = true; });
+      kbdProxy.addEventListener('compositionend', () => {
+        isComposingBrowser = false;
+        if (kbdProxy.value) {
+          const v = kbdProxy.value;
+          kbdProxy.value = '';
+          queueBrowserTypedText(v);
+        }
+      });
+      kbdProxy.addEventListener('input', () => {
+        if (isComposingBrowser) return;
+        if (kbdProxy.value) {
+          const v = kbdProxy.value;
+          kbdProxy.value = '';
+          queueBrowserTypedText(v);
+        }
+      });
+      kbdProxy.addEventListener('paste', (ev) => {
+        const pasted = (ev.clipboardData || window.clipboardData)?.getData('text') || '';
+        if (pasted) {
+          ev.preventDefault();
+          kbdProxy.value = '';
+          enqueueBrowserInteract({ kind: 'paste', text: pasted });
+        }
+      });
+      kbdProxy.addEventListener('keydown', (ev) => {
+        if (isComposingBrowser || ev.isComposing || ev.keyCode === 229) return;
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'a') {
+          ev.preventDefault();
+          enqueueBrowserInteract({ kind: 'select_all' });
+          return;
+        }
+        const specialKeys = ['Enter', 'Backspace', 'Delete', 'Tab', 'Escape', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
+        if (specialKeys.includes(ev.key)) {
+          ev.preventDefault();
+          enqueueBrowserInteract({ kind: 'key', key: ev.key });
+        }
+      });
+
       const img = mk('img');
       img.id = 'browser-viewport-img';
       img.src = `data:image/jpeg;base64,${state.frame_jpeg_b64}`;
@@ -3701,43 +3863,33 @@
       img.style.width = '100%';
       img.style.height = 'auto';
       img.style.display = 'block';
-      img.style.cursor = 'pointer';
+      img.style.cursor = 'text';
       img.draggable = false;
 
       const vpW = (state.viewport && state.viewport.width) || 1280;
       const vpH = (state.viewport && state.viewport.height) || 800;
 
-      img.addEventListener('click', async (ev) => {
-        stageBox.focus();
+      img.addEventListener('mousedown', () => {
+        kbdProxy.focus({ preventScroll: true });
+      });
+
+      img.addEventListener('click', (ev) => {
+        kbdProxy.focus({ preventScroll: true });
         const rect = img.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const x = Math.round(((ev.clientX - rect.left) / rect.width) * vpW);
         const y = Math.round(((ev.clientY - rect.top) / rect.height) * vpH);
-        const out = await apiPost('/api/browser/interact', { kind: 'click', x, y });
-        if (out.ok) renderBrowserDOM(out);
+        enqueueBrowserInteract({ kind: 'click', x, y });
       });
 
-      stageBox.addEventListener('wheel', async (ev) => {
+      stageBox.addEventListener('wheel', (ev) => {
         ev.preventDefault();
-        const out = await apiPost('/api/browser/interact', { kind: 'wheel', delta_y: Math.round(ev.deltaY) });
-        if (out.ok) renderBrowserDOM(out);
+        if (!browserInteractRunning) {
+          enqueueBrowserInteract({ kind: 'wheel', delta_y: Math.round(ev.deltaY) });
+        }
       }, { passive: false });
 
-      stageBox.addEventListener('keydown', async (ev) => {
-        if (ev.target && ev.target.id === 'browser-url-input') return;
-        const specialKeys = ['Enter', 'Backspace', 'Tab', 'Escape', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'];
-        if (specialKeys.includes(ev.key)) {
-          ev.preventDefault();
-          const out = await apiPost('/api/browser/interact', { kind: 'key', key: ev.key });
-          if (out.ok) renderBrowserDOM(out);
-        } else if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-          ev.preventDefault();
-          const out = await apiPost('/api/browser/interact', { kind: 'type', text: ev.key });
-          if (out.ok) renderBrowserDOM(out);
-        }
-      });
-
-      stageBox.appendChild(img);
+      stageBox.append(kbdProxy, img);
     } else {
       stageBox.style.display = 'flex';
       stageBox.style.flexDirection = 'column';
@@ -3747,7 +3899,7 @@
       stageBox.style.padding = '32px';
       stageBox.style.textAlign = 'center';
 
-      const sub = mk('div', '', 'Enter a URL in the top bar to browse, sign into your accounts, and click Share to let Clover act with Playwright.');
+      const sub = mk('div', '', 'Enter a URL in the top bar (or ask Clover in chat!) to browse, type, and interact with any website.');
       sub.style.color = 'var(--muted)';
       sub.style.fontSize = '13px';
       sub.style.maxWidth = '42ch';
@@ -3820,9 +3972,9 @@
     try {
       const r = await fetch('/api/browser/state?refresh=1');
       const d = await r.json();
-      renderBrowserDOM(d.ok ? d : { ok: true, url: 'about:blank', shared_with_agent: false, actions: [] });
+      renderBrowserDOM(d.ok ? d : { ok: true, url: 'about:blank', shared_with_agent: true, actions: [] });
     } catch (_) {
-      renderBrowserDOM({ ok: true, url: 'about:blank', shared_with_agent: false, actions: [] });
+      renderBrowserDOM({ ok: true, url: 'about:blank', shared_with_agent: true, actions: [] });
     }
   }
 
@@ -7881,6 +8033,17 @@
             steps.appendChild(pendingToolRow);
           }
         } else if (ev.type === 'TOOL_CALL_DONE') {
+          if (['browser_navigate', 'browser_click', 'browser_type', 'browser_read_page'].includes(ev.tool)) {
+            if (!isMobileViewport() && ev.tool === 'browser_navigate' && el('panel-browser').classList.contains('hidden')) {
+              stageUserCollapsed = false;
+              selectStageTab('browser');
+            } else if (!el('panel-browser').classList.contains('hidden')) {
+              fetch('/api/browser/state')
+                .then((r) => r.json())
+                .then((d) => { if (d && d.ok) updateBrowserFrameInPlace(d); })
+                .catch(() => {});
+            }
+          }
           if (pendingToolRow && pendingToolRow.parentNode) {
             pendingToolRow.remove();
             pendingToolRow = null;

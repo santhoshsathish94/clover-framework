@@ -1598,10 +1598,13 @@ def test_integrated_playwright_browser_ssrf_sharing_gate_and_password_protection
     specs = {sp.name: sp for sp in build_workspace_tool_specs(sb)}
     assert {"browser_navigate", "browser_read_page", "browser_click", "browser_type"}.issubset(specs.keys())
 
-    # 2. Default: `shared_with_agent=False` blocks agent access until human shares session (`Opus F14`)
+    # 2. Default: `shared_with_agent=True` so Clover can browse freely; explicit human pause (`set_sharing(False)`) blocks until re-enabled!
+    assert sb.browser_mgr.get_status_meta()["shared_with_agent"] is True
+    rt.human_browser_share(False)
     unshared = specs["browser_read_page"].handler({})
     assert unshared["ok"] is False
     assert "Sharing with Agent" in unshared["error"]
+    rt.human_browser_share(True, all_domains=True)
 
     # 3. Live Playwright E2E check if playwright + chromium are available locally
     class _LoginDemoHandler(BaseHTTPRequestHandler):
@@ -3141,8 +3144,9 @@ def test_integrated_browser_two_tier_ssrf_proprioception_and_screen_fallback(tmp
         )
         == "shared(https://chatgpt.com)"
     )
-    assert format_browser_proprioception_status({"shared_with_agent": False, "url": "https://chatgpt.com/"}) == "open(unshared)"
-    assert format_browser_proprioception_status({"shared_with_agent": False, "url": "about:blank"}) == "idle"
+    assert format_browser_proprioception_status({"shared_with_agent": True, "url": "about:blank"}) == "ready"
+    assert format_browser_proprioception_status({"shared_with_agent": False, "url": "https://chatgpt.com/"}) == "paused_by_user"
+    assert format_browser_proprioception_status({"shared_with_agent": False, "url": "about:blank"}) == "paused_by_user"
 
     st_shared = LiveProprioceptionState(browser_status="shared(https://chatgpt.com)")
     hdr = st_shared.render_header()
@@ -3190,14 +3194,7 @@ def test_integrated_browser_two_tier_ssrf_proprioception_and_screen_fallback(tmp
         sb.browser_mgr._last_title = "Just a moment..."
         sb.browser_mgr._last_frame_b64 = dummy_jpg_b64
 
-        # Branch A: Browser open, NOT shared -> does NOT capture frame; explains 'Share' toggle!
-        out_unshared = rt.solve("can you see the browser", execution_mode="auto")
-        assert out_unshared["result"]["status"] == "VERIFIED"
-        assert seen_steps[-1]["ok"] is False
-        assert "Sharing with Agent" in str(seen_steps[-1]["error"])
-
-        # Branch B: Human clicks 'Sharing with Agent' -> sense_look_screen captures masked browser frame & runs VLM!
-        sb.browser_mgr.set_sharing(True, all_domains=True)
+        # Branch A: Default (shared_with_agent=True out of the box!) -> sense_look_screen captures masked browser frame & runs VLM!
         sb.browser_mgr.capture_agent_visual_frame = lambda _sb: {  # type: ignore[method-assign]
             "ok": True,
             "url": "https://chatgpt.com/",
@@ -3213,6 +3210,13 @@ def test_integrated_browser_two_tier_ssrf_proprioception_and_screen_fallback(tmp
         assert seen_steps[-1]["source"] == "integrated_browser"
         assert seen_steps[-1]["human_verification_visible"] is True
         assert "Cloudflare" in out_shared["result"]["final_answer"]
+
+        # Branch B: Human explicitly pauses Agent Access -> does NOT capture frame; explains pause state!
+        sb.browser_mgr.set_sharing(False)
+        out_unshared = rt.solve("can you see the browser", execution_mode="auto")
+        assert out_unshared["result"]["status"] == "VERIFIED"
+        assert seen_steps[-1]["ok"] is False
+        assert "Sharing with Agent" in str(seen_steps[-1]["error"])
     finally:
         rt.close()
 
