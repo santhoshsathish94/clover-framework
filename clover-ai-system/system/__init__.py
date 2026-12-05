@@ -20,7 +20,16 @@ from .agent_workspace import (
     web_search_live,
 )
 from .canary_ratchet import CanaryCheck, SealedCanaryRatchet, SystemMetricsLedger, TaskRunMetric
+from .companion_memory import (
+    CompanionMemoryStore,
+    PersonFact,
+    build_social_curiosity_guidance_0b,
+    is_focused_task_turn_0b,
+    mint_or_validate_companion_id,
+    scrub_sensitive_secrets_0b,
+)
 from .constitution import build_clover_system_constitution
+from .context_compactor import ConversationCheckpointStore, estimate_tokens
 from .coordinator_brain import (
     HG_BRAIN_PROFILES,
     HG_CU_SUPPORTED_OPERATORS,
@@ -126,6 +135,8 @@ from .web_studio_server import CloverStudioRuntime, create_web_studio_server
 __all__ = [
     "ALLOWED_COMMERCIAL_LICENSES",
     "CanaryCheck",
+    "CompanionMemoryStore",
+    "ConversationCheckpointStore",
     "ConverterManifest",
     "DefeasibleRule",
     "DefeasibleRuleBook",

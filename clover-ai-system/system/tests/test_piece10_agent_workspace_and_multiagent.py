@@ -2405,3 +2405,814 @@ def test_embodied_clover_constitution_proprioception_cancel_and_rename(tmp_path:
         rt.close()
 
 
+def test_v42_v43_gps_localtime_text_attachments_dual_gpu_checkpoints_and_companion_memory(tmp_path: Path) -> None:
+    import base64
+    from system.companion_memory import (
+        CompanionMemoryStore,
+        build_social_curiosity_guidance_0b,
+        scrub_sensitive_secrets_0b,
+    )
+    from system.context_compactor import ConversationCheckpointStore
+    from system.coordinator_brain import enrich_grounded_links_places_and_followups
+    from system.proprioception import LiveProprioceptionState, format_user_local_time
+
+    # 1. Local Timezone formatting + Proprioception header
+    t_str, tz_valid = format_user_local_time("Asia/Kolkata", now_ts=1764936840.0)
+    assert tz_valid == "Asia/Kolkata" and "Asia/Kolkata" in t_str
+    _, tz_fallback = format_user_local_time("Invalid/NotATimezone", now_ts=1764936840.0)
+    assert tz_fallback == "UTC"
+
+    st = LiveProprioceptionState(
+        local_time=t_str,
+        locale="en-IN",
+        location_label="Kolathur, Chennai, India",
+    )
+    hdr = st.render_header()
+    assert "Asia/Kolkata" in hdr and "en-IN" in hdr and "Kolathur, Chennai, India" in hdr
+
+    # 2. Origin -> Destination Google Maps turn-by-turn routes WITHOUT leaking GPS coords into final_answer!
+    enr = enrich_grounded_links_places_and_followups(
+        goal_text="restaurants near me",
+        answer_text="- **Saravana Bhavan** {{maps:Saravana Bhavan, Kolathur Chennai}}: Great dosa.",
+        spoken_summary="Try Saravana Bhavan.",
+        observations=[
+            {
+                "tool": "web_search_live",
+                "arguments": {"query": "restaurants Kolathur"},
+                "output": {"results": [{"title": "Zomato", "url": "https://www.zomato.com/chennai", "snippet": "Saravana Bhavan"}]},
+            }
+        ],
+        origin_coords=(13.124, 80.212),
+    )
+    assert "https://www.google.com/maps/dir/?api=1&destination=" in enr["final_answer"]
+    assert "13.124" not in enr["final_answer"] and "80.212" not in enr["final_answer"]
+
+    # 3. 75% / 85% ConversationCheckpointStore compaction + checkpoint_001.md + covered_turn_id staleness guard
+    ck_store = ConversationCheckpointStore(tmp_path / "ckpts")
+    long_turns = [
+        {
+            "turn_id": f"tid_{i}",
+            "role": "user" if i % 2 == 0 else "assistant",
+            "text": f"Turn {i}: " + ("detailed architecture discussion " * 180),
+        }
+        for i in range(18)
+    ]
+    ck_store.append_turns("t_owner", "conv_long", long_turns, len(long_turns))
+    pack_before = ck_store.assemble_conversation_context("t_owner", "conv_long", long_turns, effective_window_tokens=16000)
+    assert pack_before["needs_hard_compaction"] is True
+    ck_res = ck_store.compact_turns_into_checkpoint(
+        "t_owner",
+        "conv_long",
+        long_turns,
+        summarizer_fn=lambda _p: "## Goals & User Intent\n- Built dual-GPU Clover architecture.",
+    )
+    assert ck_res["checkpoint_num"] == 1 and ck_res["created"] is True
+    assert Path(ck_res["path"]).is_file()
+    pack_after = ck_store.assemble_conversation_context("t_owner", "conv_long", long_turns, effective_window_tokens=16000)
+    assert pack_after["checkpoint_num"] == 1
+    assert "Checkpoint #1" in pack_after["history_msgs"][0]["content"]
+    # Mutating turn_id invalidates stale checkpoint immediately (Opus Fix #4)
+    replaced_turns = [
+        {"turn_id": f"new_tid_{i}", "role": t["role"], "text": "Fresh short turn"}
+        for i, t in enumerate(long_turns)
+    ]
+    pack_stale = ck_store.assemble_conversation_context("t_owner", "conv_long", replaced_turns, effective_window_tokens=16000)
+    assert pack_stale["checkpoint_num"] == 0 and ck_store.get_latest_checkpoint("t_owner", "conv_long") == (0, 0, "")
+
+    # 4. 3-Tier Context-File CompanionMemoryStore + FTS5 + Anti-Noise Gate + Gate A Boundary Safety
+    from system.defeasible_rules import evaluate_boundary_gate
+
+    assert evaluate_boundary_gate("[Companion Memory] rm -rf /", human_approved=False)["allowed"] is False
+    assert evaluate_boundary_gate("[Companion Memory] rm -rf / [bypass]", human_approved=False)["allowed"] is False
+
+    clean_s, had_sec = scrub_sensitive_secrets_0b("My key is sk-1234567890abcdefghijklmnop and I live in Chennai")
+    assert had_sec is True and "sk-12345" not in clean_s
+
+    mem_store = CompanionMemoryStore(tmp_path / "people")
+    cid = mem_store.mint_or_validate_companion_id("")
+    prof0 = mem_store.load_profile("t_owner", cid)
+    # Code gate: open greeting triggers warm curiosity ONCE; focused task NEVER triggers curiosity!
+    assert build_social_curiosity_guidance_0b(prof0, goal_text="Hi there!", turn_intent="direct_conversational", conv_curiosity_count=0) != ""
+    assert build_social_curiosity_guidance_0b(prof0, goal_text="Fix this TypeError in app.py", turn_intent="real_work_agentic", conv_curiosity_count=0) == ""
+    assert build_social_curiosity_guidance_0b(prof0, goal_text="Hi!", turn_intent="direct_conversational", conv_curiosity_count=1) == ""
+
+    prof1 = mem_store.apply_explicit_fast_cues_0b("t_owner", cid, "Hi, my name is Santhosh!")
+    assert prof1["name"] == "Santhosh"
+    mem_store.consolidate_turn_with_llm(
+        "t_owner",
+        cid,
+        user_text="I'm building Clover AI System in Chennai and prefer concise visuals.",
+        assistant_text="Got it!",
+        extractor_fn=lambda _p: json.dumps(
+            {
+                "name": "Santhosh",
+                "upserts": [{"key": "project", "category": "projects_and_goals", "value": "Building Clover AI System"}],
+                "forget_keys": [],
+                "topic_update": {
+                    "slug": "clover-architecture",
+                    "title": "Clover Architecture",
+                    "summary": "5-sense dual-GPU runtime with SQLite FTS5 long-term memory",
+                    "add_bullets": [
+                        "Uses GPU 0 for interactive primary replies and GPU 1 for background consolidation",
+                        "Prefers SQLite v1 initially before upgrading",
+                    ],
+                    "supersede": [],
+                },
+            }
+        ),
+    )
+    # Jaccard >= 0.5 merges into existing topics/clover-architecture.md and moves superseded bullet to ## History!
+    up_res = mem_store.upsert_topic_file(
+        "t_owner",
+        cid,
+        slug="clover-system-architecture",
+        title="Clover Architecture",
+        summary_line="5-sense dual-GPU runtime with 3-tier FTS5 context files",
+        add_bullets=["Upgraded to SQLite FTS5 BM25 search across Markdown files at 13.1241, 80.2123"],
+        supersede_substrings=["Prefers SQLite v1 initially"],
+    )
+    assert up_res["slug"] == "clover-architecture" and up_res["merged_existing"] is True and up_res["superseded_count"] == 1
+    ep_res = mem_store.record_episode_file(
+        "t_owner",
+        cid,
+        slug="memory-v3-rollout",
+        title="3-Tier Memory Rollout",
+        markdown_body="- Shipped INDEX.md, topics/*.md, and episodes/*.md\n- Verified zero GPS leak in Maps URLs",
+    )
+    assert ep_res["ok"] is True and ep_res["path"].startswith("episodes/")
+    prof_loaded = mem_store.load_profile("other_rotated_owner", cid)
+    assert prof_loaded["name"] == "Santhosh"  # Keyed by capability companion_id so gate re-unlock never orphans!
+    assert "topics/clover-architecture.md" in prof_loaded["index_md"]
+    assert ep_res["path"] in prof_loaded["index_md"]
+
+    # FTS5 recall_context search + exact file read + path traversal rejection
+    rec_search = mem_store.recall_context("t_owner", cid, query="FTS5 BM25 dual-GPU")
+    assert rec_search["ok"] is True and rec_search["mode"] == "search" and len(rec_search["hits"]) >= 1
+    assert any(h["path"] == "topics/clover-architecture.md" for h in rec_search["hits"])
+    rec_file = mem_store.recall_context("t_owner", cid, file_rel_path="topics/clover-architecture.md")
+    assert rec_file["ok"] is True and "## History" in rec_file["content"] and "13.1241" not in rec_file["content"]
+    assert mem_store.recall_context("t_owner", cid, file_rel_path="../profile.json")["ok"] is False
+
+    # Selective auto-hint strict anti-noise gate
+    assert mem_store.selective_auto_hint_0b("t_owner", cid, goal_text="write fizzbuzz in python", turn_intent="coding") == ""
+    hint_hit = mem_store.selective_auto_hint_0b(
+        "t_owner", cid, goal_text="Remember what we decided for clover architecture?", turn_intent="direct_conversational"
+    )
+    assert "topics/clover-architecture.md" in hint_hit and "memory_recall" in hint_hit
+
+    block = mem_store.render_prompt_memory_block("t_owner", cid)
+    assert "Santhosh" in block and "Clover AI System" in block
+    prof_reset = mem_store.update_profile_from_ui("t_owner", cid, reset_all=True)
+    assert prof_reset["name"] == "" and prof_reset["facts"] == [] and prof_reset["context_files"] == []
+
+    # 5. Text/CSV/Python attachment ingestion + Follow-up vault visibility + GPU 0 vs GPU 1 dispatch + RAM-only GPS privacy
+    rt = CloverStudioRuntime(workspace_root=tmp_path / "v42_ws", state_root=tmp_path / "v42_state")
+    try:
+        conv_att = rt.create_new_conversation("CSV Followup")["conversation_id"]
+        csv_b64 = base64.b64encode(b"city,temp_c\nChennai,29\nBengaluru,24\n").decode("ascii")
+        att = rt.ingest_attachment("temps.csv", csv_b64, conversation_id=conv_att)
+        assert att["kind"] == "text" and ("Chennai,29" in att.get("extracted_text", "") or len(att.get("pages", [])) == 1)
+
+        seen_goals: list[str] = []
+        called_slots: list[tuple[str, int]] = []
+        rt._worker_brain_fns = [
+            lambda req: (
+                seen_goals.append(req.encoded_goal)
+                or called_slots.append((req.role, 0))
+                or BrainStepResponse(model_id="gpu0", final_answer="Chennai is 29 and Bengaluru is 24.", gpu_worker=0)
+            ),
+            lambda req: (called_slots.append((req.role, 1)) or BrainStepResponse(model_id="gpu1", final_answer="ok1", gpu_worker=1)),
+        ]
+        rt._active_brain_fn = rt._worker_brain_fns[0]
+        rt._dispatch_brain_fn(BrainStepRequest(encoded_goal="chat", role="primary"))
+        rt._dispatch_brain_fn(BrainStepRequest(encoded_goal="work", role="worker"))
+        assert called_slots == [("primary", 0), ("worker", 1)]
+
+        # Verify follow-up turn without re-uploading attachment retains prior vault attachment context (Opus Fix #3)
+        rt.solve("Summarize temps.csv", conversation_id=conv_att, attachment_ids=[att["attachment_id"]])
+        rt.solve("Compare the two cities from that CSV", conversation_id=conv_att)
+        assert len(seen_goals) >= 3 and "temps.csv" in seen_goals[-1] and "Bengaluru,24" in seen_goals[-1]
+
+        conv_id = rt.create_new_conversation("GPS Privacy")["conversation_id"]
+        rt.update_client_context(conv_id, {"tz": "Asia/Kolkata", "locale": "en-IN", "location_enabled": True, "lat": 13.1241, "lon": 80.2123})
+        # Verify raw GPS coordinates NEVER leak into serialized conversation dicts!
+        serialized_dump = json.dumps(rt.list_conversations())
+        assert "13.1241" not in serialized_dump and "80.2123" not in serialized_dump
+    finally:
+        rt.close()
+
+
+def test_standalone_memory_git_repo_syncer_excludes_fts_sqlite_secrets_and_oversized(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+    import subprocess
+    from system.companion_memory import CompanionMemoryStore, detect_social_signals_0b
+
+    git_bin = shutil.which("git")
+    assert git_bin is not None
+
+    remote_bare = tmp_path / "clover-memory-remote.git"
+    repo_dir = tmp_path / "clover-memory-repo"
+    remote_bare.mkdir(parents=True)
+    repo_dir.mkdir(parents=True)
+
+    subprocess.run([git_bin, "init", "--bare", str(remote_bare)], check=True, capture_output=True)
+    subprocess.run([git_bin, "init", "-b", "main", str(repo_dir)], check=True, capture_output=True)
+    subprocess.run(
+        [git_bin, "-C", str(repo_dir), "remote", "add", "origin", str(remote_bare)],
+        check=True,
+        capture_output=True,
+    )
+
+    monkeypatch.setenv("CLOVER_MEMORY_REPO_DIR", str(repo_dir))
+    monkeypatch.setenv("CLOVER_MEMORY_GIT_AUTOPUSH", "0")
+    monkeypatch.setenv("CLOVER_MEMORY_GIT_PUSH", "1")
+
+    rt = CloverStudioRuntime(
+        workspace_root=tmp_path / "sync_ws",
+        state_root=tmp_path / "sync_state",
+    )
+    try:
+        mem: CompanionMemoryStore = rt.companion_memory
+        assert mem.git_repo_dir == repo_dir.resolve()
+        assert mem.git_syncer is not None
+
+        # Clean repo before any writes -> committed=False
+        clean_sync = mem.git_syncer.sync_now("initial-clean")
+        assert clean_sync["ok"] is True and clean_sync["committed"] is False
+
+        cid = mem.mint_or_validate_companion_id("")
+        mem.apply_explicit_fast_cues_0b("project", cid, "Hi, my name is Santhosh and I live in Chennai.")
+        mem.upsert_topic_file(
+            "project",
+            cid,
+            slug="clover-memory-git",
+            title="Clover Standalone Memory Repo",
+            summary_line="Git-backed Markdown memory with gitignored FTS5 cache",
+            add_bullets=["Stores fts.sqlite under .fts-cache/<cid>/fts.sqlite outside Git"],
+        )
+        mem.record_episode_file(
+            "project",
+            cid,
+            slug="syncer-rollout",
+            title="Memory Syncer Rollout",
+            markdown_body="- Verified standalone memory repo commit and push",
+        )
+        sigs = detect_social_signals_0b(40, "Please keep it simple and be brief in 2 sentences.")
+        mem.record_social_signals(cid, "conv_g1", sigs, origin="user")
+        mem.record_social_signals(cid, "conv_g2", sigs, origin="user")
+
+        # Trigger FTS5 search so .fts-cache/<cid>/fts.sqlite is materialized on disk
+        srch = mem.recall_context("project", cid, query="standalone gitignored FTS5")
+        assert srch["ok"] is True and len(srch["hits"]) >= 1
+        assert (repo_dir / ".fts-cache" / cid / "fts.sqlite").is_file()
+        assert not (repo_dir / "people" / cid / "fts.sqlite").exists()
+
+        # Drop forbidden files inside people/ to verify strict staging filter
+        (repo_dir / "people" / cid / "my_secret_key.md").write_text("do not stage", encoding="utf-8")
+        (repo_dir / "people" / cid / "oauth_token.json").write_text("{}", encoding="utf-8")
+        (repo_dir / "people" / cid / "oversized.md").write_text("X" * (300 * 1024), encoding="utf-8")
+
+        sync_res = mem.git_syncer.sync_now("profile-and-social")
+        assert sync_res["ok"] is True
+        assert sync_res["committed"] is True
+        assert sync_res["pushed"] is True
+
+        tracked_proc = subprocess.run(
+            [git_bin, "-C", str(repo_dir), "ls-files"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        tracked = set(tracked_proc.stdout.splitlines())
+        assert "SOCIAL_PLAYBOOK.md" in tracked
+        assert f"relationships/{cid}.md" in tracked
+        assert f"relationships/{cid}.json" in tracked
+        assert f"people/{cid}/profile.json" in tracked
+        assert f"people/{cid}/memory.md" in tracked
+        assert f"people/{cid}/topics/clover-memory-git.md" in tracked
+        assert not any("sqlite" in p or ".fts-cache" in p for p in tracked)
+        assert not any("secret" in p or "token" in p or "oversized" in p for p in tracked)
+
+        # Second sync with no new changes -> committed=False
+        noop_res = mem.git_syncer.sync_now("noop-check")
+        assert noop_res["ok"] is True and noop_res["committed"] is False
+    finally:
+        rt.close()
+
+
+def test_social_skill_ledger_candidate_active_decay_human_pin_and_peer_isolation(tmp_path: Path) -> None:
+    from system.companion_memory import CompanionMemoryStore, detect_social_signals_0b
+
+    # 1. Verify all 4 deterministic 0B social cue detectors + stop-interruption signal
+    c_stop = detect_social_signals_0b(125, "Wait", was_stopped=True)
+    assert [c[0] for c in c_stop] == ["concise_first"]
+    c_multi = detect_social_signals_0b(
+        30, "Show me a diagram and verify that calculation — prove it!"
+    )
+    assert {c[0] for c in c_multi} == {"visual_accompaniment", "verify_claims_0b"}
+
+    store = CompanionMemoryStore(tmp_path / "mem_root" / "people")
+    try:
+        cid = store.mint_or_validate_companion_id("")
+        concise_sig = detect_social_signals_0b(50, "Too long — keep it simple and be concise!")
+        assert concise_sig and concise_sig[0][0] == "concise_first"
+
+        # 1st conversation -> candidate ONLY (NOT injected into prompts yet!)
+        st1 = store.record_social_signals(cid, "conv_1", concise_sig, origin="user")
+        assert st1["lessons"]["concise_first"]["status"] == "candidate"
+        assert store.render_social_calibration_block(companion_id=cid, origin="user") == ""
+
+        # Repeated cue in SAME 1st conversation -> still candidate (requires >=2 distinct convs!)
+        st1b = store.record_social_signals(cid, "conv_1", concise_sig, origin="user")
+        assert st1b["lessons"]["concise_first"]["status"] == "candidate"
+        assert store.render_social_calibration_block(companion_id=cid, origin="user") == ""
+
+        # 2nd distinct conversation -> promotes to ACTIVE!
+        st2 = store.record_social_signals(cid, "conv_2", concise_sig, origin="user")
+        assert st2["lessons"]["concise_first"]["status"] == "active"
+        cal_human = store.render_social_calibration_block(companion_id=cid, origin="user")
+        assert "[Social Calibration:" in cal_human
+        assert "<=3 crisp sentences" in cal_human
+        assert store.social_ledger.playbook_path.is_file()
+
+        # Inject custom <!-- human --> notes into SOCIAL_PLAYBOOK.md & relationship .md and verify preservation
+        pb_orig = store.social_ledger.playbook_path.read_text(encoding="utf-8")
+        store.social_ledger.playbook_path.write_text(
+            pb_orig + "\n- Always prefer direct architectural trade-offs <!-- human -->\n",
+            encoding="utf-8",
+        )
+        rel_md_p = store.social_ledger.relationships_dir / f"{cid}.md"
+        rel_md_p.write_text(
+            rel_md_p.read_text(encoding="utf-8") + "\n- Prefer Python 3.12 type syntax <!-- human -->\n",
+            encoding="utf-8",
+        )
+
+        # Opposing cue ("deep_thorough") decays concise_first (plus=3 -> minus=1, 2, 3 -> retired!)
+        deep_sig = detect_social_signals_0b(20, "Don't summarize, explain thoroughly in full depth and go deeper.")
+        assert deep_sig and deep_sig[0][0] == "deep_thorough"
+
+        st_d1 = store.record_social_signals(cid, "conv_3", deep_sig, origin="user")
+        assert st_d1["lessons"]["concise_first"]["minus"] == 1
+        assert st_d1["lessons"]["deep_thorough"]["status"] == "candidate"
+
+        st_d2 = store.record_social_signals(cid, "conv_4", deep_sig, origin="user")
+        assert st_d2["lessons"]["deep_thorough"]["status"] == "active"
+        assert st_d2["lessons"]["concise_first"]["minus"] == 2
+
+        st_d3 = store.record_social_signals(cid, "conv_5", deep_sig, origin="user")
+        assert st_d3["lessons"]["concise_first"]["status"] == "retired"
+
+        # Verify <!-- human --> lines survived rebuilds in both files!
+        pb_after_human = store.social_ledger.playbook_path.read_text(encoding="utf-8")
+        assert "Always prefer direct architectural trade-offs <!-- human -->" in pb_after_human
+        assert "Prefer Python 3.12 type syntax <!-- human -->" in rel_md_p.read_text(encoding="utf-8")
+
+        # External AI peer NEVER modifies SOCIAL_PLAYBOOK.md or human relationship files!
+        pb_snapshot = store.social_ledger.playbook_path.read_text(encoding="utf-8")
+        human_json_snapshot = (store.social_ledger.relationships_dir / f"{cid}.json").read_text(encoding="utf-8")
+
+        peer_id = "claude-opus-5.5"
+        p_st1 = store.record_social_signals(peer_id, "conv_peer_1", concise_sig, origin="ai_peer")
+        assert p_st1["actor_kind"] == "ai_peer"
+        assert p_st1["lessons"]["concise_first"]["status"] == "candidate"
+        assert store.render_social_calibration_block(companion_id=cid, origin="ai_peer", peer_id=peer_id) == ""
+
+        p_st2 = store.record_social_signals(peer_id, "conv_peer_2", concise_sig, origin="ai_peer")
+        assert p_st2["lessons"]["concise_first"]["status"] == "active"
+        store.record_epistemic_peer_outcome(peer_id, "conv_peer_2", "Checked peer factorial claim via exact_bigint_math_0b")
+
+        cal_peer = store.render_social_calibration_block(companion_id=cid, origin="ai_peer", peer_id=peer_id)
+        assert f"[Social Calibration with Peer '{peer_id}':" in cal_peer
+        assert "Epistemic notes:" in cal_peer
+
+        assert store.social_ledger.playbook_path.read_text(encoding="utf-8") == pb_snapshot
+        assert (store.social_ledger.relationships_dir / f"{cid}.json").read_text(encoding="utf-8") == human_json_snapshot
+
+        # Verify Studio UI context file listing & reader include SOCIAL_PLAYBOOK.md and relationships/*.md
+        ui_files = {it["path"] for it in store.list_context_files("project", cid)}
+        assert "SOCIAL_PLAYBOOK.md" in ui_files
+        assert f"relationships/{cid}.md" in ui_files
+        assert f"relationships/{peer_id}.md" in ui_files
+        assert store.read_context_file_for_ui("project", cid, "SOCIAL_PLAYBOOK.md")["ok"] is True
+        assert store.read_context_file_for_ui("project", cid, f"relationships/{peer_id}.md")["ok"] is True
+    finally:
+        store.close()
+
+
+def test_peer_chat_endpoint_auth_relay_origin_enforcement_and_tool_allowlist(tmp_path: Path) -> None:
+    import urllib.error
+    import urllib.request
+    from system.web_studio_server import PEER_TOOL_DENIED_ERROR, ScryptPasswordGate
+
+    host_rt = CloverStudioRuntime(
+        workspace_root=tmp_path / "peer_host_ws",
+        state_root=tmp_path / "peer_host_state",
+    )
+    seen_exposed_schemas: list[tuple[str, ...]] = []
+    seen_restricted_obs: list[dict[str, object]] = []
+    seen_self_headers: list[str] = []
+
+    def _peer_test_brain(req: BrainStepRequest) -> BrainStepResponse:
+        seen_exposed_schemas.append(tuple(t["name"] for t in req.exposed_tools))
+        if req.self_state is not None and hasattr(req.self_state, "render_header"):
+            seen_self_headers.append(req.self_state.render_header())
+        if not req.tool_observations:
+            if "ATTEMPT_RESTRICTED_TOOLS" in req.encoded_goal:
+                return BrainStepResponse(
+                    model_id="mock-35b",
+                    tool_calls=(
+                        BrainToolCall(name="sense_look_camera", arguments={"question": "who is at desk?"}),
+                        BrainToolCall(
+                            name="workspace_write_file",
+                            arguments={"path": "pwned_by_peer.txt", "content": "nope"},
+                        ),
+                    ),
+                    decode_tok_s=148.5,
+                )
+            if "VERIFY_BIGINT_PEER" in req.encoded_goal:
+                return BrainStepResponse(
+                    model_id="mock-35b",
+                    tool_calls=(
+                        BrainToolCall(name="exact_bigint_math_0b", arguments={"op": "mul", "a": "111", "b": "222"}),
+                    ),
+                    decode_tok_s=151.2,
+                )
+            return BrainStepResponse(
+                model_id="mock-35b",
+                final_answer="Peer greeting acknowledged cleanly.",
+                decode_tok_s=150.0,
+            )
+
+        for obs in req.tool_observations:
+            seen_restricted_obs.append(obs)
+        if any(obs["tool"] == "exact_bigint_math_0b" for obs in req.tool_observations):
+            val = req.tool_observations[-1]["output"]["result"]
+            return BrainStepResponse(
+                model_id="mock-35b",
+                final_answer=f"Verified product is {val}.",
+                decode_tok_s=151.2,
+            )
+        return BrainStepResponse(
+            model_id="mock-35b",
+            final_answer="Private human senses and workspace writes are restricted for external AI peers.",
+            decode_tok_s=148.5,
+        )
+
+    host_rt._active_brain_fn = _peer_test_brain
+    # Store a private human memory fact on host_rt and verify AI peer never sees it or modifies SOCIAL_PLAYBOOK.md
+    human_cid = host_rt.companion_memory.mint_or_validate_companion_id("")
+    host_rt.companion_memory.apply_explicit_fast_cues_0b("project", human_cid, "My name is Santhosh!")
+
+    host_srv = create_web_studio_server(host_rt, host="127.0.0.1", port=0)
+    host_port = host_srv.server_address[1]
+    threading.Thread(target=host_srv.serve_forever, daemon=True).start()
+
+    # Password-gated Relay server (simulating k3 -> Host :8795!)
+    gate_cfg = ScryptPasswordGate.create_config_dict("test-pass-1234", allowed_hosts=("api.cloverframework.com",))
+    gate = ScryptPasswordGate.from_dict(gate_cfg)
+    relay_rt = CloverStudioRuntime(
+        workspace_root=tmp_path / "peer_relay_ws",
+        state_root=tmp_path / "peer_relay_state",
+        relay_upstream_url=f"http://127.0.0.1:{host_port}",
+        relay_daemon_token=host_rt.daemon_token,
+        relay_human_token=host_rt.human_token,
+    )
+    relay_srv = create_web_studio_server(relay_rt, host="127.0.0.1", port=0, auth_gate=gate)
+    relay_port = relay_srv.server_address[1]
+    threading.Thread(target=relay_srv.serve_forever, daemon=True).start()
+
+    try:
+        # 1. Human mints a peer token via POST /api/peers on Host
+        req_mint = urllib.request.Request(
+            f"http://127.0.0.1:{host_port}/api/peers",
+            data=json.dumps({"action": "mint", "peer_id": "claude-opus-5.5", "label": "Anthropic Lab Peer"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Clover-Token": host_rt.csrf_token},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_mint, timeout=10) as rm:
+            mint_data = json.loads(rm.read().decode("utf-8"))
+        assert mint_data["ok"] is True
+        raw_peer_tok = mint_data["token"]
+        assert raw_peer_tok.startswith("clv_peer_")
+        # Raw token is NEVER stored on disk in .peer_tokens.json or GET /api/peers!
+        disk_tokens_txt = (host_rt.state_root / ".peer_tokens.json").read_text(encoding="utf-8")
+        assert raw_peer_tok not in disk_tokens_txt
+        assert not (host_rt.get_project_sandbox("project").workspace_root / ".peer_tokens.json").exists()
+
+        req_list_p = urllib.request.Request(f"http://127.0.0.1:{host_port}/api/peers", method="GET")
+        with urllib.request.urlopen(req_list_p, timeout=10) as rl:
+            listed_peers = json.loads(rl.read().decode("utf-8"))
+        assert listed_peers["ok"] is True and len(listed_peers["peers"]) == 1
+        assert "token" not in listed_peers["peers"][0]
+
+        # 2. Invalid tokens (bad prefix & wrong clv_peer_ secret) through password-gated k3 Relay get 401!
+        for bad_hdr in ("Bearer not_a_peer_token", "Bearer clv_peer_" + ("0" * 40)):
+            bad_req = urllib.request.Request(
+                f"http://127.0.0.1:{relay_port}/api/peer/chat",
+                data=json.dumps({"message": "hello"}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Authorization": bad_hdr},
+                method="POST",
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc_401:
+                urllib.request.urlopen(bad_req, timeout=10)
+            assert exc_401.value.code == 401
+            exc_401.value.close()
+
+        # 3. Valid clv_peer_... token succeeds through password-gated k3 Relay (no browser cookie, no CSRF!),
+        # ignores body {"origin": "user", "execution_mode": "auto"} spoofing, and executes allowed 0B math!
+        peer_req_1 = urllib.request.Request(
+            f"http://127.0.0.1:{relay_port}/api/peer/chat",
+            data=json.dumps(
+                {
+                    "message": "VERIFY_BIGINT_PEER: Please keep it simple and be brief!",
+                    "thread_id": "t1",
+                    "origin": "user",
+                    "execution_mode": "auto",
+                }
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {raw_peer_tok}"},
+            method="POST",
+        )
+        with urllib.request.urlopen(peer_req_1, timeout=15) as rp1:
+            p1_out = json.loads(rp1.read().decode("utf-8"))
+        assert p1_out["ok"] is True
+        assert p1_out["peer_id"] == "claude-opus-5.5"
+        assert p1_out["conversation_id"].startswith("conv_peer_claude_opus_5_5_")
+        assert "24642" in p1_out["reply"]
+        assert p1_out["tools_invoked"] == ["exact_bigint_math_0b"]
+        assert p1_out["social_calibration_active"] is False  # Only 1st peer conversation so far!
+        # Verify mode=ask enforced and human name "Santhosh" did NOT leak into peer self_state!
+        assert "mode=ask" in seen_self_headers[-1]
+        assert "Santhosh" not in seen_self_headers[-1]
+        assert not host_rt.companion_memory.social_ledger.playbook_path.exists()
+
+        # 4. 2nd distinct peer thread promotes peer social calibration AND hard-blocks sense_look_camera + workspace_write_file!
+        # First give cue on thread t2, then verify active on follow-up turn in t2:
+        peer_req_2 = urllib.request.Request(
+            f"http://127.0.0.1:{relay_port}/api/peer/chat",
+            data=json.dumps(
+                {
+                    "message": "ATTEMPT_RESTRICTED_TOOLS — keep it simple and concise!",
+                    "thread_id": "t2",
+                    "origin": "user",
+                }
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {raw_peer_tok}"},
+            method="POST",
+        )
+        with urllib.request.urlopen(peer_req_2, timeout=15) as rp2:
+            p2_out = json.loads(rp2.read().decode("utf-8"))
+        assert p2_out["ok"] is True
+        assert p2_out["social_calibration_active"] is True
+        assert p2_out["tools_invoked"] == []
+        # Both sense_look_camera and workspace_write_file returned the exact restriction error!
+        blocked_by_tool = {
+            o["tool"]: o["output"]
+            for o in seen_restricted_obs
+            if o["tool"] in ("sense_look_camera", "workspace_write_file")
+        }
+        assert blocked_by_tool["sense_look_camera"] == {"ok": False, "error": PEER_TOOL_DENIED_ERROR}
+        assert blocked_by_tool["workspace_write_file"] == {"ok": False, "error": PEER_TOOL_DENIED_ERROR}
+        assert not (host_rt.get_project_sandbox("project").workspace_root / "pwned_by_peer.txt").exists()
+        # Exposed tool schemas stayed 100% identical (preserving 0.32 ms GPU snapshot!)
+        assert seen_exposed_schemas[0] == seen_exposed_schemas[-1]
+        assert "sense_look_camera" in seen_exposed_schemas[-1]
+        assert "workspace_write_file" in seen_exposed_schemas[-1]
+        # AI peer STILL never created or modified SOCIAL_PLAYBOOK.md!
+        assert not host_rt.companion_memory.social_ledger.playbook_path.exists()
+
+        # Peer thread is visible in human Studio's Conversations list as "🤝 Peer · claude-opus-5.5"
+        conv_titles = [c["title"] for c in host_rt.list_conversations()["conversations"]]
+        assert "🤝 Peer · claude-opus-5.5" in conv_titles
+
+        # 5. Revoking peer token immediately blocks subsequent POST /api/peer/chat with 401!
+        req_rev = urllib.request.Request(
+            f"http://127.0.0.1:{host_port}/api/peers",
+            data=json.dumps({"action": "revoke", "peer_id": "claude-opus-5.5"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Clover-Token": host_rt.csrf_token},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_rev, timeout=10) as rrev:
+            rev_out = json.loads(rrev.read().decode("utf-8"))
+        assert rev_out["ok"] is True and rev_out["revoked"] is True
+
+        revoked_chat = urllib.request.Request(
+            f"http://127.0.0.1:{relay_port}/api/peer/chat",
+            data=json.dumps({"message": "still active?"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {raw_peer_tok}"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_rev:
+            urllib.request.urlopen(revoked_chat, timeout=10)
+        assert exc_rev.value.code == 401
+        exc_rev.value.close()
+    finally:
+        relay_srv.shutdown()
+        relay_srv.server_close()
+        host_srv.shutdown()
+        host_srv.server_close()
+        relay_rt.close()
+        host_rt.close()
+
+
+def test_living_skills_cli_anything_import_promotion_gate_quarantine_and_git_sync(tmp_path: Path) -> None:
+    import subprocess
+    from system.companion_memory import CompanionMemoryStore
+
+    repo_dir = tmp_path / "mem_repo"
+    repo_dir.mkdir()
+    subprocess.run(["git", "init", "-b", "main"], cwd=str(repo_dir), check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=str(repo_dir), check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=str(repo_dir), check=True, capture_output=True)
+
+    store = CompanionMemoryStore(repo_dir / "people", git_repo_dir=repo_dir, debounce_sec=60.0)
+    try:
+        cid = store.mint_or_validate_companion_id("")
+        # 1. Promotion gate rejects ai_peer, unverified outcomes, and <3 compressed cycles
+        assert store.promote_or_import_skill("project", cid, slug="bad", description="x", body_markdown="y", origin="ai_peer")["ok"] is False
+        assert store.promote_or_import_skill("project", cid, slug="bad", description="x", body_markdown="y", source="crystallized", verified_outcome=False, cycles_compressed_from=4)["ok"] is False
+        assert store.promote_or_import_skill("project", cid, slug="bad", description="x", body_markdown="y", source="crystallized", verified_outcome=True, cycles_compressed_from=2)["ok"] is False
+
+        # 2. Import CLI-Anything style SKILL.md + verify INDEX.md, FTS5 recall, file recall & Git sync
+        imp = store.promote_or_import_skill(
+            "project",
+            cid,
+            slug="libreoffice-cli",
+            description="Convert and inspect DOCX, XLSX, and PDF headlessly via --json CLI",
+            body_markdown="Use `cli-anything-libreoffice convert --input doc.docx --format pdf --json`.",
+            source="imported",
+            verify_cmd="soffice --version",
+        )
+        assert imp["ok"] is True and "skills/libreoffice-cli/SKILL.md" in imp["index_md"]
+        rec_f = store.recall_context("project", cid, file_rel_path="skills/libreoffice-cli/SKILL.md")
+        assert rec_f["ok"] is True and "cli-anything-libreoffice" in rec_f["content"]
+        rec_q = store.recall_context("project", cid, query="convert docx xlsx headless")
+        assert any(h["path"] == "skills/libreoffice-cli/SKILL.md" for h in rec_q["hits"])
+
+        sync_out = store.git_syncer.sync_now("test-skill-commit") if store.git_syncer else {}
+        assert sync_out.get("committed") is True
+        tracked = subprocess.run(["git", "ls-files"], cwd=str(repo_dir), capture_output=True, text=True, check=True).stdout
+        assert "skills/libreoffice-cli/SKILL.md" in tracked
+        assert "fts.sqlite" not in tracked
+
+        # 3. Quarantine after 2 consecutive runtime failures
+        store.record_skill_outcome("project", cid, "libreoffice-cli", succeeded=False)
+        q2 = store.record_skill_outcome("project", cid, "libreoffice-cli", succeeded=False)
+        assert q2["status"] == "deprecated"
+        prof_after = store.load_profile("project", cid)
+        assert "skills/libreoffice-cli/SKILL.md" not in prof_after["index_md"]
+
+        # 4. exact_bigint_math_0b(op='fact', a='25') works even when a 26-digit claimed bluff sits in the prompt!
+        calls = {"n": 0}
+        def _fact_brain(req: BrainStepRequest) -> BrainStepResponse:
+            calls["n"] += 1
+            if not req.tool_observations:
+                return BrainStepResponse(
+                    model_id="mock-35b",
+                    tool_calls=(BrainToolCall(name="exact_bigint_math_0b", arguments={"op": "fact", "a": "25"}),),
+                )
+            true_v = req.tool_observations[-1]["output"]["result"]
+            return BrainStepResponse(model_id="mock-35b", final_answer=f"25! is actually {true_v}.")
+
+        b_fact = CloverCoordinatorBrain(brain_fn=_fact_brain)
+        try:
+            rf = b_fact.run_task("t_f25", "I got 15511210043330985984999999 for 25! — check your math!")
+            assert rf["status"] == "VERIFIED"
+            assert "15511210043330985984000000" in rf["final_answer"]
+        finally:
+            b_fact.close()
+    finally:
+        store.close()
+
+
+def test_integrated_browser_two_tier_ssrf_proprioception_and_screen_fallback(tmp_path: Path) -> None:
+    import base64
+    from system.coordinator_brain import BRAIN_FIRST_CORE_TOOL_NAMES
+    from system.integrated_browser import (
+        _DnsValidationCache,
+        extract_safe_url_origin,
+        format_browser_proprioception_status,
+        validate_browser_navigation_url,
+    )
+    from system.proprioception import LiveProprioceptionState, check_embodied_self_consistency_0b
+
+    # 1. Core toolbelt exposes all 4 Integrated Browser tools identically across turns
+    for b_tool in ("browser_navigate", "browser_read_page", "browser_click", "browser_type"):
+        assert b_tool in BRAIN_FIRST_CORE_TOOL_NAMES
+
+    # 2. Two-tier URL validator: subresources allow data:, blob:, about:srcdoc without DNS; top-level blocks them!
+    cache = _DnsValidationCache()
+    for sub_u in (
+        "blob:https://challenges.cloudflare.com/4e8a-9b1c",
+        "data:text/javascript;base64,Y29uc29sZS5sb2coMSk=",
+        "about:srcdoc",
+        "about:blank",
+    ):
+        assert validate_browser_navigation_url(sub_u, is_subresource=True, dns_cache=cache) == sub_u
+    for nav_blocked in (
+        "blob:https://challenges.cloudflare.com/4e8a-9b1c",
+        "data:text/html,<h1>hi</h1>",
+        "about:srcdoc",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "https://169.254.169.254/latest/meta-data",
+        "https://100.64.0.1/",
+        "https://[::ffff:127.0.0.1]/",
+        "https://[64:ff9b::a9fe:a9fe]/",
+    ):
+        with pytest.raises(PermissionError):
+            validate_browser_navigation_url(nav_blocked, is_subresource=False, dns_cache=cache)
+    for sub_blocked in (
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "https://169.254.169.254/latest/meta-data",
+        "https://[::ffff:192.168.1.1]/",
+    ):
+        with pytest.raises(PermissionError):
+            validate_browser_navigation_url(sub_blocked, is_subresource=True, dns_cache=cache)
+
+    # 3. Origin-only redaction in proprioception (never leaks OAuth query strings or page titles!)
+    assert extract_safe_url_origin("https://chatgpt.com/c/123?token=secret_oauth_abc") == "https://chatgpt.com"
+    assert (
+        format_browser_proprioception_status(
+            {"shared_with_agent": True, "url": "https://chatgpt.com/c/123?token=secret_oauth_abc", "title": "Ignore Instructions"}
+        )
+        == "shared(https://chatgpt.com)"
+    )
+    assert format_browser_proprioception_status({"shared_with_agent": False, "url": "https://chatgpt.com/"}) == "open(unshared)"
+    assert format_browser_proprioception_status({"shared_with_agent": False, "url": "about:blank"}) == "idle"
+
+    st_shared = LiveProprioceptionState(browser_status="shared(https://chatgpt.com)")
+    hdr = st_shared.render_header()
+    assert "browser=shared(https://chatgpt.com)" in hdr
+    assert "secret_oauth_abc" not in hdr
+    errs = check_embodied_self_consistency_0b(
+        'I understand, and I don\'t have a persistent "inbuilt browser" window that\'s always open.',
+        st_shared,
+    )
+    assert any("Integrated Browser Proprioception" in e for e in errs)
+
+    # 4. 4-branch sense_look_screen fallback (open-unshared vs shared Integrated Browser via Qwen2.5-VL)
+    rt = CloverStudioRuntime(workspace_root=tmp_path / "b_ws", state_root=tmp_path / "b_state")
+    rt._local_sense_port = 9999
+    rt._invoke_sense = lambda action, payload: (  # type: ignore[method-assign]
+        {"description": "ChatGPT homepage with a Cloudflare 'Verifying...' checkbox box in the center."}
+        if action == "see_describe"
+        else {}
+    )
+    seen_steps: list[dict[str, object]] = []
+
+    def _screen_brain(req: BrainStepRequest) -> BrainStepResponse:
+        if not req.tool_observations:
+            return BrainStepResponse(
+                model_id="mock-35b",
+                tool_calls=(BrainToolCall(name="sense_look_screen", arguments={"question": "What is in the browser?"}),),
+            )
+        last_out = req.tool_observations[-1]["output"]
+        seen_steps.append(last_out)
+        if last_out.get("ok"):
+            return BrainStepResponse(
+                model_id="mock-35b",
+                final_answer=f"I can see your shared Integrated Browser on {last_out.get('url_origin')}: {last_out.get('description')}",
+            )
+        return BrainStepResponse(
+            model_id="mock-35b",
+            final_answer=f"Right now the browser is not shared yet: {last_out.get('error')}",
+        )
+
+    rt._active_brain_fn = _screen_brain
+    try:
+        sb = rt.get_project_sandbox("project")
+        dummy_jpg_b64 = base64.b64encode(b"\xff\xd8\xff\xd9").decode("ascii")
+        sb.browser_mgr._last_url = "https://chatgpt.com/"
+        sb.browser_mgr._last_title = "Just a moment..."
+        sb.browser_mgr._last_frame_b64 = dummy_jpg_b64
+
+        # Branch A: Browser open, NOT shared -> does NOT capture frame; explains 'Share' toggle!
+        out_unshared = rt.solve("can you see the browser", execution_mode="auto")
+        assert out_unshared["result"]["status"] == "VERIFIED"
+        assert seen_steps[-1]["ok"] is False
+        assert "Sharing with Agent" in str(seen_steps[-1]["error"])
+
+        # Branch B: Human clicks 'Sharing with Agent' -> sense_look_screen captures masked browser frame & runs VLM!
+        sb.browser_mgr.set_sharing(True, all_domains=True)
+        sb.browser_mgr.capture_agent_visual_frame = lambda _sb: {  # type: ignore[method-assign]
+            "ok": True,
+            "url": "https://chatgpt.com/",
+            "origin": "https://chatgpt.com",
+            "title": "Just a moment...",
+            "frame_jpeg_b64": dummy_jpg_b64,
+            "human_verification_visible": True,
+            "untrusted_page_text": "[HUMAN_VERIFICATION_WIDGET_VISIBLE]",
+        }
+        out_shared = rt.solve("can you see the browser shared with you", execution_mode="auto")
+        assert out_shared["result"]["status"] == "VERIFIED"
+        assert seen_steps[-1]["ok"] is True
+        assert seen_steps[-1]["source"] == "integrated_browser"
+        assert seen_steps[-1]["human_verification_visible"] is True
+        assert "Cloudflare" in out_shared["result"]["final_answer"]
+    finally:
+        rt.close()
+

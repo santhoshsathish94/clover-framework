@@ -363,8 +363,11 @@ def verify_verbatim_quotes_and_numbers(
 
     ungrounded_numbers: list[str] = []
     if bigint_only_mode:
-        for m_big in re.finditer(r"(?<![A-Za-z0-9_])(\d{8,})(?![A-Za-z0-9_])", _normalize_nfkc(reply_for_scan)):
-            b_val = Decimal(m_big.group(1)).normalize()
+        for m_big in re.finditer(
+            r"(?<![A-Za-z0-9_])(\d{8,}|\d{1,3}(?:,\d{3}){2,})(?![A-Za-z0-9_])",
+            _normalize_nfkc(reply_for_scan),
+        ):
+            b_val = Decimal(m_big.group(1).replace(",", "")).normalize()
             if b_val not in allowed_values:
                 ungrounded_numbers.append(m_big.group(1))
     else:

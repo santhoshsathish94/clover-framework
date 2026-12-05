@@ -22,6 +22,9 @@ boundaries **outside** the model:
 
 from __future__ import annotations
 
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 import base64
 import hashlib
@@ -29,6 +32,7 @@ import http.client
 from html.parser import HTMLParser
 import ipaddress
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -1515,14 +1519,466 @@ def _try_clean_ip_relay(op: str, payload: dict[str, Any], timeout_sec: float = 1
     return None
 
 
+COUNTRY_TO_DDGS_REGION: dict[str, str] = {
+    "in": "in-en",
+    "us": "us-en",
+    "gb": "uk-en",
+    "au": "au-en",
+    "ca": "ca-en",
+    "de": "de-de",
+    "fr": "fr-fr",
+    "sg": "sg-en",
+    "ae": "xa-en",
+    "jp": "jp-jp",
+}
+
+
+def country_code_to_ddgs_region(country_code: str) -> str:
+    """Map ISO-2 country code (e.g. `'in'`, `'us'`, `'gb'`) to `DDGS` region, defaulting to `'wt-wt'`."""
+    return COUNTRY_TO_DDGS_REGION.get(str(country_code or "").strip().lower(), "wt-wt")
+
+
+_CURRENT_SEARCH_REGION_CVAR: ContextVar[str] = ContextVar("clover_search_region", default="wt-wt")
+_CURRENT_USER_LOCATION_CVAR: ContextVar[dict[str, Any] | None] = ContextVar("clover_user_location", default=None)
+_CURRENT_MEMORY_RECALL_CVAR: ContextVar[Callable[[str, str, int], dict[str, Any]] | None] = ContextVar(
+    "clover_memory_recall_cb", default=None
+)
+
+_REVERSE_GEOCODE_CACHE: OrderedDict[tuple[float, float], tuple[float, dict[str, str]]] = OrderedDict()
+_REVERSE_GEOCODE_CACHE_LOCK = threading.Lock()
+_NOMINATIM_RATE_LOCK = threading.Lock()
+_NOMINATIM_LAST_CALL_MONO: float = 0.0
+_CLOVER_NOMINATIM_UA = "CloverAISystem/4.2 (+https://cloverframework.com)"
+
+_WEATHER_FORECAST_CACHE: OrderedDict[tuple[float, float, int], tuple[float, dict[str, Any]]] = OrderedDict()
+_WEATHER_CACHE_LOCK = threading.Lock()
+_IMPLICIT_HERE_LOCATION_RE = re.compile(r"^(?:here|current(?:\s+location)?|my\s+location|nearby|local)$", re.IGNORECASE)
+
+_WMO_WEATHER_CODES: dict[int, str] = {
+    0: "Clear sky",
+    1: "Mainly clear",
+    2: "Partly cloudy",
+    3: "Overcast",
+    45: "Fog",
+    48: "Depositing rime fog",
+    51: "Light drizzle",
+    53: "Moderate drizzle",
+    55: "Dense drizzle",
+    56: "Light freezing drizzle",
+    57: "Dense freezing drizzle",
+    61: "Slight rain",
+    63: "Moderate rain",
+    65: "Heavy rain",
+    66: "Light freezing rain",
+    67: "Heavy freezing rain",
+    71: "Slight snowfall",
+    73: "Moderate snowfall",
+    75: "Heavy snowfall",
+    77: "Snow grains",
+    80: "Slight rain showers",
+    81: "Moderate rain showers",
+    82: "Violent rain showers",
+    85: "Slight snow showers",
+    86: "Heavy snow showers",
+    95: "Thunderstorm",
+    96: "Thunderstorm with slight hail",
+    99: "Thunderstorm with heavy hail",
+}
+
+
+def wmo_code_to_description(code: Any) -> str:
+    try:
+        return _WMO_WEATHER_CODES.get(int(code), f"Weather code {int(code)}")
+    except (TypeError, ValueError):
+        return "Unknown"
+
+
+def _us_aqi_category(aqi_val: Any) -> str:
+    try:
+        v = float(aqi_val)
+    except (TypeError, ValueError):
+        return "Unknown"
+    if v <= 50:
+        return "Good"
+    if v <= 100:
+        return "Moderate"
+    if v <= 150:
+        return "Unhealthy for Sensitive Groups"
+    if v <= 200:
+        return "Unhealthy"
+    if v <= 300:
+        return "Very Unhealthy"
+    return "Hazardous"
+
+
+def reverse_geocode_coords(lat: float, lon: float, *, timeout_sec: float = 2.8) -> dict[str, str]:
+    """Reverse-geocode `(lat, lon)` via Nominatim with 256-entry `1800s` LRU cache and `>= 1.0s` rate lock."""
+    global _NOMINATIM_LAST_CALL_MONO
+    if isinstance(lat, bool) or isinstance(lon, bool) or not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+        raise ValueError("lat and lon must be finite numbers")
+    lat_f = float(lat)
+    lon_f = float(lon)
+    if not (math.isfinite(lat_f) and math.isfinite(lon_f)) or not (-90.0 <= lat_f <= 90.0) or not (-180.0 <= lon_f <= 180.0):
+        raise ValueError(f"Coordinates out of range: lat={lat_f}, lon={lon_f}")
+
+    cache_key = (round(lat_f, 2), round(lon_f, 2))
+    now_s = time.time()
+    with _REVERSE_GEOCODE_CACHE_LOCK:
+        hit = _REVERSE_GEOCODE_CACHE.get(cache_key)
+        if hit is not None:
+            ts_cached, val_cached = hit
+            if (now_s - ts_cached) <= 1800.0:
+                _REVERSE_GEOCODE_CACHE.move_to_end(cache_key)
+                return dict(val_cached)
+            del _REVERSE_GEOCODE_CACHE[cache_key]
+
+    fallback = {
+        "label": "Current GPS location",
+        "short_label": "GPS active",
+        "country_code": "",
+        "region": "wt-wt",
+    }
+
+    with _NOMINATIM_RATE_LOCK:
+        with _REVERSE_GEOCODE_CACHE_LOCK:
+            hit2 = _REVERSE_GEOCODE_CACHE.get(cache_key)
+            if hit2 is not None and (time.time() - hit2[0]) <= 1800.0:
+                _REVERSE_GEOCODE_CACHE.move_to_end(cache_key)
+                return dict(hit2[1])
+
+        elapsed = time.monotonic() - _NOMINATIM_LAST_CALL_MONO
+        if elapsed < 1.0 and _NOMINATIM_LAST_CALL_MONO > 0.0:
+            time.sleep(1.0 - elapsed)
+        _NOMINATIM_LAST_CALL_MONO = time.monotonic()
+
+        nom_url = (
+            f"https://nominatim.openstreetmap.org/reverse?format=jsonv2"
+            f"&lat={lat_f:.5f}&lon={lon_f:.5f}&zoom=16&addressdetails=1&accept-language=en"
+        )
+        try:
+            req = urllib.request.Request(
+                nom_url,
+                headers={"User-Agent": _CLOVER_NOMINATIM_UA, "Accept": "application/json"},
+                method="GET",
+            )
+            with urllib.request.urlopen(req, timeout=max(0.5, min(10.0, float(timeout_sec)))) as resp:
+                raw_json = resp.read(128 * 1024).decode("utf-8", errors="replace")
+            data = json.loads(raw_json)
+            if not isinstance(data, dict):
+                return dict(fallback)
+        except Exception:
+            return dict(fallback)
+
+    addr = data.get("address") if isinstance(data.get("address"), dict) else {}
+    locality = str(
+        addr.get("suburb")
+        or addr.get("neighbourhood")
+        or addr.get("quarter")
+        or addr.get("residential")
+        or addr.get("hamlet")
+        or addr.get("village")
+        or ""
+    ).strip()
+    city = str(
+        addr.get("city")
+        or addr.get("town")
+        or addr.get("municipality")
+        or addr.get("city_district")
+        or addr.get("county")
+        or addr.get("state_district")
+        or ""
+    ).strip()
+    state = str(addr.get("state") or addr.get("region") or "").strip()
+    country = str(addr.get("country") or "").strip()
+    country_code = str(addr.get("country_code") or "").strip().lower()[:2]
+
+    full_parts: list[str] = []
+    for part in (locality, city, state, country):
+        if part and part.lower() not in {p.lower() for p in full_parts}:
+            full_parts.append(part)
+
+    short_parts: list[str] = []
+    for part in (locality, city):
+        if part and part.lower() not in {p.lower() for p in short_parts}:
+            short_parts.append(part)
+    if not short_parts:
+        for part in (state, country):
+            if part and part.lower() not in {p.lower() for p in short_parts}:
+                short_parts.append(part)
+                if len(short_parts) >= 2:
+                    break
+
+    label = ", ".join(full_parts)
+    if not label and data.get("display_name"):
+        disp_chunks = [c.strip() for c in str(data["display_name"]).split(",") if c.strip()]
+        label = ", ".join(disp_chunks[:4])
+        short_parts = disp_chunks[:2]
+    short_label = ", ".join(short_parts) or label or "GPS active"
+    if not label:
+        label = short_label
+
+    resolved = {
+        "label": label,
+        "short_label": short_label,
+        "country_code": country_code,
+        "region": country_code_to_ddgs_region(country_code),
+    }
+    with _REVERSE_GEOCODE_CACHE_LOCK:
+        _REVERSE_GEOCODE_CACHE[cache_key] = (time.time(), dict(resolved))
+        _REVERSE_GEOCODE_CACHE.move_to_end(cache_key)
+        while len(_REVERSE_GEOCODE_CACHE) > 256:
+            _REVERSE_GEOCODE_CACHE.popitem(last=False)
+    return resolved
+
+
+def weather_forecast_live(location: str = "", *, days: int = 3, timeout_sec: float = 4.5) -> dict[str, Any]:
+    """Fetch live weather, hourly next-12h forecast, multi-day forecast & air quality via Open-Meteo (`0` API key)."""
+    loc_clean = str(location or "").strip()
+    clamped_days = max(1, min(7, int(days or 3)))
+    t_out = max(1.0, min(15.0, float(timeout_sec)))
+    u_loc = _CURRENT_USER_LOCATION_CVAR.get()
+
+    lat_f: float | None = None
+    lon_f: float | None = None
+    resolved_name = ""
+
+    use_gps_here = (not loc_clean) or bool(_IMPLICIT_HERE_LOCATION_RE.match(loc_clean))
+    if not use_gps_here and isinstance(u_loc, dict) and u_loc.get("lat") is not None and u_loc.get("lon") is not None:
+        lbl_low = str(u_loc.get("label") or "").strip().lower()
+        short_low = str(u_loc.get("short_label") or "").strip().lower()
+        if loc_clean.lower() in {x for x in (lbl_low, short_low) if x}:
+            use_gps_here = True
+
+    if use_gps_here:
+        if isinstance(u_loc, dict) and u_loc.get("lat") is not None and u_loc.get("lon") is not None:
+            lat_f = float(u_loc["lat"])
+            lon_f = float(u_loc["lon"])
+            resolved_name = str(u_loc.get("label") or u_loc.get("short_label") or "Current Location")
+        else:
+            return {
+                "ok": False,
+                "error": "No location specified and browser GPS is not enabled. Ask the user for their city or ask them to tap the 📍 Location pill.",
+                "provenance": "sandbox_observation",
+            }
+    else:
+        candidates = [loc_clean]
+        if "," in loc_clean:
+            for seg in [s.strip() for s in loc_clean.split(",") if len(s.strip()) >= 2]:
+                if seg not in candidates:
+                    candidates.append(seg)
+        geo_hit: dict[str, Any] | None = None
+        for cand_q in candidates[:3]:
+            geo_url = (
+                "https://geocoding-api.open-meteo.com/v1/search?"
+                + urllib.parse.urlencode({"name": cand_q, "count": "1", "language": "en", "format": "json"})
+            )
+            try:
+                g_req = urllib.request.Request(
+                    geo_url,
+                    headers={"User-Agent": _CLOVER_NOMINATIM_UA, "Accept": "application/json"},
+                    method="GET",
+                )
+                with urllib.request.urlopen(g_req, timeout=t_out) as g_resp:
+                    g_data = json.loads(g_resp.read(128 * 1024).decode("utf-8", errors="replace"))
+                hits = g_data.get("results") if isinstance(g_data, dict) else None
+                if isinstance(hits, list) and hits and isinstance(hits[0], dict):
+                    geo_hit = hits[0]
+                    break
+            except Exception as exc:
+                if cand_q == candidates[-1]:
+                    return {
+                        "ok": False,
+                        "error": f"Geocoding request failed for '{loc_clean}': {exc}",
+                        "provenance": "sandbox_observation",
+                    }
+        if geo_hit is None or geo_hit.get("latitude") is None or geo_hit.get("longitude") is None:
+            return {
+                "ok": False,
+                "error": f"Could not find location '{loc_clean}'. Try specifying a city name (e.g. 'Chennai' or 'London').",
+                "provenance": "sandbox_observation",
+            }
+        lat_f = float(geo_hit["latitude"])
+        lon_f = float(geo_hit["longitude"])
+        nm_parts = [
+            str(geo_hit.get("name") or "").strip(),
+            str(geo_hit.get("admin1") or "").strip(),
+            str(geo_hit.get("country") or "").strip(),
+        ]
+        dedup_nm: list[str] = []
+        for np_s in nm_parts:
+            if np_s and np_s.lower() not in {p.lower() for p in dedup_nm}:
+                dedup_nm.append(np_s)
+        resolved_name = ", ".join(dedup_nm) or loc_clean
+
+    w_cache_key = (round(lat_f, 2), round(lon_f, 2), clamped_days)
+    with _WEATHER_CACHE_LOCK:
+        w_hit = _WEATHER_FORECAST_CACHE.get(w_cache_key)
+        if w_hit is not None:
+            w_ts, w_val = w_hit
+            if (time.time() - w_ts) <= 600.0:
+                _WEATHER_FORECAST_CACHE.move_to_end(w_cache_key)
+                out_cached = copy.deepcopy(w_val) if "copy" in globals() else json.loads(json.dumps(w_val))
+                if resolved_name:
+                    out_cached["location_name"] = resolved_name
+                return out_cached
+            del _WEATHER_FORECAST_CACHE[w_cache_key]
+
+    fc_url = (
+        "https://api.open-meteo.com/v1/forecast?"
+        + urllib.parse.urlencode(
+            {
+                "latitude": f"{lat_f:.4f}",
+                "longitude": f"{lon_f:.4f}",
+                "current": "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m",
+                "hourly": "temperature_2m,precipitation_probability,weather_code",
+                "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+                "timezone": "auto",
+                "forecast_days": str(clamped_days),
+            }
+        )
+    )
+    aq_url = (
+        "https://air-quality-api.open-meteo.com/v1/air-quality?"
+        + urllib.parse.urlencode(
+            {
+                "latitude": f"{lat_f:.4f}",
+                "longitude": f"{lon_f:.4f}",
+                "current": "us_aqi,european_aqi,pm2_5,pm10",
+                "timezone": "auto",
+            }
+        )
+    )
+
+    def _fetch_json_url(u: str) -> dict[str, Any]:
+        r_u = urllib.request.Request(
+            u,
+            headers={"User-Agent": _CLOVER_NOMINATIM_UA, "Accept": "application/json"},
+            method="GET",
+        )
+        with urllib.request.urlopen(r_u, timeout=t_out) as resp_u:
+            parsed_u = json.loads(resp_u.read(256 * 1024).decode("utf-8", errors="replace"))
+        return parsed_u if isinstance(parsed_u, dict) else {}
+
+    aq_data: dict[str, Any] = {}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fut_fc = pool.submit(_fetch_json_url, fc_url)
+        fut_aq = pool.submit(_fetch_json_url, aq_url)
+        try:
+            fc_data = fut_fc.result(timeout=t_out + 1.0)
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error": f"Open-Meteo weather forecast failed: {exc}",
+                "provenance": "sandbox_observation",
+            }
+        try:
+            aq_data = fut_aq.result(timeout=t_out + 1.0)
+        except Exception:
+            aq_data = {}
+
+    cur = fc_data.get("current") if isinstance(fc_data.get("current"), dict) else {}
+    temp_c = cur.get("temperature_2m")
+    feels_c = cur.get("apparent_temperature")
+    cur_code = cur.get("weather_code")
+    current_obj: dict[str, Any] = {
+        "time": str(cur.get("time") or ""),
+        "temperature_c": temp_c,
+        "temperature_f": round(float(temp_c) * 9.0 / 5.0 + 32.0, 1) if isinstance(temp_c, (int, float)) else None,
+        "apparent_temperature_c": feels_c,
+        "apparent_temperature_f": round(float(feels_c) * 9.0 / 5.0 + 32.0, 1) if isinstance(feels_c, (int, float)) else None,
+        "relative_humidity_pct": cur.get("relative_humidity_2m"),
+        "precipitation_mm": cur.get("precipitation"),
+        "wind_speed_kmh": cur.get("wind_speed_10m"),
+        "weather_code": cur_code,
+        "condition": wmo_code_to_description(cur_code),
+    }
+
+    aq_cur = aq_data.get("current") if isinstance(aq_data.get("current"), dict) else {}
+    air_quality_obj: dict[str, Any] = (
+        {
+            "us_aqi": aq_cur.get("us_aqi"),
+            "us_aqi_category": _us_aqi_category(aq_cur.get("us_aqi")),
+            "european_aqi": aq_cur.get("european_aqi"),
+            "pm2_5_ug_m3": aq_cur.get("pm2_5"),
+            "pm10_ug_m3": aq_cur.get("pm10"),
+        }
+        if aq_cur
+        else {}
+    )
+
+    hourly = fc_data.get("hourly") if isinstance(fc_data.get("hourly"), dict) else {}
+    h_times = list(hourly.get("time") or [])
+    h_temps = list(hourly.get("temperature_2m") or [])
+    h_pop = list(hourly.get("precipitation_probability") or [])
+    h_codes = list(hourly.get("weather_code") or [])
+    cur_hour_prefix = str(cur.get("time") or "")[:13]
+    start_h = 0
+    if cur_hour_prefix:
+        for idx_h, ht in enumerate(h_times):
+            if str(ht)[:13] >= cur_hour_prefix:
+                start_h = idx_h
+                break
+    next_12h_list: list[dict[str, Any]] = []
+    for idx_h in range(start_h, min(len(h_times), start_h + 12)):
+        hc = h_codes[idx_h] if idx_h < len(h_codes) else None
+        next_12h_list.append(
+            {
+                "time": str(h_times[idx_h]),
+                "temperature_c": h_temps[idx_h] if idx_h < len(h_temps) else None,
+                "precipitation_probability_pct": h_pop[idx_h] if idx_h < len(h_pop) else None,
+                "weather_code": hc,
+                "condition": wmo_code_to_description(hc),
+            }
+        )
+
+    daily = fc_data.get("daily") if isinstance(fc_data.get("daily"), dict) else {}
+    d_times = list(daily.get("time") or [])
+    d_max = list(daily.get("temperature_2m_max") or [])
+    d_min = list(daily.get("temperature_2m_min") or [])
+    d_pop = list(daily.get("precipitation_probability_max") or [])
+    d_codes = list(daily.get("weather_code") or [])
+    daily_list: list[dict[str, Any]] = []
+    for idx_d in range(min(clamped_days, len(d_times))):
+        dc = d_codes[idx_d] if idx_d < len(d_codes) else None
+        daily_list.append(
+            {
+                "date": str(d_times[idx_d]),
+                "temperature_max_c": d_max[idx_d] if idx_d < len(d_max) else None,
+                "temperature_min_c": d_min[idx_d] if idx_d < len(d_min) else None,
+                "precipitation_probability_max_pct": d_pop[idx_d] if idx_d < len(d_pop) else None,
+                "weather_code": dc,
+                "condition": wmo_code_to_description(dc),
+            }
+        )
+
+    weather_out: dict[str, Any] = {
+        "ok": True,
+        "location_name": resolved_name,
+        "timezone": str(fc_data.get("timezone") or ""),
+        "current": current_obj,
+        "air_quality": air_quality_obj,
+        "next_12h": next_12h_list,
+        "daily": daily_list,
+        "source_url": "https://open-meteo.com/",
+        "provenance": "sandbox_observation",
+    }
+    with _WEATHER_CACHE_LOCK:
+        _WEATHER_FORECAST_CACHE[w_cache_key] = (time.time(), json.loads(json.dumps(weather_out)))
+        _WEATHER_FORECAST_CACHE.move_to_end(w_cache_key)
+        while len(_WEATHER_FORECAST_CACHE) > 256:
+            _WEATHER_FORECAST_CACHE.popitem(last=False)
+    return weather_out
+
+
 def web_search_live(query: str, *, max_results: int = 5, timeout_sec: float = 12.0) -> dict[str, Any]:
     """Datacenter-resilient web search: Clean-IP SSH Relay (`k3`) -> `ddgs` (Rust TLS) + Google News RSS + DDG HTML + Wikipedia BM25."""
     q = query.strip()
     if not q:
         raise ValueError("Search query must be non-empty")
     cap = max(1, min(10, int(max_results)))
+    region = _CURRENT_SEARCH_REGION_CVAR.get() or "wt-wt"
 
-    relayed = _try_clean_ip_relay("search", {"query": q, "max_results": cap}, timeout_sec=timeout_sec)
+    relayed = _try_clean_ip_relay("search", {"query": q, "max_results": cap, "region": region}, timeout_sec=timeout_sec)
     if relayed is not None and relayed.get("results"):
         return relayed
 
@@ -1549,7 +2005,7 @@ def web_search_live(query: str, *, max_results: int = 5, timeout_sec: float = 12
             ddgs_client = DDGS(timeout=int(max(4, min(15, timeout_sec))))
         except TypeError:
             ddgs_client = DDGS()
-        for r in ddgs_client.text(q, region="wt-wt", max_results=cap):
+        for r in ddgs_client.text(q, region=region, max_results=cap):
             if isinstance(r, dict):
                 _add_hit(str(r.get("title") or ""), str(r.get("href") or r.get("url") or ""), str(r.get("body") or ""))
                 if len(results) >= cap:
@@ -2669,8 +3125,61 @@ def build_workspace_tool_specs(
             "provenance": "sandbox_observation",
         }
 
+    def _memory_recall_dispatch(query: str = "", file: str = "", max_tokens: int = 650) -> dict[str, Any]:
+        cb = _CURRENT_MEMORY_RECALL_CVAR.get()
+        if cb is None:
+            return {
+                "ok": True,
+                "mode": "index",
+                "path": "INDEX.md",
+                "content": "# Companion Memory Index\n- _No long-term memory store attached in this standalone context._\n",
+                "index_files": [],
+                "provenance": "sandbox_observation",
+            }
+        res = cb(str(query or ""), str(file or ""), int(max_tokens or 650))
+        if isinstance(res, dict):
+            return {**res, "provenance": "sandbox_observation"}
+        return {"ok": False, "error": "Invalid memory_recall response", "provenance": "sandbox_observation"}
+
     write_tier = "mutating" if builder_writes_preauthorized else "destructive"
     core_specs: list[ToolSpec] = [
+        ToolSpec(
+            name="memory_recall",
+            description=(
+                "Search or read Clover's 3-tier long-term companion memory context files "
+                "(`INDEX.md`, `memory.md`, `topics/*.md`, `episodes/*.md`) via FTS5 BM25 search (`query`) "
+                "or exact file read (`file`)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Keywords or topic phrase to search across topics/*.md and episodes/*.md (top 3 BM25 hits)",
+                    },
+                    "file": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Relative memory Markdown file to read (e.g. 'INDEX.md', 'topics/clover-architecture.md', 'episodes/2026-12-05-session.md')",
+                    },
+                    "max_tokens": {
+                        "type": "integer",
+                        "default": 650,
+                        "description": "Maximum tokens to return when reading a memory file",
+                    },
+                },
+            },
+            tags=("memory", "recall", "companion", "topics", "episodes", "context", "history"),
+            is_0b_component=True,
+            risk_tier="read_only",
+            grounds_factual_claims=True,
+            handler=lambda a: _memory_recall_dispatch(
+                str(a.get("query") or ""),
+                str(a.get("file") or a.get("file_rel_path") or a.get("path") or ""),
+                int(a.get("max_tokens") or 650),
+            ),
+        ),
         ToolSpec(
             name="workspace_list_files",
             description="List files and directories inside the Host project workspace.",
@@ -2870,9 +3379,40 @@ def build_workspace_tool_specs(
             handler=lambda a: web_fetch_live(str(a["url"]), max_chars=int(a.get("max_chars", 8000))),
         ),
         ToolSpec(
+            name="weather_forecast_live",
+            description=(
+                "Fetch live current weather, hourly next-12h forecast, multi-day forecast, and air quality (US/EU AQI, PM2.5, PM10) "
+                "via Open-Meteo. Pass `location` (e.g. 'Chennai' or 'Tokyo'), or leave `location` empty / 'here' when user GPS is shared."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "location": {
+                        "type": "string",
+                        "default": "",
+                        "description": "City or locality (e.g. 'Chennai'), or '' / 'here' to use active browser GPS location.",
+                    },
+                    "days": {
+                        "type": "integer",
+                        "default": 3,
+                        "description": "Forecast horizon in days (1 to 7).",
+                    },
+                },
+            },
+            tags=("weather", "forecast", "temperature", "rain", "aqi", "air", "humidity", "wind", "climate", "live"),
+            is_0b_component=True,
+            risk_tier="read_only",
+            grounds_factual_claims=True,
+            executes_commands=False,
+            handler=lambda a: weather_forecast_live(
+                str(a.get("location", "")),
+                days=int(a.get("days", 3) or 3),
+            ),
+        ),
+        ToolSpec(
             name="browser_navigate",
             description=(
-                "Open a URL inside the Integrated Playwright Browser (requires 'Sharing with Agent' enabled in the Browser bar; "
+                "Open a URL inside Clover's persistent Integrated Playwright Browser (requires 'Sharing with Agent' enabled in the Browser bar; "
                 "reuses the user's persistent logged-in browser session)."
             ),
             input_schema={
@@ -2883,27 +3423,35 @@ def build_workspace_tool_specs(
             tags=("browser", "playwright", "navigate", "open", "page", "account", "web"),
             is_0b_component=False,
             risk_tier=write_tier,
-            grounds_factual_claims=False,
+            grounds_factual_claims=True,
             handler=lambda a: sandbox.browser_mgr.agent_navigate(sandbox, str(a["url"])),
         ),
         ToolSpec(
             name="browser_read_page",
-            description="Read interactive element refs (`e1`, `e2`, ...) and visible text from the shared Integrated Playwright Browser.",
+            description=(
+                "Read visible interactive element refs (`e1`, `f1:e1`, ...) and visible page text across frames "
+                "from Clover's shared Integrated Playwright Browser."
+            ),
             input_schema={"type": "object", "properties": {}},
-            tags=("browser", "playwright", "read", "dom", "elements", "snapshot"),
+            tags=("browser", "playwright", "read", "dom", "elements", "snapshot", "see"),
             is_0b_component=False,
             risk_tier="read_only",
-            grounds_factual_claims=False,
+            grounds_factual_claims=True,
             handler=lambda _a: sandbox.browser_mgr.agent_read_page(sandbox),
         ),
         ToolSpec(
             name="browser_click",
-            description="Click an element (`ref` like 'e1' from browser_read_page or CSS `selector`) in the shared Integrated Playwright Browser.",
+            description=(
+                "Click an element (`ref` like 'e1' or 'f1:e1' from browser_read_page, CSS `selector`, or viewport `x`/`y` coordinates) "
+                "in Clover's shared Integrated Playwright Browser."
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
                     "ref": {"type": "string", "default": ""},
                     "selector": {"type": "string", "default": ""},
+                    "x": {"type": "integer"},
+                    "y": {"type": "integer"},
                 },
             },
             tags=("browser", "playwright", "click", "button", "link", "interact"),
@@ -2911,7 +3459,11 @@ def build_workspace_tool_specs(
             risk_tier=write_tier,
             grounds_factual_claims=False,
             handler=lambda a: sandbox.browser_mgr.agent_click(
-                sandbox, str(a.get("ref", "")), str(a.get("selector", ""))
+                sandbox,
+                str(a.get("ref", "")),
+                str(a.get("selector", "")),
+                int(a["x"]) if a.get("x") is not None else None,
+                int(a["y"]) if a.get("y") is not None else None,
             ),
         ),
         ToolSpec(

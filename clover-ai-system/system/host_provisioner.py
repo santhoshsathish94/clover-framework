@@ -2105,6 +2105,10 @@ def ensure_host_studio_daemon(gw_port, gw_key, wk_ports, sp, sk, sel_model):
         CLOVER_WORKSPACE_ROOT=ws_root,
         CLOVER_STATE_ROOT=st_root,
     )
+    if os.path.isdir("/root/.clover-memory-repo/.git"):
+        env.setdefault("CLOVER_MEMORY_REPO_DIR", "/root/.clover-memory-repo")
+    if os.path.isfile("/root/.clover_secrets/memory_git_askpass"):
+        env.setdefault("CLOVER_MEMORY_GIT_ASKPASS", "/root/.clover_secrets/memory_git_askpass")
     subprocess.Popen(
         [py_cand, "-u", "-m", "system", "--host", "127.0.0.1", "--port", str(studio_port), "--no-browser", "--host-native"],
         cwd=repo_sys,

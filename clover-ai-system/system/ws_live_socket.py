@@ -134,10 +134,14 @@ def serve_host_websocket_session(
     local_pr_hook: Callable[[dict[str, Any]], None] | None = None,
     tester_id: str = "project",
     tester_cvar: Any = None,
+    companion_id: str = "",
+    companion_cvar: Any = None,
 ) -> None:
     """Upgrade `client_sock` to RFC 6455 WebSocket and run full-duplex event push + command dispatch."""
     if tester_cvar is not None:
         tester_cvar.set(tester_id)
+    if companion_cvar is not None:
+        companion_cvar.set(companion_id)
     set_tcp_nodelay(client_sock)
     client_sock.settimeout(None)
     accept_val = compute_ws_accept(sec_key)
@@ -173,6 +177,8 @@ def serve_host_websocket_session(
     def _event_pusher() -> None:
         if tester_cvar is not None:
             tester_cvar.set(tester_id)
+        if companion_cvar is not None:
+            companion_cvar.set(companion_id)
         cur_seq = start_seq
         try:
             while not stop_ev.is_set():
@@ -229,6 +235,35 @@ def serve_host_websocket_session(
 
             if op == "ping":
                 ws_send_json(client_sock, send_lock, {"type": "PONG", "req_id": req_id, "ts": round(time.time(), 3)}, dumps_fn)
+            elif op == "client_context":
+                cid_ctx = str(cmd.get("conversation_id", ""))
+                raw_ctx = cmd.get("client_context") if isinstance(cmd.get("client_context"), dict) else cmd
+                res_ctx: dict[str, Any] = {}
+                if hasattr(runtime, "update_client_context"):
+                    try:
+                        res_ctx = runtime.update_client_context(cid_ctx, raw_ctx)
+                    except Exception as exc:
+                        ws_send_json(
+                            client_sock,
+                            send_lock,
+                            {"type": "WS_ACK", "req_id": req_id, "ok": False, "error": str(exc)[:200]},
+                            dumps_fn,
+                        )
+                        continue
+                ws_send_json(
+                    client_sock,
+                    send_lock,
+                    {
+                        "type": "WS_ACK",
+                        "req_id": req_id,
+                        "ok": True,
+                        "conversation_id": res_ctx.get("conversation_id", cid_ctx),
+                        "enabled": bool(res_ctx.get("enabled", False)),
+                        "label": str(res_ctx.get("label", "")),
+                        "short_label": str(res_ctx.get("short_label", "")),
+                    },
+                    dumps_fn,
+                )
             elif op == "solve":
                 goal_s = str(cmd.get("goal", ""))
                 cid_s = str(cmd.get("conversation_id", ""))
@@ -238,14 +273,16 @@ def serve_host_websocket_session(
                 if exec_m == "auto" and not has_human_auth:
                     exec_m = "ask"
                 req_jid = str(cmd.get("job_id", ""))
+                c_ctx_s = cmd.get("client_context") if isinstance(cmd.get("client_context"), dict) else None
                 jid = runtime.jobs.start_job(
                     "solve",
-                    lambda _jid, _cancel, emit, _g=goal_s, _c=cid_s, _a=aids, _o=orig, _e=exec_m: runtime.solve(
+                    lambda _jid, _cancel, emit, _g=goal_s, _c=cid_s, _a=aids, _o=orig, _e=exec_m, _ctx=c_ctx_s: runtime.solve(
                         _g,
                         conversation_id=_c,
                         attachment_ids=_a,
                         origin=_o,
                         execution_mode=_e,
+                        client_context=_ctx,
                         cancel_event=_cancel,
                         event_cb=emit,
                     ),
@@ -306,6 +343,7 @@ def serve_host_websocket_session(
                 facing_mode = str(cmd.get("facing_mode", ""))
                 full_pcm_b64 = str(cmd.get("pcm16_b64", ""))
                 commit_sr = int(cmd.get("sample_rate", 16000) or 16000)
+                c_ctx_c = cmd.get("client_context") if isinstance(cmd.get("client_context"), dict) else None
                 if hasattr(runtime, "commit_live_audio_job"):
                     jid = runtime.commit_live_audio_job(
                         cid_c,
@@ -317,6 +355,7 @@ def serve_host_websocket_session(
                         facing_mode=facing_mode,
                         pcm16_b64=full_pcm_b64,
                         sample_rate=commit_sr,
+                        client_context=c_ctx_c,
                     )
                     ws_send_json(client_sock, send_lock, {"type": "WS_ACK", "req_id": req_id, "ok": True, "job_id": jid}, dumps_fn)
     except (EOFError, OSError, ValueError):
@@ -337,6 +376,7 @@ def splice_websocket_to_upstream(
     *,
     include_human_token: bool,
     tester_id: str = "project",
+    companion_id: str = "",
 ) -> None:
     """Zero-copy raw TCP WebSocket splice across SSH tunnel (`Browser <-> Relay <-> SSH <-> Host :8795/ws`)."""
     upstream_base, d_tok, h_tok = relay_cfg
@@ -361,6 +401,8 @@ def splice_websocket_to_upstream(
         lines.append(f"Authorization: Bearer {d_tok}")
     if tester_id:
         lines.append(f"X-Clover-Tester-Id: {tester_id}")
+    if companion_id:
+        lines.append(f"X-Clover-Companion-Id: {companion_id}")
     if include_human_token and h_tok:
         lines.append(f"X-Clover-Human-Token: {h_tok}")
     up_sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("ascii"))

@@ -193,13 +193,13 @@ class BrainToolCall:
 
 @dataclass(frozen=True)
 class BrainStepRequest:
-    task_id: str
-    cycle: int
-    encoded_goal: str
-    active_rule_conclusion: str | None
-    exposed_tools: tuple[dict[str, Any], ...]
-    tool_observations: tuple[dict[str, Any], ...]
-    prior_verification_errors: tuple[str, ...]
+    task_id: str = ""
+    cycle: int = 1
+    encoded_goal: str = ""
+    active_rule_conclusion: str | None = None
+    exposed_tools: tuple[dict[str, Any], ...] = ()
+    tool_observations: tuple[dict[str, Any], ...] = ()
+    prior_verification_errors: tuple[str, ...] = ()
     conversation_history: tuple[dict[str, str], ...] = ()
     multimodal_images: tuple[dict[str, str], ...] = ()
     tail_context_note: str = ""
@@ -208,6 +208,7 @@ class BrainStepRequest:
     stream_cb: Callable[[str], None] | None = None
     self_state: Any = None
     cancel_event: threading.Event | None = None
+    role: str = "primary"
 
 
 @dataclass(frozen=True)
@@ -428,6 +429,17 @@ def extract_web_sources_from_observations(
                 str(out.get("title") or ""),
                 str(out.get("text") or out.get("content") or "")[:220],
             )
+        elif t_name == "weather_forecast_live" and isinstance(out, dict) and out.get("ok") and out.get("source_url"):
+            loc_nm = str(out.get("location_name") or "Live Weather")
+            cur_w = out.get("current") if isinstance(out.get("current"), dict) else {}
+            cond_s = str(cur_w.get("condition") or "").strip()
+            temp_v = cur_w.get("temperature_c")
+            snip_w = f"{loc_nm}: {temp_v}°C, {cond_s}".strip(" ,:") if temp_v is not None else loc_nm
+            _add_url(
+                str(out["source_url"]),
+                f"Open-Meteo Weather & Air Quality — {loc_nm}",
+                snip_w,
+            )
         elif t_name == "clover_spawn_subagent" and isinstance(out, dict):
             sub_sum = str(out.get("summary") or "")
             for m_u in re.finditer(r"https?://[^\s)\]>\"']+", sub_sum):
@@ -450,9 +462,31 @@ def enrich_grounded_links_places_and_followups(
     answer_text: str,
     spoken_summary: str,
     observations: Sequence[dict[str, Any]],
+    origin_coords: tuple[float, float] | None = None,
+    default_locality_hint: str = "",
 ) -> dict[str, Any]:
     """Verify/sanitize URLs against tool outputs, expand `{{maps:...}}`, build zero-latency `places_deck`, and extract `follow_ups`."""
     from urllib.parse import quote_plus
+
+    valid_origin: tuple[float, float] | None = None
+    if (
+        origin_coords is not None
+        and len(origin_coords) == 2
+        and isinstance(origin_coords[0], (int, float))
+        and isinstance(origin_coords[1], (int, float))
+        and not isinstance(origin_coords[0], bool)
+        and not isinstance(origin_coords[1], bool)
+        and math.isfinite(float(origin_coords[0]))
+        and math.isfinite(float(origin_coords[1]))
+        and -90.0 <= float(origin_coords[0]) <= 90.0
+        and -180.0 <= float(origin_coords[1]) <= 180.0
+    ):
+        valid_origin = (float(origin_coords[0]), float(origin_coords[1]))
+
+    def _build_maps_url(q_dest: str) -> str:
+        if valid_origin is not None:
+            return f"https://www.google.com/maps/dir/?api=1&destination={quote_plus(q_dest)}"
+        return f"https://www.google.com/maps/search/?api=1&query={quote_plus(q_dest)}"
 
     web_sources = extract_web_sources_from_observations(observations, limit=8)
     allowed_norm_urls = {s["norm_url"] for s in web_sources}
@@ -476,7 +510,7 @@ def enrich_grounded_links_places_and_followups(
     # 2. Sanitize Markdown links `[Label](url)` against grounded web_sources (strip invented URLs, keep Label!)
     def _sanitize_md_link(m_l: re.Match[str]) -> str:
         lbl, raw_u = m_l.group(1), m_l.group(2).strip()
-        if raw_u.startswith("https://www.google.com/maps/search/"):
+        if raw_u.startswith(("https://www.google.com/maps/search/", "https://www.google.com/maps/dir/")):
             return f"[{lbl}]({raw_u})"
         norm_u = normalize_grounded_url(raw_u)
         if norm_u and norm_u in allowed_norm_urls:
@@ -495,7 +529,7 @@ def enrich_grounded_links_places_and_followups(
 
     text = re.sub(r"\[([^\]]+)\]\(\s*(https?://[^)\s]+)\s*\)", _sanitize_md_link, text)
 
-    # 3. Extract `{{maps:Place, Locality}}` tokens and expand to verified Google Maps search URLs!
+    # 3. Extract `{{maps:Place, Locality}}` tokens and expand to verified Google Maps search/route URLs!
     explicit_places: list[str] = []
 
     def _expand_maps_tok(m_m: re.Match[str]) -> str:
@@ -504,7 +538,7 @@ def enrich_grounded_links_places_and_followups(
             return ""
         if q_place not in explicit_places:
             explicit_places.append(q_place)
-        maps_u = f"https://www.google.com/maps/search/?api=1&query={quote_plus(q_place)}"
+        maps_u = _build_maps_url(q_place)
         return f"[📍 Maps]({maps_u})"
 
     text = re.sub(r"\{\{maps:\s*([^}]+)\}\}", _expand_maps_tok, text, flags=re.IGNORECASE)
@@ -513,15 +547,20 @@ def enrich_grounded_links_places_and_followups(
     places_deck: list[dict[str, Any]] = []
     is_place_query = bool(explicit_places) or (bool(web_sources) and bool(_PLACE_QUERY_INTENT_RE.search(goal_text or "")))
     if is_place_query:
-        # Try to extract locality hint from goal or web_search_live query
+        # Try to extract locality hint from goal or web_search_live query, falling back to `default_locality_hint`
         locality_hint = ""
         for obs in observations or []:
             if isinstance(obs, dict) and obs.get("tool") == "web_search_live":
                 q_obs = str((obs.get("arguments") or {}).get("query") or "")
                 m_loc = re.search(r"\b(?:in|near|around)\s+([A-Za-z][A-Za-z\s,]{2,40})", q_obs, re.IGNORECASE)
                 if m_loc:
-                    locality_hint = m_loc.group(1).strip(" ,.?")
-                    break
+                    cand_loc = m_loc.group(1).strip(" ,.?")
+                    if cand_loc.lower() not in ("me", "my location", "here", "current location"):
+                        locality_hint = cand_loc
+                        break
+        if not locality_hint and default_locality_hint:
+            locality_hint = str(default_locality_hint).strip(" ,")
+
         def _match_best_source(p_name_s: str) -> dict[str, Any] | None:
             p_tok = p_name_s.split(",")[0].split("(")[0].strip().lower()
             for ws in web_sources:
@@ -539,10 +578,15 @@ def enrich_grounded_links_places_and_followups(
                 if disp_name.lower() in seen_exp:
                     continue
                 seen_exp.add(disp_name.lower())
-                maps_url = f"https://www.google.com/maps/search/?api=1&query={quote_plus(q_raw)}"
+                q_dest_exp = (
+                    f"{q_raw}, {locality_hint}"
+                    if ("," not in q_raw and locality_hint and locality_hint.lower() not in q_raw.lower())
+                    else q_raw
+                )
+                maps_url = _build_maps_url(q_dest_exp if valid_origin is None else q_raw)
                 summary_bits: list[str] = []
                 for idx_l, ln_s in enumerate(lines_all):
-                    if maps_url in ln_s or disp_name.lower() in ln_s.lower():
+                    if _build_maps_url(q_raw) in ln_s or disp_name.lower() in ln_s.lower():
                         cleaned_same = re.sub(r"\[📍 Maps\]\([^)]+\)", "", ln_s)
                         cleaned_same = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned_same)
                         cleaned_same = re.sub(r"\[\d{1,2}\]", "", cleaned_same)
@@ -606,7 +650,7 @@ def enrich_grounded_links_places_and_followups(
                 desc_clean = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", desc_raw)
                 desc_clean = re.sub(r"\[\d{1,2}\]", "", desc_clean).strip(" :-–—.")
                 q_maps = f"{p_name}, {locality_hint}" if (locality_hint and locality_hint.lower() not in p_name.lower()) else p_name
-                maps_url = f"https://www.google.com/maps/search/?api=1&query={quote_plus(q_maps)}"
+                maps_url = _build_maps_url(q_maps)
                 best_src = _match_best_source(p_name)
                 places_deck.append(
                     {
@@ -1110,8 +1154,10 @@ def _safe_task_filename(task_id: str) -> str:
 
 _PARALLEL_SAFE_READ_TOOLS: frozenset[str] = frozenset(
     {
+        "memory_recall",
         "web_search_live",
         "web_fetch_live",
+        "weather_forecast_live",
         "workspace_read_file",
         "workspace_search",
         "workspace_list_files",
@@ -1149,9 +1195,14 @@ def _detect_direct_media_tool_0b(goal_text: str) -> str:
 
 
 BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
+    "memory_recall",
     "render_openui",
     "sense_look_camera",
     "sense_look_screen",
+    "browser_navigate",
+    "browser_read_page",
+    "browser_click",
+    "browser_type",
     "workspace_generate_image",
     "workspace_generate_video",
     "workspace_generate_song",
@@ -1165,6 +1216,7 @@ BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
     "workspace_run_command",
     "web_search_live",
     "web_fetch_live",
+    "weather_forecast_live",
     "exact_bigint_math_0b",
     "conformal_forecast_0b",
     "inspect_code_ast_0b",
@@ -1190,6 +1242,7 @@ class CloverCoordinatorBrain:
     scoped_tape_per_task: bool = True
     brain_first_core_toolbelt: bool = False
     seed: int = 0
+    brain_role: str = "primary"
 
     def __post_init__(self) -> None:
         self._agents_md_path, self.agents_md_sha256 = resolve_verified_agents_md()
@@ -2190,6 +2243,7 @@ class CloverCoordinatorBrain:
                         ),
                         self_state=self_state,
                         cancel_event=cancel_event,
+                        role=self.brain_role,
                     )
                     resp = self.brain_fn(step_req)
                     models_used.add(resp.model_id)
@@ -2361,6 +2415,7 @@ class CloverCoordinatorBrain:
                         tc.name == "exact_bigint_math_0b"
                         and goal_bigint_handles
                         and "exact_bigint_math_0b" not in invoked_tools
+                        and str((tc.arguments or {}).get("op") or "").strip().lower() not in ("fact", "factorial", "pow")
                     ):
                         raw_arg_blob = json.dumps(tc.arguments, ensure_ascii=False)
                         used_any_handle = any(bh in raw_arg_blob for bh in goal_bigint_handles)
@@ -2527,8 +2582,14 @@ class CloverCoordinatorBrain:
                         cycle_errors.append(err_text)
                         what_the_system_showed.append(err_text[:180])
                     else:
-                        components_used.add(tc.name)
-                        invoked_tools.add(tc.name)
+                        out_dict = inv["output"] if isinstance(inv["output"], dict) else {}
+                        is_peer_restricted = bool(
+                            out_dict.get("ok") is False
+                            and str(out_dict.get("error") or "").startswith("Restricted: external AI peers")
+                        )
+                        if not is_peer_restricted:
+                            components_used.add(tc.name)
+                            invoked_tools.add(tc.name)
                         obs_json = json.dumps(inv["output"], ensure_ascii=False, sort_keys=True, default=str)
                         obs_hash = hashlib.sha256(obs_json.encode("utf-8")).hexdigest()[:16]
                         if obs_hash not in seen_observation_hashes:
@@ -2538,7 +2599,6 @@ class CloverCoordinatorBrain:
                         observations.append(
                             {"tool": tc.name, "arguments": call_args_for_ckpt, "output": inv["output"]}
                         )
-                        out_dict = inv["output"] if isinstance(inv["output"], dict) else {}
                         for sub_gw in out_dict.get("gpu_workers_used") or []:
                             if isinstance(sub_gw, int) and sub_gw >= 0 and sub_gw not in gpu_workers_used:
                                 gpu_workers_used.append(sub_gw)

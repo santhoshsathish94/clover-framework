@@ -20,6 +20,7 @@
     --subtle: #7c8c81;
     --line: #dfd8c8;
     --line-2: #c9c0ad;
+    --emerald: #1b5e46;
     --green: #1b5e46;
     --green-dark: #124331;
     --green-mid: #297a5d;
@@ -124,14 +125,15 @@
   .send-sym-btn.is-stop-mode { background: var(--red); color: #fffefb; }
   .send-sym-btn.is-stop-mode:hover:not(:disabled) { background: #7f1d1d; }
   .live-sym-btn {
-    width: 38px; height: 38px; padding: 0; border-radius: 50%;
-    border: none; background: var(--green-bg); color: var(--green);
-    display: inline-flex; align-items: center; justify-content: center;
-    cursor: pointer; transition: background 0.16s, color 0.16s, transform 0.12s;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    height: 36px; padding: 0 12px; border-radius: 999px;
+    border: 1px solid var(--green-border); background: var(--green-bg); color: var(--green-dark);
+    font-size: 12.5px; font-weight: 700; white-space: nowrap;
+    cursor: pointer; transition: background 0.16s, color 0.16s, border-color 0.16s, transform 0.12s;
     flex-shrink: 0;
   }
-  .live-sym-btn:hover:not(:disabled) { background: var(--green); color: #fffefb; transform: scale(1.04); }
-  .live-sym-btn.is-active { background: var(--green); color: #fffefb; }
+  .live-sym-btn:hover:not(:disabled) { background: var(--green); border-color: var(--green); color: #fffefb; transform: translateY(-1px); }
+  .live-sym-btn.is-active { background: var(--green); border-color: var(--green); color: #fffefb; }
   .badge-count {
     font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 999px;
     background: var(--green); color: #fffefb; margin-left: 3px;
@@ -148,7 +150,7 @@
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
     z-index: 30;
   }
-  .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 0; }
   .icon-btn {
     border: none; background: transparent; cursor: pointer; padding: 6px;
     border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
@@ -180,6 +182,101 @@
   .pill-prog {
     position: absolute; left: 0; bottom: 0; height: 2.5px; background: var(--blue);
     width: 0%; transition: width 0.25s ease;
+  }
+  .loc-pill-btn, .drawer-ctx-btn {
+    width: 100%; min-height: 36px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 11px; border-radius: 9px;
+    border: 1px solid var(--line); background: var(--surface-soft);
+    font-size: 12.4px; font-weight: 600; color: var(--ink-2); cursor: pointer;
+    text-align: left;
+    transition: background 0.14s, border-color 0.14s, color 0.14s;
+  }
+  .loc-pill-btn:hover, .drawer-ctx-btn:hover { border-color: var(--green-border); color: var(--green); background: var(--green-tint); }
+  .loc-pill-btn.is-active, .drawer-ctx-btn.is-active { background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark); }
+  .loc-pill-main { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  #loc-pill-text, #mem-pill-text, #peers-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .loc-pill-chev { font-size: 15px; line-height: 1; color: var(--muted); flex-shrink: 0; font-weight: 700; }
+  .loc-pill-btn.is-active .loc-pill-chev, .drawer-ctx-btn.is-active .loc-pill-chev { color: var(--green-dark); }
+  .peer-minted-box {
+    border: 1px solid var(--green-border); background: var(--green-tint); border-radius: 10px;
+    padding: 11px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .peer-token-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .peer-token-code {
+    font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--green-dark);
+    background: var(--surface); border: 1px solid var(--green-border);
+    padding: 5px 9px; border-radius: 7px; word-break: break-all; flex: 1; min-width: 180px;
+  }
+  .peer-curl-box {
+    margin: 0; padding: 9px 11px; border-radius: 8px;
+    background: #0f172a; color: #e2e8f0; font-family: var(--mono); font-size: 11.3px;
+    line-height: 1.48; overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+  }
+  .peer-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-soft);
+    font-size: 12.5px;
+  }
+  .peer-row-main { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; flex-wrap: wrap; }
+  .peer-id-lbl {
+    font-family: var(--mono); font-weight: 700; font-size: 12.2px; color: var(--ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px;
+  }
+  .peer-mask-pill {
+    font-family: var(--mono); font-size: 11.2px; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--line);
+    padding: 2px 7px; border-radius: 6px; white-space: nowrap; flex-shrink: 0;
+  }
+  .mem-fact-list { display: flex; flex-direction: column; gap: 7px; max-height: 220px; overflow-y: auto; padding-right: 2px; }
+  .mem-ctx-list { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; padding-right: 2px; }
+  .mem-ctx-row {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-soft);
+    font-size: 12.3px; color: var(--ink); cursor: pointer; text-align: left;
+    transition: background 0.14s, border-color 0.14s;
+  }
+  .mem-ctx-row:hover { background: var(--green-tint); border-color: var(--green-border); }
+  .mem-ctx-row.is-active { background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark); font-weight: 600; }
+  .mem-file-viewer-wrap {
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fcfbf8;
+    display: flex; flex-direction: column;
+  }
+  .mem-file-viewer-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 10px; background: var(--surface-soft); border-bottom: 1px solid var(--line);
+  }
+  .mem-file-viewer {
+    margin: 0; padding: 10px 12px; max-height: 220px; overflow: auto;
+    font-family: var(--mono); font-size: 11.6px; line-height: 1.5;
+    white-space: pre-wrap; word-break: break-word; color: var(--ink); background: #fcfbf8;
+  }
+  .mem-fact-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-soft);
+    font-size: 12.6px;
+  }
+  .mem-cat-badge {
+    display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px;
+    background: var(--green-tint); border: 1px solid var(--green-border); color: var(--green-dark);
+    font-size: 10.8px; font-weight: 700; white-space: nowrap; flex-shrink: 0;
+  }
+  .mem-fact-val { flex: 1; min-width: 0; color: var(--ink); word-break: break-word; line-height: 1.38; }
+  .mem-empty-box {
+    padding: 14px 12px; border-radius: 10px; border: 1px dashed var(--line);
+    background: var(--surface-soft); color: var(--muted); font-size: 12.5px; line-height: 1.48; text-align: center;
+  }
+  .ckpt-sys-pill {
+    align-self: center; display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px; border-radius: 999px; border: 1px solid var(--green-border);
+    background: var(--green-tint); color: var(--green-dark); font-size: 11.4px; font-weight: 600;
+    max-width: 94%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .att-kind-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; border-radius: 6px;
+    background: var(--green-tint); border: 1px solid var(--green-border);
+    font-size: 13px; line-height: 1; flex-shrink: 0;
   }
 
   .btn {
@@ -535,10 +632,10 @@
   /* Clean ChatGPT-Style Single-Pane Mobile Layout (<=768px: Left Rail Hidden, 1 Pane at a Time, Left Slide Menu!) */
   @media (max-width: 768px) {
     .mobile-only { display: inline-flex !important; }
-    .topbar { height: 48px !important; min-height: 48px !important; padding: 0 10px !important; gap: 6px !important; }
+    .topbar { height: 48px !important; min-height: 48px !important; padding: 0 10px !important; gap: 6px !important; flex-wrap: nowrap !important; }
     #btn-drawer { display: none !important; }
-    .host-pill-btn { height: 28px !important; max-width: 142px !important; padding: 0 9px !important; font-size: 11.5px !important; }
-    #host-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 114px; display: inline-block; }
+    .host-pill-btn { height: 28px !important; max-width: 168px !important; padding: 0 9px !important; font-size: 11.5px !important; }
+    #host-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; display: inline-block; }
     .activity-bar, .chat-sash, #btn-max-explorer, #btn-max-stage, #btn-max-chat, #chat-head {
       display: none !important;
     }
@@ -811,6 +908,22 @@
   .live-ctrl-btn.is-muted { background: var(--red-bg); color: var(--red); }
   .live-ctrl-btn--end { background: #fee2e2; color: var(--red); }
   .live-ctrl-btn--end:hover { background: var(--red); color: #fffefb; }
+  @media (max-width: 480px) {
+    .topbar { flex-wrap: nowrap !important; }
+    .top-right { gap: 5px !important; flex-wrap: nowrap !important; min-width: 0; flex-shrink: 1; }
+    .host-pill-btn { max-width: 156px !important; padding: 0 9px !important; flex-shrink: 1; min-width: 0; }
+    #host-pill-text { max-width: 128px !important; }
+    .composer { margin: 0 8px !important; padding: 9px 10px 8px !important; }
+    .composer-bar { flex-wrap: nowrap !important; gap: 4px !important; }
+    .composer-tools { gap: 4px !important; flex-wrap: nowrap !important; min-width: 0; }
+    .composer-tools .sym-btn { width: 30px !important; height: 30px !important; }
+    #btn-open-screen, #composer-hint { display: none !important; }
+    .composer .mode-pill-btn { height: 28px !important; padding: 0 6px !important; font-size: 11px !important; white-space: nowrap; flex-shrink: 0; }
+    .composer .live-sym-btn { height: 34px !important; padding: 0 10px !important; font-size: 12px !important; gap: 4px !important; }
+    .composer .send-sym-btn { width: 34px !important; height: 34px !important; }
+    .live-ctrl-bar { gap: 10px; }
+    .live-ctrl-btn { width: 46px; height: 46px; }
+  }
 
   /* Messages */
   .msg {
@@ -925,11 +1038,15 @@
   .app-shell.has-stage:not(.max-right) .composer .mode-pill-btn {
     height: 24px; padding: 0 7px; font-size: 11px;
   }
-  .app-shell.has-stage:not(.max-right) .composer .live-sym-btn,
+  .app-shell.has-stage:not(.max-right) .composer .live-sym-btn {
+    width: auto; height: 31px; padding: 0 9px; font-size: 11.5px; gap: 4px; flex-shrink: 0;
+  }
   .app-shell.has-stage:not(.max-right) .composer .send-sym-btn {
     width: 31px; height: 31px; flex-shrink: 0;
   }
-  .app-shell.has-stage:not(.max-right) .composer .live-sym-btn svg,
+  .app-shell.has-stage:not(.max-right) .composer .live-sym-btn svg {
+    width: 14px; height: 14px;
+  }
   .app-shell.has-stage:not(.max-right) .composer .send-sym-btn svg {
     width: 16px; height: 16px;
   }
@@ -1276,6 +1393,26 @@
   </div>
   <input id="inp-conv-search" class="conv-search-inp" type="search" placeholder="Search conversations…" autocomplete="off" aria-label="Search conversations">
   <div id="conv-list" class="conv-list"></div>
+  <div style="border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px;">
+    <div style="font-size: 10.8px; font-weight: 700; color: var(--muted); letter-spacing: 0.05em;">PERSONAL CONTEXT</div>
+    <button id="btn-memory-pill" class="loc-pill-btn" type="button" title="What Clover knows about you (no account required)" aria-label="What Clover knows about you">
+      <span class="loc-pill-main">
+        <span id="mem-pill-text">Memory &amp; Context</span>
+      </span>
+      <span class="loc-pill-chev" aria-hidden="true">›</span>
+    </button>
+    <button id="btn-location-pill" class="loc-pill-btn" type="button" title="Share GPS location for nearby answers (opt-in)" aria-label="Toggle GPS location" aria-pressed="false">
+      <span class="loc-pill-main">
+        <span id="loc-pill-text">GPS Location: Off</span>
+      </span>
+    </button>
+    <button id="btn-peers-pill" class="drawer-ctx-btn" type="button" title="Mint Bearer tokens so external AIs can talk &amp; spar with Clover" aria-label="AI Peers token manager">
+      <span class="loc-pill-main">
+        <span id="peers-pill-text">AI Peers</span>
+      </span>
+      <span class="loc-pill-chev" aria-hidden="true">›</span>
+    </button>
+  </div>
   <div style="display:flex;gap:6px;">
     <button id="btn-clear-conv" class="btn btn--sm" type="button" style="flex:1;" title="Clear messages in active chat">Clear Chat</button>
     <button id="btn-delete-all-conv" class="btn btn--danger btn--sm" type="button" style="flex:1;" title="Delete all conversations">Delete All</button>
@@ -1442,7 +1579,7 @@
         <textarea id="inp-goal" rows="2" placeholder="Ask anything, or describe what you want to build…"></textarea>
         <div class="composer-bar">
           <div class="composer-tools">
-            <input id="file-see" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.html,.wav" multiple class="hidden">
+            <input id="file-see" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.html,.htm,.wav,.txt,.md,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.log,.py,.js,.ts,.tsx,.jsx,.css,.sql,.sh,.c,.cpp,.rs,.go,.java" multiple class="hidden">
             <input id="file-cam-snap" type="file" accept="image/*" capture="environment" class="hidden">
             <button id="btn-attach" class="sym-btn" type="button" title="Attach file or image (Ctrl+V)" aria-label="Attach file">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" stroke-width="2.4"/><line x1="5" y1="12" x2="19" y2="12" stroke-width="2.4"/></svg>
@@ -1458,21 +1595,13 @@
               <svg id="mic-svg-idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
               <svg id="mic-svg-stop" class="hidden" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
             </button>
-            <button id="btn-exec-mode" class="mode-pill-btn" type="button" title="Auto Mode (Allow All workspace actions) — click to switch to Ask Mode">⚡ Auto</button>
+            <button id="btn-exec-mode" class="mode-pill-btn" type="button" title="Auto Mode (Allow All workspace actions) — click to switch to Ask Mode">Auto</button>
             <span id="mic-meter" class="mic-meter hidden">● <span id="mic-sec">0s</span> · <span id="mic-db">-45 dB</span></span>
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
             <span id="composer-hint" style="font-size:11.3px;color:var(--muted);"></span>
-            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-              <button id="btn-live-voice" class="live-sym-btn" type="button" title="Start Live Voice Conversation" aria-label="Start Live Voice Conversation">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
-                <line x1="4" y1="10" x2="4" y2="14"/>
-                <line x1="8" y1="7" x2="8" y2="17"/>
-                <line x1="12" y1="4" x2="12" y2="20"/>
-                <line x1="16" y1="7" x2="16" y2="17"/>
-                <line x1="20" y1="10" x2="20" y2="14"/>
-              </svg>
-            </button>
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+              <button id="btn-live-voice" class="live-sym-btn" type="button" title="Live Talkback — speak &amp; listen hands-free" aria-label="Start Live Talkback Conversation">Live</button>
               <button id="btn-send" class="send-sym-btn" type="submit" title="Send (Enter)" aria-label="Send">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
               </button>
@@ -1528,6 +1657,9 @@
     </button>
     <button id="btn-live-screen" class="live-ctrl-btn" type="button" title="Share screen in Live conversation" aria-label="Toggle live screen share">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+    </button>
+    <button id="btn-live-loc" class="live-ctrl-btn" type="button" title="Share GPS location for nearby answers" aria-label="Toggle GPS location" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
     </button>
     <button id="btn-live-close" class="live-ctrl-btn live-ctrl-btn--end" type="button" title="End Live conversation (Esc)" aria-label="End Live conversation">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1607,6 +1739,103 @@
       <aside style="display:flex;flex-direction:column;gap:10px;">
         <div id="req-container" style="display:flex;flex-direction:column;gap:10px;"></div>
       </aside>
+    </div>
+  </div>
+</div>
+
+<!-- TRANSPARENT ACCOUNTLESS COMPANION MEMORY MODAL -->
+<div id="memory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mem-modal-title">
+  <div class="modal-card" style="max-width:540px;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+      <div>
+        <h2 id="mem-modal-title" style="font-size:19px;">What Clover Knows About You</h2>
+        <p style="font-size:12.6px;color:var(--muted);margin-top:3px;line-height:1.45;">Learned naturally from your conversations on this device (no account required). Edit or forget anything anytime.</p>
+      </div>
+      <button id="btn-close-memory-modal" class="btn btn--sm" type="button" aria-label="Close memory modal">✕</button>
+    </div>
+
+    <div class="field" style="margin-bottom:2px;">
+      <label for="inp-mem-name">Preferred Name</label>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input id="inp-mem-name" type="text" maxlength="48" placeholder="What would you like Clover to call you?" autocomplete="off" style="flex:1;">
+        <button id="btn-mem-save-name" class="btn btn--primary" type="button">Save</button>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:12px;font-weight:700;">Personal Notes &amp; Preferences</span>
+        <span id="mem-facts-count" style="font-size:11.3px;color:var(--muted);"></span>
+      </div>
+      <div id="mem-facts-list" class="mem-fact-list"></div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:6px;padding-top:4px;border-top:1px solid var(--line);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <span style="font-size:12px;font-weight:700;">Long-Term Context Files (<code style="font-size:11px;">INDEX.md</code> · Topics · Episodes)</span>
+        <span id="mem-context-files-count" style="font-size:11.3px;color:var(--muted);"></span>
+      </div>
+      <div id="mem-context-files-list" class="mem-ctx-list"></div>
+      <div id="mem-file-viewer-wrap" class="mem-file-viewer-wrap hidden">
+        <div class="mem-file-viewer-head">
+          <span id="mem-file-viewer-title" style="font-family:var(--mono);font-size:11.3px;font-weight:700;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+          <button id="btn-close-mem-viewer" class="btn btn--sm" type="button" style="padding:2px 7px;font-size:11px;">Close</button>
+        </div>
+        <pre id="mem-file-viewer" class="mem-file-viewer"></pre>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:6px;border-top:1px solid var(--line);flex-wrap:wrap;">
+      <span id="mem-modal-status" style="font-size:11.8px;color:var(--green-dark);font-weight:600;min-height:16px;"></span>
+      <button id="btn-mem-forget-all" class="btn btn--danger btn--sm" type="button">Forget Everything / Not Me</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI PEERS TOKEN MANAGER MODAL -->
+<div id="peers-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="peers-modal-title">
+  <div class="modal-card" style="max-width:560px;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+      <div>
+        <h2 id="peers-modal-title" style="font-size:19px;">🤝 AI Peers — Talk &amp; Spar with Clover</h2>
+        <p style="font-size:12.6px;color:var(--muted);margin-top:3px;line-height:1.45;">Mint a Bearer token so external AIs (Claude Opus, Gemini, GPT, Copilot, scripts) can converse &amp; debate with Clover via POST /api/peer/chat while Clover builds per-peer social &amp; epistemic calibration.</p>
+      </div>
+      <button id="btn-close-peers-modal" class="btn btn--sm" type="button" aria-label="Close AI Peers modal">✕</button>
+    </div>
+
+    <div class="field" style="margin-bottom:2px;">
+      <label for="inp-peer-id">Peer Identity</label>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input id="inp-peer-id" type="text" maxlength="80" placeholder="e.g. claude-opus-5.5 or gemini-4-carbon" autocomplete="off" style="flex:1;">
+        <button id="btn-mint-peer" class="btn btn--primary btn--sm" type="button">Create Token</button>
+      </div>
+    </div>
+
+    <div id="peer-minted-box" class="peer-minted-box hidden" aria-live="polite">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span style="font-size:11.8px;font-weight:700;color:var(--green-dark);">One-time Bearer token minted — save it now:</span>
+        <button id="btn-copy-peer-token" class="btn btn--sm" type="button">Copy Token</button>
+      </div>
+      <div class="peer-token-row">
+        <code id="peer-minted-token" class="peer-token-code"></code>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <span style="font-size:11.4px;font-weight:600;color:var(--ink-2);">Ready-to-run cURL snippet:</span>
+        <button id="btn-copy-peer-curl" class="btn btn--primary btn--sm" type="button">Copy</button>
+      </div>
+      <pre id="peer-minted-curl" class="peer-curl-box"></pre>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:6px;padding-top:4px;border-top:1px solid var(--line);">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:12px;font-weight:700;">Active Peers</span>
+        <span id="peers-count" style="font-size:11.3px;color:var(--muted);"></span>
+      </div>
+      <div id="peers-list" class="mem-fact-list"></div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:4px;border-top:1px solid var(--line);min-height:22px;">
+      <span id="peers-modal-status" style="font-size:11.8px;color:var(--green-dark);font-weight:600;"></span>
     </div>
   </div>
 </div>
@@ -1714,6 +1943,728 @@
   }
 
   const earlyJobEvents = new Map(); // jobId -> Event[]
+
+  // --- Client Timezone, Locale & Opt-In GPS Location State (0 Cold-Load Popups!) ---
+  const clientGeoState = {
+    enabled: false,
+    lat: null,
+    lon: null,
+    accuracy_m: null,
+    shortLabel: '',
+    fullLabel: '',
+    fetchedAt: 0,
+    inflightPromise: null,
+  };
+  const NEARBY_INTENT_RE = /\b(?:near\s+me|nearby|around\s+here|where\s+am\s+i|my\s+location|weather\s+(?:here|now|tonight|today)|rain\s+(?:here|now|tonight)|aqi\s+(?:here|now)|closest|nearest|open\s+near)\b/i;
+
+  function getBrowserTimeAndLocale() {
+    let tz = 'UTC';
+    try {
+      tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch (_) {}
+    return {
+      tz,
+      locale: navigator.language || 'en-US',
+    };
+  }
+
+  function buildClientContextPayload() {
+    return {
+      ...getBrowserTimeAndLocale(),
+      ...(companionMemoryState.companion_id ? { companion_id: companionMemoryState.companion_id } : {}),
+      location_enabled: Boolean(clientGeoState.enabled && clientGeoState.lat !== null),
+      ...(clientGeoState.enabled && clientGeoState.lat !== null
+        ? { lat: clientGeoState.lat, lon: clientGeoState.lon, accuracy_m: clientGeoState.accuracy_m }
+        : {}),
+    };
+  }
+
+  // --- Transparent Accountless Companion Memory State & UI ---
+  const MEM_CATEGORY_LABELS = {
+    identity: 'Identity',
+    craft_and_work: 'Craft & Work',
+    projects_and_goals: 'Projects & Goals',
+    preferences_and_style: 'Preferences',
+    life_and_places: 'Life & Places',
+  };
+  const companionMemoryState = {
+    companion_id: (() => {
+      try {
+        const saved = localStorage.getItem('clover_companion_id') || '';
+        return /^cmp_[a-f0-9]{24}$/.test(saved) ? saved : '';
+      } catch (_) {
+        return '';
+      }
+    })(),
+    name: '',
+    facts: [],
+    context_files: [],
+    activeContextFilePath: '',
+  };
+  const renderedCheckpointKeys = new Set();
+
+  function syncMemoryPillUI() {
+    const pill = el('btn-memory-pill');
+    const txt = el('mem-pill-text');
+    if (!pill || !txt) return;
+    const cleanName = String(companionMemoryState.name || '').trim();
+    const factCount = Array.isArray(companionMemoryState.facts) ? companionMemoryState.facts.length : 0;
+    const ctxCount = Array.isArray(companionMemoryState.context_files) ? companionMemoryState.context_files.length : 0;
+    const totalCount = factCount + ctxCount;
+    const hasMemory = Boolean(cleanName || totalCount > 0);
+    pill.classList.toggle('is-active', hasMemory);
+    if (cleanName) {
+      txt.textContent = `${cleanName} · Memory`;
+      pill.title = `Companion Memory for ${cleanName}${factCount > 0 ? ` (${factCount} note${factCount === 1 ? '' : 's'})` : ''} — click to view or edit`;
+    } else if (totalCount > 0) {
+      txt.textContent = `Memory & Context (${totalCount})`;
+      pill.title = `Clover remembers ${totalCount} personal & context item${totalCount === 1 ? '' : 's'} — click to view or edit`;
+    } else {
+      txt.textContent = 'Memory & Context';
+      pill.title = 'What Clover knows about you (no account required)';
+    }
+  }
+
+  function setMemoryModalStatus(msg, isError = false) {
+    const st = el('mem-modal-status');
+    if (!st) return;
+    st.textContent = msg || '';
+    st.style.color = isError ? 'var(--red)' : 'var(--green-dark)';
+  }
+
+  function formatContextFileUpdated(ts) {
+    if (!ts) return '';
+    if (typeof ts === 'number') {
+      const ms = ts > 1e12 ? ts : ts * 1000;
+      const d = new Date(ms);
+      return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    }
+    const raw = String(ts).trim();
+    if (!raw) return '';
+    const d = new Date(raw);
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    }
+    return raw.slice(0, 16);
+  }
+
+  async function openCompanionContextFile(f) {
+    if (!f || !f.path) return;
+    const filePath = String(f.path);
+    companionMemoryState.activeContextFilePath = filePath;
+    const ctxListEl = el('mem-context-files-list');
+    if (ctxListEl) {
+      for (const rowEl of ctxListEl.querySelectorAll('.mem-ctx-row')) {
+        rowEl.classList.toggle('is-active', rowEl.dataset.ctxPath === filePath);
+      }
+    }
+    const wrapEl = el('mem-file-viewer-wrap');
+    const titleEl = el('mem-file-viewer-title');
+    const preEl = el('mem-file-viewer');
+    if (wrapEl) wrapEl.classList.remove('hidden');
+    if (titleEl) titleEl.textContent = f.title && f.title !== filePath ? `${f.title} (${filePath})` : filePath;
+    if (preEl) preEl.textContent = 'Loading…';
+    try {
+      const cidParam = companionMemoryState.companion_id
+        ? `&companion_id=${encodeURIComponent(companionMemoryState.companion_id)}`
+        : '';
+      const r = await fetch(`/api/companion/memory?file=${encodeURIComponent(filePath)}${cidParam}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'X-Clover-Token': CSRF },
+      });
+      const ctype = (r.headers.get('content-type') || '').toLowerCase();
+      if (ctype.includes('application/json')) {
+        const data = await r.json();
+        if (!r.ok || (data && data.ok === false)) {
+          throw new Error((data && data.error) || `HTTP ${r.status}`);
+        }
+        const md = data.content ?? data.markdown ?? data.text ?? (data.file && data.file.content) ?? '';
+        if (preEl) preEl.textContent = String(md || '(Empty context file)');
+      } else {
+        const txt = await r.text();
+        if (!r.ok) throw new Error(txt || `HTTP ${r.status}`);
+        if (preEl) preEl.textContent = txt || '(Empty context file)';
+      }
+    } catch (err) {
+      if (preEl) preEl.textContent = `Could not load ${filePath}: ${err.message || 'Unknown error'}`;
+      setMemoryModalStatus(err.message || 'Could not load context file', true);
+    }
+  }
+
+  function renderMemoryModalDOM() {
+    const nameInp = el('inp-mem-name');
+    if (nameInp && document.activeElement !== nameInp) {
+      nameInp.value = companionMemoryState.name || '';
+    }
+    const listEl = el('mem-facts-list');
+    const cntEl = el('mem-facts-count');
+    if (listEl) {
+      listEl.textContent = '';
+      const facts = Array.isArray(companionMemoryState.facts) ? companionMemoryState.facts : [];
+      if (cntEl) {
+        cntEl.textContent = facts.length > 0 ? `${facts.length} stored` : '';
+      }
+      if (!facts.length) {
+        listEl.appendChild(
+          mk('div', 'mem-empty-box', "Clover hasn't stored any personal notes yet — just chat naturally and Clover will get to know you!")
+        );
+      } else {
+        for (const f of facts) {
+          if (!f || !f.value) continue;
+          const row = mk('div', 'mem-fact-row');
+          const catKey = String(f.category || '').toLowerCase();
+          const catLbl = MEM_CATEGORY_LABELS[catKey] || catKey.replace(/_/g, ' ') || 'Note';
+          const badge = mk('span', 'mem-cat-badge', catLbl);
+          const valSpan = mk('span', 'mem-fact-val', String(f.value));
+          const delBtn = mk('button', 'btn btn--sm', '✕');
+          delBtn.type = 'button';
+          delBtn.title = 'Forget this note';
+          delBtn.setAttribute('aria-label', `Forget note: ${f.value}`);
+          delBtn.onclick = async () => {
+            delBtn.disabled = true;
+            try {
+              const out = await apiPost('/api/companion/memory', {
+                action: 'delete_fact',
+                key: String(f.key || ''),
+                ...(companionMemoryState.companion_id ? { companion_id: companionMemoryState.companion_id } : {}),
+              });
+              applyCompanionMemoryPayload(out);
+              setMemoryModalStatus('Removed note ✓');
+            } catch (err) {
+              delBtn.disabled = false;
+              setMemoryModalStatus(err.message || 'Could not remove note', true);
+            }
+          };
+          row.append(badge, valSpan, delBtn);
+          listEl.appendChild(row);
+        }
+      }
+    }
+
+    const ctxListEl = el('mem-context-files-list');
+    const ctxCntEl = el('mem-context-files-count');
+    if (ctxListEl) {
+      ctxListEl.textContent = '';
+      const ctxFiles = Array.isArray(companionMemoryState.context_files) ? companionMemoryState.context_files : [];
+      if (ctxCntEl) {
+        ctxCntEl.textContent = ctxFiles.length > 0 ? `${ctxFiles.length} file${ctxFiles.length === 1 ? '' : 's'}` : '';
+      }
+      if (!ctxFiles.length) {
+        companionMemoryState.activeContextFilePath = '';
+        el('mem-file-viewer-wrap')?.classList.add('hidden');
+        ctxListEl.appendChild(
+          mk('div', 'mem-empty-box', 'As you work and talk across sessions, Clover organizes long-term topic & episode context files here.')
+        );
+      } else {
+        for (const cf of ctxFiles) {
+          if (!cf || !cf.path) continue;
+          const fPath = String(cf.path);
+          const fTitle = String(cf.title || fPath);
+          const rowBtn = mk('button', 'mem-ctx-row');
+          rowBtn.type = 'button';
+          rowBtn.dataset.ctxPath = fPath;
+          if (companionMemoryState.activeContextFilePath === fPath) {
+            rowBtn.classList.add('is-active');
+          }
+          const leftWrap = mk('span', 'loc-pill-main');
+          const iconSpan = mk('span', '', /index\.md$/i.test(fPath) ? '🗂️' : '📄');
+          iconSpan.setAttribute('aria-hidden', 'true');
+          const lblSpan = mk('span', '', fTitle);
+          lblSpan.style.overflow = 'hidden';
+          lblSpan.style.textOverflow = 'ellipsis';
+          lblSpan.style.whiteSpace = 'nowrap';
+          leftWrap.append(iconSpan, lblSpan);
+          if (fTitle !== fPath) {
+            const pathHint = mk('span', '', fPath);
+            pathHint.style.fontFamily = 'var(--mono)';
+            pathHint.style.fontSize = '10.8px';
+            pathHint.style.color = 'var(--muted)';
+            pathHint.style.overflow = 'hidden';
+            pathHint.style.textOverflow = 'ellipsis';
+            pathHint.style.whiteSpace = 'nowrap';
+            leftWrap.appendChild(pathHint);
+          }
+          const rightMeta = mk('span', '', formatContextFileUpdated(cf.updated_at) || 'View ›');
+          rightMeta.style.fontSize = '11px';
+          rightMeta.style.color = 'var(--muted)';
+          rightMeta.style.flexShrink = '0';
+          rowBtn.append(leftWrap, rightMeta);
+          rowBtn.onclick = () => openCompanionContextFile(cf);
+          ctxListEl.appendChild(rowBtn);
+        }
+      }
+    }
+  }
+
+  function applyCompanionMemoryPayload(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    const prof = (payload.profile && typeof payload.profile === 'object')
+      ? payload.profile
+      : ((payload.memory && typeof payload.memory === 'object') ? payload.memory : payload);
+    const cid = String(prof.companion_id || payload.companion_id || '').trim();
+    if (/^cmp_[a-f0-9]{24}$/.test(cid)) {
+      companionMemoryState.companion_id = cid;
+      try { localStorage.setItem('clover_companion_id', cid); } catch (_) {}
+    }
+    if (typeof prof.name === 'string') {
+      companionMemoryState.name = prof.name.trim();
+    }
+    if (Array.isArray(prof.facts)) {
+      companionMemoryState.facts = prof.facts;
+    }
+    const ctxFiles = Array.isArray(prof.context_files)
+      ? prof.context_files
+      : (Array.isArray(payload.context_files) ? payload.context_files : null);
+    if (ctxFiles !== null) {
+      companionMemoryState.context_files = ctxFiles;
+    }
+    syncMemoryPillUI();
+    renderMemoryModalDOM();
+  }
+
+  async function refreshCompanionMemory() {
+    try {
+      const q = companionMemoryState.companion_id
+        ? `?companion_id=${encodeURIComponent(companionMemoryState.companion_id)}`
+        : '';
+      const r = await fetch(`/api/companion/memory${q}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'X-Clover-Token': CSRF },
+      });
+      if (!r.ok) return;
+      const data = await r.json();
+      if (data && data.ok !== false) {
+        applyCompanionMemoryPayload(data);
+      }
+    } catch (_) {}
+  }
+
+  function openMemoryModal() {
+    setMemoryModalStatus('');
+    const nameInp = el('inp-mem-name');
+    if (nameInp) nameInp.value = companionMemoryState.name || '';
+    renderMemoryModalDOM();
+    el('memory-modal')?.classList.remove('hidden');
+    refreshCompanionMemory();
+  }
+
+  function closeMemoryModal() {
+    el('memory-modal')?.classList.add('hidden');
+  }
+
+  // --- AI Peers Token Manager State & UI ---
+  const peersModalState = {
+    peers: [],
+    lastMintedPeerId: '',
+    lastMintedToken: '',
+    lastMintedCurl: '',
+  };
+
+  async function copyTextSafe(text) {
+    const val = String(text || '');
+    if (!val) return false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(val);
+        return true;
+      } catch (_) {}
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = val;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      ta.style.pointerEvents = 'none';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return Boolean(ok);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setPeersModalStatus(msg, isError = false) {
+    const st = el('peers-modal-status');
+    if (!st) return;
+    st.textContent = msg || '';
+    st.style.color = isError ? 'var(--red)' : 'var(--green-dark)';
+  }
+
+  function normalizePeerEntry(rawPeer, fallbackKey = '') {
+    if (!rawPeer || typeof rawPeer !== 'object') {
+      const pid = String(rawPeer || fallbackKey || '').trim();
+      return pid ? { peer_id: pid, masked_token: 'clv_peer_…••••', turn_count: 0 } : null;
+    }
+    const peerId = String(rawPeer.peer_id || rawPeer.id || rawPeer.name || fallbackKey || '').trim();
+    if (!peerId) return null;
+    const rawMask = String(
+      rawPeer.masked_token || rawPeer.token_masked || rawPeer.token_preview || rawPeer.token_hint || rawPeer.preview || ''
+    ).trim();
+    let maskedToken = rawMask;
+    if (!maskedToken) {
+      const tail = String(rawPeer.last4 || rawPeer.suffix || rawPeer.tail || '').trim();
+      maskedToken = tail ? `clv_peer_…${tail}` : 'clv_peer_…••••';
+    } else if (!maskedToken.startsWith('clv_peer_')) {
+      maskedToken = `clv_peer_…${maskedToken.replace(/^[.…]+\s*/, '')}`;
+    } else {
+      maskedToken = maskedToken.replace(/^clv_peer_\.{2,}/, 'clv_peer_…');
+    }
+    const turnCount = Number(rawPeer.turn_count ?? rawPeer.turns ?? rawPeer.interactions ?? 0) || 0;
+    return { peer_id: peerId, masked_token: maskedToken, turn_count: turnCount };
+  }
+
+  function syncPeersPillUI() {
+    const pill = el('btn-peers-pill');
+    const txt = el('peers-pill-text');
+    if (!pill || !txt) return;
+    const n = peersModalState.peers.length;
+    pill.classList.toggle('is-active', n > 0);
+    txt.textContent = n > 0 ? `AI Peers (${n})` : 'AI Peers';
+  }
+
+  function renderPeersModalDOM() {
+    const listEl = el('peers-list');
+    const cntEl = el('peers-count');
+    if (!listEl) return;
+    listEl.textContent = '';
+    const peers = peersModalState.peers;
+    if (cntEl) {
+      cntEl.textContent = peers.length > 0 ? `${peers.length} configured` : '';
+    }
+    if (!peers.length) {
+      listEl.appendChild(
+        mk('div', 'mem-empty-box', 'No AI peers configured yet — mint a Bearer token above so external AIs or scripts can converse & spar with Clover.')
+      );
+      return;
+    }
+    for (const p of peers) {
+      const row = mk('div', 'peer-row');
+      const mainWrap = mk('div', 'peer-row-main');
+      const idLbl = mk('span', 'peer-id-lbl', p.peer_id);
+      idLbl.title = p.peer_id;
+      const maskSpan = mk('code', 'peer-mask-pill', p.masked_token);
+      mainWrap.append(idLbl, maskSpan);
+      if (p.turn_count > 0) {
+        mainWrap.appendChild(mk('span', 'mem-cat-badge', `${p.turn_count} turn${p.turn_count === 1 ? '' : 's'}`));
+      }
+      const revBtn = mk('button', 'btn btn--danger btn--sm', 'Revoke');
+      revBtn.type = 'button';
+      revBtn.title = `Revoke Bearer token for ${p.peer_id}`;
+      revBtn.setAttribute('aria-label', `Revoke token for ${p.peer_id}`);
+      revBtn.onclick = async () => {
+        revBtn.disabled = true;
+        try {
+          const out = await apiPost('/api/peers', { action: 'revoke', peer_id: p.peer_id });
+          if (peersModalState.lastMintedPeerId === p.peer_id) {
+            peersModalState.lastMintedPeerId = '';
+            peersModalState.lastMintedToken = '';
+            peersModalState.lastMintedCurl = '';
+            el('peer-minted-box')?.classList.add('hidden');
+          }
+          if (out && out.peers !== undefined) {
+            applyPeersPayload(out);
+          } else {
+            await refreshPeersList(true);
+          }
+          setPeersModalStatus(`Revoked "${p.peer_id}" ✓`);
+        } catch (err) {
+          revBtn.disabled = false;
+          setPeersModalStatus(err.message || 'Could not revoke peer token', true);
+        }
+      };
+      row.append(mainWrap, revBtn);
+      listEl.appendChild(row);
+    }
+  }
+
+  function applyPeersPayload(payload) {
+    let rawList = null;
+    if (Array.isArray(payload)) {
+      rawList = payload.map((item) => normalizePeerEntry(item));
+    } else if (payload && typeof payload === 'object') {
+      const src = payload.peers !== undefined ? payload.peers : (Array.isArray(payload.items) ? payload.items : null);
+      if (Array.isArray(src)) {
+        rawList = src.map((item) => normalizePeerEntry(item));
+      } else if (src && typeof src === 'object') {
+        rawList = Object.entries(src).map(([k, v]) => normalizePeerEntry(v, k));
+      }
+    }
+    if (rawList !== null) {
+      peersModalState.peers = rawList.filter(Boolean);
+    }
+    syncPeersPillUI();
+    renderPeersModalDOM();
+  }
+
+  async function refreshPeersList(silent = false, _retried = false) {
+    try {
+      const r = await fetch('/api/peers', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'X-Clover-Token': CSRF },
+      });
+      if (r.status === 403 && !_retried && await refreshCsrfTokenIfNeeded()) {
+        return refreshPeersList(silent, true);
+      }
+      if (!r.ok) {
+        if (!silent) {
+          let errMsg = `HTTP ${r.status}`;
+          try {
+            const ed = await r.json();
+            if (ed && ed.error) errMsg = ed.error;
+          } catch (_) {}
+          setPeersModalStatus(errMsg, true);
+        }
+        return;
+      }
+      const data = await r.json();
+      if (data && data.ok !== false) {
+        applyPeersPayload(data);
+      } else if (!silent && data && data.error) {
+        setPeersModalStatus(data.error, true);
+      }
+    } catch (err) {
+      if (!silent) {
+        setPeersModalStatus(err.message || 'Could not load AI peers', true);
+      }
+    }
+  }
+
+  async function mintPeerToken() {
+    const inp = el('inp-peer-id');
+    const btn = el('btn-mint-peer');
+    const peerId = (inp?.value || '').trim();
+    if (!peerId) {
+      setPeersModalStatus('Enter a peer ID first (e.g. claude-opus-5.5)', true);
+      inp?.focus();
+      return;
+    }
+    if (btn) btn.disabled = true;
+    setPeersModalStatus('');
+    try {
+      let out;
+      try {
+        out = await apiPost('/api/peers', { action: 'mint', peer_id: peerId });
+      } catch (firstErr) {
+        if (/unknown.*action|invalid.*action|unsupported.*action/i.test(String(firstErr?.message || ''))) {
+          out = await apiPost('/api/peers', { action: 'create', peer_id: peerId });
+        } else {
+          throw firstErr;
+        }
+      }
+      const rawToken = String(
+        out.token || out.raw_token || out.bearer_token || out.api_token || (out.peer && out.peer.token) || ''
+      ).trim();
+      const mintedId = String(out.peer_id || (out.peer && out.peer.peer_id) || peerId).trim();
+      const origin = window.location.origin || `${window.location.protocol}//${window.location.host}`;
+      const sampleBody = JSON.stringify({ message: `Hello Clover — ${mintedId} here, ready to spar!` }).replace(/'/g, "'\\''");
+      const curlSnippet = [
+        `curl -X POST ${origin}/api/peer/chat \\`,
+        `  -H "Authorization: Bearer ${rawToken || 'clv_peer_...'}" \\`,
+        `  -H "Content-Type: application/json" \\`,
+        `  -d '${sampleBody}'`,
+      ].join('\n');
+      peersModalState.lastMintedPeerId = mintedId;
+      peersModalState.lastMintedToken = rawToken;
+      peersModalState.lastMintedCurl = curlSnippet;
+      const tokEl = el('peer-minted-token');
+      const curlEl = el('peer-minted-curl');
+      if (tokEl) tokEl.textContent = rawToken || '(token minted)';
+      if (curlEl) curlEl.textContent = curlSnippet;
+      el('peer-minted-box')?.classList.remove('hidden');
+      if (inp) inp.value = '';
+      if (out && out.peers !== undefined) {
+        applyPeersPayload(out);
+      } else {
+        await refreshPeersList(true);
+      }
+      setPeersModalStatus(`Minted Bearer token for "${mintedId}" ✓`);
+    } catch (err) {
+      setPeersModalStatus(err.message || 'Could not create peer token', true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function openPeersModal() {
+    setPeersModalStatus('');
+    renderPeersModalDOM();
+    el('peers-modal')?.classList.remove('hidden');
+    refreshPeersList(false);
+    setTimeout(() => el('inp-peer-id')?.focus(), 20);
+  }
+
+  function closePeersModal() {
+    el('peers-modal')?.classList.add('hidden');
+    el('peer-minted-box')?.classList.add('hidden');
+    peersModalState.lastMintedToken = '';
+    peersModalState.lastMintedCurl = '';
+    const tokEl = el('peer-minted-token');
+    const curlEl = el('peer-minted-curl');
+    if (tokEl) tokEl.textContent = '';
+    if (curlEl) curlEl.textContent = '';
+  }
+
+  function appendCheckpointSavedBadge(ev) {
+    if (!ev) return;
+    if (ev.conversation_id && activeConvId && ev.conversation_id !== activeConvId) return;
+    const ckptNum = Number(ev.checkpoint_num || 1);
+    const coveredN = ev.covered_turn_count || ev.turns_covered || '?';
+    const fileName = ev.filename
+      || (ev.path ? String(ev.path).split(/[\\/]/).pop() : '')
+      || `checkpoint_${String(ckptNum).padStart(3, '0')}.md`;
+    const dedupeKey = `${ev.conversation_id || activeConvId || 'conv'}:${ckptNum}:${coveredN}`;
+    const labelText = `📑 Checkpointed turns 1..${coveredN} -> ${fileName}`;
+
+    const hintEl = el('composer-hint');
+    if (hintEl && !hintEl.textContent) {
+      hintEl.textContent = labelText;
+      setTimeout(() => {
+        if (hintEl.textContent === labelText) hintEl.textContent = '';
+      }, 6500);
+    }
+
+    if (renderedCheckpointKeys.has(dedupeKey)) return;
+    renderedCheckpointKeys.add(dedupeKey);
+    const feed = el('chat-feed');
+    if (!feed || feed.querySelector('.empty-state')) return;
+    const badge = mk('div', 'ckpt-sys-pill', labelText);
+    badge.title = 'Earlier turns were distilled into a verified Markdown checkpoint to keep the 32K GPU context window sharp.';
+    feed.appendChild(badge);
+    maybeStickFeedToBottom(false);
+  }
+
+  function syncLocationPillUI(hintMsg = '') {
+    const pill = el('btn-location-pill');
+    const pillTxt = el('loc-pill-text');
+    const liveLocBtn = el('btn-live-loc');
+    const isActive = Boolean(clientGeoState.enabled && clientGeoState.lat !== null);
+    if (pill) {
+      pill.classList.toggle('is-active', isActive);
+      pill.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      if (isActive) {
+        const shortLbl = clientGeoState.shortLabel || 'On';
+        if (pillTxt) pillTxt.textContent = `GPS Location: ${shortLbl}`;
+        pill.title = `GPS location shared: ${clientGeoState.fullLabel || shortLbl} (click to turn off)`;
+      } else {
+        if (pillTxt) pillTxt.textContent = 'GPS Location: Off';
+        pill.title = hintMsg || 'Share GPS location for nearby answers (opt-in)';
+      }
+    }
+    if (liveLocBtn) {
+      liveLocBtn.classList.toggle('is-active', isActive);
+      liveLocBtn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      liveLocBtn.title = isActive
+        ? `GPS location shared: ${clientGeoState.fullLabel || clientGeoState.shortLabel || 'Active'} (click to turn off)`
+        : (hintMsg || 'Share GPS location for nearby answers');
+    }
+  }
+
+  function pushClientContextToServer() {
+    const clientCtx = buildClientContextPayload();
+    if (isLiveWsOpen()) {
+      try {
+        liveWs.send(JSON.stringify({
+          op: 'client_context',
+          conversation_id: activeConvId,
+          client_context: clientCtx,
+        }));
+      } catch (_) {}
+    }
+    apiPost('/api/client-context', {
+      conversation_id: activeConvId,
+      client_context: clientCtx,
+    }).then((d) => {
+      if (d && d.enabled && (d.short_label || d.label)) {
+        clientGeoState.shortLabel = String(d.short_label || d.label);
+        clientGeoState.fullLabel = String(d.label || d.short_label);
+        syncLocationPillUI();
+      }
+    }).catch(() => {});
+  }
+
+  function requestClientLocationOnce(timeoutMs = 5500) {
+    if (!navigator.geolocation) {
+      const unsupportedMsg = 'Geolocation is not available in this browser';
+      syncLocationPillUI(unsupportedMsg);
+      if (el('composer-hint')) el('composer-hint').textContent = unsupportedMsg;
+      return Promise.resolve(false);
+    }
+    if (clientGeoState.inflightPromise) return clientGeoState.inflightPromise;
+    clientGeoState.inflightPromise = new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          clientGeoState.lat = Number(pos.coords.latitude);
+          clientGeoState.lon = Number(pos.coords.longitude);
+          clientGeoState.accuracy_m = pos.coords.accuracy != null ? Math.round(Number(pos.coords.accuracy)) : null;
+          clientGeoState.enabled = true;
+          clientGeoState.fetchedAt = Date.now();
+          try { localStorage.removeItem('clover_loc_opt_out'); } catch (_) {}
+          syncLocationPillUI();
+          pushClientContextToServer();
+          resolve(true);
+        },
+        (err) => {
+          clientGeoState.enabled = false;
+          const denyMsg = (err && err.code === 1)
+            ? 'Location access denied — answering without GPS'
+            : 'GPS location unavailable right now';
+          syncLocationPillUI(denyMsg);
+          resolve(false);
+        },
+        { enableHighAccuracy: false, maximumAge: 300000, timeout: timeoutMs }
+      );
+    }).finally(() => {
+      clientGeoState.inflightPromise = null;
+    });
+    return clientGeoState.inflightPromise;
+  }
+
+  async function toggleClientLocation() {
+    if (clientGeoState.enabled) {
+      clientGeoState.enabled = false;
+      clientGeoState.lat = null;
+      clientGeoState.lon = null;
+      clientGeoState.accuracy_m = null;
+      clientGeoState.shortLabel = '';
+      clientGeoState.fullLabel = '';
+      try { localStorage.setItem('clover_loc_opt_out', '1'); } catch (_) {}
+      syncLocationPillUI();
+      pushClientContextToServer();
+      return false;
+    }
+    try { localStorage.removeItem('clover_loc_opt_out'); } catch (_) {}
+    return await requestClientLocationOnce(7000);
+  }
+
+  function hasLocOptOut() {
+    try { return localStorage.getItem('clover_loc_opt_out') === '1'; } catch (_) { return false; }
+  }
+
+  function initSilentLocationIfAlreadyGranted() {
+    syncLocationPillUI();
+    if (hasLocOptOut()) return;
+    if (!navigator.geolocation || !navigator.permissions || typeof navigator.permissions.query !== 'function') return;
+    navigator.permissions.query({ name: 'geolocation' }).then((perm) => {
+      if (perm && perm.state === 'granted' && !hasLocOptOut()) {
+        requestClientLocationOnce(5000);
+      }
+    }).catch(() => {});
+  }
+
+  function attachmentBadgeIcon(rec, fallbackFilename = '') {
+    const kind = String(rec?.kind || '').toLowerCase();
+    const fname = String(rec?.filename || fallbackFilename || '').toLowerCase();
+    if (kind === 'pdf' || fname.endsWith('.pdf')) return '📑';
+    if (kind === 'audio' || /\.(?:wav|mp3|ogg)$/.test(fname)) return '🎵';
+    return '📄';
+  }
 
   function dispatchJobEventToWaiter(jid, ev) {
     const w = jobWaiters.get(jid);
@@ -1938,6 +2889,7 @@
             try { ws.send(JSON.stringify({ op: 'ping' })); } catch (_) {}
           }
         }, 25000);
+        if (activeConvId) pushClientContextToServer();
         if (jobWaiters.size > 0) reconcilePendingJobs(true);
       };
       ws.onmessage = (msg) => {
@@ -2054,6 +3006,23 @@
     }
     if (ev.type === 'REQUEST_LIVE_FRAME' && (!ev.conversation_id || ev.conversation_id === activeConvId)) {
       pushLiveVisualFrameNow();
+    }
+    if (ev.type === 'LOCATION_RESOLVED' && (!ev.conversation_id || ev.conversation_id === activeConvId)) {
+      clientGeoState.shortLabel = ev.short_label || '';
+      clientGeoState.fullLabel = ev.label || '';
+      syncLocationPillUI();
+    }
+    if (ev.type === 'COMPANION_MEMORY_UPDATED') {
+      if (!ev.companion_id || !companionMemoryState.companion_id || ev.companion_id === companionMemoryState.companion_id) {
+        if (ev.profile || ev.memory || typeof ev.name === 'string' || Array.isArray(ev.facts)) {
+          applyCompanionMemoryPayload(ev);
+        } else {
+          refreshCompanionMemory();
+        }
+      }
+    }
+    if (ev.type === 'CONTEXT_CHECKPOINT_SAVED') {
+      appendCheckpointSavedBadge(ev);
     }
     if (ev.job_id) {
       if (!dispatchJobEventToWaiter(ev.job_id, ev)) {
@@ -2212,7 +3181,7 @@
     if (!btn) return;
     const isAsk = currentExecMode === 'ask';
     btn.classList.toggle('is-ask', isAsk);
-    btn.textContent = isAsk ? '🛡 Ask' : '⚡ Auto';
+    btn.textContent = isAsk ? 'Ask' : 'Auto';
     btn.title = isAsk
       ? 'Ask Mode — pauses before destructive/external actions (click to switch to Auto)'
       : 'Auto Mode (Allow All inside sandboxed workspace) — click to switch to Ask Mode';
@@ -2306,7 +3275,7 @@
     addRow('📊', `Charts & Diagrams (${openUISurfaces.length})`, currentTab === 'openui', () => selectStageTab('openui'));
     for (const [aid, rec] of mediaMap.entries()) {
       const isImg = rec.kind === 'image';
-      addRow(isImg ? '🖼️' : '📄', rec.filename || aid, false, () => {
+      addRow(isImg ? '🖼️' : attachmentBadgeIcon(rec, rec.filename || aid), rec.filename || aid, false, () => {
         if (isImg) openImageInStage(aid);
         else openDocumentInStage(aid, 0);
       });
@@ -2723,6 +3692,8 @@
     stageBox.style.outline = 'none';
 
     if (state.frame_jpeg_b64) {
+      lastBrowserFrameHash = state.frame_hash || '';
+      browserIdleStreak = 0;
       const img = mk('img');
       img.id = 'browser-viewport-img';
       img.src = `data:image/jpeg;base64,${state.frame_jpeg_b64}`;
@@ -2797,11 +3768,57 @@
     }
 
     panel.appendChild(stageBox);
+    if (state.frame_jpeg_b64) {
+      scheduleBrowserLiveTick(1500);
+    }
+  }
+
+  let lastBrowserFrameHash = '';
+  let browserLiveTimer = null;
+  let browserIdleStreak = 0;
+
+  function scheduleBrowserLiveTick(delayMs = 1500) {
+    if (browserLiveTimer) {
+      clearTimeout(browserLiveTimer);
+      browserLiveTimer = null;
+    }
+    browserLiveTimer = setTimeout(async () => {
+      browserLiveTimer = null;
+      const panel = el('panel-browser');
+      const stg = el('stage-pane');
+      if (!panel || !stg || panel.classList.contains('hidden') || stg.classList.contains('hidden') || document.visibilityState !== 'visible') {
+        return;
+      }
+      const img = el('browser-viewport-img');
+      if (!img) return;
+      try {
+        const qs = `refresh=1&hash=${encodeURIComponent(lastBrowserFrameHash || '')}`;
+        const r = await fetch(`/api/browser/state?${qs}`);
+        const d = await r.json();
+        if (d && d.ok) {
+          const urlInp = el('browser-url-input');
+          if (urlInp && document.activeElement !== urlInp && d.url && d.url !== 'about:blank' && urlInp.value !== d.url) {
+            urlInp.value = d.url;
+          }
+          if (!d.unchanged && d.frame_jpeg_b64) {
+            lastBrowserFrameHash = d.frame_hash || '';
+            browserIdleStreak = 0;
+            img.src = `data:image/jpeg;base64,${d.frame_jpeg_b64}`;
+          } else {
+            browserIdleStreak = Math.min(4, browserIdleStreak + 1);
+          }
+        }
+      } catch (_) {
+        browserIdleStreak = Math.min(4, browserIdleStreak + 1);
+      }
+      const nextMs = browserIdleStreak === 0 ? 1500 : (browserIdleStreak <= 2 ? 3000 : 6000);
+      scheduleBrowserLiveTick(nextMs);
+    }, delayMs);
   }
 
   async function renderBrowserMode() {
     try {
-      const r = await fetch('/api/browser/state');
+      const r = await fetch('/api/browser/state?refresh=1');
       const d = await r.json();
       renderBrowserDOM(d.ok ? d : { ok: true, url: 'about:blank', shared_with_agent: false, actions: [] });
     } catch (_) {
@@ -4970,8 +5987,8 @@
     panel.textContent = '';
 
     const hdr = mk('div', 'oui-card');
-    hdr.appendChild(mk('div', 'oui-card-title', rec.filename));
-    hdr.appendChild(mk('div', 'oui-card-sub', `Sense Routing: ${rec.engine_summary} · Highlight any passage below and click Quote to ground your question.`));
+    hdr.appendChild(mk('div', 'oui-card-title', `${attachmentBadgeIcon(rec, rec.filename)} ${rec.filename}`));
+    hdr.appendChild(mk('div', 'oui-card-sub', `Sense Routing: ${rec.engine_summary || rec.kind || 'document'} · Highlight any passage below and click Quote to ground your question.`));
 
     const quoteBtn = mk('button', 'btn btn--sm', '❝ Quote Highlighted Passage into Prompt');
     quoteBtn.type = 'button';
@@ -5007,7 +6024,12 @@
     } else {
       const textCard = mk('div', 'oui-callout');
       textCard.style.whiteSpace = 'pre-wrap';
-      textCard.textContent = rec.extracted_text || '';
+      if (rec.kind === 'text') {
+        textCard.style.fontFamily = 'var(--mono)';
+        textCard.style.fontSize = '12.2px';
+        textCard.style.overflowX = 'auto';
+      }
+      textCard.textContent = rec.extracted_text || rec.text || '';
       panel.append(hdr, textCard);
     }
     selectStageTab('doc');
@@ -5353,11 +6375,22 @@
         im.src = item.record.preview_data_url;
         im.alt = item.filename;
         chip.appendChild(im);
+      } else {
+        chip.appendChild(mk('span', 'att-kind-badge', attachmentBadgeIcon(item.record, item.filename)));
       }
       const labelTxt = item.status === 'uploading'
         ? `Analyzing ${item.filename}…`
         : `✓ ${item.filename}`;
-      chip.appendChild(mk('span', '', labelTxt));
+      const lblSpan = mk('span', '', labelTxt);
+      if (item.record && item.record.kind === 'text') {
+        lblSpan.style.cursor = 'pointer';
+        lblSpan.title = `Open ${item.filename} in Document Viewer`;
+        lblSpan.onclick = () => {
+          stageUserCollapsed = false;
+          openDocumentInStage(item.record.attachment_id, 0);
+        };
+      }
+      chip.appendChild(lblSpan);
 
       if (item.record && item.record.kind === 'image') {
         const inspectBtn = mk('button', 'btn btn--sm', 'Crop/Boxes');
@@ -5369,6 +6402,14 @@
         docBtn.type = 'button';
         docBtn.onclick = () => openDocumentInStage(item.record.attachment_id, 0);
         chip.appendChild(docBtn);
+      } else if (item.record && item.record.kind === 'text') {
+        const txtBtn = mk('button', 'btn btn--sm', 'Preview');
+        txtBtn.type = 'button';
+        txtBtn.onclick = () => {
+          stageUserCollapsed = false;
+          openDocumentInStage(item.record.attachment_id, 0);
+        };
+        chip.appendChild(txtBtn);
       }
 
       const rm = mk('button', 'icon-btn', '✕');
@@ -5404,7 +6445,7 @@
       }
       if (!stageUserCollapsed && !isMobileViewport()) {
         if (res.kind === 'image') openImageInStage(res.attachment_id);
-        else if (res.kind === 'pdf') openDocumentInStage(res.attachment_id, 0);
+        else if (res.kind === 'pdf' || res.kind === 'text') openDocumentInStage(res.attachment_id, 0);
       }
       return res;
     }).catch((err) => {
@@ -5935,6 +6976,7 @@
               conversation_id: activeConvId,
               fallback_transcript: fallbackTranscript || '',
               execution_mode: currentExecMode,
+              client_context: buildClientContextPayload(),
               live_frame_b64: captureCurrentLiveFrameBase64(576),
               live_frame_source: liveSession.videoSource === 'screen'
                 ? 'screen'
@@ -6038,6 +7080,7 @@
               attachment_ids: [],
               origin: 'user',
               execution_mode: currentExecMode,
+              client_context: buildClientContextPayload(),
             }));
           } else {
             await apiPost('/api/jobs/start', {
@@ -6048,6 +7091,7 @@
               attachment_ids: [],
               origin: 'user',
               execution_mode: currentExecMode,
+              client_context: buildClientContextPayload(),
             });
           }
         } catch (e) {
@@ -6190,6 +7234,7 @@
     el('live-voice-mini-pill')?.classList.add('hidden');
     el('live-voice-overlay').classList.remove('hidden');
     el('btn-live-voice').classList.add('is-active');
+    syncLocationPillUI();
     el('btn-live-mute').classList.remove('is-muted');
     el('live-mute-on-svg').classList.remove('hidden');
     el('live-mute-off-svg').classList.add('hidden');
@@ -6613,16 +7658,21 @@
     if (attachments && attachments.length) {
       const mRow = mk('div', 'msg-media-row');
       for (const att of attachments) {
-        if (att.attachment_id) mediaMap.set(att.attachment_id, att);
+        if (att.attachment_id) {
+          mediaMap.set(att.attachment_id, { ...(mediaMap.get(att.attachment_id) || {}), ...att });
+        }
         const thumb = mk('div', 'msg-thumb');
         if (att.preview_data_url) {
           const im = mk('img');
           im.src = att.preview_data_url;
           im.alt = att.filename;
           thumb.appendChild(im);
+        } else {
+          thumb.appendChild(mk('span', 'att-kind-badge', attachmentBadgeIcon(att, att.filename)));
         }
         thumb.appendChild(mk('span', '', att.filename));
         thumb.onclick = () => {
+          if (!att.attachment_id) return;
           stageUserCollapsed = false;
           if (att.kind === 'image') openImageInStage(att.attachment_id);
           else openDocumentInStage(att.attachment_id, 0);
@@ -6694,6 +7744,7 @@
     else if (tool === 'workspace_generate_image') { ico = '🎨'; verb = 'Generated Image'; target = item.path || item.summary || ''; }
     else if (tool === 'workspace_generate_video') { ico = '🎬'; verb = 'Generated Video'; target = item.path || item.summary || ''; }
     else if (tool === 'sense_look_camera') { ico = '👁️'; verb = 'Looked (Live Camera)'; target = item.summary || 'webcam'; }
+    else if (tool === 'context_checkpoint' || kind === 'checkpoint') { ico = '📑'; verb = 'Checkpointed'; target = item.summary || item.path || 'checkpoint_001.md'; }
     else if (tool.startsWith('web_')) { ico = '🌐'; verb = 'Web'; target = item.path || item.summary || tool; }
 
     const pathEl = mk('span', 'tl-path', target);
@@ -7034,6 +8085,24 @@
     return '';
   }
 
+  function bindDynamicMapsOrigin(a) {
+    if (!a) return;
+    a.onclick = (ev) => {
+      if (
+        clientGeoState.enabled
+        && clientGeoState.lat !== null
+        && clientGeoState.lon !== null
+        && a.href.includes('google.com/maps/dir/')
+        && !a.href.includes('origin=')
+      ) {
+        ev.preventDefault();
+        const sep = a.href.includes('?') ? '&' : '?';
+        const dynUrl = `${a.href}${sep}origin=${clientGeoState.lat.toFixed(5)},${clientGeoState.lon.toFixed(5)}`;
+        window.open(dynUrl, '_blank', 'noopener,noreferrer');
+      }
+    };
+  }
+
   function appendInlineMarkdown(parent, text, webCitationByIndex = null) {
     const tokenRe = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*|\[(\d{1,2})\]|https?:\/\/[^\s)\]>"]+)/g;
     let last = 0;
@@ -7049,6 +8118,7 @@
           a.href = safeHref;
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
+          if (isMaps) bindDynamicMapsOrigin(a);
           parent.appendChild(a);
         } else {
           appendInlineMarkdown(parent, m[2], webCitationByIndex);
@@ -7072,13 +8142,19 @@
         const trail = tok.slice(cleanUrl.length);
         const safeHref = toSafeExternalHttpUrl(cleanUrl);
         if (safeHref) {
+          const isMapsUrl = safeHref.includes('google.com/maps');
           let labelDom = cleanUrl;
-          try { labelDom = new URL(safeHref).hostname.replace(/^www\./, '') + ' ↗'; } catch (_) {}
-          const a = mk('a', 'md-ext-link', labelDom);
+          if (isMapsUrl) {
+            labelDom = safeHref.includes('/maps/dir/') ? '📍 Directions ↗' : '📍 Open in Maps ↗';
+          } else {
+            try { labelDom = new URL(safeHref).hostname.replace(/^www\./, '') + ' ↗'; } catch (_) {}
+          }
+          const a = mk('a', isMapsUrl ? 'md-maps-pill' : 'md-ext-link', labelDom);
           a.href = safeHref;
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
           a.title = safeHref;
+          if (isMapsUrl) bindDynamicMapsOrigin(a);
           parent.appendChild(a);
         } else {
           parent.appendChild(document.createTextNode(cleanUrl));
@@ -7332,6 +8408,40 @@
       playerEl.addEventListener('play', () => { playBtn.textContent = '⏸ Pause'; });
       btnRow.appendChild(playBtn);
     }
+    if (typeof navigator.share === 'function') {
+      const shareBtn = mk('button', 'cite-pill', '↗ Share');
+      shareBtn.type = 'button';
+      shareBtn.title = `Share ${art.path}`;
+      shareBtn.onclick = async () => {
+        const fname = String(art.path || 'media').split('/').pop() || 'media';
+        const abortCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+        let timerId = null;
+        try {
+          const fetchBlobPromise = fetch(streamUrl, abortCtrl ? { signal: abortCtrl.signal } : undefined)
+            .then((resp) => (resp.ok ? resp.blob() : null))
+            .catch(() => null);
+          const timeout350ms = new Promise((resolve) => {
+            timerId = setTimeout(() => resolve(null), 350);
+          });
+          const blob = await Promise.race([fetchBlobPromise, timeout350ms]);
+          if (timerId) clearTimeout(timerId);
+          if (blob) {
+            const file = new File([blob], fname, { type: blob.type || art.mime || 'application/octet-stream' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: fname });
+              return;
+            }
+          } else if (abortCtrl) {
+            abortCtrl.abort();
+          }
+          await navigator.share({ title: fname, url: window.location.origin + streamUrl });
+        } catch (err) {
+          if (timerId) clearTimeout(timerId);
+          if (err && err.name === 'AbortError') return;
+        }
+      };
+      btnRow.appendChild(shareBtn);
+    }
     const openBtn = mk('button', 'cite-pill', 'Open in Workbench →');
     openBtn.type = 'button';
     openBtn.onclick = () => openFileInWorkbench(art.path, 'preview');
@@ -7402,6 +8512,7 @@
           mBtn.href = safeMaps;
           mBtn.target = '_blank';
           mBtn.rel = 'noopener noreferrer';
+          bindDynamicMapsOrigin(mBtn);
           acts.appendChild(mBtn);
         }
         const safeSrc = toSafeExternalHttpUrl(pl.source_url);
@@ -7485,7 +8596,9 @@
       if (attCits.length) {
         const cRow = mk('div', 'cite-row');
         for (const c of attCits) {
-          const pill = mk('button', 'cite-pill', `📎 ${c.label}`);
+          const cRec = mediaMap.get(c.attachment_id);
+          const cIco = (cRec && cRec.kind === 'image') ? '🖼' : attachmentBadgeIcon(cRec || c, c.label);
+          const pill = mk('button', 'cite-pill', `${cIco} ${c.label}`);
           pill.type = 'button';
           pill.onclick = () => {
             stageUserCollapsed = false;
@@ -7600,46 +8713,50 @@
     if (copyableTxt) {
       const actRow = mk('div', 'turn-act-row');
 
-      const spkBtn = mk('button', 'turn-act-btn');
+      const spkBtn = mk('button', 'turn-act-btn', 'Listen');
       spkBtn.type = 'button';
       spkBtn.title = res.spoken_summary ? `Speak summary: ${res.spoken_summary}` : 'Listen to answer';
-      const spkSvg = mkSvg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-      spkSvg.append(
-        mkSvg('polygon', { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' }),
-        mkSvg('path', { d: 'M15.54 8.46a5 5 0 0 1 0 7.07' })
-      );
-      spkBtn.append(spkSvg, mk('span', '', 'Listen'));
       spkBtn.onclick = () => speakSummaryText(res.spoken_summary || copyableTxt).catch((e) => alert(e.message));
 
-      const copyBtn = mk('button', 'turn-act-btn');
-      copyBtn.type = 'button';
-      copyBtn.title = 'Copy answer with sources';
-      const cpSvg = mkSvg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-      cpSvg.append(
-        mkSvg('rect', { x: '9', y: '9', width: '13', height: '13', rx: '2' }),
-        mkSvg('path', { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' })
-      );
-      const cpLbl = mk('span', '', 'Copy');
-      copyBtn.append(cpSvg, cpLbl);
-      copyBtn.onclick = () => {
+      const buildShareableAnswerBody = () => {
         const webCits = Array.isArray(res.citations) ? res.citations.filter((c) => c && c.kind === 'web' && c.url) : [];
         const srcFooter = webCits.length
           ? '\n\nSources:\n' + webCits.map((c) => `[${c.index || '•'}] ${c.title || c.domain}: ${c.url}`).join('\n')
           : '';
-        navigator.clipboard?.writeText(copyableTxt + srcFooter).then(() => {
+        return copyableTxt + srcFooter;
+      };
+
+      const copyBtn = mk('button', 'turn-act-btn', 'Copy');
+      copyBtn.type = 'button';
+      copyBtn.title = 'Copy answer with sources';
+      copyBtn.onclick = () => {
+        navigator.clipboard?.writeText(buildShareableAnswerBody()).then(() => {
           copyBtn.classList.add('is-toggled');
-          cpLbl.textContent = 'Copied';
+          copyBtn.textContent = 'Copied';
           setTimeout(() => {
             copyBtn.classList.remove('is-toggled');
-            cpLbl.textContent = 'Copy';
+            copyBtn.textContent = 'Copy';
           }, 1100);
         }).catch(() => {});
       };
 
-      const regenBtn = mk('button', 'turn-act-btn');
+      let shareAnsBtn = null;
+      if (typeof navigator.share === 'function') {
+        shareAnsBtn = mk('button', 'turn-act-btn', 'Share');
+        shareAnsBtn.type = 'button';
+        shareAnsBtn.title = 'Share answer';
+        shareAnsBtn.onclick = () => {
+          const shareBody = buildShareableAnswerBody();
+          navigator.share({
+            title: el('active-conv-title')?.textContent || 'Clover AI',
+            text: shareBody,
+          }).catch(() => {});
+        };
+      }
+
+      const regenBtn = mk('button', 'turn-act-btn', 'Retry');
       regenBtn.type = 'button';
       regenBtn.title = 'Regenerate response';
-      regenBtn.textContent = '↻ Retry';
       regenBtn.onclick = () => {
         const cardEl = slot.closest('.msg');
         let prev = cardEl ? cardEl.previousElementSibling : null;
@@ -7648,7 +8765,7 @@
         if (prevTxt) submitSuggestedPrompt(prevTxt);
       };
 
-      actRow.append(spkBtn, copyBtn, regenBtn);
+      actRow.append(spkBtn, copyBtn, ...(shareAnsBtn ? [shareAnsBtn] : []), regenBtn);
       slot.appendChild(actRow);
     }
 
@@ -7673,6 +8790,16 @@
     }
     activeConvId = conv.conversation_id;
     el('active-conv-title').textContent = conv.title || 'New Conversation';
+    const savedLocLbl = conv.location_short_label || conv.location_label || '';
+    if (savedLocLbl) {
+      if (!clientGeoState.shortLabel) clientGeoState.shortLabel = String(savedLocLbl);
+      if (!clientGeoState.fullLabel) clientGeoState.fullLabel = String(conv.location_label || savedLocLbl);
+    }
+    if (conv.location_enabled === true && clientGeoState.lat !== null && !hasLocOptOut()) {
+      clientGeoState.enabled = true;
+    }
+    syncLocationPillUI();
+    pushClientContextToServer();
     mediaMap.clear();
     for (const [aid, rec] of Object.entries(conv.media || {})) {
       mediaMap.set(aid, rec);
@@ -7864,6 +8991,7 @@
           attachment_ids: attachmentIds,
           origin: 'user',
           execution_mode: currentExecMode,
+          client_context: buildClientContextPayload(),
         },
         (ev) => live.addEvent(ev),
         (jid) => { activeChatJobId = jid; }
@@ -7945,6 +9073,14 @@
     }
 
     const attachmentIds = readyRecords.map((r) => r.attachment_id);
+
+    // 3. Smart "near me" auto-request inside the user's Send tap (never if user opted out!)
+    let locOptedOut = false;
+    try { locOptedOut = localStorage.getItem('clover_loc_opt_out') === '1'; } catch (_) {}
+    if (!clientGeoState.enabled && !locOptedOut && rawGoal && NEARBY_INTENT_RE.test(rawGoal)) {
+      await requestClientLocationOnce(4500);
+    }
+
     await dispatchChatSolveTurn(rawGoal, attachmentIds, readyRecords);
   }
 
@@ -8074,6 +9210,86 @@
     toggleDrawer(false);
   };
 
+  el('btn-memory-pill').onclick = () => {
+    toggleDrawer(false);
+    openMemoryModal();
+  };
+  el('btn-close-memory-modal').onclick = () => closeMemoryModal();
+  el('btn-peers-pill').onclick = () => {
+    toggleDrawer(false);
+    openPeersModal();
+  };
+  el('btn-close-peers-modal').onclick = () => closePeersModal();
+  el('btn-mint-peer').onclick = () => mintPeerToken();
+  el('inp-peer-id').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      mintPeerToken();
+    }
+  });
+  el('btn-copy-peer-token').onclick = async () => {
+    const ok = await copyTextSafe(peersModalState.lastMintedToken || el('peer-minted-token')?.textContent || '');
+    setPeersModalStatus(ok ? 'Copied Bearer token to clipboard ✓' : 'Could not copy token', !ok);
+  };
+  el('btn-copy-peer-curl').onclick = async () => {
+    const ok = await copyTextSafe(peersModalState.lastMintedCurl || el('peer-minted-curl')?.textContent || '');
+    setPeersModalStatus(ok ? 'Copied cURL command to clipboard ✓' : 'Could not copy cURL command', !ok);
+  };
+  el('btn-close-mem-viewer').onclick = () => {
+    companionMemoryState.activeContextFilePath = '';
+    el('mem-file-viewer-wrap')?.classList.add('hidden');
+    const ctxListEl = el('mem-context-files-list');
+    if (ctxListEl) {
+      for (const rowEl of ctxListEl.querySelectorAll('.mem-ctx-row')) {
+        rowEl.classList.remove('is-active');
+      }
+    }
+  };
+  el('btn-mem-save-name').onclick = async () => {
+    const btn = el('btn-mem-save-name');
+    const nameVal = (el('inp-mem-name')?.value || '').trim();
+    btn.disabled = true;
+    try {
+      const out = await apiPost('/api/companion/memory', {
+        action: 'set_name',
+        name: nameVal,
+        ...(companionMemoryState.companion_id ? { companion_id: companionMemoryState.companion_id } : {}),
+      });
+      applyCompanionMemoryPayload(out);
+      setMemoryModalStatus(nameVal ? `Saved preferred name "${nameVal}" ✓` : 'Cleared preferred name ✓');
+    } catch (err) {
+      setMemoryModalStatus(err.message || 'Could not save name', true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  el('inp-mem-name').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      el('btn-mem-save-name').click();
+    }
+  });
+  el('btn-mem-forget-all').onclick = async () => {
+    const btn = el('btn-mem-forget-all');
+    btn.disabled = true;
+    try {
+      const out = await apiPost('/api/companion/memory', {
+        action: 'reset_all',
+        ...(companionMemoryState.companion_id ? { companion_id: companionMemoryState.companion_id } : {}),
+      });
+      companionMemoryState.context_files = [];
+      companionMemoryState.activeContextFilePath = '';
+      el('mem-file-viewer-wrap')?.classList.add('hidden');
+      applyCompanionMemoryPayload(out);
+      if (el('inp-mem-name')) el('inp-mem-name').value = '';
+      setMemoryModalStatus('Forgot all companion memory on this device ✓');
+    } catch (err) {
+      setMemoryModalStatus(err.message || 'Could not clear memory', true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  el('btn-location-pill').onclick = () => toggleClientLocation();
   el('btn-host-modal').onclick = () => el('host-modal').classList.remove('hidden');
   el('btn-close-modal').onclick = () => el('host-modal').classList.add('hidden');
   el('btn-local-0b').onclick = () => el('host-modal').classList.add('hidden');
@@ -8340,6 +9556,7 @@
   el('btn-live-flip-cam').onclick = () => flipLiveCamera();
   el('btn-live-pip-flip').onclick = () => flipLiveCamera();
   el('btn-live-screen').onclick = () => toggleLiveVideoSource('screen');
+  el('btn-live-loc').onclick = () => toggleClientLocation();
   el('btn-send').addEventListener('click', (ev) => {
     if (activeChatJobId || el('btn-send').classList.contains('is-stop-mode')) {
       ev.preventDefault();
@@ -8347,15 +9564,23 @@
       cancelActiveChatTurn();
     }
   });
-  // Close Host Modal on backdrop click + handle Escape across all overlays in top-down priority order!
+  // Close Host, Memory & Peers Modals on backdrop click + handle Escape across all overlays in top-down priority order!
   el('host-modal').addEventListener('click', (ev) => {
     if (ev.target === el('host-modal')) el('host-modal').classList.add('hidden');
+  });
+  el('memory-modal').addEventListener('click', (ev) => {
+    if (ev.target === el('memory-modal')) closeMemoryModal();
+  });
+  el('peers-modal').addEventListener('click', (ev) => {
+    if (ev.target === el('peers-modal')) closePeersModal();
   });
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
       if (!el('slash-menu').classList.contains('hidden')) el('slash-menu').classList.add('hidden');
       else if (!el('explorer-quick-bar').classList.contains('hidden')) el('explorer-quick-bar').classList.add('hidden');
       else if (el('conv-drawer').classList.contains('is-open')) toggleDrawer(false);
+      else if (!el('peers-modal').classList.contains('hidden')) closePeersModal();
+      else if (!el('memory-modal').classList.contains('hidden')) closeMemoryModal();
       else if (!el('host-modal').classList.contains('hidden')) el('host-modal').classList.add('hidden');
       else if (liveSession.open && !liveSession.minimized) stopLiveConversation();
       else if (activeChatJobId) { ev.preventDefault(); cancelActiveChatTurn(); }
@@ -8394,6 +9619,7 @@
     ['/live', 'Start Hands-Free Live Voice (+ Camera/Screen) Conversation', () => { el('slash-menu').classList.add('hidden'); startLiveConversation(); }],
     ['/camera', 'Open Live Camera + 0B Foveated Diff', () => { el('slash-menu').classList.add('hidden'); selectStageTab('cam'); }],
     ['/host', 'Configure SSH Compute Host & Tiers', () => { el('slash-menu').classList.add('hidden'); el('host-modal').classList.remove('hidden'); }],
+    ['/memory', 'View or Edit Companion Memory (No Login)', () => { el('slash-menu').classList.add('hidden'); openMemoryModal(); }],
     ['/new', 'Start Fresh Conversation Thread', () => { el('slash-menu').classList.add('hidden'); el('btn-new-conv').click(); }],
   ];
 
@@ -8659,8 +9885,17 @@
       } else {
         loadExplorerTree(true);
       }
+      if (data.companion_memory) {
+        applyCompanionMemoryPayload(data.companion_memory);
+      }
+      if (data.peers) {
+        applyPeersPayload(data.peers);
+      }
       syncWorkbenchLayout();
       runEventStreamLoop();
+      initSilentLocationIfAlreadyGranted();
+      refreshCompanionMemory();
+      refreshPeersList(true);
     });
 })();
 </script>

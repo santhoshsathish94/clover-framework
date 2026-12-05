@@ -9,9 +9,39 @@ hallucinations via `check_embodied_self_consistency_0b`.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import re
+import time
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 _FENCED_CODE_BLOCK_RE = re.compile(r"```[\s\S]*?```")
+_SAFE_TZ_NAME_RE = re.compile(r"^[A-Za-z0-9_+./-]{1,64}$")
+_WEEKDAY_ABBR: tuple[str, ...] = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+def format_user_local_time(tz_name: str, now_ts: float | None = None) -> tuple[str, str]:
+    """Format `(formatted_local_time, valid_tz_name)` safely via `zoneinfo.ZoneInfo`, falling back to UTC."""
+    cand = str(tz_name or "").strip()
+    tz_obj: ZoneInfo | timezone = timezone.utc
+    valid_tz = "UTC"
+    if cand and _SAFE_TZ_NAME_RE.fullmatch(cand) and ".." not in cand and not cand.startswith("/"):
+        if cand.upper() in ("UTC", "ETC/UTC", "Z"):
+            tz_obj = timezone.utc
+            valid_tz = "UTC"
+        else:
+            try:
+                tz_obj = ZoneInfo(cand)
+                valid_tz = cand
+            except (ZoneInfoNotFoundError, KeyError, ValueError, OSError):
+                tz_obj = timezone.utc
+                valid_tz = "UTC"
+    ts = float(now_ts) if now_ts is not None else time.time()
+    dt = datetime.fromtimestamp(ts, tz=tz_obj)
+    wkday = _WEEKDAY_ABBR[dt.weekday()]
+    abbr = str(dt.tzname() or "").strip()
+    if abbr:
+        return f"{wkday} {dt.strftime('%Y-%m-%d %H:%M')} {abbr} ({valid_tz})", valid_tz
+    return f"{wkday} {dt.strftime('%Y-%m-%d %H:%M')} ({valid_tz})", valid_tz
 
 _VENDOR_IDENTITY_RE = re.compile(
     r"(?i)\b(?:"
@@ -64,6 +94,13 @@ _ACTIVE_EYES_DENIAL_RE = re.compile(
     r")"
 )
 
+_INTEGRATED_BROWSER_DENIAL_RE = re.compile(
+    r"(?i)\b(?:"
+    r"i\s+(?:do\s+not|don['’]t)\s+have\s+(?:a\s+|an\s+|any\s+)?(?:[\"'“”]?(?:persistent|built[- ]?in|in[- ]?built|integrated)[\"'“”]?\s+)*[\"'“”]?browser\b"
+    r"|i\s+(?:cannot|can['’]t|am\s+unable\s+to)\s+(?:open|browse|use|see|control|interact\s+with)\s+(?:an?\s+|the\s+|your\s+)?[\"'“”]?(?:in[- ]?built|built[- ]?in|integrated|shared)\s+browser\b"
+    r")"
+)
+
 
 def normalize_eyes_source(source: str, facing_mode: str = "", *, active: bool = True) -> str:
     """Normalize live visual source + browser `facingMode` into canonical `eyes_source`."""
@@ -91,6 +128,12 @@ class LiveProprioceptionState:
     brain_gpus: int = 1
     sense_organs_online: bool = True
     execution_mode: str = "auto"
+    browser_status: str = "idle"
+    local_time: str = ""
+    locale: str = ""
+    location_label: str = ""
+    companion_memory_block: str = ""
+    social_curiosity_note: str = ""
 
     def render_header(self) -> str:
         """Render a compact, deterministic `[Clover Self-State: ...]` block for the current user turn."""
@@ -98,28 +141,58 @@ class LiveProprioceptionState:
         see_field = f"{eyes_clean}:live" if eyes_clean != "idle" else "idle"
         organs_field = "online" if self.sense_organs_online else "offline"
         gpus_count = max(1, int(self.brain_gpus or 1))
-        header = (
-            f"[Clover Self-State: modality={self.modality} | speak={self.voice_out} | "
-            f"hear={self.ears_in} | see={see_field} | organs={organs_field} | "
-            f"gpus={gpus_count} | mode={self.execution_mode}]"
-        )
+        browser_clean = str(self.browser_status or "idle").strip() or "idle"
+        parts: list[str] = [
+            f"modality={self.modality}",
+            f"speak={self.voice_out}",
+            f"hear={self.ears_in}",
+            f"see={see_field}",
+            f"browser={browser_clean}",
+            f"organs={organs_field}",
+            f"gpus={gpus_count}",
+            f"mode={self.execution_mode}",
+        ]
+        time_clean = str(self.local_time or "").strip()
+        if time_clean:
+            parts.append(f"time={time_clean}")
+        locale_clean = str(self.locale or "").strip()
+        if locale_clean:
+            parts.append(f"locale={locale_clean}")
+        loc_clean = str(self.location_label or "").strip()
+        parts.append(f"location={loc_clean or 'unshared'}")
+        header = f"[Clover Self-State: {' | '.join(parts)}]"
+        lines: list[str] = [header]
+        if browser_clean.startswith("shared("):
+            lines.append(
+                f"[Integrated Playwright Browser SHARED WITH YOU ({browser_clean}) — call `browser_read_page` (for DOM/text/elements) "
+                "or `sense_look_screen` (for live visual screenshot inspection via Qwen2.5-VL-3B), or `browser_navigate` / `browser_click` / `browser_type` directly!]"
+            )
+        elif browser_clean == "open(unshared)":
+            lines.append(
+                "[Integrated Playwright Browser is OPEN in Studio but NOT yet shared — if the user asks you to inspect or act in it, ask them to click 'Share' in the Browser bar]"
+            )
         summary_clean = str(self.scene_summary or "").strip()
         fresh_scene = bool(summary_clean and (self.scene_age_s is None or int(self.scene_age_s) <= 45))
         if eyes_clean != "idle":
             vis_tool = "sense_look_screen" if eyes_clean == "screen" else "sense_look_camera"
             if fresh_scene:
                 age_s = max(0, int(self.scene_age_s)) if self.scene_age_s is not None else 0
-                vis_line = (
+                lines.append(
                     f"[Live {eyes_clean} stream ACTIVE — recent observation ({age_s}s ago): {summary_clean} "
                     f"(Answer follow-up questions directly from this observation; call `{vis_tool}` ONLY if the user asks to look again or inspect a new change)]"
                 )
             else:
-                vis_line = f"[Live {eyes_clean} stream ACTIVE — call `{vis_tool}` to inspect a fresh live frame right now]"
-            return f"{header}\n{vis_line}"
-        if fresh_scene and self.scene_age_s is not None:
+                lines.append(f"[Live {eyes_clean} stream ACTIVE — call `{vis_tool}` to inspect a fresh live frame right now]")
+        elif fresh_scene and self.scene_age_s is not None:
             age_s = max(0, int(self.scene_age_s))
-            return f"{header}\n[Recent visual observation ({age_s}s ago): {summary_clean}]"
-        return header
+            lines.append(f"[Recent visual observation ({age_s}s ago): {summary_clean}]")
+        mem_clean = str(self.companion_memory_block or "").strip()
+        if mem_clean:
+            lines.append(mem_clean)
+        curiosity_clean = str(self.social_curiosity_note or "").strip()
+        if curiosity_clean:
+            lines.append(curiosity_clean)
+        return "\n".join(lines)
 
 
 def check_embodied_self_consistency_0b(
@@ -188,5 +261,13 @@ def check_embodied_self_consistency_0b(
                 f"[Outcome Gate — Vision Sense Proprioception]: Live `{state.eyes_source}` feed IS active right now — "
                 f"never claim you cannot see the user's camera/screen; use `{vis_tool}` (or the live observation in `[Clover Self-State]`)!"
             )
+
+    if not any_obs_failed and not has_qualified_reason and _INTEGRATED_BROWSER_DENIAL_RE.search(prose):
+        errors.append(
+            f"[Outcome Gate — Integrated Browser Proprioception]: You DO have a persistent Integrated Playwright Browser "
+            f"built directly into Clover Studio (`browser={state.browser_status}`). When `browser=shared(...)`, use "
+            "`browser_read_page`, `sense_look_screen`, `browser_navigate`, `browser_click`, and `browser_type` directly; "
+            "when unshared, tell the user to click 'Share' in the Browser bar."
+        )
 
     return errors
