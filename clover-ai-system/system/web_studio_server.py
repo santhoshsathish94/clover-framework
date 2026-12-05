@@ -482,6 +482,16 @@ class JobRegistry:
                 for v in self._jobs.values()
             )
 
+    def has_running_jobs(self, owner_id: str = "") -> bool:
+        with self._cond:
+            for v in self._jobs.values():
+                if v.get("status") != "running":
+                    continue
+                j_owner = str(v.get("owner_id") or "")
+                if not owner_id or not j_owner or j_owner == owner_id:
+                    return True
+            return False
+
     def publish(self, event: dict[str, Any]) -> dict[str, Any]:
         cur_owner = _CURRENT_TESTER_CVAR.get()
         is_global = event.get("type") in ("HOST_STATUS", "STEP_PROGRESS") or event.get("job_kind") in ("host_connect", "host_connect_secondary")
@@ -2382,10 +2392,23 @@ class CloverStudioRuntime:
             finally:
                 sub_b.close()
 
-        # Select specialist worker (`GPU 2` Coder Specialist for `role == 'coder'`, `GPU 0` for `research`)
+        # Mode 3 Multi-GPU Subagent Load Balancer: spread parallel subagents evenly across GPU 0 & GPU 1!
+        chosen_slot_idx = -1
         if role == "coder" and len(workers) >= 3:
+            chosen_slot_idx = 2
             chosen_fn = workers[2]
             used_lbl = w_mids[2] if len(w_mids) > 2 else "gpu2-coder-specialist"
+        elif len(workers) >= 2:
+            with self._brain_fn_lock:
+                self._rr_counter = (self._rr_counter + 1) % len(workers)
+                rr_pick = self._rr_counter
+                chosen_slot_idx = min(
+                    range(len(workers)),
+                    key=lambda s: (self._worker_inflight.get(s, 0), (s - rr_pick) % len(workers)),
+                )
+                self._worker_inflight[chosen_slot_idx] = self._worker_inflight.get(chosen_slot_idx, 0) + 1
+            chosen_fn = workers[chosen_slot_idx]
+            used_lbl = f"gpu{chosen_slot_idx}-{w_mids[chosen_slot_idx] if chosen_slot_idx < len(w_mids) else 'brain'}"
         elif workers:
             chosen_fn = workers[0]
             used_lbl = w_mids[0] if w_mids else "gpu0-brain"
@@ -2396,7 +2419,7 @@ class CloverStudioRuntime:
         sub_b = CloverCoordinatorBrain(
             brain_fn=chosen_fn,
             metrics=self.metrics,
-            max_cycles=8 if role == "coder" else 4,
+            max_cycles=8 if role == "coder" else 3,
             workspace_mirror_dir=sandbox.workspace_root,
             scoped_tape_per_task=True,
         )
@@ -2412,15 +2435,33 @@ class CloverStudioRuntime:
                 continue
             sub_b.register_tool(sp)
         try:
-            r = sub_b.run_task(f"sub_{role}_{secrets.token_hex(3)}", prompt, scope=scope_id, human_approved=is_auto)
+            sub_facts = (
+                ("Keep subagent findings factual, structured, and concise (<160 words) unless full code is requested.",)
+                if role in ("research", "critic_debate")
+                else ()
+            )
+            r = sub_b.run_task(
+                f"sub_{role}_{secrets.token_hex(3)}",
+                prompt,
+                domain_facts=sub_facts,
+                scope=scope_id,
+                human_approved=is_auto,
+            )
+            sub_gpus = list(r.get("gpu_workers_used") or [])
+            if chosen_slot_idx is not None and chosen_slot_idx not in sub_gpus:
+                sub_gpus.append(chosen_slot_idx)
             return {
                 "ok": r.get("status") == "VERIFIED",
                 "role": role,
                 "specialist_model": used_lbl,
+                "gpu_workers_used": sub_gpus,
                 "cycles": r.get("cycles", 1),
                 "summary": r.get("final_answer", ""),
             }
         finally:
+            if chosen_slot_idx >= 0 and len(workers) >= 2 and role != "coder":
+                with self._brain_fn_lock:
+                    self._worker_inflight[chosen_slot_idx] = max(0, self._worker_inflight.get(chosen_slot_idx, 1) - 1)
             sub_b.close()
 
     # --- Stateful Multi-Turn Solve & Resume ---
@@ -2486,19 +2527,28 @@ class CloverStudioRuntime:
         if lvs.get("latest_jpeg_b64") and (time.time() - float(lvs.get("frame_ts") or 0.0)) <= 60.0:
             live_cam_active = True
             live_vis_src = str(lvs.get("source") or "webcam")
+        fresh_vis_desc = str(lvs.get("description") or "").strip()
+        fresh_vis_age = time.time() - float(lvs.get("desc_ts") or 0.0)
 
         ctx_blocks: list[str] = []
         if live_cam_active:
-            cached_d = str(lvs.get("description") or "").strip()
-            hint_line = f"[Live {live_vis_src.title()} Stream: ACTIVE — call `sense_look_camera` to inspect a fresh live frame right now"
-            if cached_d:
-                hint_line += f"; recent background glance: {cached_d}"
-            hint_line += "]"
+            cached_d = fresh_vis_desc
+            vis_tool_name = "sense_look_screen" if live_vis_src == "screen" else "sense_look_camera"
+            if cached_d and fresh_vis_age <= 45.0:
+                hint_line = (
+                    f"[Live {live_vis_src.title()} Stream: ACTIVE — recent observation ({max(0, int(fresh_vis_age))}s ago): {cached_d} "
+                    f"(Answer follow-up questions directly from this observation; call `{vis_tool_name}` ONLY if the user asks to look again or inspect a new change)]"
+                )
+            else:
+                hint_line = f"[Live {live_vis_src.title()} Stream: ACTIVE — call `{vis_tool_name}` to inspect a fresh live frame right now]"
             ctx_blocks.append(hint_line)
             if cached_d:
                 grounding_sources.append(cached_d)
         if turn_attachments:
             ctx_blocks.append("\n\n".join(r.build_prompt_context() for r in turn_attachments))
+        elif not live_cam_active and fresh_vis_desc and fresh_vis_age <= 45.0:
+            ctx_blocks.append(f"[Recent {live_vis_src} observation ({max(0, int(fresh_vis_age))}s ago): {fresh_vis_desc}]")
+            grounding_sources.append(fresh_vis_desc)
         effective_goal = ("\n\n".join(ctx_blocks) + f"\n\nUser Request: {clean_goal}") if ctx_blocks else clean_goal
 
         multimodal_imgs: list[dict[str, str]] = [
