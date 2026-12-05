@@ -360,10 +360,10 @@ def make_http_hg_brain_callable(
         "YOU HAVE FULL MULTIMODAL, OPENUI & WORKSPACE TOOLS — USE THEM DIRECTLY WHENEVER NEEDED (even if the user prompt has typos or voice ASR errors): "
         "1) Interactive OpenUI in Chat ('build a form', 'survey', 'onboarding', 'calculator', 'dashboard', 'quiz', 'openUI'): ALWAYS call `render_openui` (or emit a ```openui block) so an interactive form/card renders directly inside the chat conversation! If the user also wants a standalone custom web page/app, write an `.html` file via `workspace_write_file`. "
         "2) Toolchain & package installation ('install tools/nodejs/npm/ripgrep/rg/gh/playwright/uv', 'install packages'): ALWAYS call `workspace_ensure_runtime` (for 'playwright', 'nodejs', 'uv', 'gh', 'ripgrep') or `workspace_install_packages` (for pip/npm packages) directly! "
-        "3) Image generation ('generate/draw an image/picture/diagram'): ALWAYS call `workspace_generate_image` directly — NEVER say you cannot generate images! "
-        "4) Video generation ('generate/make a short video/clip'): ALWAYS call `workspace_generate_video` directly! "
-        "5) Singing & music generation ('sing a song', 'sing happy birthday', 'compose a melody/rap/lullaby'): ALWAYS call `workspace_generate_song` directly — NEVER say you cannot sing! "
-        "6) Seeing the user/camera/screen ('look at me', 'what am I holding/wearing', 'see my screen'): ALWAYS call `sense_look_camera` (or use `[Live ... Feed]` if present) — NEVER say you cannot see in real time! "
+        "3) Image generation ('generate/draw an image/picture/diagram', 'can you make an image...'): IMMEDIATELY call `workspace_generate_image` on Cycle 1 — NEVER ask for confirmation first, NEVER say you cannot generate images, and NEVER invent a filename without calling the tool! "
+        "4) Video generation ('generate/make a video/clip', 'can you generate a video...'): IMMEDIATELY call `workspace_generate_video` on Cycle 1 — NEVER ask 'would you like me to?' and NEVER claim a `.mp4` was saved without calling `workspace_generate_video`! "
+        "5) Singing & music generation ('sing a song', 'can you sing...', 'compose a melody/song about X'): IMMEDIATELY call `workspace_generate_song` on Cycle 1 — NEVER claim a `.wav` was saved without calling `workspace_generate_song`! "
+        "6) Seeing the user/camera/screen ('look at me', 'can you see me', 'what am I holding/wearing', 'see my screen', 'look at my screen'): IMMEDIATELY call `sense_look_screen` (for screen) or `sense_look_camera` (for webcam/camera) on Cycle 1 — ALWAYS call the tool fresh on the current turn even if an earlier turn had no feed! "
         "7) Coding/files/commands: use `workspace_list_files`, `workspace_read_file`, `workspace_write_file`, `workspace_edit_file`, `workspace_search`, `workspace_run_command`. "
         "8) Extended tools (Playwright `browser_*`, `workspace_git_prepare`, `workspace_github_create_pr`, `clover_spawn_subagent`, `exact_bigint_math_0b`, and `mcp_*` tools from `config/mcp.json`): discover & invoke via `clover_tool_search` and `clover_tool_invoke`! "
         "Preserve all ⟦lit:...⟧ and ⟦box:...⟧ handles verbatim. "
@@ -790,6 +790,7 @@ def _safe_task_filename(task_id: str) -> str:
 BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
     "render_openui",
     "sense_look_camera",
+    "sense_look_screen",
     "workspace_generate_image",
     "workspace_generate_video",
     "workspace_generate_song",
@@ -2178,6 +2179,8 @@ class CloverCoordinatorBrain:
                     continue
 
                 candidate = clean_prose if clean_prose else candidate_raw
+                # Strip any model-invented placeholder tags (`[[tool_result:1]]`, `[[audio:...]]`, `[[video:...]]`) when real inline media cards render!
+                candidate = re.sub(r"\[\[(?:tool_result|audio|video|image|media):[^\]]*\]\]", "", candidate).strip()
                 last_candidate_answer = candidate
 
                 components_used.add("verbatim_quote_gate_0b")
@@ -2200,6 +2203,79 @@ class CloverCoordinatorBrain:
                     if _record_unfavorable_and_check_stagnation(prior_errors):
                         break
                     continue
+
+                # Deterministic 0B Outcome Gate for Hallucinated Media Files & Unchecked Live Camera/Screen!
+                if resp_model_id != "local-0b-dispatcher" and self.brain_first_core_toolbelt:
+                    cand_low = candidate.lower()
+                    goal_low = goal.lower()
+                    unverified_media_claim = False
+                    req_media_tool = ""
+                    if not media_artifacts and not invoked_tools.intersection(
+                        {"workspace_generate_video", "workspace_generate_song", "workspace_generate_image", "workspace_write_file", "workspace_run_command"}
+                    ):
+                        if re.search(r"\b[\w./-]+\.(?:mp4|webm)\b", cand_low) and re.search(
+                            r"\b(?:saved\s+as|generated|created|here(?:'s| is)\s+(?:a|your)\s+video|in\s+your\s+workspace)\b", cand_low
+                        ):
+                            unverified_media_claim = True
+                            req_media_tool = "workspace_generate_video"
+                        elif re.search(r"\b[\w./-]+\.(?:wav|mp3|ogg)\b", cand_low) and re.search(
+                            r"\b(?:saved\s+as|generated|created|composed|here(?:'s| is)\s+(?:a|your)\s+song|in\s+your\s+workspace)\b", cand_low
+                        ):
+                            unverified_media_claim = True
+                            req_media_tool = "workspace_generate_song"
+                        elif re.search(r"\b[\w./-]+\.(?:png|jpg|jpeg|webp)\b", cand_low) and re.search(
+                            r"\b(?:saved\s+as|generated|created|rendered|here(?:'s| is)\s+(?:a|an|your)\s+image|in\s+your\s+workspace)\b", cand_low
+                        ):
+                            unverified_media_claim = True
+                            req_media_tool = "workspace_generate_image"
+                    if unverified_media_claim and req_media_tool in exposed_map:
+                        prior_errors = [
+                            f"[Outcome Gate — Unverified Media File]: You claimed to save/generate a media file in your workspace WITHOUT calling `{req_media_tool}`! Call `{req_media_tool}` right now so the real file is generated on disk and rendered inline."
+                        ]
+                        had_verification_error = True
+                        if _record_unfavorable_and_check_stagnation(prior_errors):
+                            break
+                        continue
+
+                    # If the user asked to generate a video, song, or image ("can you generate a video of the dog"),
+                    # execute the generator tool immediately with sensible defaults rather than asking a questionnaire!
+                    if not media_artifacts:
+                        direct_req_tool = ""
+                        if re.search(r"\b(?:generate|make|create|render)\s+(?:a\s+|an\s+|me\s+a\s+)?(?:short\s+)?(?:video|clip|mp4)\b", goal_low):
+                            direct_req_tool = "workspace_generate_video"
+                        elif re.search(r"\b(?:sing|compose)\s+(?:a\s+|me\s+a\s+)?(?:short\s+)?(?:song|melody|tune)\b|\b(?:generate|make|create)\s+(?:a\s+|me\s+a\s+)?(?:short\s+)?song\b", goal_low):
+                            direct_req_tool = "workspace_generate_song"
+                        elif re.search(r"\b(?:generate|make|create|draw|render)\s+(?:a\s+|an\s+|me\s+a\s+)?(?:image|picture|photo|illustration)\b", goal_low):
+                            direct_req_tool = "workspace_generate_image"
+                        if direct_req_tool and direct_req_tool in exposed_map and direct_req_tool not in invoked_tools:
+                            prior_errors = [
+                                f"[Outcome Gate — Direct Media Execution]: The user asked for media generation (`{goal[:80]}`) — do NOT ask clarifying questions first! Choose vivid defaults and call `{direct_req_tool}` right now."
+                            ]
+                            had_verification_error = True
+                            if _record_unfavorable_and_check_stagnation(prior_errors):
+                                break
+                            continue
+
+                    wants_live_look = bool(
+                        re.search(
+                            r"\b(?:see|look\s+at|inspect|check|view|read|describe)\s+(?:my\s+)?(?:screen|webcam|camera)\b"
+                            r"|\b(?:can|are)\s+you\s+(?:able\s+to\s+)?see\s+(?:me|my\s+screen|my\s+camera|what\s+i)\b",
+                            goal_low,
+                        )
+                    )
+                    if (
+                        wants_live_look
+                        and not invoked_tools.intersection({"sense_look_camera", "sense_look_screen"})
+                        and ("sense_look_camera" in exposed_map or "sense_look_screen" in exposed_map)
+                    ):
+                        pick_vis = "sense_look_screen" if ("screen" in goal_low and "sense_look_screen" in exposed_map) else "sense_look_camera"
+                        prior_errors = [
+                            f"[Outcome Gate — Live Vision Unchecked]: The user asked you to inspect their live camera/screen right now, but you answered from memory without calling `{pick_vis}`! Call `{pick_vis}` now to inspect the live feed."
+                        ]
+                        had_verification_error = True
+                        if _record_unfavorable_and_check_stagnation(prior_errors):
+                            break
+                        continue
 
                 if oracle_fn is not None:
                     oracle_ok, oracle_msg = oracle_fn(candidate, observations)
