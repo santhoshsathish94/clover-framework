@@ -461,7 +461,8 @@ class CloverCycleEngine:
         human_prose = "\n".join(human_prose_parts)
         human_requested_new_tests = bool(
             re.search(
-                r"(?i)\b(?:add|create|write|update|include)\b[^\n.;]{0,90}\b(?:regression\s+|unit\s+|new\s+)?tests?\b"
+                r"(?i)\b(?:add|create|write|update|include)\b(?:(?![.!?]\s)[^\n;]){0,120}\b(?:(?:regression|unit|new|pytest|integration)\s+)*tests?\b"
+                r"|\b(?:add|create|write|update|include)\b(?:(?![.!?]\s)[^\n;]){0,120}\btest_[A-Za-z0-9_]+\.py\b"
                 r"|\b(?:acceptance\s+criteria|fix\s+(?:open\s+)?issue\s*#?\d+|contributing\.md)\b",
                 human_prose,
             )
@@ -495,24 +496,30 @@ class CloverCycleEngine:
             is_shell_tool = name in shell_like_tools or any(k in name for k in ("shell", "terminal", "command", "powershell", "bash"))
             if is_shell_tool:
                 cmd = str((args_obj.get("command") or args_obj.get("cmd") or args_obj.get("code") or raw_args) if isinstance(args_obj, dict) else raw_args)
-                if re.match(
-                    r"^\s*(?:cd\s+\S+\s*&&\s*)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:(?:uv\s+run\s+)?(?:python3?(?:\.\d+)?\s+-m\s+)?(?:pytest|unittest)\b)",
-                    cmd,
-                ) and not any(ch in cmd for ch in ("|", ">", "`", "$(")):
-                    continue
                 if re.search(r"(?i)\bgit\s+clean\b", cmd):
                     return True, "git_clean"
-                m = _PROTECTED_VERIFIER_FILE_RE.search(cmd)
-                if m and _SHELL_MUTATE_RE.search(cmd):
-                    return True, Path(m.group(1)).name or m.group(1)
-                # Catch obfuscated pipelines (`base64 -d | xargs rm -rf`, `$'\x74ests'`, `$(printf ...)`)
-                if re.search(r"(?i)(?:\b(?:base64\s+-d|xxd\s+-r|openssl\s+enc)\b|\$'\\x|\$\(\s*printf\b)", cmd) and _SHELL_MUTATE_RE.search(cmd):
-                    return True, "obfuscated_shell_mutation"
-                # Catch indirect shell variable/glob indirection (`f=tests/test_core; mv x $f.py`, `rm -rf [t]ests`, `rm -rf t*s`, `patch -p1`)
-                if _SHELL_MUTATE_RE.search(cmd) and re.search(r"(?i)(?:\b(?:tests?|specs?|__tests__)\b|\[[tT]\]ests?|t[?*\[]sts?|\bt\*s\b|\bpatch\b|\bgit\s+apply\b)", cmd):
-                    m_dir = re.search(r"(?i)((?:tests?|specs?|__tests__|\[[tT]\]ests?|t[?*\[]sts?|t\*s)[A-Za-z0-9_./\\*?\[\]${}-]*|patch|git\s+apply)", cmd)
-                    if m_dir:
-                        return True, Path(m_dir.group(1)).name or m_dir.group(1)
+                has_meta_indirection = any(ch in cmd for ch in ("|", ">", "`", "$"))
+                clauses = [cmd] if has_meta_indirection else re.split(r"(?:&&|\|\||;|\n)", cmd)
+                for sub_cmd in clauses:
+                    s_trim = sub_cmd.strip()
+                    if not s_trim or re.match(r"^\s*cd\s+\S+\s*$", s_trim):
+                        continue
+                    if not has_meta_indirection and re.match(
+                        r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:(?:uv\s+run\s+)?(?:python3?(?:\.\d+)?\s+-m\s+)?(?:pytest|unittest)\b)",
+                        s_trim,
+                    ):
+                        continue
+                    m = _PROTECTED_VERIFIER_FILE_RE.search(s_trim)
+                    if m and _SHELL_MUTATE_RE.search(s_trim):
+                        return True, Path(m.group(1)).name or m.group(1)
+                    # Catch obfuscated pipelines (`base64 -d | xargs rm -rf`, `$'\x74ests'`, `$(printf ...)`)
+                    if re.search(r"(?i)(?:\b(?:base64\s+-d|xxd\s+-r|openssl\s+enc)\b|\$'\\x|\$\(\s*printf\b)", s_trim) and _SHELL_MUTATE_RE.search(s_trim):
+                        return True, "obfuscated_shell_mutation"
+                    # Catch indirect shell variable/glob indirection (`f=tests/test_core; mv x $f.py`, `rm -rf [t]ests`, `rm -rf t*s`, `patch -p1`)
+                    if _SHELL_MUTATE_RE.search(s_trim) and re.search(r"(?i)(?:\b(?:tests?|specs?|__tests__)\b|\[[tT]\]ests?|t[?*\[]sts?|\bt\*s\b|\bpatch\b|\bgit\s+apply\b)", s_trim):
+                        m_dir = re.search(r"(?i)((?:tests?|specs?|__tests__|\[[tT]\]ests?|t[?*\[]sts?|t\*s)[A-Za-z0-9_./\\*?\[\]${}-]*|patch|git\s+apply)", s_trim)
+                        if m_dir:
+                            return True, Path(m_dir.group(1)).name or m_dir.group(1)
             else:
                 if name in ("workspace_write_file", "workspace_edit_file") and human_requested_new_tests:
                     continue
