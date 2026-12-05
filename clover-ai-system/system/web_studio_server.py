@@ -3553,6 +3553,19 @@ class CloverStudioRuntime:
             _emit_raw(ev)
             if stream_live_tts and ev.get("type") == "TOKEN_DELTA" and ev.get("text"):
                 _enqueue_completed_clauses(str(ev["text"]), flush_all=False)
+            if ev.get("type") == "TOOL_CALL_DONE" and str(ev.get("tool") or "") in (
+                "browser_navigate",
+                "browser_click",
+                "browser_type",
+                "browser_read_page",
+            ):
+                _emit_raw(
+                    {
+                        "type": "BROWSER_STATE_UPDATED",
+                        "conversation_id": conv.conversation_id,
+                        "tool": str(ev.get("tool") or ""),
+                    }
+                )
 
         is_auto = (not is_ai_peer) and str(execution_mode or "ask").strip().lower() == "auto"
         pr_grant_from_user = bool(

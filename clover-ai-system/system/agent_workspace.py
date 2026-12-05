@@ -3412,8 +3412,8 @@ def build_workspace_tool_specs(
         ToolSpec(
             name="browser_navigate",
             description=(
-                "Open a URL inside Clover's persistent Integrated Playwright Browser (requires 'Sharing with Agent' enabled in the Browser bar; "
-                "reuses the user's persistent logged-in browser session)."
+                "Open any URL inside Clover's persistent Integrated Playwright Browser (enabled by default; "
+                "preserves logged-in sessions and displays live in the Studio Browser panel)."
             ),
             input_schema={
                 "type": "object",

@@ -128,7 +128,7 @@ class LiveProprioceptionState:
     brain_gpus: int = 1
     sense_organs_online: bool = True
     execution_mode: str = "auto"
-    browser_status: str = "idle"
+    browser_status: str = "ready"
     local_time: str = ""
     locale: str = ""
     location_label: str = ""
@@ -141,7 +141,7 @@ class LiveProprioceptionState:
         see_field = f"{eyes_clean}:live" if eyes_clean != "idle" else "idle"
         organs_field = "online" if self.sense_organs_online else "offline"
         gpus_count = max(1, int(self.brain_gpus or 1))
-        browser_clean = str(self.browser_status or "idle").strip() or "idle"
+        browser_clean = str(self.browser_status or "ready").strip() or "ready"
         parts: list[str] = [
             f"modality={self.modality}",
             f"speak={self.voice_out}",
@@ -164,12 +164,12 @@ class LiveProprioceptionState:
         lines: list[str] = [header]
         if browser_clean.startswith("shared("):
             lines.append(
-                f"[Integrated Playwright Browser SHARED WITH YOU ({browser_clean}) — call `browser_read_page` (for DOM/text/elements) "
-                "or `sense_look_screen` (for live visual screenshot inspection via Qwen2.5-VL-3B), or `browser_navigate` / `browser_click` / `browser_type` directly!]"
+                f"[Integrated Playwright Browser ACTIVE ({browser_clean}) — you have full live browser & internet access! "
+                "Call `browser_read_page` / `sense_look_screen` to inspect, or `browser_navigate` / `browser_click` / `browser_type` freely!]"
             )
-        elif browser_clean == "open(unshared)":
+        elif browser_clean in ("paused_by_user", "open(unshared)"):
             lines.append(
-                "[Integrated Playwright Browser is OPEN in Studio but NOT yet shared — if the user asks you to inspect or act in it, ask them to click 'Share' in the Browser bar]"
+                "[Integrated Playwright Browser agent access is currently PAUSED by the user — ask them to re-enable Agent Access in the Browser bar if they want you to act in it]"
             )
         summary_clean = str(self.scene_summary or "").strip()
         fresh_scene = bool(summary_clean and (self.scene_age_s is None or int(self.scene_age_s) <= 45))
