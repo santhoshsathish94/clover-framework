@@ -602,6 +602,7 @@ RELAY_ALLOWED_GET_PATHS = frozenset(
         "/api/workspace/tree",
         "/api/workspace/file",
         "/api/workspace/raw",
+        "/api/workspace/media",
         "/api/workspace/diff",
         "/api/git/status",
         "/api/mcp/status",
@@ -829,6 +830,22 @@ class CloverStudioRuntime:
             self._worker_brain_fns = worker_fns
             self._worker_model_ids = worker_mids
             self._active_model_supports_vision = supports_vis
+        if self.host_native and gw_fn is not _local_0b_fallback_brain and os.environ.get("CLOVER_PREWARM_BRAIN_PREFIX", "1") != "0":
+            threading.Thread(target=self._prewarm_brain_prefix_snapshots, daemon=True).start()
+
+    def _prewarm_brain_prefix_snapshots(self) -> None:
+        """Pre-save Studio's invariant System+Tools GPU snapshot on every Brain GPU worker at boot (`0` user data)."""
+        try:
+            _CURRENT_TESTER_CVAR.set("_sys_warmup")
+            n_w = max(1, len(self._worker_brain_fns))
+            for idx in range(n_w):
+                cid = self.create_new_conversation(f"_warm_{idx}")["conversation_id"]
+                try:
+                    self.solve("Say OK.", conversation_id=cid, execution_mode="ask")
+                finally:
+                    self.delete_conversation(cid)
+        except Exception:
+            pass
 
     @property
     def active_relay_config(self) -> tuple[str, str, str] | None:
@@ -1755,6 +1772,7 @@ class CloverStudioRuntime:
 
     def _invoke_sense(self, sense_op: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         """Invoke warm local Host Sense Daemon (`:8794`) when Host-Native, else SSH sense tunnel."""
+        last_err: Exception | None = None
         if self._local_sense_port > 0:
             hdrs = {"Content-Type": "application/json"}
             if self._local_sense_key:
@@ -1766,13 +1784,25 @@ class CloverStudioRuntime:
                 method="POST",
             )
             t_out = 180 if sense_op in ("generate_image", "generate_video") else 90
-            with urllib.request.urlopen(req, timeout=t_out) as resp:
-                out = json.loads(resp.read().decode("utf-8"))
-                if out.get("ok"):
-                    return out
+            try:
+                with urllib.request.urlopen(req, timeout=t_out) as resp:
+                    out = json.loads(resp.read().decode("utf-8"))
+                    if out.get("ok"):
+                        return out
+            except urllib.error.HTTPError as he:
+                raw_err = ""
+                try:
+                    raw_err = he.read().decode("utf-8", errors="replace")
+                except Exception:
+                    raw_err = ""
+                last_err = RuntimeError(f"Sense daemon {sense_op} HTTP {he.code}: {raw_err or he.reason}")
+            except Exception as exc:
+                last_err = exc
         mgr = self._preferred_sense_mgr()
         if mgr is not None:
             return mgr.invoke_remote_sense(sense_op, payload)
+        if last_err is not None:
+            raise last_err
         return None
 
     @staticmethod
@@ -2477,8 +2507,8 @@ class CloverStudioRuntime:
             if r.kind == "image" and r.preview_b64
         ]
 
-        def _sense_look_camera(question: str = "") -> dict[str, Any]:
-            """Actively pull a fresh camera/screen frame over `/ws` (if >1.5s old) and run GPU `Qwen2.5-VL-7B` vision!"""
+        def _sense_look_camera(question: str = "", *, preferred_source: str = "any") -> dict[str, Any]:
+            """Actively pull a fresh camera/screen frame over `/ws` (if >1.5s old) and run GPU Vision Sense!"""
             with self._conv_lock:
                 cur_age = time.time() - float(conv.live_visual_state.get("frame_ts") or 0.0)
                 conv.live_frame_event.clear()
@@ -2496,16 +2526,19 @@ class CloverStudioRuntime:
                 src_now = str(conv.live_visual_state.get("source") or "webcam")
                 ts_now = float(conv.live_visual_state.get("frame_ts") or 0.0)
             if not jpg_now or (time.time() - ts_now) > 90.0:
+                hint_btn = "Share Screen (monitor icon)" if preferred_source == "screen" else "Camera or Share Screen icon"
                 return {
                     "ok": False,
-                    "error": "Camera/Screen share is not currently turned on in Studio. Ask the user to click the Camera or Screen icon.",
+                    "error": f"Live {preferred_source if preferred_source != 'any' else 'camera/screen'} feed is not currently active in Studio. Ask the user to click the {hint_btn} in the chat bar.",
                     "provenance": "sandbox_observation",
                 }
-            q_prompt = question.strip() or (
-                "Describe clearly and naturally what is visible right now (the person, glasses/clothing, expressions/gestures, "
-                "any object held up, the room, or readable text/UI on screen)."
+            default_q = (
+                "Inspect this shared screen carefully: read the visible window titles, headings, code, text, buttons, errors, and layout accurately."
+                if (preferred_source == "screen" or src_now == "screen")
+                else "Describe clearly and naturally what is visible right now (the person, glasses/clothing, expressions/gestures, any object held up, the room, or readable text/UI on screen)."
             )
-            vlm_res = self._invoke_sense("see_describe", {"image_base64": jpg_now, "prompt": q_prompt, "max_tokens": 110}) or {}
+            q_prompt = question.strip() or default_q
+            vlm_res = self._invoke_sense("see_describe", {"image_base64": jpg_now, "prompt": q_prompt, "max_tokens": 160}) or {}
             desc_now = str(vlm_res.get("description") or "").strip()
             if not desc_now:
                 return {"ok": False, "error": "Vision sense host not connected.", "provenance": "sandbox_observation"}
@@ -2517,7 +2550,7 @@ class CloverStudioRuntime:
                 "ok": True,
                 "source": src_now,
                 "description": desc_now,
-                "converter_id": vlm_res.get("converter_id", "qwen2.5-vl-7b"),
+                "converter_id": vlm_res.get("converter_id", "qwen2.5-vl-3b-instruct"),
                 "provenance": "sandbox_observation",
             }
 
@@ -2542,7 +2575,31 @@ class CloverStudioRuntime:
             risk_tier="read_only",
             grounds_factual_claims=True,
             executes_commands=False,
-            handler=lambda a: _sense_look_camera(str(a.get("question", ""))),
+            handler=lambda a: _sense_look_camera(str(a.get("question", "")), preferred_source="webcam"),
+        )
+
+        sense_look_screen_spec = ToolSpec(
+            name="sense_look_screen",
+            description=(
+                "Inspect the user's live shared screen right now using Clover's GPU Vision Sense "
+                "(captures a fresh screen frame and reads visible windows, text, code, errors, and UI layout)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Optional specific question about what is on the user's screen",
+                    }
+                },
+            },
+            tags=("screen", "screenshare", "display", "see", "look", "window", "ui", "vision"),
+            is_0b_component=False,
+            risk_tier="read_only",
+            grounds_factual_claims=True,
+            executes_commands=False,
+            handler=lambda a: _sense_look_camera(str(a.get("question", "")), preferred_source="screen"),
         )
 
         task_id = f"ui-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
@@ -2731,7 +2788,7 @@ class CloverStudioRuntime:
                     subagent_runner_cb=sub_cb,
                     model_mount_cb=mount_cb,
                     media_gen_cb=media_cb,
-                    extra_tools=(sense_look_spec,),
+                    extra_tools=(sense_look_spec, sense_look_screen_spec),
                     brain_first_core_toolbelt=True,
                     event_cb=_bridge_ev,
                 )
@@ -2781,6 +2838,7 @@ class CloverStudioRuntime:
                 ):
                     solve_brain.register_tool(spec)
                 solve_brain.register_tool(sense_look_spec)
+                solve_brain.register_tool(sense_look_screen_spec)
             try:
                 result = solve_brain.run_task(
                     task_id,
@@ -2801,9 +2859,17 @@ class CloverStudioRuntime:
                     solve_brain.close()
 
         if stream_live_tts and tts_thread is not None:
-            final_ans_s = str(result.get("spoken_summary") or result.get("final_answer") or "")
-            if final_ans_s:
-                _enqueue_completed_clauses(final_ans_s, flush_all=True)
+            has_gen_audio = any(
+                isinstance(a, dict) and a.get("kind") == "audio"
+                for a in (result.get("media_artifacts") or [])
+            )
+            if has_gen_audio:
+                # Keep voice intro brief so Live Voice immediately plays the generated song/audio file itself!
+                _enqueue_completed_clauses("Here is your generated audio.", flush_all=True)
+            else:
+                final_ans_s = str(result.get("spoken_summary") or result.get("final_answer") or "")
+                if final_ans_s:
+                    _enqueue_completed_clauses(final_ans_s, flush_all=True)
             with tts_cond:
                 tts_done = True
                 tts_cond.notify_all()
@@ -4144,9 +4210,15 @@ def create_web_studio_server(
             if raw_body is not None:
                 hdrs["Content-Type"] = "application/json; charset=utf-8"
                 hdrs["Content-Length"] = str(len(raw_body))
+            is_media_stream = path_and_query.startswith("/api/workspace/media")
+            if is_media_stream and self.headers.get("Range"):
+                hdrs["Range"] = self.headers["Range"]
 
             resp_status = 502
             resp_bytes = b'{"ok":false,"error":"Upstream relay failed"}'
+            resp_ctype = "application/json; charset=utf-8"
+            resp_crange = ""
+            resp_aranges = ""
             for attempt in range(2):
                 with relay_pool_lock:
                     bucket = relay_conn_pool.get(pool_key)
@@ -4157,7 +4229,10 @@ def create_web_studio_server(
                     conn_ka.request(method, path_and_query, body=raw_body, headers=hdrs)
                     resp_ka = conn_ka.getresponse()
                     resp_status = int(resp_ka.status)
-                    resp_bytes = resp_ka.read(MAX_REQUEST_BYTES + 65536)
+                    resp_ctype = resp_ka.getheader("Content-Type") or resp_ctype
+                    resp_crange = resp_ka.getheader("Content-Range") or ""
+                    resp_aranges = resp_ka.getheader("Accept-Ranges") or ""
+                    resp_bytes = resp_ka.read()
                     if not resp_ka.will_close:
                         with relay_pool_lock:
                             b_ret = relay_conn_pool.setdefault(pool_key, [])
@@ -4174,7 +4249,7 @@ def create_web_studio_server(
                         self._send_json(502, {"ok": False, "error": "Upstream compute host temporarily unreachable"})
                         return
             try:
-                if effective_gate is None and b"deferred_local_publish" in resp_bytes:
+                if not is_media_stream and effective_gate is None and b"deferred_local_publish" in resp_bytes:
                     try:
                         j_obj = json.loads(resp_bytes.decode("utf-8"))
                         if isinstance(j_obj.get("result"), dict):
@@ -4183,7 +4258,11 @@ def create_web_studio_server(
                     except Exception:
                         pass
                 self.send_response(resp_status)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Type", resp_ctype if is_media_stream else "application/json; charset=utf-8")
+                if is_media_stream and resp_aranges:
+                    self.send_header("Accept-Ranges", resp_aranges)
+                if is_media_stream and resp_crange:
+                    self.send_header("Content-Range", resp_crange)
                 self.send_header("Content-Length", str(len(resp_bytes)))
                 self._send_security_headers()
                 self.end_headers()
@@ -4411,6 +4490,61 @@ def create_web_studio_server(
                     qs = parse_qs(parsed_u.query)
                     rel_r = str((qs.get("path") or [""])[0])
                     self._send_json(200, runtime.get_workspace_raw_b64(rel_r))
+                    return
+                if path == "/api/workspace/media":
+                    qs = parse_qs(parsed_u.query)
+                    rel_m = str((qs.get("path") or [""])[0])
+                    sb_m = runtime.get_project_sandbox("project")
+                    target_m = sb_m.guard.resolve_inside_workspace(rel_m)
+                    if not target_m.is_file():
+                        self._send_json(404, {"ok": False, "error": f"Media file not found: {rel_m}"})
+                        return
+                    safe_media_mimes = {
+                        ".png": "image/png",
+                        ".jpg": "image/jpeg",
+                        ".jpeg": "image/jpeg",
+                        ".webp": "image/webp",
+                        ".gif": "image/gif",
+                        ".mp4": "video/mp4",
+                        ".webm": "video/webm",
+                        ".wav": "audio/wav",
+                        ".mp3": "audio/mpeg",
+                        ".ogg": "audio/ogg",
+                    }
+                    m_type = safe_media_mimes.get(target_m.suffix.lower())
+                    if not m_type:
+                        self._send_json(415, {"ok": False, "error": "Unsupported direct media extension"})
+                        return
+                    total_sz = target_m.lstat().st_size
+                    rng_hdr = (self.headers.get("Range") or "").strip()
+                    start_b, end_b = 0, max(0, total_sz - 1)
+                    status_code = 200
+                    if rng_hdr.startswith("bytes=") and total_sz > 0:
+                        m_rng = re.match(r"^bytes=(\d*)-(\d*)$", rng_hdr)
+                        if m_rng:
+                            s_part, e_part = m_rng.group(1), m_rng.group(2)
+                            if s_part:
+                                start_b = min(total_sz - 1, int(s_part))
+                                end_b = min(total_sz - 1, int(e_part)) if e_part else (total_sz - 1)
+                            elif e_part:
+                                tail_n = max(1, int(e_part))
+                                start_b = max(0, total_sz - tail_n)
+                                end_b = total_sz - 1
+                            if start_b <= end_b:
+                                status_code = 206
+                    with target_m.open("rb") as mf:
+                        if start_b > 0:
+                            mf.seek(start_b)
+                        chunk_bytes = mf.read(end_b - start_b + 1) if total_sz > 0 else b""
+                    self.send_response(status_code)
+                    self.send_header("Content-Type", m_type)
+                    self.send_header("Accept-Ranges", "bytes")
+                    if status_code == 206:
+                        self.send_header("Content-Range", f"bytes {start_b}-{start_b + len(chunk_bytes) - 1}/{total_sz}")
+                    self.send_header("Content-Length", str(len(chunk_bytes)))
+                    self._send_security_headers()
+                    self.end_headers()
+                    self.wfile.write(chunk_bytes)
                     return
                 if path == "/api/workspace/diff":
                     qs = parse_qs(parsed_u.query)

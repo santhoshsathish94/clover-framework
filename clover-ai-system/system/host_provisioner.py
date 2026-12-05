@@ -1565,34 +1565,53 @@ def _run_op(op, payload):
             txt = conv.ocr_page(raw_bytes, page_idx)
             return {"ok": True, "converter_id": conv.manifest.converter_id, "text": txt}
 
-    if op in ("see_image", "live_omni_see"):
-        # Clover v4 Native HG Vision: Route directly to native C11+CUDA `Qwen4-35B-A3B-HG4-16R-OP` (`vision_encoder.hg8`)!
-        import urllib.request
-        t0 = time.perf_counter()
-        prompt = str(payload.get("prompt") or "Describe clearly and concisely what you see in this live frame.")
-        b64_img = str(payload["image_base64"]).strip()
-        vis_port = int(os.environ.get("CLOVER_VISION_PORT", "8791"))
-        req_body = json.dumps({
-            "model": "qwen4-35b-a3b",
-            "messages": [{
+    if op in ("see_describe", "see_image", "live_omni_see"):
+        # Clover v4 Co-Resident Pixel Vision (`Qwen2.5-VL-3B-Instruct`, Apache-2.0, pre-warmed on GPU 2!)
+        def _do_vlm():
+            import torch
+            from PIL import Image
+            from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
+            t0 = time.perf_counter()
+            if "vlm" not in CACHE:
+                vlm_dir = os.path.join(MDIR, "qwen2.5-vl-3b")
+                repo_id = vlm_dir if os.path.isdir(vlm_dir) else "Qwen/Qwen2.5-VL-3B-Instruct"
+                vlm_proc = AutoProcessor.from_pretrained(repo_id, min_pixels=128 * 28 * 28, max_pixels=768 * 28 * 28)
+                vlm_mod = Qwen2_5_VLForConditionalGeneration.from_pretrained(
+                    repo_id,
+                    torch_dtype=torch.bfloat16,
+                    device_map={"": 0},
+                ).eval()
+                CACHE["vlm"] = (vlm_mod, vlm_proc)
+            vlm_mod, vlm_proc = CACHE["vlm"]
+            prompt = str(payload.get("prompt") or "Describe clearly and accurately what is visible in this live frame (people, objects, UI windows, readable text, and layout).")
+            max_new = max(32, min(256, int(payload.get("max_tokens", 140) or 140)))
+            raw_img = base64.b64decode(str(payload["image_base64"]).strip())
+            pil_im = Image.open(io.BytesIO(raw_img)).convert("RGB")
+            if max(pil_im.size) > 1024:
+                scale = 1024.0 / float(max(pil_im.size))
+                pil_im = pil_im.resize((max(28, int(pil_im.width * scale)), max(28, int(pil_im.height * scale))), Image.Resampling.BICUBIC)
+            msgs = [{
                 "role": "user",
                 "content": [
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}},
+                    {"type": "image", "image": pil_im},
                     {"type": "text", "text": prompt},
                 ],
-            }],
-            "max_tokens": 256,
-            "temperature": 0.1,
-        }).encode("utf-8")
-        hdrs = {"Content-Type": "application/json"}
-        gw_kf = os.environ.get("CLOVER_GATEWAY_KEY_FILE", "")
-        if gw_kf and os.path.isfile(gw_kf):
-            hdrs["Authorization"] = "Bearer " + open(gw_kf, "r", encoding="utf-8").read().strip()
-        req_v = urllib.request.Request(f"http://127.0.0.1:{vis_port}/v1/chat/completions", data=req_body, headers=hdrs, method="POST")
-        with urllib.request.urlopen(req_v, timeout=60) as r_v:
-            out_v = json.loads(r_v.read().decode("utf-8"))
-        ans = out_v["choices"][0]["message"]["content"]
-        return {"ok": True, "model_id": "Santhoshsathish94/Qwen4-35B-A3B-HG4-16R-OP", "engine": "native-hg-c11-cuda", "description": str(ans), "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1)}
+            }]
+            text_in = vlm_proc.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+            inputs = vlm_proc(text=[text_in], images=[pil_im], padding=True, return_tensors="pt").to(vlm_mod.device)
+            with torch.inference_mode():
+                gen_ids = vlm_mod.generate(**inputs, max_new_tokens=max_new, do_sample=False)
+            trimmed = gen_ids[0][inputs.input_ids.shape[1]:]
+            ans = vlm_proc.decode(trimmed, skip_special_tokens=True).strip()
+            return {
+                "ok": True,
+                "converter_id": "qwen2.5-vl-3b-instruct",
+                "model_id": "Qwen/Qwen2.5-VL-3B-Instruct",
+                "description": str(ans),
+                "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+            }
+        with CACHE.setdefault("_vlm_lock", threading.Lock()):
+            return _do_vlm()
 
     if op == "generate_image":
         # Clover v4 Zero-PyTorch Native C11+CUDA `libhg_media_engine.so` (`FLUX.2-klein-4B-HG`, 5.76 GiB, ~3.4s 1024x1024)
@@ -1692,8 +1711,17 @@ def _run_op(op, payload):
                 final_mp4 = os.path.join(td, "final.mp4")
                 export_to_video(frames, raw_mp4, fps=fps)
                 ff = shutil.which("ffmpeg")
+                if not ff:
+                    try:
+                        import imageio_ffmpeg
+                        ff = imageio_ffmpeg.get_ffmpeg_exe()
+                    except Exception:
+                        ff = None
                 if ff:
-                    subprocess.run([ff, "-y", "-i", raw_mp4, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", final_mp4], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    subprocess.run(
+                        [ff, "-y", "-i", raw_mp4, "-c:v", "libx264", "-profile:v", "baseline", "-level", "3.1", "-pix_fmt", "yuv420p", "-movflags", "+faststart", final_mp4],
+                        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    )
                 use_mp4 = final_mp4 if os.path.isfile(final_mp4) else raw_mp4
                 mp4_bytes = open(use_mp4, "rb").read()
             return {
@@ -1825,6 +1853,17 @@ def _prewarm_specialists():
                 dit_h, llm_h, _ = load_acestep15_hg_handlers(ace_hg_dir=ace_dir, dev=0)
                 CACHE["ace_step_hg"] = (dit_h, llm_h)
                 print("[sense-daemon] Pre-warmed ACE-Step-1.5-HG on media GPU 0", flush=True)
+            vlm_dir = os.path.join(MDIR, "qwen2.5-vl-3b")
+            if (os.path.isdir(vlm_dir) or os.environ.get("CLOVER_AUTO_PULL_VLM", "1") == "1") and "vlm" not in CACHE:
+                import torch
+                from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
+                repo_id = vlm_dir if os.path.isdir(vlm_dir) else "Qwen/Qwen2.5-VL-3B-Instruct"
+                vlm_proc = AutoProcessor.from_pretrained(repo_id, min_pixels=128 * 28 * 28, max_pixels=768 * 28 * 28)
+                vlm_mod = Qwen2_5_VLForConditionalGeneration.from_pretrained(
+                    repo_id, torch_dtype=torch.bfloat16, device_map={"": 0}
+                ).eval()
+                CACHE["vlm"] = (vlm_mod, vlm_proc)
+                print("[sense-daemon] Pre-warmed Qwen2.5-VL-3B-Instruct on media GPU 0", flush=True)
     except Exception as exc:
         print(f"[sense-daemon] GPU 0 media prewarm warning: {exc}", flush=True)
 

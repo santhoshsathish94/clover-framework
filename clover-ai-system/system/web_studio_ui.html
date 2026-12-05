@@ -1264,8 +1264,11 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" stroke-width="2.4"/><line x1="5" y1="12" x2="19" y2="12" stroke-width="2.4"/></svg>
             </button>
             <button id="btn-slash-toggle" class="sym-btn" type="button" title="Quick commands (/)" aria-label="Quick tools" style="font-family:var(--mono);font-size:17px;font-weight:800;">/</button>
-            <button id="btn-open-cam" class="sym-btn" type="button" title="Share camera or screen" aria-label="Camera or screen share">
+            <button id="btn-open-cam" class="sym-btn" type="button" title="Share live camera" aria-label="Share camera">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </button>
+            <button id="btn-open-screen" class="sym-btn" type="button" title="Share screen" aria-label="Share screen">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             </button>
             <button id="btn-mic" class="sym-btn" type="button" title="Dictate to text" aria-label="Dictate to text">
               <svg id="mic-svg-idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
@@ -3356,48 +3359,50 @@
       const box = mk('div', 'preview-surface');
       box.style.display = 'grid';
       box.style.placeItems = 'center';
-      if (fileRec.rawBase64) {
-        const img = mk('img');
-        img.src = b64ToBlobUrl(fileRec.rawBase64, fileRec.mime || 'image/png');
-        img.alt = fileRec.path;
-        img.style.maxWidth = '100%';
-        img.style.maxHeight = '540px';
-        img.style.borderRadius = '8px';
-        box.appendChild(img);
-      }
+      const img = mk('img');
+      img.src = fileRec.rawBase64
+        ? b64ToBlobUrl(fileRec.rawBase64, fileRec.mime || 'image/png')
+        : `/api/workspace/media?path=${encodeURIComponent(fileRec.path)}&v=${fileRec.cacheBust || 0}`;
+      img.alt = fileRec.path;
+      img.style.maxWidth = '100%';
+      img.style.maxHeight = '540px';
+      img.style.borderRadius = '8px';
+      box.appendChild(img);
       return box;
     }
     if (ext === 'mp4' || ext === 'webm') {
       const box = mk('div', 'preview-surface');
       box.style.display = 'grid';
       box.style.placeItems = 'center';
-      if (fileRec.rawBase64) {
-        const vid = mk('video');
-        vid.src = b64ToBlobUrl(fileRec.rawBase64, fileRec.mime || (ext === 'webm' ? 'video/webm' : 'video/mp4'));
-        vid.controls = true;
-        vid.autoplay = true;
-        vid.loop = true;
-        vid.muted = true;
-        vid.playsInline = true;
-        vid.style.maxWidth = '100%';
-        vid.style.maxHeight = '540px';
-        vid.style.borderRadius = '10px';
-        box.appendChild(vid);
-      }
+      const vid = mk('video');
+      vid.src = fileRec.rawBase64
+        ? b64ToBlobUrl(fileRec.rawBase64, fileRec.mime || (ext === 'webm' ? 'video/webm' : 'video/mp4'))
+        : `/api/workspace/media?path=${encodeURIComponent(fileRec.path)}&v=${fileRec.cacheBust || 0}`;
+      vid.controls = true;
+      vid.autoplay = true;
+      vid.loop = true;
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = 'metadata';
+      vid.style.maxWidth = '100%';
+      vid.style.maxHeight = '540px';
+      vid.style.borderRadius = '10px';
+      box.appendChild(vid);
       return box;
     }
     if (ext === 'wav' || ext === 'mp3' || ext === 'ogg') {
       const box = mk('div', 'preview-surface');
       box.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px 20px;';
       box.appendChild(mk('div', 'oui-card-title', `🎵 ${fileRec.path}`));
-      if (fileRec.rawBase64) {
-        const aud = document.createElement('audio');
-        aud.src = b64ToBlobUrl(fileRec.rawBase64, fileRec.mime || (ext === 'mp3' ? 'audio/mpeg' : (ext === 'ogg' ? 'audio/ogg' : 'audio/wav')));
-        aud.controls = true;
-        aud.style.width = '100%';
-        aud.style.maxWidth = '480px';
-        box.appendChild(aud);
-      }
+      const aud = document.createElement('audio');
+      aud.src = fileRec.rawBase64
+        ? b64ToBlobUrl(fileRec.rawBase64, fileRec.mime || (ext === 'mp3' ? 'audio/mpeg' : (ext === 'ogg' ? 'audio/ogg' : 'audio/wav')))
+        : `/api/workspace/media?path=${encodeURIComponent(fileRec.path)}&v=${fileRec.cacheBust || 0}`;
+      aud.controls = true;
+      aud.preload = 'metadata';
+      aud.style.width = '100%';
+      aud.style.maxWidth = '480px';
+      box.appendChild(aud);
       return box;
     }
     if (ext === 'pdf') {
@@ -3586,7 +3591,23 @@
     stageUserCollapsed = false;
     try {
       let rec;
-      if (BINARY_PREVIEW_EXT_RE.test(relPath)) {
+      if (/\.(png|jpg|jpeg|webp|gif|mp4|webm|wav|mp3|ogg)$/i.test(relPath)) {
+        const probe = await fetch(`/api/workspace/media?path=${encodeURIComponent(relPath)}`, { headers: { Range: 'bytes=0-0' } });
+        if (!probe.ok && probe.status !== 206) {
+          let errMsg = `Media file not found: ${relPath}`;
+          try { const ej = await probe.json(); if (ej && ej.error) errMsg = ej.error; } catch (_) {}
+          throw new Error(errMsg);
+        }
+        rec = {
+          path: relPath,
+          isBinary: true,
+          mime: probe.headers.get('Content-Type') || '',
+          rawBase64: '',
+          cacheBust: Date.now(),
+          lines: [],
+          viewMode: 'preview',
+        };
+      } else if (BINARY_PREVIEW_EXT_RE.test(relPath)) {
         const r = await fetch(`/api/workspace/raw?path=${encodeURIComponent(relPath)}`);
         const d = await r.json();
         if (!d.ok) throw new Error(d.error || 'Could not read binary file');
@@ -5456,6 +5477,25 @@
         while (ttsPlayerRunning && mySpeakGen === liveSpeakGen && liveSession.open) {
           await new Promise((r) => setTimeout(r, 60));
         }
+        const genAudioArts = Array.isArray(out.result?.media_artifacts)
+          ? out.result.media_artifacts.filter((a) => a && a.path && (a.kind === 'audio' || /\.(wav|mp3|ogg)$/i.test(String(a.path))))
+          : [];
+        for (const gArt of genAudioArts) {
+          if (mySpeakGen !== liveSpeakGen || !liveSession.open) break;
+          setLiveOverlayState('speaking', `🎵 Playing ${gArt.path}…`);
+          el('live-ai-caption').textContent = gArt.label ? `🎵 ${gArt.label}` : `🎵 Playing ${gArt.path}`;
+          await new Promise((resolve) => {
+            const a = new Audio(`/api/workspace/media?path=${encodeURIComponent(gArt.path)}&v=${Date.now()}`);
+            activeAudioEl = a;
+            const done = () => {
+              if (activeAudioEl === a) activeAudioEl = null;
+              resolve();
+            };
+            a.onended = done;
+            a.onerror = done;
+            a.play().catch(done);
+          });
+        }
         if (liveSession.open && !liveSession.muted) {
           setLiveOverlayState('listening');
         }
@@ -6266,7 +6306,15 @@
       if (tok.startsWith('**') && tok.endsWith('**')) {
         parent.appendChild(mk('strong', '', tok.slice(2, -2)));
       } else if (tok.startsWith('`') && tok.endsWith('`')) {
-        parent.appendChild(mk('code', '', tok.slice(1, -1)));
+        const codeTxt = tok.slice(1, -1);
+        const cEl = mk('code', '', codeTxt);
+        if (/^[\w./-]+\.(?:png|jpg|jpeg|webp|gif|mp4|webm|wav|mp3|ogg|pdf|html?)$/i.test(codeTxt.trim())) {
+          cEl.style.cursor = 'pointer';
+          cEl.style.textDecoration = 'underline';
+          cEl.title = `Open ${codeTxt.trim()} in Workbench`;
+          cEl.onclick = () => openFileInWorkbench(codeTxt.trim(), 'preview');
+        }
+        parent.appendChild(cEl);
       } else if (tok.startsWith('*') && tok.endsWith('*')) {
         parent.appendChild(mk('em', '', tok.slice(1, -1)));
       }
@@ -6348,20 +6396,74 @@
 
   function renderGeneratedMediaCardDOM(art) {
     const card = mk('div', 'gen-media-card');
-    card.style.cssText = 'border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface-2);max-width:440px;margin-top:4px;';
+    card.style.cssText = 'border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface-2);max-width:460px;margin-top:4px;';
     const mediaSlot = mk('div');
-    mediaSlot.style.cssText = 'min-height:140px;display:flex;align-items:center;justify-content:center;background:#0f1412;color:#b8c8c0;font-size:12px;';
-    mediaSlot.textContent = `Loading ${art.path}…`;
+    const streamUrl = `/api/workspace/media?path=${encodeURIComponent(art.path)}&v=${Date.now()}`;
+    const isAudio = art.kind === 'audio' || String(art.mime || '').startsWith('audio/') || /\.(wav|mp3|ogg)$/i.test(String(art.path || ''));
+    const isVideo = art.kind === 'video' || String(art.mime || '').startsWith('video/') || /\.(mp4|webm)$/i.test(String(art.path || ''));
+    let playerEl = null;
+
+    if (isAudio) {
+      mediaSlot.style.cssText = 'padding:14px 14px;display:flex;flex-direction:column;gap:8px;background:var(--green-bg);color:var(--ink);';
+      if (art.label) mediaSlot.appendChild(mk('div', 'oui-label', `🎵 ${art.label}`));
+      const aud = document.createElement('audio');
+      aud.src = streamUrl;
+      aud.controls = true;
+      aud.preload = 'metadata';
+      aud.style.width = '100%';
+      playerEl = aud;
+      mediaSlot.appendChild(aud);
+    } else if (isVideo) {
+      mediaSlot.style.cssText = 'min-height:180px;display:flex;align-items:center;justify-content:center;background:#000;';
+      const v = document.createElement('video');
+      v.src = streamUrl;
+      v.controls = true;
+      v.autoplay = true;
+      v.loop = true;
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'metadata';
+      v.style.cssText = 'width:100%;max-height:360px;display:block;background:#000;';
+      playerEl = v;
+      mediaSlot.appendChild(v);
+    } else {
+      mediaSlot.style.cssText = 'min-height:140px;display:flex;align-items:center;justify-content:center;background:#0f1412;';
+      const im = document.createElement('img');
+      im.src = streamUrl;
+      im.alt = art.label || art.path;
+      im.style.cssText = 'width:100%;max-height:380px;object-fit:contain;display:block;cursor:pointer;';
+      im.onclick = () => openFileInWorkbench(art.path, 'preview');
+      mediaSlot.appendChild(im);
+    }
+
     const foot = mk('div');
     foot.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;font-size:12px;border-top:1px solid var(--line);';
-    const ico = art.kind === 'audio' ? '🎵' : (art.kind === 'video' ? '🎬' : '🎨');
+    const ico = isAudio ? '🎵' : (isVideo ? '🎬' : '🎨');
     const lbl = mk('span', '', `${ico} ${art.path}`);
     lbl.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);';
     const btnRow = mk('div');
     btnRow.style.cssText = 'display:flex;align-items:center;gap:5px;flex-shrink:0;';
+    if (playerEl) {
+      const playBtn = mk('button', 'cite-pill', '▶ Play');
+      playBtn.type = 'button';
+      playBtn.onclick = () => {
+        if (isVideo) playerEl.muted = false;
+        if (playerEl.paused) {
+          playerEl.play().catch(() => {});
+          playBtn.textContent = '⏸ Pause';
+        } else {
+          playerEl.pause();
+          playBtn.textContent = '▶ Play';
+        }
+      };
+      playerEl.addEventListener('ended', () => { playBtn.textContent = '▶ Play'; });
+      playerEl.addEventListener('pause', () => { playBtn.textContent = '▶ Play'; });
+      playerEl.addEventListener('play', () => { playBtn.textContent = '⏸ Pause'; });
+      btnRow.appendChild(playBtn);
+    }
     const openBtn = mk('button', 'cite-pill', 'Open in Workbench →');
     openBtn.type = 'button';
-    openBtn.onclick = () => openFileInWorkbench(art.path);
+    openBtn.onclick = () => openFileInWorkbench(art.path, 'preview');
     const delBtn = mk('button', 'cite-pill', '✕');
     delBtn.type = 'button';
     delBtn.title = `Delete ${art.path} from workspace`;
@@ -6373,52 +6475,6 @@
     btnRow.append(openBtn, delBtn);
     foot.append(lbl, btnRow);
     card.append(mediaSlot, foot);
-
-    fetch(`/api/workspace/raw?path=${encodeURIComponent(art.path)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        mediaSlot.textContent = '';
-        if (!d || !d.ok || !d.data_base64) {
-          mediaSlot.textContent = (d && d.error) || 'Preview unavailable';
-          return;
-        }
-        const bin = atob(d.data_base64);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const mimeVal = d.mime || art.mime || 'application/octet-stream';
-        const blobUrl = mimeVal === 'image/svg+xml'
-          ? `data:image/svg+xml;base64,${d.data_base64}`
-          : URL.createObjectURL(new Blob([bytes], { type: mimeVal }));
-        if (art.kind === 'audio' || String(d.mime || '').startsWith('audio/')) {
-          mediaSlot.style.cssText = 'padding:16px 14px;display:flex;flex-direction:column;gap:8px;background:var(--green-bg);color:var(--ink);';
-          if (art.label) mediaSlot.appendChild(mk('div', 'oui-label', `🎵 ${art.label}`));
-          const aud = document.createElement('audio');
-          aud.src = blobUrl;
-          aud.controls = true;
-          aud.style.width = '100%';
-          mediaSlot.appendChild(aud);
-        } else if (art.kind === 'video' || String(d.mime || '').startsWith('video/')) {
-          const v = document.createElement('video');
-          v.src = blobUrl;
-          v.controls = true;
-          v.autoplay = true;
-          v.loop = true;
-          v.muted = true;
-          v.playsInline = true;
-          v.style.cssText = 'width:100%;max-height:360px;display:block;background:#000;';
-          mediaSlot.appendChild(v);
-        } else {
-          const im = document.createElement('img');
-          im.src = blobUrl;
-          im.alt = art.label || art.path;
-          im.style.cssText = 'width:100%;max-height:380px;object-fit:contain;display:block;cursor:pointer;';
-          im.onclick = () => openFileInWorkbench(art.path);
-          mediaSlot.appendChild(im);
-        }
-      })
-      .catch((e) => {
-        mediaSlot.textContent = `Preview error: ${e.message}`;
-      });
     return card;
   }
 
@@ -7085,8 +7141,16 @@
     stageUserCollapsed = false;
     selectStageTab('cam');
     if (isMobileViewport()) setMobilePane('stage');
-    if (!camStream) {
+    if (!camStream || liveSession.videoSource !== 'webcam') {
       await startLiveMedia('webcam');
+    }
+  };
+  el('btn-open-screen').onclick = async () => {
+    stageUserCollapsed = false;
+    selectStageTab('cam');
+    if (isMobileViewport()) setMobilePane('stage');
+    if (!camStream || liveSession.videoSource !== 'screen') {
+      await startLiveMedia('screen');
     }
   };
   el('btn-start-webcam').onclick = () => startLiveMedia('webcam');
