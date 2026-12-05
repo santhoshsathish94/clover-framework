@@ -83,6 +83,8 @@ ALIASES = {
     "qwen/qwen4-35b-a3b": "qwen4-35b-a3b",
     "santhoshsathish94/qwen4-35b-a3b-hg4-16r-op": "qwen4-35b-a3b",
     "35b": "qwen4-35b-a3b",
+    "qwen3.6-35b-a3b": "qwen4-35b-a3b",
+    "qwen3.5-35b-a3b": "qwen4-35b-a3b",
     "clover-35b": "clover-35b-a3b",
     "santhoshsathish94/clover-35b-a3b-hg4-16r-op": "clover-35b-a3b",
     "nemotron-ultra": "nemotron-3-ultra-550b",
@@ -343,6 +345,7 @@ def main() -> None:
     os.environ["CLOVER_CUDA_GPUS"] = args.gpus
     os.environ["CLOVER_HG_CACHE"] = str(args.cache_dir)
     os.environ["CLOVER_KIMI_PREFER_NATIVE"] = "1"
+    os.environ.setdefault("CLOVER_SYSTEM_PREFIX_CACHE_ONLY", "1")
     if args.console:
         os.environ["CLOVER_POD_CONSOLE"] = "1"
 

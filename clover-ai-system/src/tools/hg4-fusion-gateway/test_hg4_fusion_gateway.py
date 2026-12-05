@@ -2221,6 +2221,50 @@ class TestRealOmniDLL(unittest.TestCase):
             mcp.todo_store.close()
 
 
+    def test_system_prefix_snapshot_never_caches_user_prompts(self):
+        be = B.make_mock_backend("qwen4-35b-a3b")
+        eng = be.engine
+        eng.supports_prefix_snapshot = True
+        eng.snap_state = None
+
+        def _save_pfx() -> int:
+            eng.snap_state = list(eng.state)
+            return len(eng.snap_state)
+
+        def _rest_pfx(prefix_len: int) -> int:
+            if eng.snap_state is None or len(eng.snap_state) != prefix_len:
+                return 0
+            eng.state = list(eng.snap_state)
+            return prefix_len
+
+        eng.save_prefix = _save_pfx
+        eng.restore_prefix = _rest_pfx
+        sys_msgs = [{"role": "system", "content": "You are Clover Brain. " * 40}]
+        tools = TOOLS
+        p = B.GenParams(max_tokens=8, temperature=0.0)
+
+        # Turn 1: cold system+tools prefix gets snapshotted; user prompt runs fresh
+        r1 = be.generate(sys_msgs + [{"role": "user", "content": "Hi"}], tools, None, p)
+        sys_len = len(be.build_sys_prefix_ids(sys_msgs + [{"role": "user", "content": "Hi"}], tools, None))
+        self.assertGreater(sys_len, 50)
+        self.assertEqual(r1.cached_tokens, 0)
+        self.assertEqual(be.last_cached_ids, [])
+
+        # Turn 2: DIFFERENT user prompt restores ONLY system+tools snapshot (`cached_tokens == sys_len`)!
+        r2 = be.generate(sys_msgs + [{"role": "user", "content": "Build a prime sieve"}], tools, None, p)
+        self.assertEqual(r2.cached_tokens, sys_len)
+        self.assertGreater(r2.prefill_tokens, 0)
+        self.assertEqual(be.last_cached_ids, [])
+
+        # Turn 3: IDENTICAL user prompt "Hi" again STILL runs user prompt fresh (ZERO user-prompt caching)!
+        r3 = be.generate(sys_msgs + [{"role": "user", "content": "Hi"}], tools, None, p)
+        self.assertEqual(r3.cached_tokens, sys_len)
+        self.assertEqual(r3.prefill_tokens, r3.prompt_tokens - sys_len)
+        self.assertGreater(r3.prefill_tokens, 0)
+        be.remember_assistant("Hello!", [], [1, 2, 3])
+        self.assertEqual(len(be._splice), 0)
+
+
 if __name__ == "__main__":
     warnings.simplefilter("error")
     unittest.main(verbosity=2, warnings="error")

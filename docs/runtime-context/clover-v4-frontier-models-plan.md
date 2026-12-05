@@ -53,3 +53,36 @@ Every candidate model is gated by deterministic `CanaryRatchet` + `ModelPromotio
    - `complete_multi_slot` (`qwen4_hg4_multi_slot_step`) requires `temperature == 0.0` and `max_slots_fit = max_seq // (prompt_len + max_tokens + 1) >= 2`. Diversity across multi-agent councils should be injected via distinct specialist system-role prompts at `temperature = 0.0` via `/v1/chat/completions/batch` so all 32 slots club in lockstep on Tensor Cores!
 4. **Fine-Tuning Signal Captured from AA Telemetry:**
    - Even with `reasoning_effort="off"`, `Qwen4-35B-A3B` emits ~`250–280` preamble reasoning tokens on terse QnA tasks, clipping JSON output when `max_tokens <= 320`. Fine-tuning `CloverSeedDistiller` on direct-JSON QnA (`< 80` tokens) or setting `max_tokens >= 640` lifts Track 1 `SWE-Atlas QnA` directly toward Track 2's `80%+`!
+
+## 5. Post-Deploy Cycle Context — Live `"Hi"` (`5.00s` / `18.8 tok/s`), 4-GPU State & Floating Robo Clover Chat Launcher (`2026-12-05`)
+
+### A. Verified Real-System Context (`80.15.7.37:51109` + `k3` + `nsys` GPU Profile)
+1. **Why `"Hi"` took `5.00s` at `18.8 tok/s` on `https://api.cloverframework.com/` (`tester_telemetry.jsonl`):**
+   - **System+Tools Re-Prefill (`~4.6s`) & User-Prompt Cache Defect (`backends.py:1148–1155`):**
+     `Qwen4-35B-A3B` has `30` recurrent `GatedDeltaNet` (`GDN`) layers (`supports_truncate == False`). `StatefulBackend` previously stored the entire prompt **including user messages** in `last_cached_ids`; when any subsequent turn arrived with a different user message (`lcp < len(cached)`), `backends.py` called `self.engine.reset()` and recomputed all `~4,100` tokens of `system + 21 Core Toolbelt schemas` from scratch (`~805–874 tok/s` ungrouped MoE prefill = `~4.6s`), while also retaining prior user tokens in `last_cached_ids` (violating zero user-prompt caching).
+   - **`54 tok/s` $\to$ `18.8 tok/s` Collapse at `pos >= 2,052` (`hg_cuda_accel.cu:6088, 6282` — Verified by `nsys` on `GPU 2`):**
+     `nsys profile` on `RTX 3090` (`GPU 2`) proved that once `pos >= 2,052` (which `4,100` system+tool tokens immediately crossed even on `"Hi"`):
+     - `k_hg_qsa_select_indices<<<1, 256>>>` (`1.14 ms/call` on 1 SM) + `k_hg_qsa_sparse_attn_slotted<<<16, 128>>>` (`2.03 ms/call` uncoalesced gather) consumed **`3.17 ms/layer × 10 layers = 31.7 ms/token`** (`36.3%` of total runtime!), AND `qsa_sparse_active` set `can_graph = 0`, disabling CUDA Graphs (`880` CPU launches/token)!
+     - By contrast, at `pos < 2,052`, `8`-split `k_hg_gqa_flash_splitk_part` (`128` blocks × `256` threads across all `82` SMs) took **`9.7 µs/layer = 0.097 ms/token` (`326×` faster and `100%` exact dense attention!)**. Keeping `8`-split Flash-Decoding + CUDA Graphs active up to `32,768` context (`QSA` sparse activates at `>= 32K` up to `1M`) eliminates `31.6 ms/token` immediately!
+2. **Solo `tok/s` vs Clubbed `250+ tok/s` Physics (No Conflation):**
+   - **`246.94 tok/s` per GPU** (`~987 tok/s` across 4 GPUs) is **8-slot clubbed aggregate throughput** (`8` concurrent user requests or multi-agent subagents sharing one weight read at `~31 tok/s/slot`).
+   - Clubbing `8` slots accelerates **concurrent testers and parallel multi-agent tasks**, NOT a single user's sequential `"Hi"` token stream (where token `t+1` depends on token `t`, unless accelerated by `MTP` speculative decoding or multi-GPU tensor parallelism). Studio UI telemetry must clearly distinguish **solo stream `tok/s`** from **clubbed swarm `tok/s`**.
+   - Note also: `fusion_router.py:840` currently skips `complete_multi_slot` whenever `body.get("tools")` is non-empty or `temperature > 0.0`, preventing concurrent Studio chat turns with the Core Toolbelt from clubbing!
+3. **Why Only 2 of 4 GPUs Showed Allocated VRAM (`nvidia-smi` on `80.15.7.37:51109`):**
+   - `GPU 0` (`:8791`, `22,152 MiB`) and `GPU 1` (`:8792`, `23,135 MiB`) hold `Qwen4-35B-A3B-HG4-16R-OP`.
+   - `GPU 2` (`1 MiB`) and `GPU 3` (`1 MiB`) appeared empty because `/workspace/clover_sense_daemon.py` (`PID 26075` on `:8794`) lazy-loads `FLUX.2-klein-4B-HG` + `ACE-Step-1.5-HG` (`GPU 2`, `11.15 GiB`) and `Wan 2.2 TI2V-5B-HG` (`GPU 3`, `14.64 GiB`) only on first request instead of pre-warming at startup, and `:8793` was stopped after the 4-GPU AA benchmark. Also `clover_autohost.log` showed a legacy fallback to `qwen3.6-35b-a3b` on an old k3 path before `:8791/:8792` attached.
+
+### B. Settled Human Boundaries & Verified Cycle Outcomes (`2026-12-05`)
+- **Caching Boundary (Strict & Verified):** **System prompt + fixed tool definitions KV/GDN base prefill IS cached** in a GPU-resident slot-0 snapshot (`hg_engine_gpu_save_prefix` / `hg_engine_gpu_restore_prefix`, `0.32 ms` D2D restore on RTX 3090, `100%` bit-exact parity at `pos=4,110`, covered by `test_system_prefix_snapshot_never_caches_user_prompts`). **User prompts / user conversation turns are NEVER cached across requests.**
+- **Live `"Hi"` Latency & Decode `tok/s` (`https://api.cloverframework.com/` + `80.15.7.37:51109`):**
+  - End-to-end live Studio `"Hi"` dropped from **`5,005.9 ms` (`18.83 tok/s`)** to **`412.7 – 459.6 ms` HTTPS wall (`230.9 – 279.8 ms` GPU model time = `11×–21×` faster)** at **`57.6 – 65.2 tok/s` solo** (`QSA` sparse threshold raised to `32,768` so `0..32K` uses `8`-split Flash-Decoding + CUDA Graphs, with `qsa_mode` graph-captured for `32K..1M` too).
+  - Multi-slot hardware clubbing (`complete_multi_slot`) now accepts `tools` at `temperature == 0.0`, delivering **`223.9 – 246.9 tok/s` per GPU** across 8 concurrent requests/subagents.
+- **Full 4-GPU Pre-Warmed Constellation (`80.15.7.37:51109`):**
+  - `GPU 0` (`:8791`, `22,090 MiB`) & `GPU 1` (`:8792`, `22,090 MiB`): `Qwen4-35B-A3B-HG4-16R-OP` with warm System+Tools snapshots.
+  - `GPU 2` (`:8794`, `10,032 MiB` pre-warmed on boot): Co-resident `FLUX.2-klein-4B-HG8` + `ACE-Step-1.5-HG8/HG4`.
+  - `GPU 3` (`:8794`, `12,458 MiB` pre-warmed on boot): Full-GPU-resident `Wan 2.2 TI2V-5B-HG8/HG4`.
+- **Website Header, Robo Clover Chat Bubble & Reading Flow (`site/`):**
+  - Removed `Try Clover` from `<nav class="site-nav">` across all 8 `site/` HTML pages (`check-site.py`: `0` errors; `check-links.py`: `1,895` links, `0` broken) and added the bottom-right circular official `robo-clover.png` floating chat launcher (`Style A`).
+  - Removed the out-of-context benchmark callout box from Section `5. Judge` in `site/ai-system/index.html` so Judge stays focused on multi-agent verification and flows cleanly into the Topology diagram, Model/Engine table, and full Artificial Analysis Coding Agent Index benchmark table.
+
+

@@ -1756,9 +1756,13 @@ class _H(BaseHTTPRequestHandler):
         return
     def do_GET(self):
         if self.path == "/health":
+            warm_keys = sorted(k for k in CACHE.keys() if not k.startswith("_"))
+            body_h = json.dumps({"ok": True, "warm_specialists": warm_keys}).encode("utf-8")
             self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body_h)))
             self.end_headers()
-            self.wfile.write(b'{"ok":true}')
+            self.wfile.write(body_h)
             return
         self.send_response(404)
         self.end_headers()
@@ -1781,6 +1785,84 @@ class _H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+def _prewarm_specialists():
+    if os.environ.get("CLOVER_PREWARM_MEDIA", "1") == "0":
+        return
+    try:
+        with GPU_LOCK:
+            f2_dir = os.path.join(MDIR, "flux2-klein-4b-hg")
+            media_so = next((p for p in (
+                "/workspace/clover-ai-system/src/models/media/libhg_media_engine.so",
+                "/workspace/clover-framework/clover-ai-system/src/models/media/libhg_media_engine.so",
+                "/mnt/nvme1/clover-system-live/repo/clover-ai-system/src/models/media/libhg_media_engine.so",
+            ) if os.path.isfile(p)), "")
+            if os.path.isdir(f2_dir) and media_so and "hg_flux2" not in CACHE:
+                import ctypes
+                from tokenizers import Tokenizer
+                accel_so = next((p for p in ("/workspace/hg-cache/bin/libhg_cuda_accel.so", "/mnt/nvme1/clover-system-live/hg-cache/bin/libhg_cuda_accel.so") if os.path.isfile(p)), "")
+                if accel_so:
+                    ctypes.CDLL(accel_so, mode=ctypes.RTLD_GLOBAL)
+                lib = ctypes.CDLL(media_so)
+                lib.hg_flux2_init.argtypes = [ctypes.c_char_p, ctypes.c_int]
+                lib.hg_flux2_init.restype = ctypes.c_int
+                lib.hg_flux2_generate_rgb_u8.argtypes = [
+                    ctypes.POINTER(ctypes.c_int), ctypes.c_int, ctypes.c_int,
+                    ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint64,
+                    ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_uint8),
+                    ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double),
+                ]
+                lib.hg_flux2_generate_rgb_u8.restype = ctypes.c_int
+                if lib.hg_flux2_init(f2_dir.encode("utf-8"), 0) == 0:
+                    tok = Tokenizer.from_file(os.path.join(f2_dir, "tokenizer", "tokenizer.json"))
+                    CACHE["hg_flux2"] = (lib, tok)
+                    print("[sense-daemon] Pre-warmed FLUX.2-klein-4B-HG8 on media GPU 0", flush=True)
+            ace_dir = os.path.join(MDIR, "ace-step-1.5-hg")
+            if os.path.isdir(ace_dir) and "ace_step_hg" not in CACHE:
+                for mp in ("/workspace/clover-ai-system/src/models/media", "/workspace/clover-framework/clover-ai-system/src/models/media", "/workspace/v4-staging/ACE-Step-1.5"):
+                    if os.path.isdir(mp) and mp not in sys.path:
+                        sys.path.insert(0, mp)
+                from hg_media_pack_and_run import load_acestep15_hg_handlers
+                dit_h, llm_h, _ = load_acestep15_hg_handlers(ace_hg_dir=ace_dir, dev=0)
+                CACHE["ace_step_hg"] = (dit_h, llm_h)
+                print("[sense-daemon] Pre-warmed ACE-Step-1.5-HG on media GPU 0", flush=True)
+    except Exception as exc:
+        print(f"[sense-daemon] GPU 0 media prewarm warning: {exc}", flush=True)
+
+    try:
+        wan_dir = os.path.join(MDIR, "wan22-ti2v-5b-hg")
+        if os.path.isdir(wan_dir):
+            with CACHE.setdefault("_vid_lock", threading.Lock()):
+                if "vid_pipe_hg" not in CACHE:
+                    import torch
+                    for mp in ("/workspace/clover-ai-system/src/models/media", "/workspace/clover-framework/clover-ai-system/src/models/media"):
+                        if os.path.isdir(mp) and mp not in sys.path:
+                            sys.path.insert(0, mp)
+                    vid_dev = 1 if torch.cuda.device_count() >= 2 else 0
+                    from hg_media_pack_and_run import load_wan22_hg_pipeline
+                    CACHE["vid_pipe_hg"] = load_wan22_hg_pipeline(wan_dir, dev=vid_dev)
+                    print(f"[sense-daemon] Pre-warmed Wan2.2-TI2V-5B-HG on media GPU {vid_dev}", flush=True)
+    except Exception as exc:
+        print(f"[sense-daemon] Video GPU prewarm warning: {exc}", flush=True)
+
+    try:
+        with GPU_LOCK:
+            k_dir = os.path.join(MDIR, "kokoro-82m")
+            if os.path.isdir(k_dir) and "voice" not in CACHE:
+                from system.live_converters import load_live_kokoro_voice_converter
+                CACHE["voice"] = load_live_kokoro_voice_converter(k_dir)
+            ms_dir = os.path.join(MDIR, "moonshine/sherpa-onnx-moonshine-base-en-int8")
+            pk_dir = os.path.join(MDIR, "parakeet/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8")
+            if "ear" not in CACHE:
+                from system.live_converters import load_live_sherpa_ear_converter
+                if os.path.isdir(pk_dir):
+                    CACHE["ear"] = load_live_sherpa_ear_converter(pk_dir, arch="parakeet", license_spdx="CC-BY-4.0")
+                elif os.path.isdir(ms_dir):
+                    CACHE["ear"] = load_live_sherpa_ear_converter(ms_dir, arch="moonshine", license_spdx="MIT")
+            print("[sense-daemon] Pre-warmed CPU Kokoro-82M + Speech-Ear (0B VRAM)", flush=True)
+    except Exception as exc:
+        print(f"[sense-daemon] Audio prewarm warning: {exc}", flush=True)
+
+threading.Thread(target=_prewarm_specialists, daemon=True).start()
 port = int(sys.argv[1])
 ThreadingHTTPServer(("127.0.0.1", port), _H).serve_forever()
 """
