@@ -121,6 +121,8 @@
   }
   .send-sym-btn:hover:not(:disabled) { background: var(--green-dark); }
   .send-sym-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .send-sym-btn.is-stop-mode { background: var(--red); color: #fffefb; }
+  .send-sym-btn.is-stop-mode:hover:not(:disabled) { background: #7f1d1d; }
   .live-sym-btn {
     width: 38px; height: 38px; padding: 0; border-radius: 50%;
     border: none; background: var(--green-bg); color: var(--green);
@@ -435,7 +437,7 @@
     flex: 0 0 var(--chat-width); width: var(--chat-width); max-width: 68vw;
   }
   .chat-inner {
-    width: 100%; flex: 1; display: flex; flex-direction: column;
+    position: relative; width: 100%; flex: 1; display: flex; flex-direction: column;
     min-height: 0; padding: 0 0 12px; gap: 8px;
   }
   .feed {
@@ -598,7 +600,7 @@
   }
 
   @media (hover: none), (max-width: 768px) {
-    .tree-preview-btn, #files-toolbar, .conv-del-btn { opacity: 0.78 !important; }
+    .tree-preview-btn, #files-toolbar, .conv-del-btn, .conv-ren-btn { opacity: 0.78 !important; }
     .tree-row { padding-top: 6px; padding-bottom: 6px; }
   }
 
@@ -614,9 +616,16 @@
     box-shadow: -10px 0 28px rgba(18, 32, 24, 0.08);
   }
   .conv-drawer.is-open { transform: translateX(0); }
+  .conv-search-inp {
+    width: 100%; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--surface-tint);
+    font-size: 12.4px; color: var(--ink); outline: none;
+    transition: border-color 0.14s, background 0.14s;
+  }
+  .conv-search-inp:focus { border-color: var(--green); background: var(--surface); }
   .conv-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
   .conv-row {
-    display: flex; align-items: center; gap: 4px; border-radius: 8px;
+    display: flex; align-items: center; gap: 2px; border-radius: 8px;
     border: 1px solid transparent; padding-right: 4px;
   }
   .conv-row:hover { background: var(--surface-soft); }
@@ -626,14 +635,22 @@
     border: none; background: transparent; cursor: pointer;
     display: flex; flex-direction: column; gap: 2px;
   }
+  .conv-ren-btn,
   .conv-del-btn {
     width: 26px; height: 26px; border-radius: 6px; border: none; background: transparent;
     color: var(--muted); cursor: pointer; opacity: 0; flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center; font-size: 12px;
     transition: opacity 0.12s, background 0.12s, color 0.12s;
   }
+  .conv-row:hover .conv-ren-btn, .conv-row.is-active .conv-ren-btn,
   .conv-row:hover .conv-del-btn, .conv-row.is-active .conv-del-btn { opacity: 0.72; }
+  .conv-ren-btn:hover { opacity: 1 !important; background: var(--green-bg); color: var(--green); }
   .conv-del-btn:hover { opacity: 1 !important; background: var(--red-bg); color: var(--red); }
+  .conv-rename-inp {
+    flex: 1; min-width: 0; margin: 4px 4px 4px 8px; padding: 4px 8px;
+    border-radius: 6px; border: 1px solid var(--green); background: var(--surface);
+    font-size: 12.6px; font-weight: 600; color: var(--ink); outline: none;
+  }
   .conv-item-title { font-size: 12.8px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .conv-item-meta { font-size: 11px; color: var(--muted); }
 
@@ -678,11 +695,48 @@
     width: 8px; height: 8px; border-radius: 50%; background: var(--green);
     transition: background 0.18s, transform 0.18s;
   }
-  .live-overlay[data-state="user_speaking"] .live-state-dot { background: #10b981; transform: scale(1.3); }
-  .live-overlay[data-state="thinking"] .live-state-dot { background: var(--amber); }
-  .live-overlay[data-state="speaking"] .live-state-dot { background: var(--green); transform: scale(1.25); }
-  .live-overlay[data-state="muted"] .live-state-dot { background: var(--red); }
+  .live-overlay[data-state="user_speaking"] .live-state-dot,
+  .live-mini-pill[data-state="user_speaking"] .live-state-dot { background: #10b981; transform: scale(1.3); }
+  .live-overlay[data-state="thinking"] .live-state-dot,
+  .live-mini-pill[data-state="thinking"] .live-state-dot { background: var(--amber); }
+  .live-overlay[data-state="speaking"] .live-state-dot,
+  .live-mini-pill[data-state="speaking"] .live-state-dot { background: var(--green); transform: scale(1.25); }
+  .live-overlay[data-state="muted"] .live-state-dot,
+  .live-mini-pill[data-state="muted"] .live-state-dot { background: var(--red); }
   .live-engine-lbl { font-size: 11.8px; color: var(--muted); }
+  .live-min-btn {
+    padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--ink-2); font-size: 12.2px; font-weight: 600;
+    cursor: pointer; box-shadow: var(--shadow-sm); transition: background 0.14s, border-color 0.14s, color 0.14s;
+  }
+  .live-min-btn:hover { background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark); }
+  .live-mini-pill {
+    position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 45;
+    display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% - 20px);
+    padding: 5px 8px 5px 6px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--green-border);
+    box-shadow: 0 8px 24px rgba(18, 32, 24, 0.14);
+    font-size: 12.2px; font-weight: 600; color: var(--ink-2); white-space: nowrap;
+  }
+  .live-mini-avatar {
+    width: 24px; height: 24px; border-radius: 50%; object-fit: cover;
+    background: var(--green-tint); border: 1px solid var(--line); flex-shrink: 0;
+  }
+  .live-mini-status {
+    display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  }
+  .live-mini-controls { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .live-mini-act {
+    height: 26px; min-width: 26px; padding: 0 8px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--surface-tint); color: var(--ink-2);
+    font-size: 11.4px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+  .live-mini-act:hover { background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark); }
+  .live-mini-act.is-muted { background: var(--red-bg); border-color: #fecaca; color: var(--red); }
+  .live-mini-act--end { background: #fee2e2; border-color: #fecaca; color: var(--red); padding: 0 7px; }
+  .live-mini-act--end:hover { background: var(--red); border-color: var(--red); color: #fffefb; }
 
   .live-center-stage {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -731,6 +785,16 @@
     box-shadow: var(--shadow-md); z-index: 68;
   }
   .live-pip-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .live-pip-flip-btn {
+    position: absolute; top: 7px; right: 7px; width: 30px; height: 30px; border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(17, 22, 19, 0.68);
+    color: #fffefb; cursor: pointer; z-index: 2;
+    display: inline-flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    transition: background 0.14s, transform 0.12s;
+  }
+  .live-pip-flip-btn:hover { background: rgba(27, 94, 70, 0.88); transform: scale(1.06); }
+  .live-pip-flip-btn svg { width: 15px; height: 15px; stroke-width: 2.2; }
   .live-ctrl-bar {
     display: flex; align-items: center; justify-content: center; gap: 18px;
   }
@@ -1210,6 +1274,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     </button>
   </div>
+  <input id="inp-conv-search" class="conv-search-inp" type="search" placeholder="Search conversations…" autocomplete="off" aria-label="Search conversations">
   <div id="conv-list" class="conv-list"></div>
   <div style="display:flex;gap:6px;">
     <button id="btn-clear-conv" class="btn btn--sm" type="button" style="flex:1;" title="Clear messages in active chat">Clear Chat</button>
@@ -1356,6 +1421,19 @@
       <button id="btn-max-chat" class="sym-btn" type="button" title="Expand Chat Full Screen" aria-label="Expand Chat Pane" style="width:24px;height:24px;">⤢</button>
     </div>
     <div class="chat-inner">
+      <div id="live-voice-mini-pill" class="live-mini-pill hidden" data-state="listening" role="region" aria-label="Active Live Voice Controls">
+        <img class="live-mini-avatar" src="/assets/robo-clover.png" alt="Clover" width="24" height="24">
+        <span class="live-mini-status">
+          <span class="live-state-dot"></span>
+          <span id="live-mini-state-text">Listening…</span>
+        </span>
+        <span class="live-mini-controls">
+          <button id="btn-live-mini-mute" class="live-mini-act" type="button" title="Mute / Unmute microphone" aria-label="Mute or unmute microphone">Mute</button>
+          <button id="btn-live-mini-flip" class="live-mini-act hidden" type="button" title="Switch front / back camera" aria-label="Switch front or back camera">🔄</button>
+          <button id="btn-live-mini-expand" class="live-mini-act" type="button" title="Expand full Live Voice view" aria-label="Expand full Live Voice view">⤢</button>
+          <button id="btn-live-mini-end" class="live-mini-act live-mini-act--end" type="button" title="End Live conversation" aria-label="End Live conversation">✕</button>
+        </span>
+      </div>
       <div id="chat-feed" class="feed" role="log" aria-live="polite"></div>
 
       <form id="composer-form" class="composer">
@@ -1365,6 +1443,7 @@
         <div class="composer-bar">
           <div class="composer-tools">
             <input id="file-see" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.html,.wav" multiple class="hidden">
+            <input id="file-cam-snap" type="file" accept="image/*" capture="environment" class="hidden">
             <button id="btn-attach" class="sym-btn" type="button" title="Attach file or image (Ctrl+V)" aria-label="Attach file">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" stroke-width="2.4"/><line x1="5" y1="12" x2="19" y2="12" stroke-width="2.4"/></svg>
             </button>
@@ -1412,7 +1491,10 @@
       <span class="live-state-dot"></span>
       <span id="live-state-text">Listening…</span>
     </div>
-    <span id="live-engine-lbl" class="live-engine-lbl">Hands-free · Interrupt anytime</span>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;">
+      <span id="live-engine-lbl" class="live-engine-lbl">Hands-free · Interrupt anytime</span>
+      <button id="btn-live-minimize" class="live-min-btn" type="button" title="Minimize to browse chat &amp; links while talking" aria-label="Minimize to browse chat and links while talking">▾ Chat</button>
+    </div>
   </div>
 
   <div class="live-center-stage">
@@ -1428,6 +1510,9 @@
 
   <div id="live-pip-wrap" class="live-pip-wrap hidden">
     <video id="live-pip-video" autoplay playsinline muted></video>
+    <button id="btn-live-pip-flip" class="live-pip-flip-btn hidden" type="button" title="Switch front / back camera" aria-label="Switch front or back camera">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+    </button>
   </div>
 
   <div class="live-ctrl-bar">
@@ -1437,6 +1522,9 @@
     </button>
     <button id="btn-live-cam" class="live-ctrl-btn" type="button" title="Toggle camera in Live conversation" aria-label="Toggle live camera">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    </button>
+    <button id="btn-live-flip-cam" class="live-ctrl-btn hidden" type="button" title="Switch front / back camera" aria-label="Switch front or back camera">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
     </button>
     <button id="btn-live-screen" class="live-ctrl-btn" type="button" title="Share screen in Live conversation" aria-label="Toggle live screen share">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
@@ -1563,7 +1651,11 @@
   };
 
   // --- Application State ---
+  const IS_MOBILE_LIVE_AUDIO = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
   let activeConvId = '';
+  let cachedConversationsList = [];
+  let convSearchQuery = '';
   const mediaMap = new Map();       // attachment_id -> AttachmentRecord client dict
   let openUISurfaces = [];          // active OpenUI surfaces in Stage
   let activeDocId = '';
@@ -1578,6 +1670,9 @@
   // Active jobs & live progress spines
   const jobWaiters = new Map();     // jobId -> { resolve, reject, onEvent }
   let activeConnectJobId = '';
+  let activeChatJobId = '';
+  let activeChatTurnCancelRequested = false;
+  let activeChatTurnCancelFn = null;
   let connectTimer = null;
   let connectStartMs = 0;
   let eventSeq = 0;
@@ -1628,6 +1723,10 @@
       jobWaiters.delete(jid);
       earlyJobEvents.delete(jid);
       w.resolve(ev.result);
+    } else if (ev.type === 'JOB_CANCELLED') {
+      jobWaiters.delete(jid);
+      earlyJobEvents.delete(jid);
+      w.reject(new Error(ev.error || 'Stopped by user'));
     } else if (ev.type === 'JOB_ERROR') {
       jobWaiters.delete(jid);
       earlyJobEvents.delete(jid);
@@ -1666,6 +1765,10 @@
             jobWaiters.delete(jid);
             earlyJobEvents.delete(jid);
             w.resolve(st.result);
+          } else if (st && st.status === 'cancelled') {
+            jobWaiters.delete(jid);
+            earlyJobEvents.delete(jid);
+            w.reject(new Error(st.error || 'Stopped by user'));
           } else if (st && st.status === 'error') {
             jobWaiters.delete(jid);
             earlyJobEvents.delete(jid);
@@ -1690,7 +1793,68 @@
     if (jobWaiters.size > 0) reconcilePendingJobs(false);
   }, 2500);
 
-  function startBackgroundJob(kind, payload, onEvent) {
+  function setSendButtonRunningState(isRunning) {
+    const btn = el('btn-send');
+    if (!btn) return;
+    btn.disabled = false;
+    btn.textContent = '';
+    if (isRunning === true) {
+      btn.type = 'button';
+      btn.classList.add('is-stop-mode');
+      btn.title = 'Stop generating (Esc)';
+      btn.setAttribute('aria-label', 'Stop generating');
+      const svg = mkSvg('svg', { width: '20', height: '20', viewBox: '0 0 24 24', fill: 'none' });
+      svg.appendChild(mkSvg('rect', { x: '6', y: '6', width: '12', height: '12', rx: '2', fill: 'currentColor' }));
+      btn.appendChild(svg);
+    } else {
+      btn.type = 'submit';
+      btn.classList.remove('is-stop-mode');
+      btn.title = 'Send (Enter)';
+      btn.setAttribute('aria-label', 'Send');
+      const svg = mkSvg('svg', {
+        width: '20',
+        height: '20',
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '2.6',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      });
+      svg.append(
+        mkSvg('line', { x1: '12', y1: '19', x2: '12', y2: '5' }),
+        mkSvg('polyline', { points: '5 12 12 5 19 12' })
+      );
+      btn.appendChild(svg);
+    }
+  }
+
+  function cancelActiveChatTurn() {
+    if (!activeChatJobId) return;
+    activeChatTurnCancelRequested = true;
+    const jid = activeChatJobId;
+    activeChatJobId = '';
+    if (isLiveWsOpen()) {
+      try {
+        liveWs.send(JSON.stringify({ op: 'cancel', job_id: jid }));
+      } catch (_) {}
+    }
+    apiPost('/api/jobs/cancel', { job_id: jid }).catch(() => {});
+    const w = jobWaiters.get(jid);
+    if (w) {
+      jobWaiters.delete(jid);
+      earlyJobEvents.delete(jid);
+      w.reject(new Error('Stopped by user'));
+    }
+    if (typeof activeChatTurnCancelFn === 'function') {
+      const fn = activeChatTurnCancelFn;
+      activeChatTurnCancelFn = null;
+      fn();
+    }
+    setSendButtonRunningState(false);
+  }
+
+  function startBackgroundJob(kind, payload, onEvent, onJobId) {
     return new Promise(async (resolve, reject) => {
       const randPart = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
       const clientJid = `job_${Date.now()}_${randPart}`;
@@ -1699,6 +1863,9 @@
       // Pre-register BEFORE dispatching so sub-millisecond 0B jobs never race ahead of the waiter!
       jobWaiters.set(clientJid, waiterEntry);
       if (kind === 'host_connect') activeConnectJobId = clientJid;
+      if (typeof onJobId === 'function') {
+        try { onJobId(clientJid); } catch (_) {}
+      }
 
       if (!isLocalSshMgmt && isLiveWsOpen()) {
         try {
@@ -1716,6 +1883,9 @@
           jobWaiters.delete(clientJid);
           jobWaiters.set(actualJid, waiterEntry);
           if (kind === 'host_connect') activeConnectJobId = actualJid;
+          if (typeof onJobId === 'function') {
+            try { onJobId(actualJid); } catch (_) {}
+          }
           const buffered = earlyJobEvents.get(actualJid) || [];
           earlyJobEvents.delete(actualJid);
           for (const bev of buffered) dispatchJobEventToWaiter(actualJid, bev);
@@ -4985,6 +5155,28 @@
   }
 
   // --- Camera & Screen Share with Real-Time 0B 16x16 Foveated Tile-Diff ---
+  let camFacingMode = IS_MOBILE_LIVE_AUDIO ? 'environment' : 'user'; // 'user' | 'environment'
+
+  function applyCameraMirrorTransforms(modeHint) {
+    const curMode = modeHint || liveSession.videoSource || 'webcam';
+    const mirrorCss = (curMode !== 'screen' && camFacingMode === 'user') ? 'scaleX(-1)' : 'none';
+    const vid = el('cam-video');
+    if (vid) vid.style.transform = mirrorCss;
+    const pipVid = el('live-pip-video');
+    if (pipVid) pipVid.style.transform = mirrorCss;
+  }
+
+  let camStartGen = 0;
+  let camFlipInFlight = false;
+  let hasMultipleCameras = IS_MOBILE_LIVE_AUDIO;
+
+  function syncCameraFlipButtons() {
+    const showFlip = Boolean(camStream && liveSession.videoSource === 'webcam' && hasMultipleCameras);
+    el('btn-live-flip-cam')?.classList.toggle('hidden', !showFlip);
+    el('btn-live-pip-flip')?.classList.toggle('hidden', !showFlip);
+    el('btn-live-mini-flip')?.classList.toggle('hidden', !showFlip);
+  }
+
   function stopCameraAndScreen() {
     if (camInterval) { clearInterval(camInterval); camInterval = null; }
     if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
@@ -4996,39 +5188,77 @@
     prevGrayTiles = null;
     ensureLiveDecodeVideo(null);
     const vid = el('cam-video');
-    if (vid) vid.srcObject = null;
+    if (vid) {
+      vid.srcObject = null;
+      vid.style.transform = 'none';
+    }
     const pipVid = el('live-pip-video');
-    if (pipVid) pipVid.srcObject = null;
+    if (pipVid) {
+      pipVid.srcObject = null;
+      pipVid.style.transform = 'none';
+    }
     el('live-pip-wrap')?.classList.add('hidden');
     el('btn-live-cam')?.classList.remove('is-active');
     el('btn-live-screen')?.classList.remove('is-active');
+    syncCameraFlipButtons();
     el('cam-live-badge').classList.add('hidden');
     el('btn-stop-media').classList.add('hidden');
     el('btn-capture-frame').disabled = true;
     el('cam-diff-stat').textContent = 'Camera / Screen idle.';
   }
 
-  let camFacingMode = 'user'; // 'user' | 'environment'
-
   async function startLiveMedia(mode) {
+    const myCamGen = ++camStartGen;
+    const requestedFacing = camFacingMode;
     stopCameraAndScreen();
     try {
+      let acquiredStream = null;
+      let exactMatched = false;
       if (mode === 'screen') {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
           throw new Error('Screen sharing is not supported on this mobile browser — use Camera instead.');
         }
-        camStream = await navigator.mediaDevices.getDisplayMedia({
+        acquiredStream = await navigator.mediaDevices.getDisplayMedia({
           video: { frameRate: { ideal: 5, max: 10 } },
           audio: false,
           selfBrowserSurface: 'exclude',
         });
       } else {
-        camStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: camFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false,
-        });
+        try {
+          acquiredStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { exact: requestedFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false,
+          });
+          exactMatched = true;
+        } catch (_) {
+          acquiredStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: requestedFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false,
+          });
+        }
+      }
+      if (myCamGen !== camStartGen) {
+        acquiredStream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      camStream = acquiredStream;
+      if (mode !== 'screen') {
+        const trackSettings = camStream.getVideoTracks()[0]?.getSettings?.() || {};
+        if (trackSettings.facingMode === 'environment' || trackSettings.facingMode === 'user') {
+          camFacingMode = trackSettings.facingMode;
+        } else if (!exactMatched) {
+          camFacingMode = IS_MOBILE_LIVE_AUDIO ? requestedFacing : 'user';
+        }
+        if (navigator.mediaDevices?.enumerateDevices) {
+          navigator.mediaDevices.enumerateDevices().then((devs) => {
+            const vidCount = devs.filter((d) => d.kind === 'videoinput').length;
+            hasMultipleCameras = IS_MOBILE_LIVE_AUDIO || vidCount >= 2;
+            syncCameraFlipButtons();
+          }).catch(() => {});
+        }
       }
       liveSession.videoSource = mode === 'screen' ? 'screen' : 'webcam';
+      applyCameraMirrorTransforms(liveSession.videoSource);
       camStream.getVideoTracks().forEach((t) => {
         t.onended = () => stopCameraAndScreen();
       });
@@ -5239,12 +5469,24 @@
   async function toggleDictation() {
     stopSpeakingBargeIn();
     if (!audioCtx) {
+      const AudioCtxCtor = window.AudioContext || window.webkitAudioContext;
+      let ctx = null;
       try {
+        try {
+          ctx = new AudioCtxCtor({ sampleRate: 16000 });
+        } catch (_) {
+          ctx = new AudioCtxCtor();
+        }
+        audioCtx = ctx;
+        ctx.resume().catch(() => {});
+
         micStream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, voiceIsolation: true, autoGainControl: true },
         });
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-        const src = audioCtx.createMediaStreamSource(micStream);
+        if (ctx.state === 'suspended') {
+          await ctx.resume().catch(() => {});
+        }
+        const src = ctx.createMediaStreamSource(micStream);
         micChunks = [];
         micSeconds = 0;
         dictateInitialPrefix = el('inp-goal').value.trim();
@@ -5259,7 +5501,7 @@
         el('mic-svg-stop')?.classList.remove('hidden');
 
         const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (SpeechRec) {
+        if (SpeechRec && !IS_MOBILE_LIVE_AUDIO) {
           try {
             dictateBrowserRec = new SpeechRec();
             dictateBrowserRec.continuous = true;
@@ -5277,12 +5519,15 @@
           } catch (_) { dictateBrowserRec = null; }
         }
 
-        if (audioCtx.audioWorklet) {
-          await audioCtx.audioWorklet.addModule('/assets/clover-worklet.js');
-          workletNode = new AudioWorkletNode(audioCtx, 'clover-capture');
+        if (ctx.audioWorklet) {
+          await ctx.audioWorklet.addModule('/assets/clover-worklet.js');
+          workletNode = new AudioWorkletNode(ctx, 'clover-capture');
+          const silentGain = ctx.createGain();
+          silentGain.gain.value = 0;
           workletNode.port.onmessage = (e) => {
             if (micSeconds < 60) {
-              const arr = new Float32Array(e.data);
+              const rawArr = new Float32Array(e.data);
+              const arr = downsampleFloat32To16k(rawArr, ctx.sampleRate || 16000);
               micChunks.push(arr);
               let sq = 0;
               for (let i = 0; i < arr.length; i++) sq += arr[i] * arr[i];
@@ -5293,13 +5538,14 @@
             }
           };
           src.connect(workletNode);
+          workletNode.connect(silentGain);
+          silentGain.connect(ctx.destination);
           illuminateSenses(['hear', 'judge']);
         }
         dictateLiveTimer = setInterval(async () => {
           if (!audioCtx || dictateInFlight) return;
-          const srNow = audioCtx.sampleRate || 16000;
           const totalNow = micChunks.reduce((a, c) => a + c.length, 0);
-          if (totalNow < dictateLastSamples + Math.round(srNow * 0.55)) return;
+          if (totalNow < dictateLastSamples + Math.round(16000 * 0.55)) return;
           dictateInFlight = true;
           dictateLastSamples = totalNow;
           try {
@@ -5307,7 +5553,7 @@
             const mergedNow = new Float32Array(totalNow);
             let offNow = 0;
             for (const c of snap) { mergedNow.set(c, offNow); offNow += c.length; }
-            const rLive = await apiPost('/api/sense/hear', { wav_base64: encodeWavPcm16(mergedNow, srNow) });
+            const rLive = await apiPost('/api/sense/hear', { wav_base64: encodeWavPcm16(mergedNow, 16000) });
             const gpuTxt = String(rLive.transcript || '').trim();
             if (audioCtx && gpuTxt) {
               dictateLastGpuText = gpuTxt;
@@ -5324,6 +5570,8 @@
           if (micSeconds >= 60) toggleDictation();
         }, 1000);
       } catch (err) {
+        if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+        if (audioCtx) { try { await audioCtx.close(); } catch (_) {} audioCtx = null; }
         alert(`Microphone unavailable: ${err.message}`);
       }
     } else {
@@ -5332,7 +5580,6 @@
       if (dictateBrowserRec) { try { dictateBrowserRec.stop(); } catch (_) {} dictateBrowserRec = null; }
       if (workletNode) { workletNode.disconnect(); workletNode = null; }
       if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
-      const sr = audioCtx.sampleRate;
       await audioCtx.close();
       audioCtx = null;
       el('mic-meter').classList.add('hidden');
@@ -5349,7 +5596,7 @@
       el('composer-hint').textContent = 'Transcribing voice…';
       try {
         const res = total >= 800
-          ? await apiPost('/api/sense/hear', { wav_base64: encodeWavPcm16(merged, sr) })
+          ? await apiPost('/api/sense/hear', { wav_base64: encodeWavPcm16(merged, 16000) })
           : { transcript: '' };
         const finalTxt = (res.transcript || dictateLastGpuText || dictateBrowserText || '').trim();
         if (finalTxt) {
@@ -5369,9 +5616,6 @@
   // --- Unified Live Voice (+ Camera / Screen) Conversation Engine (Unmute + Smart Turn + Gemini Live) ---
   // On Android & iOS, SpeechRecognition grabs exclusive OS AudioRecord focus and silences getUserMedia;
   // server-side Parakeet/Moonshine ASR over /ws handles mobile speech directly with zero mic conflict!
-  const IS_MOBILE_LIVE_AUDIO = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-    || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
-
   function downsampleFloat32To16k(input, inRate) {
     if (!input || !input.length || !inRate || inRate === 16000) return input;
     if (inRate < 16000) return input;
@@ -5397,6 +5641,7 @@
 
   const liveSession = {
     open: false,
+    minimized: false,
     muted: false,
     state: 'listening', // 'listening' | 'user_speaking' | 'thinking' | 'speaking' | 'muted'
     videoSource: '',    // '' | 'webcam' | 'screen'
@@ -5423,20 +5668,37 @@
     dispatchingTurn: false,
   };
 
+  function setLiveMinimized(minBool) {
+    const wantMin = Boolean(minBool && liveSession.open);
+    liveSession.minimized = wantMin;
+    const ov = el('live-voice-overlay');
+    const pill = el('live-voice-mini-pill');
+    if (!liveSession.open) {
+      ov?.classList.add('hidden');
+      pill?.classList.add('hidden');
+      return;
+    }
+    ov?.classList.toggle('hidden', wantMin);
+    pill?.classList.toggle('hidden', !wantMin);
+  }
+
   function setLiveOverlayState(nextState, statusLabel) {
     liveSession.state = nextState;
+    const resolvedText = statusLabel || (
+      nextState === 'user_speaking' ? 'Hearing you…'
+      : nextState === 'thinking' ? 'Thinking…'
+      : nextState === 'speaking' ? 'Speaking…'
+      : nextState === 'muted' ? 'Microphone muted'
+      : 'Listening…'
+    );
     const ov = el('live-voice-overlay');
     if (ov) ov.setAttribute('data-state', nextState);
+    const pill = el('live-voice-mini-pill');
+    if (pill) pill.setAttribute('data-state', nextState);
     const lbl = el('live-state-text');
-    if (lbl) {
-      lbl.textContent = statusLabel || (
-        nextState === 'user_speaking' ? 'Hearing you…'
-        : nextState === 'thinking' ? 'Thinking…'
-        : nextState === 'speaking' ? 'Speaking…'
-        : nextState === 'muted' ? 'Microphone muted'
-        : 'Listening…'
-      );
-    }
+    if (lbl) lbl.textContent = resolvedText;
+    const miniLbl = el('live-mini-state-text');
+    if (miniLbl) miniLbl.textContent = resolvedText;
   }
 
   function encodePcm16ChunkBase64(framesList, gateFloor = 0) {
@@ -5491,6 +5753,7 @@
         op: 'live_frame',
         conversation_id: activeConvId,
         source: liveSession.videoSource || 'webcam',
+        facing_mode: camFacingMode,
         jpeg_b64: jpg,
       }));
     } catch (_) {}
@@ -5504,6 +5767,7 @@
     const showPip = Boolean(camStream && liveSession.open);
     pipWrap?.classList.toggle('hidden', !showPip);
     if (camStream) ensureLiveDecodeVideo(camStream);
+    applyCameraMirrorTransforms(liveSession.videoSource || 'webcam');
     if (pipVid && pipVid.srcObject !== (camStream || null)) {
       pipVid.srcObject = camStream || null;
       if (camStream) {
@@ -5513,10 +5777,25 @@
     }
     camBtn?.classList.toggle('is-active', Boolean(camStream && liveSession.videoSource === 'webcam'));
     scrBtn?.classList.toggle('is-active', Boolean(camStream && liveSession.videoSource === 'screen'));
+    syncCameraFlipButtons();
     if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
     if (camStream && liveSession.open) {
       setTimeout(pushLiveVisualFrameNow, 260);
       liveFrameTimer = setInterval(pushLiveVisualFrameNow, 1100);
+    }
+  }
+
+  async function flipLiveCamera() {
+    if (camFlipInFlight) return;
+    camFlipInFlight = true;
+    const prevFacing = camFacingMode;
+    camFacingMode = prevFacing === 'environment' ? 'user' : 'environment';
+    try {
+      await startLiveMedia('webcam');
+      if (!camStream) camFacingMode = prevFacing;
+      syncLivePipVideo();
+    } finally {
+      camFlipInFlight = false;
     }
   }
 
@@ -5657,7 +5936,10 @@
               fallback_transcript: fallbackTranscript || '',
               execution_mode: currentExecMode,
               live_frame_b64: captureCurrentLiveFrameBase64(576),
-              live_frame_source: liveSession.videoSource || 'webcam',
+              live_frame_source: liveSession.videoSource === 'screen'
+                ? 'screen'
+                : (camFacingMode === 'environment' ? 'webcam-rear' : 'webcam-front'),
+              facing_mode: camFacingMode,
             };
             if (fullPcmB64IfNeeded) {
               commitPayload.pcm16_b64 = fullPcmB64IfNeeded;
@@ -5889,9 +6171,13 @@
   }
 
   async function startLiveConversation() {
-    if (liveSession.open) return;
+    if (liveSession.open) {
+      if (liveSession.minimized) setLiveMinimized(false);
+      return;
+    }
     stopSpeakingBargeIn();
     liveSession.open = true;
+    liveSession.minimized = false;
     liveSession.muted = false;
     liveSession.prerollFrames = [];
     liveSession.utteranceFrames = [];
@@ -5901,11 +6187,17 @@
     liveSession.interimText = '';
     liveSession.finalRecText = '';
 
+    el('live-voice-mini-pill')?.classList.add('hidden');
     el('live-voice-overlay').classList.remove('hidden');
     el('btn-live-voice').classList.add('is-active');
     el('btn-live-mute').classList.remove('is-muted');
     el('live-mute-on-svg').classList.remove('hidden');
     el('live-mute-off-svg').classList.add('hidden');
+    const miniMuteBtn = el('btn-live-mini-mute');
+    if (miniMuteBtn) {
+      miniMuteBtn.textContent = 'Mute';
+      miniMuteBtn.classList.remove('is-muted');
+    }
     el('live-user-caption').textContent = '';
     el('live-ai-caption').textContent = 'Speak naturally — Clover listens and replies hands-free.';
     setLiveOverlayState('listening');
@@ -6175,6 +6467,7 @@
   async function stopLiveConversation() {
     if (!liveSession.open) return;
     liveSession.open = false;
+    liveSession.minimized = false;
     if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
     triggerLiveBargeIn();
     if (liveSession.rafId) { cancelAnimationFrame(liveSession.rafId); liveSession.rafId = 0; }
@@ -6189,6 +6482,7 @@
     liveSession.ttsGain = null;
     liveSession.activeSource = null;
     el('live-voice-overlay').classList.add('hidden');
+    el('live-voice-mini-pill')?.classList.add('hidden');
     el('btn-live-voice').classList.remove('is-active');
     syncLivePipVideo();
   }
@@ -6199,6 +6493,11 @@
     el('btn-live-mute').classList.toggle('is-muted', liveSession.muted);
     el('live-mute-on-svg').classList.toggle('hidden', liveSession.muted);
     el('live-mute-off-svg').classList.toggle('hidden', !liveSession.muted);
+    const miniMuteBtn = el('btn-live-mini-mute');
+    if (miniMuteBtn) {
+      miniMuteBtn.textContent = liveSession.muted ? 'Unmute' : 'Mute';
+      miniMuteBtn.classList.toggle('is-muted', liveSession.muted);
+    }
     if (liveSession.micStream) {
       liveSession.micStream.getAudioTracks().forEach((t) => { t.enabled = !liveSession.muted; });
     }
@@ -6226,9 +6525,11 @@
   window.__cloverLiveVoice = {
     getState: () => ({
       open: liveSession.open,
+      minimized: liveSession.minimized,
       muted: liveSession.muted,
       state: liveSession.state,
       videoSource: liveSession.videoSource,
+      facingMode: camFacingMode,
       stateText: el('live-state-text')?.textContent || '',
       userCaption: el('live-user-caption')?.textContent || '',
       aiCaption: el('live-ai-caption')?.textContent || '',
@@ -6295,11 +6596,11 @@
 
   function submitSuggestedPrompt(promptText) {
     const clean = String(promptText || '').trim();
-    if (!clean) return;
+    if (!clean || activeChatJobId) return;
     clearStaleFollowUpRows();
     const inp = el('inp-goal');
     if (inp) inp.value = clean;
-    el('btn-send')?.click();
+    submitPrompt();
   }
 
   function appendUserTurnDOM(text, attachments) {
@@ -6604,7 +6905,13 @@
         const toolMs = Number(safeRes.tool_ms || 0);
         const totalMs = Number(safeRes.wall_ms || Math.max(50, lastActivityMs - t0));
         const invokedCount = Array.isArray(safeRes.tools_invoked) ? safeRes.tools_invoked.length : 0;
-        const icon = safeRes.status === 'VERIFIED' ? '✓ Verified' : (safeRes.status === 'STOP_AND_ASK' ? '⚠ Confirmation Required' : (safeRes.status || '✓ Completed'));
+        const icon = safeRes.status === 'VERIFIED'
+          ? '✓ Verified'
+          : safeRes.status === 'CANCELLED'
+            ? '⏹ Stopped'
+            : safeRes.status === 'STOP_AND_ASK'
+              ? '⚠ Confirmation Required'
+              : (safeRes.status || '✓ Completed');
 
         const leftParts = [icon];
         if (tokRate > 0) leftParts.push(`${tokRate.toFixed(1)} tok/s`);
@@ -6656,13 +6963,17 @@
       },
       cancelOrFail(err) {
         const msg = String((err && err.message) || err || '');
-        if (/barge-in/i.test(msg)) {
+        if (/barge-in|stopped by user/i.test(msg)) {
           if (finishedOnce) return;
           finishedOnce = true;
           clearInterval(timer);
           if (pendingToolRow && pendingToolRow.parentNode) pendingToolRow.remove();
           spine.classList.remove('is-running');
-          sumLeft.textContent = lastStreamedText ? '✓ Interrupted' : '⏹ Cancelled (voice barge-in)';
+          if (/barge-in/i.test(msg)) {
+            sumLeft.textContent = lastStreamedText ? '✓ Interrupted' : '⏹ Cancelled (voice barge-in)';
+          } else {
+            sumLeft.textContent = '⏹ Stopped';
+          }
           sumRight.textContent = `${((Math.max(100, performance.now() - t0)) / 1000).toFixed(1)}s ▾`;
           return;
         }
@@ -6678,7 +6989,7 @@
           sumRight.textContent = `${((Math.max(100, performance.now() - t0)) / 1000).toFixed(1)}s ▾`;
         }
       },
-      fail(errMsg) {
+      fail(errMsg, onRetry) {
         if (finishedOnce) return;
         const msgStr = String(errMsg || '');
         if (lastStreamedText && /Reconnected|__JOB_DISCONNECTED__|Job completed while disconnected/i.test(msgStr)) {
@@ -6692,11 +7003,24 @@
         }
         finishedOnce = true;
         clearInterval(timer);
+        if (pendingToolRow && pendingToolRow.parentNode) pendingToolRow.remove();
         spine.classList.remove('is-running');
         sumLeft.textContent = '✕ Execution Error';
         sumRight.textContent = `${((Math.max(100, lastActivityMs - t0)) / 1000).toFixed(1)}s ▾`;
         const cleanErr = msgStr === '__JOB_DISCONNECTED__' ? 'Connection interrupted — please resend your message.' : msgStr;
         bodySlot.appendChild(mk('div', 'msg-body', cleanErr));
+        if (typeof onRetry === 'function') {
+          const actRow = mk('div', 'turn-act-row');
+          const retryBtn = mk('button', 'turn-act-btn', '↻ Retry');
+          retryBtn.type = 'button';
+          retryBtn.title = 'Retry sending this message';
+          retryBtn.onclick = () => {
+            retryBtn.disabled = true;
+            onRetry();
+          };
+          actRow.appendChild(retryBtn);
+          bodySlot.appendChild(actRow);
+        }
       },
     };
     return turnCtrl;
@@ -7367,7 +7691,11 @@
       } else {
         const msg = mk('div', 'msg');
         const tlEvents = Array.isArray(t.timeline_events) ? t.timeline_events : [];
-        const statusTxt = t.status === 'VERIFIED' ? '✓ Verified' : (t.status || 'Reply');
+        const statusTxt = t.status === 'VERIFIED'
+          ? '✓ Verified'
+          : t.status === 'CANCELLED'
+            ? '⏹ Stopped'
+            : (t.status || 'Reply');
         const tps = Number(t.decode_tok_s || 0);
         const mms = Number(t.model_ms || 0);
         const tms = Number(t.tool_ms || 0);
@@ -7408,10 +7736,25 @@
   }
 
   function renderConversationDrawerList(conversations, activeId) {
+    if (Array.isArray(conversations)) {
+      cachedConversationsList = conversations.slice();
+    }
+    const curActiveId = activeId !== undefined ? activeId : activeConvId;
     const list = el('conv-list');
     list.textContent = '';
-    for (const c of (conversations || [])) {
-      const row = mk('div', 'conv-row' + (c.conversation_id === activeId ? ' is-active' : ''));
+    const q = convSearchQuery.trim().toLowerCase();
+    const visibleConvs = cachedConversationsList.filter((c) => {
+      if (!q) return true;
+      return String(c.title || 'New Conversation').toLowerCase().includes(q);
+    });
+    if (!visibleConvs.length && q) {
+      const emptyHint = mk('div', 'conv-item-meta', 'No matching conversations.');
+      emptyHint.style.padding = '8px 10px';
+      list.appendChild(emptyHint);
+      return;
+    }
+    for (const c of visibleConvs) {
+      const row = mk('div', 'conv-row' + (c.conversation_id === curActiveId ? ' is-active' : ''));
       const btn = mk('button', 'conv-item');
       btn.type = 'button';
       btn.append(
@@ -7425,6 +7768,65 @@
         toggleDrawer(false);
         if (isMobileViewport()) setMobilePane('chat');
       };
+      const renBtn = mk('button', 'conv-ren-btn', '✎');
+      renBtn.type = 'button';
+      renBtn.title = `Rename '${c.title || 'New Conversation'}'`;
+      renBtn.setAttribute('aria-label', 'Rename conversation');
+      renBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        const inp = mk('input', 'conv-rename-inp');
+        inp.type = 'text';
+        inp.value = c.title || 'New Conversation';
+        inp.setAttribute('aria-label', 'Rename conversation title');
+        row.textContent = '';
+        row.appendChild(inp);
+        inp.focus();
+        inp.select();
+        let finishedRename = false;
+        const restoreList = () => renderConversationDrawerList(cachedConversationsList, curActiveId);
+        const commitRename = async () => {
+          if (finishedRename) return;
+          finishedRename = true;
+          const nextTitle = inp.value.trim();
+          if (!nextTitle || nextTitle === (c.title || 'New Conversation')) {
+            restoreList();
+            return;
+          }
+          try {
+            const out = await apiPost('/api/conversations/rename', {
+              conversation_id: c.conversation_id,
+              title: nextTitle,
+            });
+            const resolvedTitle = out.title || nextTitle;
+            c.title = resolvedTitle;
+            if (c.conversation_id === activeConvId) {
+              el('active-conv-title').textContent = resolvedTitle;
+            }
+            if (Array.isArray(out.conversations)) {
+              renderConversationDrawerList(out.conversations, out.active_conversation_id || curActiveId);
+            } else {
+              restoreList();
+            }
+          } catch (_) {
+            restoreList();
+          }
+        };
+        inp.addEventListener('keydown', (kev) => {
+          if (kev.key === 'Enter') {
+            kev.preventDefault();
+            kev.stopPropagation();
+            commitRename();
+          } else if (kev.key === 'Escape') {
+            kev.preventDefault();
+            kev.stopPropagation();
+            finishedRename = true;
+            restoreList();
+          }
+        });
+        inp.addEventListener('blur', () => {
+          commitRename();
+        });
+      };
       const delBtn = mk('button', 'conv-del-btn', '✕');
       delBtn.type = 'button';
       delBtn.title = `Delete '${c.title || 'New Conversation'}'`;
@@ -7435,7 +7837,7 @@
         renderConversationDrawerList(out.conversations, out.active_conversation_id);
         renderFullConversation(out.conversation);
       };
-      row.append(btn, delBtn);
+      row.append(btn, renBtn, delBtn);
       list.appendChild(row);
     }
   }
@@ -7446,32 +7848,12 @@
   }
 
   // --- Submit Prompt (Awaits In-Flight Uploads, Clears Queue Immediately, Preserves Memory!) ---
-  async function submitPrompt(overrideText) {
-    stopSpeakingBargeIn();
-    const rawGoal = (overrideText !== undefined ? overrideText : el('inp-goal').value).trim();
-    if (!rawGoal && pendingQueue.size === 0) return;
-
-    el('btn-send').disabled = true;
-    if (overrideText === undefined) el('inp-goal').value = '';
-
-    // 1. Snapshot and IMMEDIATELY clear composer queue so attachments NEVER stick to the next message!
-    const snapshotItems = Array.from(pendingQueue.values());
-    pendingQueue.clear();
-    el('file-see').value = '';
-    renderPendingQueue();
-
-    // 2. If any image/PDF is still uploading or running OCR, await it BEFORE dispatching solve!
-    let readyRecords = [];
-    if (snapshotItems.length) {
-      el('composer-hint').textContent = 'Finishing attachment inspection before sending…';
-      const settled = await Promise.all(snapshotItems.map((it) => it.promise));
-      readyRecords = settled.filter(Boolean);
-      el('composer-hint').textContent = '';
-    }
-
-    const attachmentIds = readyRecords.map((r) => r.attachment_id);
+  async function dispatchChatSolveTurn(rawGoal, attachmentIds, readyRecords) {
     appendUserTurnDOM(rawGoal || 'Analyze the attached file(s).', readyRecords);
     const live = createLiveAssistantTurnDOM();
+    activeChatTurnCancelRequested = false;
+    activeChatTurnCancelFn = () => live.cancelOrFail(new Error('Stopped by user'));
+    setSendButtonRunningState(true);
 
     try {
       const out = await startBackgroundJob(
@@ -7483,9 +7865,14 @@
           origin: 'user',
           execution_mode: currentExecMode,
         },
-        (ev) => live.addEvent(ev)
+        (ev) => live.addEvent(ev),
+        (jid) => { activeChatJobId = jid; }
       );
-      if (out.conversation_title) el('active-conv-title').textContent = out.conversation_title;
+      if (out.conversation_title) {
+        el('active-conv-title').textContent = out.conversation_title;
+        const foundConv = cachedConversationsList.find((c) => c.conversation_id === activeConvId);
+        if (foundConv) foundConv.title = out.conversation_title;
+      }
       updateMetricsUI(out.telemetry);
       live.finish(out.result);
       if (out.workspace) refreshWorkspacePanel(out.workspace);
@@ -7495,10 +7882,70 @@
         if (c.ok) renderConversationDrawerList(c.conversations, c.active_conversation_id);
       }).catch(() => {});
     } catch (err) {
-      live.fail(err.message);
+      if (activeChatTurnCancelRequested || /stopped by user|barge-in/i.test(String(err?.message || err))) {
+        live.cancelOrFail(err);
+      } else {
+        if (rawGoal && el('inp-goal').value.trim() === '') {
+          el('inp-goal').value = rawGoal;
+        }
+        live.fail(err.message, () => submitPromptWithSavedAttachments(rawGoal, attachmentIds));
+      }
     } finally {
+      activeChatJobId = '';
+      activeChatTurnCancelFn = null;
+      setSendButtonRunningState(false);
+    }
+  }
+
+  async function submitPromptWithSavedAttachments(savedGoal, savedAttachmentIds = []) {
+    if (activeChatJobId) return;
+    stopSpeakingBargeIn();
+    const cleanGoal = String(savedGoal || '').trim();
+    const attIds = Array.isArray(savedAttachmentIds) ? savedAttachmentIds.slice() : [];
+    if (!cleanGoal && attIds.length === 0) return;
+    if (el('inp-goal').value.trim() === cleanGoal) {
+      el('inp-goal').value = '';
+    }
+    const savedRecords = attIds.map((id) => mediaMap.get(id)).filter(Boolean);
+    await dispatchChatSolveTurn(cleanGoal, attIds, savedRecords);
+  }
+
+  async function submitPrompt(overrideText) {
+    if (activeChatJobId) return;
+    stopSpeakingBargeIn();
+    const rawGoal = (overrideText !== undefined ? overrideText : el('inp-goal').value).trim();
+    if (!rawGoal && pendingQueue.size === 0) return;
+
+    if (overrideText === undefined) el('inp-goal').value = '';
+
+    // 1. Snapshot and IMMEDIATELY clear composer queue so attachments NEVER stick to the next message!
+    const snapshotItems = Array.from(pendingQueue.values());
+    pendingQueue.clear();
+    el('file-see').value = '';
+    renderPendingQueue();
+
+    // 2. If any image/PDF is still uploading or running OCR, await it BEFORE dispatching solve!
+    let readyRecords = [];
+    if (snapshotItems.length) {
+      el('btn-send').disabled = true;
+      el('composer-hint').textContent = 'Finishing attachment inspection before sending…';
+      try {
+        const settled = await Promise.all(snapshotItems.map((it) => it.promise));
+        readyRecords = settled.filter(Boolean);
+      } catch (err) {
+        el('composer-hint').textContent = '';
+        el('btn-send').disabled = false;
+        if (rawGoal && el('inp-goal').value.trim() === '') {
+          el('inp-goal').value = rawGoal;
+        }
+        return;
+      }
+      el('composer-hint').textContent = '';
       el('btn-send').disabled = false;
     }
+
+    const attachmentIds = readyRecords.map((r) => r.attachment_id);
+    await dispatchChatSolveTurn(rawGoal, attachmentIds, readyRecords);
   }
 
   // --- Host Setup Modal & Streaming Progress ---
@@ -7609,6 +8056,10 @@
     if (isMobileViewport()) setMobilePane('chat');
   };
   el('btn-new-conv').onclick = createFreshConvAndClose;
+  el('inp-conv-search').addEventListener('input', (ev) => {
+    convSearchQuery = String(ev.target.value || '');
+    renderConversationDrawerList(cachedConversationsList, activeConvId);
+  });
   el('btn-clear-conv').onclick = async () => {
     const out = await apiPost('/api/conversations/clear', { conversation_id: activeConvId });
     renderConversationDrawerList(out.conversations, out.active_conversation_id);
@@ -7823,7 +8274,15 @@
   el('tab-img').onclick = () => selectStageTab('img');
   el('tab-cam').onclick = () => selectStageTab('cam');
 
+  if (IS_MOBILE_LIVE_AUDIO) {
+    el('btn-open-cam').title = 'Take photo with camera';
+    el('btn-open-cam').setAttribute('aria-label', 'Take photo with camera');
+  }
   el('btn-open-cam').onclick = async () => {
+    if (IS_MOBILE_LIVE_AUDIO) {
+      el('file-cam-snap').click();
+      return;
+    }
     stageUserCollapsed = false;
     selectStageTab('cam');
     if (isMobileViewport()) setMobilePane('stage');
@@ -7845,10 +8304,7 @@
     }
   };
   el('btn-start-webcam').onclick = () => startLiveMedia('webcam');
-  el('btn-flip-cam').onclick = () => {
-    camFacingMode = camFacingMode === 'user' ? 'environment' : 'user';
-    startLiveMedia('webcam');
-  };
+  el('btn-flip-cam').onclick = () => flipLiveCamera();
   el('btn-start-screen').onclick = () => startLiveMedia('screen');
   el('btn-stop-media').onclick = stopCameraAndScreen;
   el('btn-capture-frame').onclick = () => {
@@ -7866,13 +8322,31 @@
 
   el('btn-attach').onclick = () => el('file-see').click();
   el('file-see').onchange = (ev) => enqueueFiles(ev.target.files);
+  el('file-cam-snap').onchange = (ev) => {
+    if (ev.target.files && ev.target.files.length) enqueueFiles(ev.target.files);
+    ev.target.value = '';
+  };
   el('btn-mic').onclick = toggleDictation;
   el('btn-stop-audio').onclick = stopSpeakingBargeIn;
   el('btn-live-voice').onclick = startLiveConversation;
   el('btn-live-close').onclick = stopLiveConversation;
+  el('btn-live-minimize').onclick = () => setLiveMinimized(true);
+  el('btn-live-mini-mute').onclick = toggleLiveMute;
+  el('btn-live-mini-flip').onclick = () => flipLiveCamera();
+  el('btn-live-mini-expand').onclick = () => setLiveMinimized(false);
+  el('btn-live-mini-end').onclick = stopLiveConversation;
   el('btn-live-mute').onclick = toggleLiveMute;
   el('btn-live-cam').onclick = () => toggleLiveVideoSource('webcam');
+  el('btn-live-flip-cam').onclick = () => flipLiveCamera();
+  el('btn-live-pip-flip').onclick = () => flipLiveCamera();
   el('btn-live-screen').onclick = () => toggleLiveVideoSource('screen');
+  el('btn-send').addEventListener('click', (ev) => {
+    if (activeChatJobId || el('btn-send').classList.contains('is-stop-mode')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cancelActiveChatTurn();
+    }
+  });
   // Close Host Modal on backdrop click + handle Escape across all overlays in top-down priority order!
   el('host-modal').addEventListener('click', (ev) => {
     if (ev.target === el('host-modal')) el('host-modal').classList.add('hidden');
@@ -7883,6 +8357,8 @@
       else if (!el('explorer-quick-bar').classList.contains('hidden')) el('explorer-quick-bar').classList.add('hidden');
       else if (el('conv-drawer').classList.contains('is-open')) toggleDrawer(false);
       else if (!el('host-modal').classList.contains('hidden')) el('host-modal').classList.add('hidden');
+      else if (liveSession.open && !liveSession.minimized) stopLiveConversation();
+      else if (activeChatJobId) { ev.preventDefault(); cancelActiveChatTurn(); }
       else if (liveSession.open) stopLiveConversation();
       else if (maximizedPane) setMaximizedPane('');
     }
@@ -7962,7 +8438,7 @@
       ev.stopPropagation();
       el('slash-menu').classList.add('hidden');
     }
-    if (ev.key === 'Enter' && !ev.shiftKey) {
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229 && !IS_MOBILE_LIVE_AUDIO) {
       ev.preventDefault();
       el('slash-menu').classList.add('hidden');
       submitPrompt();
@@ -7987,7 +8463,7 @@
   window.addEventListener('unhandledrejection', (ev) => {
     const r = ev.reason;
     const msg = String(r?.message || r || '');
-    if (msg.includes('Interrupted by voice barge-in') || msg.includes('Reconnected to Studio server')) return;
+    if (msg.includes('Interrupted by voice barge-in') || msg.includes('Stopped by user') || msg.includes('Reconnected to Studio server')) return;
     reportClientDiagnostic(msg, 'unhandledrejection', r?.stack || '');
   });
 
@@ -8007,7 +8483,11 @@
     window.visualViewport.addEventListener('resize', syncVisualViewportHeight);
     window.visualViewport.addEventListener('scroll', syncVisualViewportHeight);
   }
-  compForm.onsubmit = (ev) => { ev.preventDefault(); submitPrompt(); };
+  compForm.onsubmit = (ev) => {
+    ev.preventDefault();
+    if (activeChatJobId) return;
+    submitPrompt();
+  };
 
   // SSH Probe & Streaming Connect
   el('btn-probe').onclick = async () => {

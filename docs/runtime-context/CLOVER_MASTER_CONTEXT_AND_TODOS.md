@@ -61,3 +61,16 @@
     - `"Hi"` `0.65s` HTTPS (`0.28s` GPU, `51.6–54.0 tok/s`), `0` clutter.
     - `"Find me the best restaurants to eat in Kolathur, Chennai."` -> `8` EazyDiner/Justdial/Zomato source cards, `4` OpenUI Place Explorer cards (`Saravana Bhavan`, `Buhari Hotel`, `Ponnusamy Pillai's Idli`, `Anjappar Chettinad Accacia`) with `📍 Directions` Google Maps links, `5` inline links/Maps pills, and `3` 1-tap follow-ups.
     - Android Mobile Live Conversation (`360×691`): single-row composer (`liveBtnY == sendBtnY == 624`), `srStarted: 0`, spoken `"Hello Clover, what is 6 times 7?"` -> `"6 times 7 is 42."` via unlocked WebAudio `BufferSource` in `6.17s`, `0` console errors.
+
+### Verified & Shipped in v4.1 (`PR #30` — Embodied Clover Constitution, Rear/Front Camera Flip, Minimizable Voice Pill & 6 Real-Conversation UX Upgrades)
+- [x] `sys-8-clover-embodied-identity`: Added static `system/constitution.py` (`CLOVER_SYSTEM_CONSTITUTION_V1`, cached in GPU VRAM via `0.32 ms` prefix snapshot) + dynamic runtime `system/proprioception.py` (`LiveProprioceptionState` + `check_embodied_self_consistency_0b` with honest tool-failure & refusal qualifiers).
+- [x] `cam-7-live-rear-front-camera-flip`: Mobile camera defaults to rear `environment` lens (`mirror: none`) with 1-tap `#btn-live-flip-cam` / `#btn-live-pip-flip` / `#btn-live-mini-flip` switching cleanly to front `user` lens (`mirror: scaleX(-1)`), race-guarded via `camStartGen` & `getSettings().facingMode`.
+- [x] `ux-c1-stop-button-and-gpu-cancel`: `#btn-send` morphs into `⏹ Stop` (`is-stop-mode`) while running with end-to-end `cancel_event` + SSE stream abort + pre-cancel tombstones (`JobRegistry._precancelled`).
+- [x] `ux-c2-minimizable-live-voice-pill`: `#btn-live-minimize` (`▾ Chat`) collapses `#live-voice-overlay` into floating `#live-voice-mini-pill` so users browse chat, click links, and open Google Maps while talking hands-free.
+- [x] `ux-c3-mobile-snap-and-dictation`: Added 1-tap `#file-cam-snap` (`capture="environment"`) on mobile `#btn-open-cam` + Android `IS_MOBILE_LIVE_AUDIO` / `16 kHz` downsampling fix on `#btn-mic` (`toggleDictation`).
+- [x] `ux-c4-c5-error-recovery-and-ime`: Non-destructive prompt restoration + `↻ Retry` on failed turns, Tamil/Hindi/CJK IME `isComposing`/`229` guard, and mobile `Return` = newline.
+- [x] `ux-c6-drawer-search-and-rename`: Instant `#inp-conv-search` filter + inline `✎` conversation rename (`/api/conversations/rename`, ghost-creation guarded).
+- [x] `ver-all-8-k3-and-mobile-regression`: Verified across **all 3 real surfaces**:
+  1) **Real Samsung S23 (`SM_S911B`) Wireless ADB:** `micFrames: 253, micNonZero: 252`, `camera 2, facing back` (`720×1280`, `environment`, `mirror: none`) $\leftrightarrow$ `camera 1, facing front` (`720×1280`, `user`, `mirror: scaleX(-1)`), `miniPillWorked: true`.
+  2) **VS Code Integrated Browser (Windows Laptop):** `sawStopButtonMorph: true`, embodied reply at `55.8 tok/s` (`1.46s`).
+  3) **`k3` Chromium (Desktop `1440×900` + Android Mobile `360×691`):** All 8 items passed with `0` console errors.

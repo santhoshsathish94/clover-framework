@@ -20,6 +20,7 @@ from .agent_workspace import (
     web_search_live,
 )
 from .canary_ratchet import CanaryCheck, SealedCanaryRatchet, SystemMetricsLedger, TaskRunMetric
+from .constitution import build_clover_system_constitution
 from .coordinator_brain import (
     HG_BRAIN_PROFILES,
     HG_CU_SUPPORTED_OPERATORS,
@@ -84,6 +85,11 @@ from .openui_engine import (
     extract_and_validate_model_openui_0b,
     parse_openui_lang_0b,
 )
+from .proprioception import (
+    LiveProprioceptionState,
+    check_embodied_self_consistency_0b,
+    normalize_eyes_source,
+)
 from .sense_hear_speak import (
     BargeInTurnController,
     EarConverterAdapter,
@@ -124,6 +130,7 @@ __all__ = [
     "DefeasibleRule",
     "DefeasibleRuleBook",
     "ExactSymbolTape",
+    "LiveProprioceptionState",
     "SealedCanaryRatchet",
     "SystemMetricsLedger",
     "TapeEntry",
@@ -131,8 +138,11 @@ __all__ = [
     "ToolSpec",
     "TopKToolRouter",
     "UntrainedConverterError",
+    "build_clover_system_constitution",
+    "check_embodied_self_consistency_0b",
     "compute_file_sha256",
     "evaluate_boundary_gate",
+    "normalize_eyes_source",
     "validate_converter_gate",
     "validate_json_schema_0b",
     "verify_non_degenerate_weights",

@@ -521,6 +521,8 @@ class MultiAgentConstellation:
         brain_first_core_toolbelt: bool = False,
         force_parallel_candidates: bool = False,
         require_consensus_when_unverified: bool = False,
+        self_state: Any = None,
+        cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         """Run `AGENTS.md` Constellation task with automatic A / B / C topology dispatch and ledger accountability."""
@@ -532,6 +534,25 @@ class MultiAgentConstellation:
                     event_cb({"type": ev_type, "task_id": task_id, **kw})
                 except Exception:
                     pass
+
+        if cancel_event is not None and cancel_event.is_set():
+            lead_c = self._build_worker_brain(
+                preferred_worker_idx,
+                sandbox=sandbox,
+                custom_tools=custom_tools,
+                scope_id=scope_id,
+                brain_first_core_toolbelt=brain_first_core_toolbelt,
+            )
+            res_c = lead_c.run_task(
+                task_id,
+                goal,
+                scope=scope_id,
+                self_state=self_state,
+                cancel_event=cancel_event,
+                event_cb=event_cb,
+            )
+            res_c["topology"] = "A"
+            return res_c
 
         has_pristine = bool(
             sandbox is not None
@@ -567,12 +588,23 @@ class MultiAgentConstellation:
                     conversation_history=conversation_history,
                     grounding_sources=grounding_sources,
                     multimodal_images=multimodal_images,
+                    self_state=self_state,
+                    cancel_event=cancel_event,
                 )
 
             with ThreadPoolExecutor(max_workers=n_w) as pool:
                 futs = [pool.submit(contextvars.copy_context().run, _run_u, i) for i in range(n_w)]
                 for f in futs:
                     results_u.append(f.result())
+
+            if cancel_event is not None and cancel_event.is_set():
+                first_c = next((r for r in results_u if r.get("status") == "CANCELLED"), results_u[0])
+                first_c = dict(first_c)
+                first_c["task_id"] = task_id
+                first_c["status"] = "CANCELLED"
+                first_c["discernment_state"] = "CANCELLED"
+                first_c["topology"] = "B_UNVERIFIED_CONSENSUS_CHECK"
+                return first_c
 
             norm_answers = {
                 " ".join(r.get("final_answer", "").strip().lower().split())
@@ -612,6 +644,8 @@ class MultiAgentConstellation:
                 sandbox=sandbox,
                 custom_tools=custom_tools,
                 scope_id=scope_id,
+                self_state=self_state,
+                cancel_event=cancel_event,
                 event_cb=event_cb,
                 t0=t0,
             )
@@ -629,6 +663,8 @@ class MultiAgentConstellation:
                 conversation_history=conversation_history,
                 grounding_sources=grounding_sources,
                 multimodal_images=multimodal_images,
+                self_state=self_state,
+                cancel_event=cancel_event,
                 event_cb=event_cb,
                 t0=t0,
             )
@@ -667,13 +703,16 @@ class MultiAgentConstellation:
             conversation_history=conversation_history,
             grounding_sources=grounding_sources,
             multimodal_images=multimodal_images,
+            self_state=self_state,
+            cancel_event=cancel_event,
             event_cb=event_cb,
         )
         res_a["topology"] = "A"
         if res_a.get("status") == "STOP_AND_ASK" and res_a.get("pause_id"):
             self.paused_brains[str(res_a["pause_id"])] = (lead_brain, None)
         if (
-            res_a.get("status") not in ("VERIFIED", "STOP_AND_ASK", "DO_NOT_KNOW", "ASK_CLARIFY", "REFUSE")
+            res_a.get("status") not in ("VERIFIED", "STOP_AND_ASK", "DO_NOT_KNOW", "ASK_CLARIFY", "REFUSE", "CANCELLED")
+            and (cancel_event is None or not cancel_event.is_set())
             and has_exec_verifier
             and self.healthy_worker_count >= 2
         ):
@@ -689,6 +728,8 @@ class MultiAgentConstellation:
                 conversation_history=conversation_history,
                 grounding_sources=grounding_sources,
                 multimodal_images=multimodal_images,
+                self_state=self_state,
+                cancel_event=cancel_event,
                 event_cb=event_cb,
                 t0=t0,
             )
@@ -707,6 +748,8 @@ class MultiAgentConstellation:
         conversation_history: Sequence[dict[str, str]],
         grounding_sources: Sequence[str],
         multimodal_images: Sequence[dict[str, str]],
+        self_state: Any = None,
+        cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None,
         t0: float,
     ) -> dict[str, Any]:
@@ -722,7 +765,7 @@ class MultiAgentConstellation:
         pause_abort = threading.Event()
 
         def _run_candidate(c_idx: int) -> dict[str, Any]:
-            if pause_abort.is_set():
+            if pause_abort.is_set() or (cancel_event is not None and cancel_event.is_set()):
                 return {"cand_idx": c_idx, "aborted": True, "verified_pass": False, "gpu_workers_used": []}
             strat_name, seed_val, strat_note = CANDIDATE_STRATEGIES[c_idx % len(CANDIDATE_STRATEGIES)]
             cand_sandbox: AgentSandboxRunner | None = None
@@ -792,8 +835,10 @@ class MultiAgentConstellation:
                 conversation_history=conversation_history,
                 grounding_sources=grounding_sources,
                 multimodal_images=multimodal_images,
+                self_state=self_state,
+                cancel_event=cancel_event,
             )
-            if res.get("status") == "STOP_AND_ASK":
+            if res.get("status") in ("STOP_AND_ASK", "CANCELLED"):
                 pause_abort.set()
 
             diff_lines = 0
@@ -825,6 +870,18 @@ class MultiAgentConstellation:
                 cand_outcomes.append(fut.result())
 
         all_gpus = sorted({g for co in cand_outcomes for g in co.get("gpu_workers_used", [])})
+
+        if cancel_event is not None and cancel_event.is_set():
+            self._cleanup_worktrees(sandbox, cand_outcomes, use_git_wt)
+            canc_co = next((co for co in cand_outcomes if co.get("result")), None)
+            out_c = dict(canc_co["result"]) if canc_co else {"final_answer": "", "cycles": 0, "components_used": [], "openui_surfaces": [], "spoken_summary": ""}
+            out_c["task_id"] = task_id
+            out_c["status"] = "CANCELLED"
+            out_c["discernment_state"] = "CANCELLED"
+            out_c["topology"] = "B"
+            out_c["gpu_workers_used"] = all_gpus
+            out_c["wall_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+            return out_c
 
         # If any candidate hit STOP_AND_ASK, keep ONLY that paused candidate's brain + worktree alive for `resume()`
         paused_cands = [co for co in cand_outcomes if co.get("result", {}).get("status") == "STOP_AND_ASK"]
@@ -926,6 +983,8 @@ class MultiAgentConstellation:
         sandbox: AgentSandboxRunner,
         custom_tools: ScopedCustomToolManager | None,
         scope_id: str,
+        self_state: Any = None,
+        cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None,
         t0: float,
     ) -> dict[str, Any]:
@@ -950,7 +1009,7 @@ class MultiAgentConstellation:
             )
 
         def _run_subagent(w_idx: int, td: dict[str, Any]) -> dict[str, Any]:
-            if pause_abort.is_set():
+            if pause_abort.is_set() or (cancel_event is not None and cancel_event.is_set()):
                 return {"w_idx": w_idx, "todo": td, "aborted": True, "ok": False, "gpu_workers_used": []}
             wt_dir = wt_base / f"sub_{w_idx}_{td['todo_id']}"
             wt_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -999,7 +1058,21 @@ class MultiAgentConstellation:
                 sub_brief,
                 scope=scope_id,
                 oracle_fn=_sub_oracle,
+                self_state=self_state,
+                cancel_event=cancel_event,
             )
+            if res.get("status") == "CANCELLED":
+                pause_abort.set()
+                return {
+                    "w_idx": w_idx,
+                    "todo": td,
+                    "result": res,
+                    "ok": False,
+                    "aborted": True,
+                    "wt_dir": wt_dir,
+                    "branch_name": branch_name,
+                    "gpu_workers_used": res.get("gpu_workers_used", [w_idx]),
+                }
             if res.get("status") == "STOP_AND_ASK":
                 pause_abort.set()
                 return {
@@ -1056,6 +1129,26 @@ class MultiAgentConstellation:
 
         sub_results.sort(key=lambda r: str(r["todo"]["todo_id"]))
         all_gpus = sorted({g for sr in sub_results for g in sr.get("gpu_workers_used", [])})
+
+        if cancel_event is not None and cancel_event.is_set():
+            for td in ordered_todos:
+                self.todo_store.upsert(task_id=task_id, todo_id=td["todo_id"], status="pending")
+            self._cleanup_worktrees(sandbox, sub_results, use_git_wt)
+            return {
+                "task_id": task_id,
+                "status": "CANCELLED",
+                "discernment_state": "CANCELLED",
+                "topology": "C",
+                "final_answer": "",
+                "merged_todos": [],
+                "errors": [],
+                "gpu_workers_used": all_gpus,
+                "cycles": sum(int(sr.get("result", {}).get("cycles", 0)) for sr in sub_results),
+                "components_used": sorted({c for sr in sub_results for c in sr.get("result", {}).get("components_used", [])}),
+                "openui_surfaces": [],
+                "spoken_summary": "",
+                "wall_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            }
 
         paused_subs = [sr for sr in sub_results if sr.get("paused")]
         if paused_subs:

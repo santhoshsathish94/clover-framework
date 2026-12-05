@@ -74,6 +74,7 @@ from .host_provisioner import (
 from .jepa_focus_and_jev import JEPASemanticFocusTracker
 from .multi_agent_constellation import MultiAgentConstellation
 from .openui_engine import auto_emit_openui_surfaces_0b
+from .proprioception import LiveProprioceptionState, normalize_eyes_source
 from .sense_hear_speak import (
     extract_neutral_prosody_telemetry_0b,
     normalize_tts_text_0b,
@@ -449,6 +450,7 @@ class JobRegistry:
         self._seq: int = 0
         self._events: deque[dict[str, Any]] = deque(maxlen=MAX_RING_EVENTS)
         self._jobs: dict[str, dict[str, Any]] = {}
+        self._precancelled: dict[str, tuple[str, float]] = {}
 
     @property
     def current_seq(self) -> int:
@@ -547,11 +549,14 @@ class JobRegistry:
                 done_ids = [k for k, v in self._jobs.items() if v.get("status") in ("done", "error")]
                 for k in done_ids[:128]:
                     del self._jobs[k]
+            prec = self._precancelled.pop(job_id, None)
+            if prec is not None and (not prec[0] or not caller_owner or prec[0] == caller_owner):
+                cancel_ev.set()
             self._jobs[job_id] = {
                 "job_id": job_id,
                 "kind": kind,
                 "owner_id": caller_owner,
-                "status": "running",
+                "status": "cancelling" if cancel_ev.is_set() else "running",
                 "cancel_event": cancel_ev,
                 "started_at": time.time(),
             }
@@ -585,6 +590,12 @@ class JobRegistry:
         with self._cond:
             info = self._jobs.get(job_id)
             if not info:
+                if job_id and re.fullmatch(r"job_[A-Za-z0-9_]{6,48}", job_id):
+                    if len(self._precancelled) >= 256:
+                        oldest_k = next(iter(self._precancelled))
+                        del self._precancelled[oldest_k]
+                    self._precancelled[job_id] = (caller_owner, time.time())
+                    return True
                 return False
             j_owner = str(info.get("owner_id") or "")
             if j_owner and caller_owner and j_owner != caller_owner:
@@ -629,6 +640,7 @@ RELAY_ALLOWED_POST_PATHS = frozenset(
         "/api/jobs/cancel",
         "/api/conversations/new",
         "/api/conversations/select",
+        "/api/conversations/rename",
         "/api/conversations/clear",
         "/api/conversations/delete",
         "/api/workspace/create",
@@ -1827,12 +1839,18 @@ class CloverStudioRuntime:
             wf.writeframes(pcm16_raw)
         return base64.b64encode(buf.getvalue()).decode("ascii")
 
-    def ingest_live_visual_frame_async(self, conversation_id: str, source: str, jpeg_b64: str) -> None:
+    def ingest_live_visual_frame_async(
+        self, conversation_id: str, source: str, jpeg_b64: str, facing_mode: str = ""
+    ) -> None:
         """Continuous `/ws` live camera/screen ingestion gated by `JEPASemanticFocusTracker` (`0` chat `.jpg` spam!)."""
         conv = self.get_or_create_conversation(conversation_id)
         with self._conv_lock:
             conv.live_visual_state["latest_jpeg_b64"] = jpeg_b64
             conv.live_visual_state["source"] = source or "webcam"
+            if facing_mode:
+                conv.live_visual_state["facing_mode"] = str(facing_mode).strip().lower()
+            elif (source or "webcam") == "screen":
+                conv.live_visual_state["facing_mode"] = ""
             conv.live_visual_state["frame_ts"] = time.time()
             conv.live_frame_event.set()
             if conv.live_visual_busy:
@@ -1879,6 +1897,7 @@ class CloverStudioRuntime:
                             "type": "LIVE_VISION_READY",
                             "conversation_id": conv.conversation_id,
                             "source": source,
+                            "facing_mode": str(conv.live_visual_state.get("facing_mode") or ""),
                             "summary": desc[:140],
                             "jepa_skip_ratio": jepa["skip_ratio_total"],
                         }
@@ -1958,6 +1977,7 @@ class CloverStudioRuntime:
         requested_job_id: str = "",
         live_frame_b64: str = "",
         live_frame_source: str = "webcam",
+        facing_mode: str = "",
         pcm16_b64: str = "",
         sample_rate: int = 16000,
     ) -> str:
@@ -1978,9 +1998,17 @@ class CloverStudioRuntime:
             if live_frame_b64:
                 conv.live_visual_state["latest_jpeg_b64"] = live_frame_b64
                 conv.live_visual_state["source"] = live_frame_source or "webcam"
+                if facing_mode:
+                    conv.live_visual_state["facing_mode"] = str(facing_mode).strip().lower()
+                elif (live_frame_source or "webcam") == "screen":
+                    conv.live_visual_state["facing_mode"] = ""
                 conv.live_visual_state["frame_ts"] = time.time()
+            elif facing_mode:
+                conv.live_visual_state["facing_mode"] = str(facing_mode).strip().lower()
 
         def _runner(jid: str, cancel_ev: threading.Event, emit: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+            if cancel_ev.is_set():
+                return {"ok": True, "cancelled": True, "result": {"status": "CANCELLED", "discernment_state": "CANCELLED", "final_answer": ""}}
             # Refresh live vision description immediately if `live_frame_b64` was attached and description is missing/stale (>3.5s)!
             if live_frame_b64 and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
                 with self._conv_lock:
@@ -2163,6 +2191,23 @@ class CloverStudioRuntime:
                 "conversations": [c.summary_dict() for c in items],
                 "active_conversation": active.full_dict(),
             }
+
+    def rename_conversation(self, conversation_id: str, title: str) -> dict[str, Any]:
+        clean_title = " ".join(str(title or "").split()).strip()[:80]
+        if not clean_title:
+            raise ValueError("Conversation title must be between 1 and 80 characters.")
+        owner = _CURRENT_TESTER_CVAR.get()
+        with self._conv_lock:
+            conv = self._conversations.get(conversation_id)
+            if conv is None:
+                raise ValueError("Conversation not found.")
+            if conv.owner_id != owner:
+                raise PermissionError("Cannot rename another tester's conversation.")
+            conv.title = clean_title
+            conv.updated_at = time.time()
+            if hasattr(self, "_save_conversations"):
+                self._save_conversations()  # type: ignore[attr-defined]
+            return conv.summary_dict()
 
     def clear_conversation(self, conversation_id: str = "") -> dict[str, Any]:
         owner = _CURRENT_TESTER_CVAR.get()
@@ -2381,6 +2426,7 @@ class CloverStudioRuntime:
         *,
         scope_id: str = "default",
         is_auto: bool = False,
+        cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
         """Run an isolated subagent (`research`, `coder` on GPU 2, or independent `critic_debate` on GPU 1 / external API)."""
         with self._brain_fn_lock:
@@ -2413,7 +2459,7 @@ class CloverStudioRuntime:
                 used_lbl = "peer-critic"
             sub_b = CloverCoordinatorBrain(brain_fn=chosen_fn, metrics=self.metrics, max_cycles=2, scoped_tape_per_task=True)
             try:
-                r = sub_b.run_task(f"critic_{secrets.token_hex(3)}", critic_prompt)
+                r = sub_b.run_task(f"critic_{secrets.token_hex(3)}", critic_prompt, cancel_event=cancel_event)
                 return {"ok": True, "role": role, "reviewer_model": used_lbl, "verdict": r.get("final_answer", "")}
             finally:
                 sub_b.close()
@@ -2472,6 +2518,7 @@ class CloverStudioRuntime:
                 domain_facts=sub_facts,
                 scope=scope_id,
                 human_approved=is_auto,
+                cancel_event=cancel_event,
             )
             sub_gpus = list(r.get("gpu_workers_used") or [])
             if chosen_slot_idx is not None and chosen_slot_idx not in sub_gpus:
@@ -2508,6 +2555,7 @@ class CloverStudioRuntime:
         turn_attachments: list[AttachmentRecord] = []
 
         with self._conv_lock:
+            initial_turn_idx = len(conv.turns)
             for aid in att_ids:
                 rec = conv.media_vault.get(aid) or self._staging_media.pop(aid, None)
                 if rec is not None:
@@ -2545,7 +2593,7 @@ class CloverStudioRuntime:
         if not clean_goal and turn_attachments:
             clean_goal = "Analyze the attached file(s) and summarize the key facts and figures."
 
-        # Lightweight 1-line camera status hint (zero synchronous VLM blocking before TTFT; Brain calls `sense_look_camera` when needed!)
+        # Live visual & attachment context (dynamic proprioception header injected via `LiveProprioceptionState`!)
         live_cam_active = False
         live_vis_src = "webcam"
         with self._conv_lock:
@@ -2553,28 +2601,16 @@ class CloverStudioRuntime:
         if lvs.get("latest_jpeg_b64") and (time.time() - float(lvs.get("frame_ts") or 0.0)) <= 60.0:
             live_cam_active = True
             live_vis_src = str(lvs.get("source") or "webcam")
+        live_facing_mode = str(lvs.get("facing_mode") or "")
         fresh_vis_desc = str(lvs.get("description") or "").strip()
         fresh_vis_age = time.time() - float(lvs.get("desc_ts") or 0.0)
+        fresh_scene_ok = bool(fresh_vis_desc and fresh_vis_age <= 45.0)
+        if fresh_scene_ok:
+            grounding_sources.append(fresh_vis_desc)
 
         ctx_blocks: list[str] = []
-        if live_cam_active:
-            cached_d = fresh_vis_desc
-            vis_tool_name = "sense_look_screen" if live_vis_src == "screen" else "sense_look_camera"
-            if cached_d and fresh_vis_age <= 45.0:
-                hint_line = (
-                    f"[Live {live_vis_src.title()} Stream: ACTIVE — recent observation ({max(0, int(fresh_vis_age))}s ago): {cached_d} "
-                    f"(Answer follow-up questions directly from this observation; call `{vis_tool_name}` ONLY if the user asks to look again or inspect a new change)]"
-                )
-            else:
-                hint_line = f"[Live {live_vis_src.title()} Stream: ACTIVE — call `{vis_tool_name}` to inspect a fresh live frame right now]"
-            ctx_blocks.append(hint_line)
-            if cached_d:
-                grounding_sources.append(cached_d)
         if turn_attachments:
             ctx_blocks.append("\n\n".join(r.build_prompt_context() for r in turn_attachments))
-        elif not live_cam_active and fresh_vis_desc and fresh_vis_age <= 45.0:
-            ctx_blocks.append(f"[Recent {live_vis_src} observation ({max(0, int(fresh_vis_age))}s ago): {fresh_vis_desc}]")
-            grounding_sources.append(fresh_vis_desc)
         effective_goal = ("\n\n".join(ctx_blocks) + f"\n\nUser Request: {clean_goal}") if ctx_blocks else clean_goal
 
         multimodal_imgs: list[dict[str, str]] = [
@@ -2814,6 +2850,25 @@ class CloverStudioRuntime:
             worker_mids = list(self._worker_model_ids)
             primary_fn = self._active_brain_fn
 
+        is_live_voice = bool(origin == "live_voice" or stream_live_tts)
+        sense_online = bool(self._local_sense_port > 0 or self._preferred_sense_mgr() is not None)
+        eyes_src = normalize_eyes_source(live_vis_src, live_facing_mode, active=live_cam_active)
+        self_state = LiveProprioceptionState(
+            modality="live_voice" if is_live_voice else "text",
+            voice_out=(
+                "kokoro-82m-streaming"
+                if (is_live_voice and sense_online)
+                else ("kokoro-82m-ready" if sense_online else "browser-tts")
+            ),
+            ears_in="neural-asr-live" if (is_live_voice and sense_online) else "mic-ready",
+            eyes_source=eyes_src,
+            scene_age_s=max(0, int(fresh_vis_age)) if fresh_scene_ok else None,
+            scene_summary=fresh_vis_desc if fresh_scene_ok else "",
+            brain_gpus=max(1, len(worker_fns)),
+            sense_organs_online=sense_online,
+            execution_mode="auto" if is_auto else "ask",
+        )
+
         # Choose-Once Specialist Routing (`Opus #5`): pin coding/repo tasks to GPU 2 Specialist when available!
         is_coding_swe = bool(
             turn_intent == "real_work_agentic"
@@ -2831,7 +2886,12 @@ class CloverStudioRuntime:
             pref_worker = 2
 
         sub_cb = lambda r_role, r_prompt: self._run_subagent(
-            r_role, r_prompt, sandbox, scope_id=conv.conversation_id, is_auto=is_auto
+            r_role,
+            r_prompt,
+            sandbox,
+            scope_id=conv.conversation_id,
+            is_auto=is_auto,
+            cancel_event=cancel_event,
         )
         mount_cb = lambda repo_id, m_role, g_idx: self._port_and_mount_hf_model(repo_id, m_role, g_idx)
         media_cb = lambda m_op, m_pay: (self._invoke_sense(m_op, m_pay) or {"ok": False, "error": "GPU media sense offline"})
@@ -2866,6 +2926,8 @@ class CloverStudioRuntime:
                     media_gen_cb=media_cb,
                     extra_tools=(sense_look_spec, sense_look_screen_spec),
                     brain_first_core_toolbelt=True,
+                    self_state=self_state,
+                    cancel_event=cancel_event,
                     event_cb=_bridge_ev,
                 )
                 p_id = str(result.get("pause_id") or "")
@@ -2926,6 +2988,8 @@ class CloverStudioRuntime:
                     conversation_history=history_msgs,
                     grounding_sources=grounding_sources if has_media_sources else (),
                     multimodal_images=multimodal_imgs,
+                    self_state=self_state,
+                    cancel_event=cancel_event,
                     event_cb=_bridge_ev,
                 )
                 if result.get("pause_id"):
@@ -2935,18 +2999,25 @@ class CloverStudioRuntime:
                     solve_brain.close()
 
         if stream_live_tts and tts_thread is not None:
-            has_gen_audio = any(
-                isinstance(a, dict) and a.get("kind") == "audio"
-                for a in (result.get("media_artifacts") or [])
+            is_cancelled_now = bool(
+                (cancel_event is not None and cancel_event.is_set())
+                or result.get("status") == "CANCELLED"
             )
-            if has_gen_audio:
-                # Keep voice intro brief so Live Voice immediately plays the generated song/audio file itself!
-                _enqueue_completed_clauses("Here is your generated audio.", flush_all=True)
-            else:
-                final_ans_s = str(result.get("spoken_summary") or result.get("final_answer") or "")
-                if final_ans_s:
-                    _enqueue_completed_clauses(final_ans_s, flush_all=True)
+            if not is_cancelled_now:
+                has_gen_audio = any(
+                    isinstance(a, dict) and a.get("kind") == "audio"
+                    for a in (result.get("media_artifacts") or [])
+                )
+                if has_gen_audio:
+                    # Keep voice intro brief so Live Voice immediately plays the generated song/audio file itself!
+                    _enqueue_completed_clauses("Here is your generated audio.", flush_all=True)
+                else:
+                    final_ans_s = str(result.get("spoken_summary") or result.get("final_answer") or "")
+                    if final_ans_s:
+                        _enqueue_completed_clauses(final_ans_s, flush_all=True)
             with tts_cond:
+                if is_cancelled_now:
+                    tts_q.clear()
                 tts_done = True
                 tts_cond.notify_all()
             tts_thread.join(timeout=30.0)
@@ -3124,51 +3195,52 @@ class CloverStudioRuntime:
             if conv.title == "New Conversation" and clean_goal:
                 conv.title = clean_goal[:52] + ("…" if len(clean_goal) > 52 else "")
             conv.updated_at = time.time()
-            conv.turns.append(
-                {
-                    "turn_id": f"u_{task_id}",
-                    "role": "user",
-                    "text": clean_goal,
-                    "prompt_context": effective_goal,
-                    "attachments": [r.to_client_dict(include_preview=True) for r in turn_attachments],
-                    "ts": round(time.time(), 3),
-                }
-            )
-            conv.turns.append(
-                {
-                    "turn_id": f"a_{task_id}",
-                    "role": "assistant",
-                    "task_id": task_id,
-                    "status": result["status"],
-                    "text": result.get("final_answer", ""),
-                    "cycles": result.get("cycles", 0),
-                    "decode_tok_s": result.get("decode_tok_s", 0.0),
-                    "model_ms": result.get("model_ms", 0.0),
-                    "tool_ms": result.get("tool_ms", 0.0),
-                    "wall_ms": result.get("wall_ms", 0.0),
-                    "tools_invoked": result.get("tools_invoked", []),
-                    "timeline_events": result.get("timeline_events", []),
-                    "diff_summary": diff_sum_after,
-                    "components_used": result.get("components_used", []),
-                    "openui_surfaces": result.get("openui_surfaces", []),
-                    "media_artifacts": result.get("media_artifacts", []),
-                    "places_deck": result.get("places_deck", []),
-                    "follow_ups": result.get("follow_ups", []),
-                    "citations": citations,
-                    "spoken_summary": result.get("spoken_summary", ""),
-                    "pause_id": result.get("pause_id"),
-                    "boundary": result.get("boundary"),
-                    "feature_slug": result.get("feature_slug", ""),
-                    "gpu_workers_used": result.get("gpu_workers_used", []),
-                    "topology": result.get("topology", "A"),
-                    "context_file": result.get("context_file", ""),
-                    "todo_file": result.get("todo_file", ""),
-                    "repo_context_rel": result.get("repo_context_rel", ""),
-                    "repo_todo_rel": result.get("repo_todo_rel", ""),
-                    "errors": result.get("errors", []),
-                    "ts": round(time.time(), 3),
-                }
-            )
+            u_turn = {
+                "turn_id": f"u_{task_id}",
+                "role": "user",
+                "text": clean_goal,
+                "prompt_context": effective_goal,
+                "attachments": [r.to_client_dict(include_preview=True) for r in turn_attachments],
+                "ts": round(time.time(), 3),
+            }
+            a_turn = {
+                "turn_id": f"a_{task_id}",
+                "role": "assistant",
+                "task_id": task_id,
+                "status": result["status"],
+                "text": result.get("final_answer", ""),
+                "cycles": result.get("cycles", 0),
+                "decode_tok_s": result.get("decode_tok_s", 0.0),
+                "model_ms": result.get("model_ms", 0.0),
+                "tool_ms": result.get("tool_ms", 0.0),
+                "wall_ms": result.get("wall_ms", 0.0),
+                "tools_invoked": result.get("tools_invoked", []),
+                "timeline_events": result.get("timeline_events", []),
+                "diff_summary": diff_sum_after,
+                "components_used": result.get("components_used", []),
+                "openui_surfaces": result.get("openui_surfaces", []),
+                "media_artifacts": result.get("media_artifacts", []),
+                "places_deck": result.get("places_deck", []),
+                "follow_ups": result.get("follow_ups", []),
+                "citations": citations,
+                "spoken_summary": result.get("spoken_summary", ""),
+                "pause_id": result.get("pause_id"),
+                "boundary": result.get("boundary"),
+                "feature_slug": result.get("feature_slug", ""),
+                "gpu_workers_used": result.get("gpu_workers_used", []),
+                "topology": result.get("topology", "A"),
+                "context_file": result.get("context_file", ""),
+                "todo_file": result.get("todo_file", ""),
+                "repo_context_rel": result.get("repo_context_rel", ""),
+                "repo_todo_rel": result.get("repo_todo_rel", ""),
+                "errors": result.get("errors", []),
+                "ts": round(time.time(), 3),
+            }
+            if result.get("status") == "CANCELLED" and len(conv.turns) > initial_turn_idx:
+                insert_at = min(initial_turn_idx, len(conv.turns))
+                conv.turns[insert_at:insert_at] = [u_turn, a_turn]
+            else:
+                conv.turns.extend([u_turn, a_turn])
             if result.get("pause_id"):
                 pid_str = str(result["pause_id"])
                 self._pause_to_conv[pid_str] = conv.conversation_id
@@ -3219,6 +3291,7 @@ class CloverStudioRuntime:
         approved: bool,
         steered_goal: str = "",
         conversation_id: str = "",
+        cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         if approved and steered_goal.strip():
@@ -3250,6 +3323,7 @@ class CloverStudioRuntime:
             approved=approved,
             steered_goal=steered_goal,
             expected_scope=conv_id if mapped_conv is not None else None,
+            cancel_event=cancel_event,
             event_cb=_bridge_ev,
         )
         if result.get("pause_id"):
@@ -4907,6 +4981,7 @@ def create_web_studio_server(
                                 attachment_ids=aids,
                                 origin=orig,
                                 execution_mode=exec_m,
+                                cancel_event=_cancel,
                                 event_cb=emit,
                             ),
                             requested_job_id=req_jid,
@@ -4920,7 +4995,12 @@ def create_web_studio_server(
                         jid = runtime.jobs.start_job(
                             "resume",
                             lambda _jid, _cancel, emit: runtime.resume(
-                                pid, approved=appr, steered_goal=steer, conversation_id=cid_r, event_cb=emit
+                                pid,
+                                approved=appr,
+                                steered_goal=steer,
+                                conversation_id=cid_r,
+                                cancel_event=_cancel,
+                                event_cb=emit,
                             ),
                             requested_job_id=req_jid,
                         )
@@ -4936,6 +5016,12 @@ def create_web_studio_server(
                 elif path == "/api/conversations/select":
                     conv = runtime.get_or_create_conversation(str(body.get("conversation_id", "")))
                     self._send_json(200, {"ok": True, "conversation": conv.full_dict(), **runtime.list_conversations()})
+                elif path == "/api/conversations/rename":
+                    out = runtime.rename_conversation(
+                        str(body.get("conversation_id", "")),
+                        str(body.get("title", "")),
+                    )
+                    self._send_json(200, {"ok": True, "conversation": out, **runtime.list_conversations()})
                 elif path == "/api/conversations/clear":
                     out = runtime.clear_conversation(str(body.get("conversation_id", "")))
                     self._send_json(200, {"ok": True, "conversation": out, **runtime.list_conversations()})

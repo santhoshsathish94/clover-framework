@@ -2321,3 +2321,87 @@ def test_grounded_web_citations_places_deck_url_sanitization_and_gate_b() -> Non
     assert out["places_deck"][0]["source_domain"] == "zomato.com"
     assert out["follow_ups"] == ["Pure veg only", "Under ₹300", "Family dining"]
 
+
+def test_embodied_clover_constitution_proprioception_cancel_and_rename(tmp_path: Path) -> None:
+    import hashlib
+    from system.constitution import build_clover_system_constitution
+    from system.proprioception import (
+        LiveProprioceptionState,
+        check_embodied_self_consistency_0b,
+        normalize_eyes_source,
+    )
+
+    # 1. Static System Constitution is 100% byte-identical across calls (preserves 0.32 ms GPU prefix snapshot!)
+    c1 = build_clover_system_constitution(enable_openui_hint=True)
+    c2 = build_clover_system_constitution(enable_openui_hint=True)
+    assert hashlib.sha256(c1.encode("utf-8")).hexdigest() == hashlib.sha256(c2.encode("utf-8")).hexdigest()
+    assert "central Brain of the Clover AI System" in c1
+    assert "Kokoro-82M" in c1 and "Qwen2.5-VL-3B" in c1
+
+    # 2. Proprioception header + 0B self-consistency gate (including Opus Review Fixes #2 & #4)
+    assert normalize_eyes_source("webcam", "environment", active=True) == "webcam-rear"
+    assert normalize_eyes_source("webcam", "user", active=True) == "webcam-front"
+    assert normalize_eyes_source("webcam", "environment", active=False) == "idle"
+
+    st_voice = LiveProprioceptionState(
+        modality="live_voice",
+        voice_out="kokoro-82m-streaming",
+        ears_in="neural-asr-live",
+        eyes_source="webcam-rear",
+        scene_age_s=3,
+        scene_summary="A coffee mug on a wooden desk",
+        brain_gpus=2,
+        sense_organs_online=True,
+        execution_mode="auto",
+    )
+    hdr = st_voice.render_header()
+    assert "modality=live_voice" in hdr and "see=webcam-rear:live" in hdr
+    assert check_embodied_self_consistency_0b("I am Qwen, created by Alibaba Cloud.", st_voice)
+    assert check_embodied_self_consistency_0b("I am just a text-based AI and I cannot hear you.", st_voice)
+    # Honest tool error or policy refusal must NOT be flagged (Opus Bug #2)!
+    assert check_embodied_self_consistency_0b(
+        "I can't generate a video right now because the GPU media sense is offline.",
+        st_voice,
+        observations=({"tool": "workspace_generate_video", "output": {"ok": False, "error": "offline"}},),
+    ) == []
+    assert check_embodied_self_consistency_0b(
+        "I cannot generate images of real people without consent.",
+        st_voice,
+    ) == []
+
+    # 3. End-to-end cancellation + rename_conversation ghost-creation guard (Opus Bugs #1 & #3)
+    ev_cancel = threading.Event()
+    ev_cancel.set()
+    b_cancel = CloverCoordinatorBrain(
+        brain_fn=lambda req: BrainStepResponse(model_id="mock-35b", final_answer="Should not finish"),
+    )
+    try:
+        r_can = b_cancel.run_task("t_can", "Long task", cancel_event=ev_cancel)
+        assert r_can["status"] == "CANCELLED"
+    finally:
+        b_cancel.close()
+
+    rt = CloverStudioRuntime(workspace_root=tmp_path / "ren_ws", state_root=tmp_path / "ren_state")
+    try:
+        conv_a = rt.create_new_conversation("Initial Name")["conversation_id"]
+        renamed = rt.rename_conversation(conv_a, "  Kolathur Dining Guide  ")
+        assert renamed["title"] == "Kolathur Dining Guide"
+        with pytest.raises(ValueError):
+            rt.rename_conversation("conv_deleted_nonexistent", "Ghost")
+        assert "conv_deleted_nonexistent" not in {
+            c["conversation_id"] for c in rt.list_conversations()["conversations"]
+        }
+        # Pre-cancel tombstone before start_job registers requested_job_id
+        assert rt.jobs.cancel_job("job_precan_123456") is True
+        jid_p = rt.jobs.start_job(
+            "solve",
+            lambda _j, cev, _em: {"cancelled_on_entry": cev.is_set()},
+            requested_job_id="job_precan_123456",
+        )
+        time.sleep(0.1)
+        st_p = rt.jobs.get_job_status(jid_p)
+        assert st_p is not None and st_p["result"]["cancelled_on_entry"] is True
+    finally:
+        rt.close()
+
+
