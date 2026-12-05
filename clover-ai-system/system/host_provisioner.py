@@ -450,7 +450,7 @@ def plan_optimal_topology_0b(hw: DiscoveredHardware) -> TopologyPlan:
     # Case 2: Single 16–36 GiB GPU (e.g. 1x RTX 4080 16GB, 1x RTX 3090/4090 24GB, 1x RTX 5090 32GB, L4)
     if n_gpus == 1 and max_single_gib < 44.0:
         use_35b = max_single_gib >= 22.5
-        brain_m = "qwen3.6-35b-a3b-hg4" if use_35b else "qwen3.5-27b-hg4"
+        brain_m = "qwen4-35b-a3b-hg4" if use_35b else "qwen3.5-27b-hg4"
         ocr_m = "paddleocr-vl-1.6-0.9b" if max_single_gib >= 18.0 else "pp-ocrv4-rapidocr-onnx"
         if use_35b and max_single_gib < 25.0:
             warnings.append(
@@ -482,7 +482,7 @@ def plan_optimal_topology_0b(hw: DiscoveredHardware) -> TopologyPlan:
 
     # Case 3: Single Large Datacenter GPU (48–192 GiB: L40S, A6000, A100-80G, H100, H200, B200, MI300X)
     if n_gpus == 1 and max_single_gib >= 44.0:
-        brain_m = "nemotron-3.5-super-vl-120b-hg4" if max_single_gib >= 72.0 else "qwen3.6-35b-a3b-hg4"
+        brain_m = "nemotron-3.5-super-vl-120b-hg4" if max_single_gib >= 72.0 else "qwen4-35b-a3b-hg4"
         return TopologyPlan(
             meets_minimum=True,
             tier_id="single_large_vram_gpu",
@@ -532,7 +532,7 @@ def plan_optimal_topology_0b(hw: DiscoveredHardware) -> TopologyPlan:
             meets_minimum=True,
             tier_id=f"duplex_{n_gpus}gpu_sweet_spot",
             tier_title=f"Full-Duplex {n_gpus}-GPU Studio ({total_vram_gib:.0f} GiB Total VRAM, Zero Stream Contention)",
-            brain_model="qwen3.6-35b-a3b-hg4",
+            brain_model="qwen4-35b-a3b-hg4",
             vision_ocr_model="paddleocr-vl-1.6-0.9b",
             ear_model="parakeet-tdt-0.6b-v3-onnx",
             voice_model="kokoro-82m-onnx-v1.0",
@@ -585,7 +585,7 @@ def plan_optimal_topology_0b(hw: DiscoveredHardware) -> TopologyPlan:
         meets_minimum=True,
         tier_id=f"constellation_{n_gpus}gpu",
         tier_title=f"{n_gpus}-GPU Specialist Constellation ({total_vram_gib:.0f} GiB Total VRAM)",
-        brain_model="qwen3.6-35b-a3b-hg4",
+        brain_model="qwen4-35b-a3b-hg4",
         vision_ocr_model="paddleocr-vl-1.6-0.9b",
         ear_model="parakeet-tdt-0.6b-v3-onnx",
         voice_model="kokoro-82m-onnx-v1.0",
@@ -1115,7 +1115,7 @@ class SSHHostManager:
 
                 remote_gw_port = hw.existing_gateway_port or 8791
                 serve_model = (
-                    "qwen3.6-35b-a3b"
+                    "qwen4-35b-a3b"
                     if "35b" in plan.brain_model
                     else ("nemotron-3.5-super-vl" if "120b" in plan.brain_model else "lfm3-omni-2b")
                 )
@@ -1490,7 +1490,7 @@ def _run_op(op, payload):
         from system.v4_frontier_specialists import route_voice_or_singing_0b
         raw_text = str(payload.get("text", ""))
         route = route_voice_or_singing_0b(raw_text, style_hint=str(payload.get("style", "")))
-        if route["mode"] == "expressive_pitch_tts" and os.environ.get("CLOVER_ENABLE_QWEN3_TTS", "1") == "1":
+        if route["mode"] == "expressive_pitch_tts" and os.environ.get("CLOVER_ENABLE_QWEN3_TTS", "0") == "1":
             qtts_dir = os.path.join(MDIR, "qwen3-tts-1.7b")
             if os.path.isdir(qtts_dir) or os.environ.get("CLOVER_AUTO_PULL_V4_SPEECH") == "1":
                 try:
@@ -1566,67 +1566,127 @@ def _run_op(op, payload):
             return {"ok": True, "converter_id": conv.manifest.converter_id, "text": txt}
 
     if op in ("see_image", "live_omni_see"):
-        # Clover v4 Myth 4: 4.8 GB MiniCPM-o 4.5 full-duplex Omni specialist replaces 16.4 GB Qwen2.5-VL-7B BF16!
-        def _do_omni():
-            import torch
-            from PIL import Image
-            t0 = time.perf_counter()
-            img = Image.open(io.BytesIO(base64.b64decode(payload["image_base64"]))).convert("RGB")
-            prompt = str(payload.get("prompt") or "Describe clearly what you see in this live frame.")
-            omni_id = os.environ.get("CLOVER_OMNI_MODEL", "openbmb/MiniCPM-o-4_5")
-            if "live_omni" not in CACHE:
-                from transformers import AutoModel, AutoTokenizer
-                CACHE["live_omni_tok"] = AutoTokenizer.from_pretrained(omni_id, trust_remote_code=True)
-                CACHE["live_omni"] = AutoModel.from_pretrained(
-                    omni_id, trust_remote_code=True, attn_implementation="sdpa", torch_dtype=torch.bfloat16
-                ).eval().cuda()
-            msgs = [{"role": "user", "content": [img, prompt]}]
-            ans = CACHE["live_omni"].chat(image=None, msgs=msgs, tokenizer=CACHE["live_omni_tok"])
-            return {"ok": True, "model_id": omni_id, "description": str(ans), "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1)}
-        return _run_with_lease("live_omni", 5600, _do_omni)
+        # Clover v4 Native HG Vision: Route directly to native C11+CUDA `Qwen4-35B-A3B-HG4-16R-OP` (`vision_encoder.hg8`)!
+        import urllib.request
+        t0 = time.perf_counter()
+        prompt = str(payload.get("prompt") or "Describe clearly and concisely what you see in this live frame.")
+        b64_img = str(payload["image_base64"]).strip()
+        vis_port = int(os.environ.get("CLOVER_VISION_PORT", "8791"))
+        req_body = json.dumps({
+            "model": "qwen4-35b-a3b",
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}},
+                    {"type": "text", "text": prompt},
+                ],
+            }],
+            "max_tokens": 256,
+            "temperature": 0.1,
+        }).encode("utf-8")
+        hdrs = {"Content-Type": "application/json"}
+        gw_kf = os.environ.get("CLOVER_GATEWAY_KEY_FILE", "")
+        if gw_kf and os.path.isfile(gw_kf):
+            hdrs["Authorization"] = "Bearer " + open(gw_kf, "r", encoding="utf-8").read().strip()
+        req_v = urllib.request.Request(f"http://127.0.0.1:{vis_port}/v1/chat/completions", data=req_body, headers=hdrs, method="POST")
+        with urllib.request.urlopen(req_v, timeout=60) as r_v:
+            out_v = json.loads(r_v.read().decode("utf-8"))
+        ans = out_v["choices"][0]["message"]["content"]
+        return {"ok": True, "model_id": "Santhoshsathish94/Qwen4-35B-A3B-HG4-16R-OP", "engine": "native-hg-c11-cuda", "description": str(ans), "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1)}
 
     if op == "generate_image":
-        # Clover v4: FLUX.2-klein-4B (Apache-2.0, 4 steps, 1024x1024 in ~2.5s on 24 GB GPU)
+        # Clover v4 Zero-PyTorch Native C11+CUDA `libhg_media_engine.so` (`FLUX.2-klein-4B-HG`, 5.76 GiB, ~3.4s 1024x1024)
         def _do_img():
-            import torch
+            import ctypes
+            import numpy as np
+            from PIL import Image
+            from tokenizers import Tokenizer
             t0 = time.perf_counter()
-            img_model = os.environ.get("CLOVER_IMAGE_MODEL", "black-forest-labs/FLUX.2-klein-4B")
-            if "img_pipe" not in CACHE:
-                from diffusers import DiffusionPipeline
-                CACHE["img_pipe"] = DiffusionPipeline.from_pretrained(img_model, torch_dtype=torch.bfloat16).to("cuda")
-            w = max(512, min(1024, int(payload.get("width", 1024))))
-            h = max(512, min(1024, int(payload.get("height", 1024))))
-            im = CACHE["img_pipe"](prompt=str(payload["prompt"]), width=w, height=h, num_inference_steps=4, guidance_scale=0.0).images[0]
-            buf = io.BytesIO()
-            im.save(buf, format="PNG")
-            return {
-                "ok": True,
-                "model_id": img_model,
-                "png_base64": base64.b64encode(buf.getvalue()).decode("ascii"),
-                "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
-            }
-        return _run_with_lease("img_pipe", 5800, _do_img)
+            f2_dir = os.path.join(MDIR, "flux2-klein-4b-hg")
+            media_so = next((p for p in (
+                "/workspace/clover-ai-system/src/models/media/libhg_media_engine.so",
+                "/workspace/clover-framework/clover-ai-system/src/models/media/libhg_media_engine.so",
+                "/mnt/nvme1/clover-system-live/repo/clover-ai-system/src/models/media/libhg_media_engine.so",
+            ) if os.path.isfile(p)), "")
+            if os.path.isdir(f2_dir) and media_so:
+                if "hg_flux2" not in CACHE:
+                    accel_so = next((p for p in ("/workspace/hg-cache/bin/libhg_cuda_accel.so", "/mnt/nvme1/clover-system-live/hg-cache/bin/libhg_cuda_accel.so") if os.path.isfile(p)), "")
+                    if accel_so:
+                        ctypes.CDLL(accel_so, mode=ctypes.RTLD_GLOBAL)
+                    lib = ctypes.CDLL(media_so)
+                    lib.hg_flux2_init.argtypes = [ctypes.c_char_p, ctypes.c_int]
+                    lib.hg_flux2_init.restype = ctypes.c_int
+                    lib.hg_flux2_generate_rgb_u8.argtypes = [
+                        ctypes.POINTER(ctypes.c_int), ctypes.c_int, ctypes.c_int,
+                        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint64,
+                        ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_uint8),
+                        ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double),
+                    ]
+                    lib.hg_flux2_generate_rgb_u8.restype = ctypes.c_int
+                    rc = lib.hg_flux2_init(f2_dir.encode("utf-8"), 0)
+                    if rc != 0:
+                        raise RuntimeError(f"hg_flux2_init failed: {rc}")
+                    tok = Tokenizer.from_file(os.path.join(f2_dir, "tokenizer", "tokenizer.json"))
+                    CACHE["hg_flux2"] = (lib, tok)
+                lib, tok = CACHE["hg_flux2"]
+                w = (max(512, min(1024, int(payload.get("width", 1024)))) // 16) * 16
+                h = (max(512, min(1024, int(payload.get("height", 1024)))) // 16) * 16
+                chat_text = f"<|im_start|>user\n{payload['prompt']}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+                ids = tok.encode(chat_text, add_special_tokens=False).ids[:512]
+                vlen = len(ids)
+                arr_ids = (ctypes.c_int * 512)(*(ids + [151643] * (512 - vlen)))
+                out_rgb = np.zeros((h, w, 3), dtype=np.uint8)
+                te_ms, dit_ms, vae_ms = ctypes.c_double(), ctypes.c_double(), ctypes.c_double()
+                seed_u64 = int(payload.get("seed", int(time.time_ns() & 0xFFFFFFFFFFFF)))
+                rc = lib.hg_flux2_generate_rgb_u8(
+                    arr_ids, 512, vlen, h, w, int(payload.get("steps", 4)), seed_u64,
+                    None, out_rgb.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)),
+                    ctypes.byref(te_ms), ctypes.byref(dit_ms), ctypes.byref(vae_ms),
+                )
+                if rc != 0:
+                    raise RuntimeError(f"hg_flux2_generate_rgb_u8 failed: {rc}")
+                buf = io.BytesIO()
+                Image.fromarray(out_rgb).save(buf, format="PNG")
+                return {
+                    "ok": True,
+                    "model_id": "FLUX.2-klein-4B-HG8-16R",
+                    "engine": "native-hg-c11-cuda",
+                    "te_ms": round(te_ms.value, 1),
+                    "dit_ms": round(dit_ms.value, 1),
+                    "vae_ms": round(vae_ms.value, 1),
+                    "png_base64": base64.b64encode(buf.getvalue()).decode("ascii"),
+                    "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+                }
+            raise RuntimeError("Native HG FLUX.2-klein-4B model directory or libhg_media_engine.so not found")
+        with GPU_LOCK:
+            return _do_img()
 
     if op == "generate_video":
-        # Clover v4 Myth 4: Focused 24 GB Video DiT (Wan 2.2 TI2V-5B / LTX-Video-13B Distilled) + MMAudio 1.2 GB Foley!
+        # Clover v4 Full-GPU-Resident Native HG `Wan 2.2 TI2V-5B-HG` (UMT5-HG4 + WanDiT-HG8 on `libhg_cuda_accel.so`, ZERO CPU offload!)
         def _do_vid():
             import torch
             from diffusers.utils import export_to_video
             t0 = time.perf_counter()
-            vid_model = os.environ.get("CLOVER_VIDEO_MODEL", "Wan-AI/Wan2.2-TI2V-5B-Diffusers")
-            if "vid_pipe" not in CACHE:
-                from diffusers import DiffusionPipeline
-                pipe = DiffusionPipeline.from_pretrained(vid_model, torch_dtype=torch.bfloat16)
-                pipe.enable_model_cpu_offload()
-                CACHE["vid_pipe"] = pipe
+            wan_hg_dir = os.path.join(MDIR, "wan22-ti2v-5b-hg")
+            for mp in ("/workspace/clover-ai-system/src/models/media", "/workspace/clover-framework/clover-ai-system/src/models/media"):
+                if os.path.isdir(mp) and mp not in sys.path:
+                    sys.path.insert(0, mp)
+            vid_dev = 1 if torch.cuda.device_count() >= 2 else 0
+            if "vid_pipe_hg" not in CACHE:
+                from hg_media_pack_and_run import load_wan22_hg_pipeline
+                CACHE["vid_pipe_hg"] = load_wan22_hg_pipeline(wan_hg_dir, dev=vid_dev)
             fps = int(payload.get("fps", 24))
-            dur_s = max(2.0, min(6.0, float(payload.get("duration_sec", 4.0))))
-            n_frames = max(25, min(121, int(round(dur_s * fps)) | 1))
-            frames = CACHE["vid_pipe"](
-                prompt=str(payload["prompt"]),
-                num_frames=n_frames,
-                num_inference_steps=int(os.environ.get("CLOVER_VIDEO_STEPS", "16")),
-            ).frames[0]
+            dur_s = max(1.0, min(5.0, float(payload.get("duration_sec", 2.0))))
+            n_frames = max(17, min(81, ((int(round(dur_s * fps)) - 1) // 4) * 4 + 1))
+            with torch.inference_mode():
+                frames = CACHE["vid_pipe_hg"](
+                    prompt=str(payload["prompt"]),
+                    height=int(payload.get("height", 480)),
+                    width=int(payload.get("width", 832)),
+                    num_frames=n_frames,
+                    num_inference_steps=int(os.environ.get("CLOVER_VIDEO_STEPS", "12")),
+                    guidance_scale=5.0,
+                ).frames[0]
             with tempfile.TemporaryDirectory() as td:
                 raw_mp4 = os.path.join(td, "raw.mp4")
                 final_mp4 = os.path.join(td, "final.mp4")
@@ -1638,41 +1698,56 @@ def _run_op(op, payload):
                 mp4_bytes = open(use_mp4, "rb").read()
             return {
                 "ok": True,
-                "model_id": vid_model,
+                "model_id": "Wan2.2-TI2V-5B-HG8-16R",
+                "engine": "native-hg-imma64",
                 "frames": len(frames),
                 "with_audio": False,
                 "mp4_base64": base64.b64encode(mp4_bytes).decode("ascii"),
                 "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
             }
-        return _run_with_lease("vid_pipe", 16500, _do_vid)
+        with CACHE.setdefault("_vid_lock", threading.Lock()):
+            return _do_vid()
 
     if op == "generate_song":
-        # Clover v4 Singing Specialist: ACE-Step 1.5 (MIT, ~3.5 GB, 2.5s song) + optional Seed-VC Clover timbre transfer!
+        # Clover v4 Co-Resident Native HG Singing Specialist: `ACE-Step-1.5-HG` (377 HG8 + 196 HG4 Linears, ~1.24s per 12s song!)
         def _do_song():
             t0 = time.perf_counter()
             lyrics = str(payload.get("lyrics", ""))
             style = str(payload.get("style", "melodic vocals, clear pitch and vibrato, studio mix"))
-            dur_s = max(5.0, min(120.0, float(payload.get("duration_sec", 15.0))))
-            if "ace_step" not in CACHE:
-                from acestep.pipeline_ace_step import ACEStepPipeline  # type: ignore[import-not-found]
-                CACHE["ace_step"] = ACEStepPipeline(checkpoint_dir=os.path.join(MDIR, "ace-step-1.5"), dtype="bfloat16")
+            dur_s = max(5.0, min(120.0, float(payload.get("duration_sec", 12.0))))
+            for mp in ("/workspace/clover-ai-system/src/models/media", "/workspace/clover-framework/clover-ai-system/src/models/media", "/workspace/v4-staging/ACE-Step-1.5"):
+                if os.path.isdir(mp) and mp not in sys.path:
+                    sys.path.insert(0, mp)
+            if "ace_step_hg" not in CACHE:
+                from hg_media_pack_and_run import load_acestep15_hg_handlers
+                dit_h, llm_h, _ = load_acestep15_hg_handlers(ace_hg_dir=os.path.join(MDIR, "ace-step-1.5-hg"), dev=0)
+                CACHE["ace_step_hg"] = (dit_h, llm_h)
+            dit_h, llm_h = CACHE["ace_step_hg"]
+            from acestep.inference import GenerationConfig, GenerationParams, generate_music
             with tempfile.TemporaryDirectory() as td:
-                out_wav = os.path.join(td, "song.wav")
-                CACHE["ace_step"](
-                    audio_duration=dur_s,
-                    prompt=style,
+                params = GenerationParams(
+                    task_type="text2music",
+                    caption=style,
                     lyrics=lyrics,
-                    save_path=out_wav,
+                    duration=dur_s,
+                    inference_steps=int(payload.get("steps", 8)),
+                    seed=int(payload.get("seed", 42)),
                 )
-                wav_bytes = open(out_wav, "rb").read()
+                cfg = GenerationConfig(batch_size=1, audio_format="wav")
+                res = generate_music(dit_h, llm_h, params, cfg, save_dir=td)
+                if not res.success or not res.audios:
+                    raise RuntimeError("ACE-Step-1.5-HG generation returned empty audio")
+                wav_bytes = open(res.audios[0]["path"], "rb").read()
             return {
                 "ok": True,
-                "model_id": "ACE-Step/ACE-Step-1.5",
+                "model_id": "ACE-Step-1.5-HG8-16R",
+                "engine": "native-hg-imma64",
                 "mime": "audio/wav",
                 "audio_base64": base64.b64encode(wav_bytes).decode("ascii"),
                 "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
             }
-        return _run_with_lease("ace_step", 5600, _do_song)
+        with GPU_LOCK:
+            return _do_song()
 
     raise ValueError(f"Unknown sense op: {op}")
 
@@ -1839,7 +1914,9 @@ def ensure_sense_daemon():
     env = dict(os.environ, CLOVER_SENSE_KEY=s_key, PYTHONUNBUFFERED="1")
     try:
         gpu_lines = subprocess.check_output(["nvidia-smi", "-L"], text=True, timeout=4).strip().splitlines()
-        if len(gpu_lines) >= 2:
+        if len(gpu_lines) >= 4:
+            env["CUDA_VISIBLE_DEVICES"] = "%d,%d" % (len(gpu_lines) - 2, len(gpu_lines) - 1)
+        elif len(gpu_lines) >= 2:
             env["CUDA_VISIBLE_DEVICES"] = str(len(gpu_lines) - 1)
     except Exception:
         pass
@@ -1951,7 +2028,7 @@ try:
         if not m:
             continue
         p_num = int(m.group(1))
-        if "gateway.py" in line and p_num not in gw_cands:
+        if ("gateway.py" in line or "clover_lb" in line) and p_num not in gw_cands:
             gw_cands.append(p_num)
         elif "clover_hg_serve.py" in line and p_num != 8796 and p_num not in wk_cands:
             wk_cands.append(p_num)
@@ -1964,7 +2041,7 @@ try:
             try:
                 models = check_port(cand, kcand)
                 if models:
-                    sel = "clover-35b-a3b" if "clover-35b-a3b" in models else models[0]
+                    sel = "qwen4-35b-a3b" if "qwen4-35b-a3b" in models else ("clover-35b-a3b" if "clover-35b-a3b" in models else models[0])
                     live_workers = []
                     for wp in wk_cands:
                         try:

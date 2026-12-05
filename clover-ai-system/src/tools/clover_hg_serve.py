@@ -33,32 +33,32 @@ MODEL_REGISTRY: dict[str, dict[str, object]] = {
         "size_note": "0.83 GiB HG4-16R (Phone / Laptop / 1 GB VRAM)",
     },
     "qwen4-35b-a3b": {
-        "hf_repos": ["Qwen/Qwen4-35B-A3B"],
+        "hf_repos": ["Santhoshsathish94/Qwen4-35B-A3B-HG4-16R-OP"],
         "env_var": "CLOVER_QWEN4_35B_HG4_DIR",
-        "c_rel": "models/clover-35b-a3b/clover35b_hg4_engine.c",
-        "so_name": "libclover35b_hg4_engine.so",
-        "size_note": "19.5 GiB HG4-16R-OP + 0 GPU GiB mmap PLE (Qwen4-35B-A3B 1M ctx QSA + MTP; fits 1x 24 GB RTX 4090)",
+        "c_rel": "models/qwen4-35b-a3b/qwen4_35b_hg4_engine.c",
+        "so_name": "libqwen4_35b_hg4_engine.so",
+        "size_note": "17.88 GiB HG4-16R-OP + 9.84 GiB 0-VRAM mmap PLE (Qwen4-35B-A3B 1M ctx QSA + 32-slot clubbing; fits 1x 24 GB RTX 3090/4090)",
     },
-    "qwen3.6-35b-a3b": {
-        "hf_repos": ["Santhoshsathish94/Qwen3.6-35B-A3B-HG4-16R-OP"],
-        "env_var": "CLOVER35B_HG4_DIR",
-        "c_rel": "models/clover-35b-a3b/clover35b_hg4_engine.c",
-        "so_name": "libclover35b_hg4_engine.so",
-        "size_note": "17.2 GiB HG4-16R-OP (Qwen3.6-35B-A3B — replaces legacy Clover-35B; fits 1x 24 GB RTX 3090/4090)",
-    },
-    "clover-35b-a3b": {
-        "hf_repos": ["Santhoshsathish94/Clover-35B-A3B-HG4-16R-OP"],
-        "env_var": "CLOVER35B_HG4_DIR",
-        "c_rel": "models/clover-35b-a3b/clover35b_hg4_engine.c",
-        "so_name": "libclover35b_hg4_engine.so",
-        "size_note": "17.2 GiB HG4-16R-OP (legacy Qwen3.5-35B checkpoint)",
+    "nemotron-3-ultra-550b": {
+        "hf_repos": ["nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16"],
+        "env_var": "CLOVER_NEMO_ULTRA_HG4_DIR",
+        "c_rel": "models/nemotron-3.5-super-vl/nemotron_hg4_engine.c",
+        "so_name": "libnemotron_hg4_engine.so",
+        "size_note": "550B-A55B Hybrid Mamba-2 + LatentMoE + MTP (94.7 RULER @ 1M; ~210 GiB K31H HG4/HG2 — highest released open-weights Nemotron)",
     },
     "nemotron-3.5-super-vl": {
         "hf_repos": ["Santhoshsathish94/Nemotron-3.5-Super-VL-120B-HG4-16R-OP"],
         "env_var": "CLOVER_NEMO_HG4_DIR",
         "c_rel": "models/nemotron-3.5-super-vl/nemotron_hg4_engine.c",
         "so_name": "libnemotron_hg4_engine.so",
-        "size_note": "60.2 GiB HG4-16R-OP (128 GB RAM or 4x 24 GB RTX 3090/4090)",
+        "size_note": "60.2 GiB HG4-16R-OP (120B-A12B Multimodal VL + 2L-MTP; 128 GB RAM or 4x 24 GB RTX 3090/4090)",
+    },
+    "clover-35b-a3b": {
+        "hf_repos": ["Santhoshsathish94/Clover-35B-A3B-HG4-16R-OP"],
+        "env_var": "CLOVER35B_HG4_DIR",
+        "c_rel": "models/clover-35b-a3b/clover35b_hg4_engine.c",
+        "so_name": "libclover35b_hg4_engine.so",
+        "size_note": "17.2 GiB HG4-16R-OP (legacy Clover-35B checkpoint)",
     },
     "kimi-k3": {
         "hf_repos": [
@@ -81,12 +81,12 @@ ALIASES = {
     "qwen4": "qwen4-35b-a3b",
     "qwen4-35b": "qwen4-35b-a3b",
     "qwen/qwen4-35b-a3b": "qwen4-35b-a3b",
-    "35b": "qwen3.6-35b-a3b",
-    "qwen3.6": "qwen3.6-35b-a3b",
-    "qwen3.6-35b": "qwen3.6-35b-a3b",
-    "santhoshsathish94/qwen3.6-35b-a3b-hg4-16r-op": "qwen3.6-35b-a3b",
+    "santhoshsathish94/qwen4-35b-a3b-hg4-16r-op": "qwen4-35b-a3b",
+    "35b": "qwen4-35b-a3b",
     "clover-35b": "clover-35b-a3b",
     "santhoshsathish94/clover-35b-a3b-hg4-16r-op": "clover-35b-a3b",
+    "nemotron-ultra": "nemotron-3-ultra-550b",
+    "nemotron-550b": "nemotron-3-ultra-550b",
     "120b": "nemotron-3.5-super-vl",
     "nemotron": "nemotron-3.5-super-vl",
     "nemotron-120b": "nemotron-3.5-super-vl",
@@ -249,6 +249,11 @@ def ensure_weights(mid: str, cache_dir: Path, custom_dir: Path | None = None) ->
     # Check standard k3 / container pre-mounted paths first
     default_dirs = {
         "lfm3-omni-2b": [Path("/opt/clover-k3/lfm3-omni-hg4"), Path("/models/lfm3-omni-2b")],
+        "qwen4-35b-a3b": [
+            Path("/workspace/models/qwen4-35b-a3b-hg4-16r-op"),
+            Path("/opt/clover-k3/qwen4-35b-a3b-hg4-16r-op"),
+            Path("/models/qwen4-35b-a3b"),
+        ],
         "clover-35b-a3b": [Path("/opt/clover-k3/clover35b-full-hg4"), Path("/models/clover-35b-a3b")],
         "nemotron-3.5-super-vl": [Path("/opt/clover-k3/nemotron-full-hg4"), Path("/models/nemotron-3.5-super-vl")],
         "kimi-k3": [Path("/opt/clover-k3/kimi-k31-hg4"), Path("/models/kimi-k3")],
@@ -352,7 +357,7 @@ def main() -> None:
         os.environ[env_key] = str(mdir)
         if mid == "kimi-k3":
             os.environ["CLOVER_KIMI_COLD_DIR"] = str(mdir)
-        gw_id = "clover-35b-a3b" if mid == "qwen3.6-35b-a3b" else mid
+        gw_id = mid
         if gw_id not in gw_active_bespoke:
             gw_active_bespoke.append(gw_id)
         print(f"[clover-hg] Ready `{mid}` -> `{mdir}` ({MODEL_REGISTRY[mid]['size_note']})", flush=True)
