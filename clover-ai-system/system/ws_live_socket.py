@@ -296,6 +296,8 @@ def serve_host_websocket_session(
                 req_jid = str(cmd.get("job_id", ""))
                 lf_b64 = str(cmd.get("live_frame_b64", ""))
                 lf_src = str(cmd.get("live_frame_source", "webcam"))
+                full_pcm_b64 = str(cmd.get("pcm16_b64", ""))
+                commit_sr = int(cmd.get("sample_rate", 16000) or 16000)
                 if hasattr(runtime, "commit_live_audio_job"):
                     jid = runtime.commit_live_audio_job(
                         cid_c,
@@ -304,6 +306,8 @@ def serve_host_websocket_session(
                         requested_job_id=req_jid,
                         live_frame_b64=lf_b64,
                         live_frame_source=lf_src,
+                        pcm16_b64=full_pcm_b64,
+                        sample_rate=commit_sr,
                     )
                     ws_send_json(client_sock, send_lock, {"type": "WS_ACK", "req_id": req_id, "ok": True, "job_id": jid}, dumps_fn)
     except (EOFError, OSError, ValueError):

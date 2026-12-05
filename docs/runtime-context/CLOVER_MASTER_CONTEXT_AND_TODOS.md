@@ -1,0 +1,63 @@
+# Clover AI System v4 — Master Context, Architecture & Todo Resume Ledger
+
+> **Context-Reset Recovery Protocol (`AGENTS.md`):**
+> If your context window is ever reset or compacted, read **`AGENTS.md`** first, then read **this file** and **`docs/runtime-context/clover-v4-frontier-models-plan.md`** BEFORE touching any code or server. Summarize:
+> 1. **Active Goal & User Direction**
+> 2. **What Is Already Verified & Live (Do Not Regress!)**
+> 3. **What Is Currently In Progress / Pending**
+> Then sync your session `todos` table and execute in short `Context -> Direction -> Execution -> Outcome -> Growth` cycles, validating in real Chromium (`k3`) and mobile (`Wireless ADB` / mobile viewport) before declaring anything done.
+
+---
+
+## 1. Live Production Constellation (`https://cloverframework.com/` & `https://api.cloverframework.com/`)
+
+- **Public Marketing & Docs Site:** `https://cloverframework.com/` (`site/`, GitHub Pages from `main`, floating bottom-right official `robo-clover.png` chatbot widget at `z-index: 9999`, zero `Try Clover` header clutter).
+- **HTTPS Relay Gateway (`k3`):** `clover-studio-live.service` (`127.0.0.1:8765` behind Caddy `:443`, `ScryptPasswordGate` per-tester isolated workspaces & conversations, persisted `.csrf_token`, SSH tunnels to France 4× RTX 3090 host).
+- **Primary 4× RTX 3090 GPU Host (`root@80.15.7.37:51109`):**
+  - **`GPU 0` (`:8791`, `22.3 GiB`) & `GPU 1` (`:8792`, `22.2 GiB`):** `Qwen4-35B-A3B-HG4-16R-OP` (`clover_hg_serve.py`), `0.32 ms` GPU-resident System+Tools prefix snapshot (`hg_engine_gpu_save_prefix` / `hg_engine_gpu_restore_prefix`), **ZERO user-prompt caching**, `8`-split Flash-Decoding + CUDA Graphs active `0..32K` (`47–65 tok/s` solo stream; `224–247 tok/s` 8-slot clubbed swarm).
+  - **`GPU 2` (`:8794`, `21.4 GiB`):** Pre-warmed co-resident `FLUX.2-klein-4B-HG8` (image gen `~2.9s`) + `ACE-Step-1.5-HG8/HG4` (singing/music gen) + `Qwen/Qwen2.5-VL-3B-Instruct` (`Apache-2.0` live webcam/screen/image vision `~1.1s`).
+  - **`GPU 3` (`:8794`, `16.3 GiB`):** Pre-warmed full-GPU-resident `Wan 2.2 TI2V-5B-HG8/HG4` (`832×480` H.264 `+faststart` video gen) + CPU `0 B`-VRAM `Kokoro-82M` neural TTS + `Parakeet/Moonshine` ASR.
+  - **Host Studio Server (`:8795`):** `python -u -m system --host 127.0.0.1 --port 8795 --no-browser --host-native`.
+
+---
+
+## 2. Non-Negotiable Human Boundaries & Design Principles
+
+1. **Simplicity Gives Clarity; Complexity Gives Noise:** Every UI surface, link, OpenUI card, and parallel wave must produce a clear, tangible user outcome — never decorative clutter.
+2. **Caching Boundary:** System prompt + fixed Core Toolbelt KV/GDN prefix **IS** snapshot-cached in GPU VRAM (`0.32 ms` restore). **User prompts / user conversation history are NEVER cached across requests.**
+3. **Brand Mascot:** Always use Clover's official `robo-clover.png` / `robo_clover.png` mascot, never generic robot emojis.
+4. **Default Execution Mode:** Default Studio to `Auto` (`Allow-All`) mode so model capability isn't held back by repetitive confirmation gates (only `workspace_register_tool` forces `STOP_AND_ASK`).
+5. **Structured Telemetry Always Captured (`tester_telemetry.jsonl`):** Every turn records `decode_tok_s`, `model_ms`, `tool_ms`, `wall_ms`, `cycles`, `parallel_instances`, `gpu_workers_used`, `tools_invoked`, `tools_exposed_unused`, and `components_used`.
+6. **Grounded Actionable Answers:** Information without verifiable links is useless. Every web/place/research turn must surface clickable, non-hallucinated source links (`http:`/`https:` allowlist), `📍 Google Maps` links for physical places, and purposeful interactive OpenUI / Place cards when structured data exists.
+
+---
+
+## 3. Verified Completed Milestones (Must Never Regress!)
+
+- [x] **PR #25 (`c1059a97`):** `0.32 ms` System+Tools GPU snapshot (`0` user-prompt caching), `QSA` `32K` threshold + CUDA Graphs (`18.8 -> 47–65 tok/s` solo, `"Hi"` `5.0s -> 0.41s`), 4-GPU prewarm on boot.
+- [x] **PR #26 (`f28ec890`):** Live webcam & screen-share vision (`Qwen2.5-VL-3B`), HTTP `206` binary `/api/workspace/media` audio/video streaming, Live-Voice generated song playback, `0B` Media Outcome Gate.
+- [x] **PR #27 (`30820039`):** Fixed bottom-right `z-index: 9999` Robo Clover chatbot widget across all 8 `site/` pages (`390px..1440px`).
+- [x] **PR #28 (`96270b7e`):** Deterministic turn timers (`0` orphaned running timers on Live Voice barge-in), zero-flicker separated `textSlot + mediaSlot + openuiSlot` (`mediaAdded: 1, mediaRemoved: 0`), suppressed premature Cycle 1 `"video is ready"` drafts, and 3-Mode Sequential vs Parallel engine (`Mode 1` `<45s` fresh screen reuse `4.32s`, `Mode 2` parallel search/excerpt wave `22.14s`, `Mode 3` 2-GPU balanced subagent wave `parallel_instances: 2, gpu_workers_used: [0, 1]`).
+- [x] **Mobile Live Conversation Fix (In Current Branch — Verified via Wireless ADB on Samsung S23 `SM_S911B`):**
+  - Disabled browser `SpeechRecognition` on Android/iOS (`IS_MOBILE_LIVE_AUDIO`) so OS `SpeechRecognizer` never steals `AudioRecord` focus from `getUserMedia` (`nonZeroFrames: 0/221 -> 155/157`).
+  - Synchronous `AudioContext` creation + `resume()` inside user tap, `node -> silentSink(0) -> ctx.destination`, `downsampleFloat32To16k`, unlocked WebAudio `createBufferSource -> ttsGain` TTS playback, `turnSeq` barge-in race guard, and self-contained `pcm16_b64` fallback on `live_audio_commit`.
+
+---
+
+## 4. Active Cycle Backlog & Mandatory Regression Gate
+
+### Verified & Shipped in Current Cycle (`PR #29` — Grounded Links, OpenUI Place Deck, UX Ergonomics & Mobile Live Conversation)
+- [x] `ux-1-context-and-opus-debate`: Audited missing web citations, Markdown link/table/code gaps, OpenUI auto-cards, and Gate B URL traps with Claude Opus 5.5.
+- [x] `ux-2-master-context-and-todo-ledger`: Created this persistent Master Context & Todo Resume Ledger.
+- [x] `ux-3-grounded-links-sources-and-openui`:
+  - Stripped URL & `{{maps:...}}` spans before numeric checks in `symbol_tape.py:verify_verbatim_quotes_and_numbers` AND sanitized Markdown URLs against normalized `web_search_live`/`web_fetch_live` URLs (`0` hallucinated URLs).
+  - Fixed `DDGS()` v9 initialization + `region="wt-wt"` in `agent_workspace.py` (`Zomato`, `EazyDiner`, `Justdial`, `Swiggy` organic hits instead of fallback news RSS).
+  - Populated `result["citations"]` with deduplicated web sources (`url`, `title`, `domain`, `snippet`), expanded `{{maps:Name, Locality}}` to verified Google Maps search links, and synthesized zero-latency `places_deck` OpenUI Explorer cards for place/restaurant/local queries.
+- [x] `ux-4-modern-chat-interaction-ergonomics`:
+  - Upgraded `appendInlineMarkdown` & `renderSafeMarkdownDOM`: clickable `http:`/`https:` links (`↗`), `📍 Maps` pills, `[n]` citation chips, `<ol>` numbered lists, Markdown tables (`| a | b |`), and per-code-block `Copy` header.
+  - Rendered horizontal `🌐 Sources` card strip, interactive OpenUI Place Explorer cards (`📍 Directions` + `🌐 Source ↗` + category filter chips), `34px+` touch-friendly `Listen` / `Copy (with sources)` / `↻ Retry` bar, `1`-tap contextual follow-up chips, and smart scroll-lock (`↓ Jump to latest` pill).
+- [x] `ux-5-full-k3-and-phone-regression` & `live-conv-3-full-regression-suite`:
+  - Verified on real Samsung S23 (`SM_S911B` Wireless ADB: `nonZeroFrames: 0/221 -> 155/157`) + `k3` Chromium Desktop (`1440×900`) & Android Mobile (`360×691`):
+    - `"Hi"` `0.65s` HTTPS (`0.28s` GPU, `51.6–54.0 tok/s`), `0` clutter.
+    - `"Find me the best restaurants to eat in Kolathur, Chennai."` -> `8` EazyDiner/Justdial/Zomato source cards, `4` OpenUI Place Explorer cards (`Saravana Bhavan`, `Buhari Hotel`, `Ponnusamy Pillai's Idli`, `Anjappar Chettinad Accacia`) with `📍 Directions` Google Maps links, `5` inline links/Maps pills, and `3` 1-tap follow-ups.
+    - Android Mobile Live Conversation (`360×691`): single-row composer (`liveBtnY == sendBtnY == 624`), `srStarted: 0`, spoken `"Hello Clover, what is 6 times 7?"` -> `"6 times 7 is 42."` via unlocked WebAudio `BufferSource` in `6.17s`, `0` console errors.

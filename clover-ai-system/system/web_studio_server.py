@@ -419,6 +419,7 @@ class ConversationThread:
     live_audio_sr: int = 16000
     live_audio_busy: bool = False
     live_audio_last_asr_bytes: int = 0
+    live_audio_gen: int = 0
 
     def summary_dict(self) -> dict[str, Any]:
         return {
@@ -1895,12 +1896,15 @@ class CloverStudioRuntime:
         with self._conv_lock:
             conv.live_audio_pcm16.clear()
             conv.live_audio_last_asr_bytes = 0
+            conv.live_audio_gen += 1
 
     def append_live_audio_chunk_async(self, conversation_id: str, pcm16_b64: str, sample_rate: int = 16000) -> None:
         """Continuous `/ws` audio chunk buffer + incremental `Parakeet` partial live captions."""
+        sample_rate = max(8000, min(48000, int(sample_rate or 16000)))
         raw_pcm = base64.b64decode(pcm16_b64)
         conv = self.get_or_create_conversation(conversation_id)
         snap_pcm = b""
+        snap_gen = 0
         with self._conv_lock:
             conv.live_audio_sr = sample_rate
             conv.live_audio_pcm16.extend(raw_pcm)
@@ -1911,7 +1915,10 @@ class CloverStudioRuntime:
             if (not conv.live_audio_busy) and (cur_len - conv.live_audio_last_asr_bytes >= sample_rate * 2):
                 conv.live_audio_busy = True
                 conv.live_audio_last_asr_bytes = cur_len
-                snap_pcm = bytes(conv.live_audio_pcm16)
+                # Bound partial ASR to a sliding 8-second window so GPU cost stays O(1) (`Opus F5`)!
+                win_b = sample_rate * 2 * 8
+                snap_pcm = bytes(conv.live_audio_pcm16[-win_b:])
+                snap_gen = conv.live_audio_gen
 
         if not snap_pcm or not (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
             return
@@ -1924,13 +1931,16 @@ class CloverStudioRuntime:
                 wav_b64 = self._pcm16_bytes_to_wav_b64(snap_pcm, sample_rate)
                 rem = self._invoke_sense("hear", {"wav_base64": wav_b64})
                 if rem and rem.get("transcript"):
-                    self.jobs.publish(
-                        {
-                            "type": "LIVE_PARTIAL_ASR",
-                            "conversation_id": conv.conversation_id,
-                            "text": str(rem["transcript"]).strip(),
-                        }
-                    )
+                    with self._conv_lock:
+                        still_same_gen = (conv.live_audio_gen == snap_gen)
+                    if still_same_gen:
+                        self.jobs.publish(
+                            {
+                                "type": "LIVE_PARTIAL_ASR",
+                                "conversation_id": conv.conversation_id,
+                                "text": str(rem["transcript"]).strip(),
+                            }
+                        )
             except Exception:
                 pass
             finally:
@@ -1948,12 +1958,21 @@ class CloverStudioRuntime:
         requested_job_id: str = "",
         live_frame_b64: str = "",
         live_frame_source: str = "webcam",
+        pcm16_b64: str = "",
+        sample_rate: int = 16000,
     ) -> str:
         """Finalize streamed PCM16 via `Parakeet` and immediately run `solve` with streamed `Kokoro` clauses over `/ws`."""
         conv = self.get_or_create_conversation(conversation_id)
+        override_pcm = b""
+        if pcm16_b64:
+            try:
+                override_pcm = base64.b64decode(pcm16_b64)
+            except Exception:
+                override_pcm = b""
         with self._conv_lock:
-            pcm_bytes = bytes(conv.live_audio_pcm16)
-            sr = conv.live_audio_sr
+            conv.live_audio_gen += 1
+            pcm_bytes = override_pcm if override_pcm else bytes(conv.live_audio_pcm16)
+            sr = max(8000, min(48000, int(sample_rate or conv.live_audio_sr or 16000))) if override_pcm else max(8000, min(48000, int(conv.live_audio_sr or 16000)))
             conv.live_audio_pcm16.clear()
             conv.live_audio_last_asr_bytes = 0
             if live_frame_b64:
@@ -1977,17 +1996,24 @@ class CloverStudioRuntime:
                     except Exception:
                         pass
 
+            has_asr_backend = (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None)
+            min_pcm_bytes = max(1600, int(sr * 2 * 0.12))
             transcript = ""
-            if len(pcm_bytes) >= 3200 and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
-                wav_b64 = self._pcm16_bytes_to_wav_b64(pcm_bytes, sr)
-                rem = self._invoke_sense("hear", {"wav_base64": wav_b64}) or {}
-                transcript = str(rem.get("transcript") or "").strip()
+            if len(pcm_bytes) >= min_pcm_bytes and has_asr_backend:
+                try:
+                    wav_b64 = self._pcm16_bytes_to_wav_b64(pcm_bytes, sr)
+                    rem = self._invoke_sense("hear", {"wav_base64": wav_b64}) or {}
+                    transcript = str(rem.get("transcript") or "").strip()
+                except Exception:
+                    transcript = ""
             if not transcript:
                 transcript = fallback_transcript.strip()
             # Filter out single-syllable room-noise hallucinations (e.g. 'Hmm.', 'Uh.', '.')
             stripped_alpha = re.sub(r"[^A-Za-z0-9]+", "", transcript).lower()
             if not stripped_alpha or stripped_alpha in ("hmm", "hm", "uh", "um", "ah", "eh"):
-                return {"ok": True, "empty_utterance": True, "result": {"status": "VERIFIED", "final_answer": ""}}
+                reason = "no_asr_backend" if (len(pcm_bytes) >= min_pcm_bytes and not has_asr_backend) else "empty_or_filler"
+                emit({"type": "LIVE_EMPTY_UTTERANCE", "conversation_id": conv.conversation_id, "reason": reason})
+                return {"ok": True, "empty_utterance": True, "reason": reason, "result": {"status": "VERIFIED", "final_answer": ""}}
             emit({"type": "LIVE_USER_TURN", "conversation_id": conv.conversation_id, "text": transcript})
             return self.solve(
                 transcript,
@@ -3033,12 +3059,28 @@ class CloverStudioRuntime:
             senses_used.append("speak")
         result["senses_used"] = senses_used
 
-        citations: list[dict[str, Any]] = []
+        from .coordinator_brain import enrich_grounded_links_places_and_followups
+
+        enriched_ux = enrich_grounded_links_places_and_followups(
+            goal_text=clean_goal,
+            answer_text=str(result.get("final_answer") or ""),
+            spoken_summary=str(result.get("spoken_summary") or ""),
+            observations=result.get("observations") or [],
+        )
+        if enriched_ux["final_answer"] != str(result.get("final_answer") or ""):
+            result["final_answer"] = enriched_ux["final_answer"]
+        if enriched_ux["spoken_summary"] != str(result.get("spoken_summary") or ""):
+            result["spoken_summary"] = enriched_ux["spoken_summary"]
+        result["places_deck"] = enriched_ux["places_deck"]
+        result["follow_ups"] = enriched_ux["follow_ups"]
+
+        citations: list[dict[str, Any]] = list(enriched_ux["web_citations"])
         for r in turn_attachments:
             if r.kind == "pdf":
                 for p in r.pages:
                     citations.append(
                         {
+                            "kind": "attachment",
                             "attachment_id": r.attachment_id,
                             "filename": r.filename,
                             "label": f"p.{int(p['page_index']) + 1}",
@@ -3049,6 +3091,7 @@ class CloverStudioRuntime:
             elif r.kind == "image":
                 citations.append(
                     {
+                        "kind": "attachment",
                         "attachment_id": r.attachment_id,
                         "filename": r.filename,
                         "label": f"{r.filename} ({len(r.regions)} boxes)",
@@ -3109,6 +3152,8 @@ class CloverStudioRuntime:
                     "components_used": result.get("components_used", []),
                     "openui_surfaces": result.get("openui_surfaces", []),
                     "media_artifacts": result.get("media_artifacts", []),
+                    "places_deck": result.get("places_deck", []),
+                    "follow_ups": result.get("follow_ups", []),
                     "citations": citations,
                     "spoken_summary": result.get("spoken_summary", ""),
                     "pause_id": result.get("pause_id"),

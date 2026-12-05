@@ -984,6 +984,111 @@
     color: var(--emerald); font-size: 11.2px; font-weight: 700;
   }
 
+  /* Grounded Web Links, Sources Strip, OpenUI Place Explorer Deck, Code Copy & Follow-Ups */
+  .md-ext-link {
+    color: var(--emerald); font-weight: 600; text-decoration: underline;
+    text-underline-offset: 2px; word-break: break-word;
+  }
+  .md-ext-link:hover { opacity: 0.85; }
+  .md-maps-pill {
+    display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; margin: 0 2px;
+    border-radius: 999px; background: var(--green-bg); border: 1px solid var(--green-border);
+    color: var(--emerald); font-size: 11.5px; font-weight: 700; text-decoration: none; white-space: nowrap;
+  }
+  .md-maps-pill:hover { background: #dcfce7; }
+  .cite-sup {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px;
+    padding: 0 5px; margin: 0 2px; border-radius: 999px; background: var(--surface-soft);
+    border: 1px solid var(--line); color: var(--emerald); font-size: 10.8px; font-weight: 700;
+    text-decoration: none; vertical-align: baseline; cursor: pointer;
+  }
+  .cite-sup:hover { background: var(--green-bg); border-color: var(--green-border); }
+  .md-code-box { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 6px 0; background: #0f172a; }
+  .md-code-hdr {
+    display: flex; align-items: center; justify-content: space-between; padding: 5px 10px;
+    background: #1e293b; color: #cbd5e1; font-size: 11.2px; font-family: var(--mono);
+  }
+  .md-code-copy {
+    border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06); color: #f8fafc;
+    border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer; font-family: inherit;
+  }
+  .md-code-box .md-pre { margin: 0; border: none; border-radius: 0; }
+  .md-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; margin: 6px 0; }
+  .md-table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+  .md-table th, .md-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+  .md-table th { background: var(--surface-soft); font-weight: 700; font-size: 12px; }
+  .md-table tr:last-child td { border-bottom: none; }
+
+  .web-sources-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+  .web-sources-hdr { font-size: 11.2px; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; }
+  .web-sources-strip {
+    display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin;
+  }
+  .web-src-card {
+    flex: 0 0 auto; width: 210px; display: flex; flex-direction: column; gap: 3px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft);
+    text-decoration: none; color: var(--ink); transition: border-color 0.14s, transform 0.12s;
+  }
+  .web-src-card:hover { border-color: var(--emerald); background: #fff; }
+  .web-src-top { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); font-weight: 600; }
+  .web-src-idx {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px;
+    padding: 0 5px; border-radius: 999px; background: var(--green-bg); color: var(--emerald); font-size: 10.5px; font-weight: 800;
+  }
+  .web-src-title {
+    font-size: 12.2px; font-weight: 600; color: var(--ink);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.32;
+  }
+
+  .places-deck {
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface-soft);
+    display: flex; flex-direction: column; gap: 9px; margin-top: 4px;
+  }
+  .places-deck-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .places-deck-title { font-size: 12.4px; font-weight: 700; color: var(--emerald); }
+  .place-filter-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .place-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 640px) { .place-grid { grid-template-columns: 1fr; } }
+  .place-card {
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: #fff;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  }
+  .place-card-name { font-size: 13.2px; font-weight: 700; color: var(--ink); }
+  .place-card-cat { font-size: 10.8px; font-weight: 700; color: var(--emerald); text-transform: uppercase; letter-spacing: 0.03em; }
+  .place-card-desc { font-size: 12px; color: var(--muted); line-height: 1.38; }
+  .place-card-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .place-act-link {
+    flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    min-height: 34px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--surface-soft); color: var(--ink); font-size: 11.8px; font-weight: 600; text-decoration: none;
+  }
+  .place-act-link--maps { background: var(--green-bg); border-color: var(--green-border); color: var(--emerald); }
+  .place-act-link:hover { border-color: var(--emerald); }
+
+  .turn-act-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .turn-act-btn {
+    display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 10px;
+    border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--muted);
+    font-size: 11.8px; font-weight: 600; cursor: pointer; font-family: inherit;
+  }
+  .turn-act-btn:hover, .turn-act-btn.is-toggled { border-color: var(--emerald); color: var(--emerald); background: var(--green-bg); }
+  .turn-act-btn svg { width: 14px; height: 14px; }
+
+  .followup-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .followup-chip {
+    display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 5px 11px;
+    border-radius: 999px; border: 1px solid var(--green-border); background: var(--green-bg);
+    color: var(--emerald); font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; text-align: left;
+  }
+  .followup-chip:hover { background: #dcfce7; }
+
+  .scroll-latest-pill {
+    position: sticky; bottom: 8px; align-self: center; z-index: 12;
+    padding: 6px 14px; border-radius: 999px; border: 1px solid var(--emerald);
+    background: #fff; color: var(--emerald); font-size: 12px; font-weight: 700;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12); cursor: pointer;
+  }
+
   /* Image Inspector + Crop Canvas */
   .img-stage-wrap {
     position: relative; display: inline-block; width: 100%; border: 1px solid var(--line);
@@ -1536,6 +1641,8 @@
   let wsFallbackActive = false;
   let eventsAbortCtrl = null;
   let wsPingTimer = null;
+  let wsReconnectTimer = null;
+  let wsEpoch = 0;
 
   function isLiveWsOpen() {
     return Boolean(liveWs && liveWs.readyState === WebSocket.OPEN);
@@ -1632,6 +1739,15 @@
   }
 
   function connectLiveWebSocket() {
+    if (wsReconnectTimer) {
+      clearTimeout(wsReconnectTimer);
+      wsReconnectTimer = null;
+    }
+    if (liveWs && liveWs.readyState !== WebSocket.CLOSED) {
+      const prev = liveWs;
+      liveWs = null;
+      try { prev.close(); } catch (_) {}
+    }
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${proto}//${window.location.host}/ws?token=${encodeURIComponent(CSRF)}&after_seq=${eventSeq}`;
     let openedOnce = false;
@@ -1640,6 +1756,7 @@
       liveWs = ws;
       ws.onopen = () => {
         openedOnce = true;
+        wsEpoch++;
         wsFallbackActive = false;
         if (eventsAbortCtrl) {
           try { eventsAbortCtrl.abort(); } catch (_) {}
@@ -1659,17 +1776,22 @@
           handleStreamEvent(JSON.parse(String(msg.data)));
         } catch (_) {}
       };
-      ws.onclose = () => {
+      ws.onclose = async () => {
         if (wsPingTimer) { clearInterval(wsPingTimer); wsPingTimer = null; }
         if (liveWs === ws) liveWs = null;
         if (!openedOnce) {
-          refreshCsrfTokenIfNeeded().catch(() => {});
+          await refreshCsrfTokenIfNeeded().catch(() => {});
+          if (!wsFallbackActive) {
+            wsFallbackActive = true;
+            runHttpEventStreamFallback();
+          }
         }
-        if (!openedOnce && !wsFallbackActive) {
-          wsFallbackActive = true;
-          runHttpEventStreamFallback();
+        if (!wsReconnectTimer) {
+          wsReconnectTimer = setTimeout(() => {
+            wsReconnectTimer = null;
+            connectLiveWebSocket();
+          }, openedOnce ? 350 : 2000);
         }
-        setTimeout(connectLiveWebSocket, openedOnce ? 350 : 2500);
       };
       ws.onerror = () => {};
     } catch (_) {
@@ -1750,7 +1872,7 @@
     if (ev.type === 'STEP_PROGRESS') {
       updateConnectProgressUI(ev);
     }
-    if (ev.type === 'LIVE_PARTIAL_ASR' && ev.text && liveSession.open && liveSession.state === 'user_speaking') {
+    if (ev.type === 'LIVE_PARTIAL_ASR' && ev.text && liveSession.open && liveSession.state === 'user_speaking' && (!ev.conversation_id || ev.conversation_id === activeConvId)) {
       el('live-user-caption').textContent = `“${ev.text}…”`;
     }
     if (ev.type === 'LIVE_VISION_READY' && liveSession.open) {
@@ -1781,6 +1903,14 @@
 
   function stopSpeakingBargeIn() {
     liveSpeakGen++;
+    if (liveSession.activeSource) {
+      try { liveSession.activeSource.stop(); } catch (_) {}
+      try { liveSession.activeSource.disconnect(); } catch (_) {}
+      liveSession.activeSource = null;
+    }
+    if (liveSession.ttsGain && liveSession.audioCtx && liveSession.audioCtx.state !== 'closed') {
+      try { liveSession.ttsGain.gain.setValueAtTime(1.0, liveSession.audioCtx.currentTime); } catch (_) {}
+    }
     if (activeAudioEl) {
       try {
         activeAudioEl.pause();
@@ -5237,12 +5367,42 @@
   }
 
   // --- Unified Live Voice (+ Camera / Screen) Conversation Engine (Unmute + Smart Turn + Gemini Live) ---
+  // On Android & iOS, SpeechRecognition grabs exclusive OS AudioRecord focus and silences getUserMedia;
+  // server-side Parakeet/Moonshine ASR over /ws handles mobile speech directly with zero mic conflict!
+  const IS_MOBILE_LIVE_AUDIO = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+
+  function downsampleFloat32To16k(input, inRate) {
+    if (!input || !input.length || !inRate || inRate === 16000) return input;
+    if (inRate < 16000) return input;
+    const ratio = inRate / 16000;
+    const outLen = Math.max(1, Math.floor(input.length / ratio));
+    const out = new Float32Array(outLen);
+    let offsetResult = 0;
+    let offsetBuffer = 0;
+    while (offsetResult < outLen) {
+      const nextOffsetBuffer = Math.min(input.length, Math.round((offsetResult + 1) * ratio));
+      let accum = 0;
+      let count = 0;
+      for (let i = offsetBuffer; i < nextOffsetBuffer; i++) {
+        accum += input[i];
+        count++;
+      }
+      out[offsetResult] = count > 0 ? (accum / count) : input[Math.min(input.length - 1, offsetBuffer)];
+      offsetResult++;
+      offsetBuffer = nextOffsetBuffer;
+    }
+    return out;
+  }
+
   const liveSession = {
     open: false,
     muted: false,
     state: 'listening', // 'listening' | 'user_speaking' | 'thinking' | 'speaking' | 'muted'
     videoSource: '',    // '' | 'webcam' | 'screen'
     audioCtx: null,
+    ttsGain: null,
+    activeSource: null,
     micStream: null,
     worklet: null,
     speechRec: null,
@@ -5255,6 +5415,9 @@
     voicedMs: 0,
     silenceMs: 0,
     bargeInMs: 0,
+    uttWsEpoch: -1,
+    uttResetSent: false,
+    turnSeq: 0,
     activeSolveJobId: '',
     rafId: 0,
     dispatchingTurn: false,
@@ -5351,7 +5514,7 @@
     camBtn?.classList.toggle('is-active', Boolean(camStream && liveSession.videoSource === 'webcam'));
     scrBtn?.classList.toggle('is-active', Boolean(camStream && liveSession.videoSource === 'screen'));
     if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
-    if (camStream) {
+    if (camStream && liveSession.open) {
       setTimeout(pushLiveVisualFrameNow, 260);
       liveFrameTimer = setInterval(pushLiveVisualFrameNow, 1100);
     }
@@ -5370,6 +5533,40 @@
       const bin = atob(clauseObj.wav_base64);
       const arr = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      // Prefer playing through the already-unlocked WebAudio context so iOS Safari & Android Chrome
+      // never reject async WebSocket callbacks with NotAllowedError!
+      const ctx = liveSession.audioCtx;
+      if (ctx && ctx.state !== 'closed') {
+        try {
+          if (ctx.state === 'suspended') await ctx.resume();
+          const audioBuf = await ctx.decodeAudioData(arr.buffer.slice(0));
+          if (genSnap !== liveSpeakGen || !liveSession.open) return;
+          await new Promise((resolve) => {
+            const src = ctx.createBufferSource();
+            src.buffer = audioBuf;
+            const gainTarget = liveSession.ttsGain || ctx.destination;
+            if (liveSession.ttsGain) {
+              try { liveSession.ttsGain.gain.setValueAtTime(1.0, ctx.currentTime); } catch (_) {}
+            }
+            src.connect(gainTarget);
+            liveSession.activeSource = src;
+            const done = () => {
+              if (liveSession.activeSource === src) liveSession.activeSource = null;
+              try { src.disconnect(); } catch (_) {}
+              resolve();
+            };
+            src.onended = done;
+            try {
+              src.start(0);
+            } catch (_) {
+              done();
+            }
+          });
+          return;
+        } catch (_) {
+          // Fall back cleanly to <audio> if decodeAudioData fails on an unusual container
+        }
+      }
       const url = URL.createObjectURL(new Blob([arr], { type: 'audio/wav' }));
       await new Promise((resolve) => {
         const a = new Audio(url);
@@ -5384,31 +5581,24 @@
         a.play().catch(done);
       });
     } else if (window.speechSynthesis && clauseObj.text) {
-      await new Promise((resolve) => {
-        const u = new SpeechSynthesisUtterance(clauseObj.text);
-        u.onend = resolve;
-        u.onerror = resolve;
-        window.speechSynthesis.speak(u);
-      });
+      await speakViaBrowserSynth(clauseObj.text, genSnap);
     }
   }
 
-  async function dispatchLiveVoiceTurn(pcmSamples, sampleRate, fallbackTranscript, alreadyStreamedWs = false) {
+  async function dispatchLiveVoiceTurn(pcmSamples, sampleRate, fallbackTranscript, alreadyStreamedWs = false, completeWsStream = false) {
     if (!liveSession.open || liveSession.dispatchingTurn) return;
     liveSession.dispatchingTurn = true;
+    const myTurnSeq = ++liveSession.turnSeq;
     setLiveOverlayState('thinking', 'Thinking…');
     let liveTurnDom = null;
 
     try {
-      // Ensure latest camera/screen frame is pushed over `/ws` right now (zero `.jpg` chat spam!)
-      pushLiveVisualFrameNow();
-
       const randHex = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
       const jid = `job_live_${Date.now()}_${randHex}`;
       liveSession.activeSolveJobId = jid;
 
-      // Full-Duplex Continuous WebSocket Path: audio chunks already streamed -> commit & play pipelined TTS clauses!
-      if (alreadyStreamedWs && isLiveWsOpen()) {
+      // Full-Duplex Continuous WebSocket Path: commit & play pipelined TTS clauses!
+      if (isLiveWsOpen()) {
         const ttsQueue = [];
         let ttsPlayerRunning = false;
         const mySpeakGen = ++liveSpeakGen;
@@ -5427,6 +5617,10 @@
           }
         };
 
+        const fullPcmB64IfNeeded = (!completeWsStream && pcmSamples && pcmSamples.length >= 1200)
+          ? encodePcm16ChunkBase64([pcmSamples], 0)
+          : '';
+
         const out = await new Promise((resolve, reject) => {
           jobWaiters.set(jid, {
             resolve,
@@ -5441,6 +5635,8 @@
                   appendUserTurnDOM(ev.text, []);
                   liveTurnDom = createLiveAssistantTurnDOM();
                 }
+              } else if (ev.type === 'LIVE_EMPTY_UTTERANCE' && ev.reason === 'no_asr_backend') {
+                el('live-ai-caption').textContent = 'Voice ASR service reconnecting — please speak again in a moment.';
               } else if (ev.type === 'LIVE_TTS_CLAUSE') {
                 ttsQueue.push(ev);
                 drainTtsQueue();
@@ -5453,7 +5649,7 @@
             },
           });
           try {
-            liveWs.send(JSON.stringify({
+            const commitPayload = {
               op: 'live_audio_commit',
               job_id: jid,
               req_id: jid,
@@ -5462,7 +5658,12 @@
               execution_mode: currentExecMode,
               live_frame_b64: captureCurrentLiveFrameBase64(576),
               live_frame_source: liveSession.videoSource || 'webcam',
-            }));
+            };
+            if (fullPcmB64IfNeeded) {
+              commitPayload.pcm16_b64 = fullPcmB64IfNeeded;
+              commitPayload.sample_rate = sampleRate || 16000;
+            }
+            liveWs.send(JSON.stringify(commitPayload));
           } catch (e) {
             jobWaiters.delete(jid);
             reject(e);
@@ -5593,23 +5794,27 @@
           }
         });
       }
-      if (liveSession.open && !liveSession.muted && liveSession.state === 'speaking') {
+      if (myTurnSeq === liveSession.turnSeq && liveSession.open && !liveSession.muted && liveSession.state === 'speaking') {
         setLiveOverlayState('listening');
       }
     } catch (err) {
       if (liveTurnDom) {
         liveTurnDom.cancelOrFail(err);
       }
-      if (liveSession.open) {
-        el('live-ai-caption').textContent = String(err.message || err);
+      if (myTurnSeq === liveSession.turnSeq && liveSession.open) {
+        if (!/barge-in/i.test(String(err.message || err))) {
+          el('live-ai-caption').textContent = String(err.message || err);
+        }
         if (!liveSession.muted) setLiveOverlayState('listening');
       }
     } finally {
       if (liveTurnDom) {
         liveTurnDom.ensureStopped();
       }
-      liveSession.activeSolveJobId = '';
-      liveSession.dispatchingTurn = false;
+      if (myTurnSeq === liveSession.turnSeq) {
+        liveSession.activeSolveJobId = '';
+        liveSession.dispatchingTurn = false;
+      }
     }
   }
 
@@ -5633,6 +5838,9 @@
   }
 
   function startLiveBrowserSpeechRec() {
+    // NEVER start browser SpeechRecognition on Android or iOS: mobile OS SpeechRecognizer steals exclusive
+    // AudioRecord focus from getUserMedia and zeroes the AudioWorklet stream!
+    if (IS_MOBILE_LIVE_AUDIO) return;
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec || !liveSession.open || liveSession.muted) return;
     try {
@@ -5705,22 +5913,48 @@
     runLiveAuraAnimationLoop();
 
     try {
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('HTTPS secure context is required for microphone access');
+      }
+      // Create and resume AudioContext SYNCHRONOUSLY inside the tap gesture so iOS Safari & Android Chrome
+      // unlock both mic AudioWorklet processing and WebAudio TTS playback immediately!
+      const AudioCtxCtor = window.AudioContext || window.webkitAudioContext;
+      let ctx;
+      try {
+        ctx = new AudioCtxCtor({ sampleRate: 16000 });
+      } catch (_) {
+        ctx = new AudioCtxCtor();
+      }
+      liveSession.audioCtx = ctx;
+      const ttsGain = ctx.createGain();
+      ttsGain.gain.value = 1.0;
+      ttsGain.connect(ctx.destination);
+      liveSession.ttsGain = ttsGain;
+      ctx.onstatechange = () => {
+        if (liveSession.open && liveSession.audioCtx === ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+      };
+      ctx.resume().catch(() => {});
+
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
           voiceIsolation: true,
-          autoGainControl: false,
+          autoGainControl: IS_MOBILE_LIVE_AUDIO,
           channelCount: 1,
         },
       });
       if (!liveSession.open) {
         stream.getTracks().forEach((t) => t.stop());
+        try { await ctx.close(); } catch (_) {}
         return;
       }
       liveSession.micStream = stream;
-      const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-      liveSession.audioCtx = ctx;
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
       const src = ctx.createMediaStreamSource(stream);
 
       // 2-Branch Sample-Synchronous WebAudio Chain:
@@ -5759,8 +5993,18 @@
 
       if (ctx.audioWorklet) {
         await ctx.audioWorklet.addModule('/assets/clover-worklet.js');
+        if (!liveSession.open) {
+          await stopLiveConversation();
+          return;
+        }
         const node = new AudioWorkletNode(ctx, 'clover-live-duplex', { numberOfInputs: 2 });
         liveSession.worklet = node;
+        // Connect worklet output to a zero-gain sink on ctx.destination so Safari/mobile engines always pull process()!
+        const silentSink = ctx.createGain();
+        silentSink.gain.value = 0;
+        node.connect(silentSink);
+        silentSink.connect(ctx.destination);
+
         node.port.onmessage = (ev) => {
           if (!liveSession.open || liveSession.muted) {
             liveSession.smoothEnergy *= 0.82;
@@ -5768,7 +6012,8 @@
           }
           const payload = ev.data;
           const vadFrame = (payload && payload.vad) ? new Float32Array(payload.vad) : new Float32Array(payload);
-          const asrFrame = (payload && payload.asr) ? new Float32Array(payload.asr) : vadFrame;
+          const rawAsrFrame = (payload && payload.asr) ? new Float32Array(payload.asr) : vadFrame;
+          const asrFrame = downsampleFloat32To16k(rawAsrFrame, ctx.sampleRate);
           const frameMs = (vadFrame.length / Math.max(1, ctx.sampleRate)) * 1000;
           let sq = 0;
           let zc = 0;
@@ -5778,30 +6023,39 @@
           }
           const rms = Math.sqrt(sq / Math.max(1, vadFrame.length));
           const zcr = zc / Math.max(1, vadFrame.length);
-          // Human vocal formants after 120-3850Hz band-pass sit in 0.012..0.30 ZCR (rejects broadband hiss/clicks!)
-          const isVocalBand = (zcr >= 0.012 && zcr <= 0.30);
+          // Human vocal formants after 120-3850Hz band-pass sit in 0.010..0.32 ZCR (rejects broadband hiss/clicks!)
+          const isVocalBand = (zcr >= 0.010 && zcr <= 0.32);
           liveSession.smoothEnergy = liveSession.smoothEnergy * 0.72 + Math.min(1, rms * 9.5) * 0.28;
 
-          // Rolling pre-roll buffer (~300ms of FULL-BAND ASR audio) so '/h/' in "Hi" & initial consonants are never clipped!
+          // Rolling pre-roll buffer (~300ms of 16kHz ASR audio) so '/h/' in "Hi" & initial consonants are never clipped!
           liveSession.prerollFrames.push(asrFrame);
           if (liveSession.prerollFrames.length > 38) liveSession.prerollFrames.shift();
 
           const cloverBusy = liveSession.state === 'speaking' || liveSession.state === 'thinking';
-          const baseThresh = Math.max(0.024, Math.min(0.052, liveSession.noiseRms * 3.6));
-          const activeThresh = cloverBusy ? Math.max(0.036, baseThresh * 1.45) : baseThresh;
+          const minFloor = IS_MOBILE_LIVE_AUDIO ? 0.015 : 0.024;
+          const baseThresh = Math.max(minFloor, Math.min(0.052, liveSession.noiseRms * 3.4));
+          const activeThresh = cloverBusy ? Math.max(IS_MOBILE_LIVE_AUDIO ? 0.026 : 0.036, baseThresh * 1.45) : baseThresh;
 
           if (cloverBusy) {
             if (rms >= activeThresh && isVocalBand) {
               liveSession.bargeInMs += frameMs;
-              if (activeAudioEl) activeAudioEl.volume = 0.22; // immediate ducking on speech onset!
+              if (activeAudioEl) activeAudioEl.volume = 0.22;
+              if (liveSession.ttsGain) {
+                try { liveSession.ttsGain.gain.setTargetAtTime(0.22, ctx.currentTime, 0.02); } catch (_) {}
+              }
               if (liveSession.bargeInMs >= 240) {
                 // Confirmed >=240ms human vocal barge-in!
                 liveSession.bargeInMs = 0;
                 triggerLiveBargeIn();
                 liveSession.utteranceFrames = liveSession.prerollFrames.slice();
                 liveSession.wsChunkBuf = liveSession.prerollFrames.slice();
+                liveSession.uttWsEpoch = wsEpoch;
+                liveSession.uttResetSent = false;
                 if (isLiveWsOpen()) {
-                  liveWs.send(JSON.stringify({ op: 'live_audio_reset', conversation_id: activeConvId }));
+                  try {
+                    liveWs.send(JSON.stringify({ op: 'live_audio_reset', conversation_id: activeConvId }));
+                    liveSession.uttResetSent = true;
+                  } catch (_) {}
                 }
                 liveSession.voicedMs = 240;
                 liveSession.silenceMs = 0;
@@ -5811,8 +6065,11 @@
               }
             } else {
               liveSession.bargeInMs = Math.max(0, liveSession.bargeInMs - frameMs * 0.6);
-              if (liveSession.bargeInMs < 40 && activeAudioEl && activeAudioEl.volume < 1) {
-                activeAudioEl.volume = 1.0;
+              if (liveSession.bargeInMs < 40) {
+                if (activeAudioEl && activeAudioEl.volume < 1) activeAudioEl.volume = 1.0;
+                if (liveSession.ttsGain) {
+                  try { liveSession.ttsGain.gain.setTargetAtTime(1.0, ctx.currentTime, 0.03); } catch (_) {}
+                }
               }
             }
             return;
@@ -5821,11 +6078,16 @@
           if (liveSession.state === 'listening') {
             if (rms >= baseThresh && isVocalBand) {
               liveSession.voicedMs += frameMs;
-              if (liveSession.voicedMs >= 175) {
+              if (liveSession.voicedMs >= 165) {
                 liveSession.utteranceFrames = liveSession.prerollFrames.slice();
                 liveSession.wsChunkBuf = liveSession.prerollFrames.slice();
+                liveSession.uttWsEpoch = wsEpoch;
+                liveSession.uttResetSent = false;
                 if (isLiveWsOpen()) {
-                  liveWs.send(JSON.stringify({ op: 'live_audio_reset', conversation_id: activeConvId }));
+                  try {
+                    liveWs.send(JSON.stringify({ op: 'live_audio_reset', conversation_id: activeConvId }));
+                    liveSession.uttResetSent = true;
+                  } catch (_) {}
                 }
                 liveSession.silenceMs = 0;
                 liveSession.finalRecText = '';
@@ -5843,16 +6105,20 @@
             if (!liveSession.wsChunkBuf) liveSession.wsChunkBuf = [];
             liveSession.wsChunkBuf.push(asrFrame);
             const wsBufSamples = liveSession.wsChunkBuf.reduce((a, b) => a + b.length, 0);
-            if (isLiveWsOpen() && wsBufSamples >= Math.round(ctx.sampleRate * 0.24)) {
+            if (isLiveWsOpen() && liveSession.uttResetSent && liveSession.uttWsEpoch === wsEpoch && wsBufSamples >= Math.round(16000 * 0.24)) {
               const pcmB64 = encodePcm16ChunkBase64(liveSession.wsChunkBuf, 0);
               liveSession.wsChunkBuf = [];
               if (pcmB64) {
-                liveWs.send(JSON.stringify({
-                  op: 'live_audio_chunk',
-                  conversation_id: activeConvId,
-                  pcm16_b64: pcmB64,
-                  sample_rate: ctx.sampleRate,
-                }));
+                try {
+                  liveWs.send(JSON.stringify({
+                    op: 'live_audio_chunk',
+                    conversation_id: activeConvId,
+                    pcm16_b64: pcmB64,
+                    sample_rate: 16000,
+                  }));
+                } catch (_) {
+                  liveSession.uttResetSent = false;
+                }
               }
             }
             if (rms >= baseThresh * 0.78 && isVocalBand) {
@@ -5864,18 +6130,20 @@
             const curTxt = (liveSession.finalRecText + ' ' + liveSession.interimText).trim();
             const endSilenceMs = isIncompleteClauseHint(curTxt) ? 1150 : 720;
             const totalSamples = liveSession.utteranceFrames.reduce((a, b) => a + b.length, 0);
-            if (liveSession.silenceMs >= endSilenceMs || totalSamples >= ctx.sampleRate * 45) {
-              const streamedViaWs = isLiveWsOpen();
-              if (streamedViaWs && liveSession.wsChunkBuf && liveSession.wsChunkBuf.length) {
+            if (liveSession.silenceMs >= endSilenceMs || totalSamples >= 16000 * 45) {
+              const completeWsStream = Boolean(isLiveWsOpen() && liveSession.uttResetSent && liveSession.uttWsEpoch === wsEpoch);
+              if (completeWsStream && liveSession.wsChunkBuf && liveSession.wsChunkBuf.length) {
                 const tailB64 = encodePcm16ChunkBase64(liveSession.wsChunkBuf, 0);
                 liveSession.wsChunkBuf = [];
                 if (tailB64) {
-                  liveWs.send(JSON.stringify({
-                    op: 'live_audio_chunk',
-                    conversation_id: activeConvId,
-                    pcm16_b64: tailB64,
-                    sample_rate: ctx.sampleRate,
-                  }));
+                  try {
+                    liveWs.send(JSON.stringify({
+                      op: 'live_audio_chunk',
+                      conversation_id: activeConvId,
+                      pcm16_b64: tailB64,
+                      sample_rate: 16000,
+                    }));
+                  } catch (_) {}
                 }
               }
               const merged = new Float32Array(totalSamples);
@@ -5888,7 +6156,7 @@
               liveSession.silenceMs = 0;
               liveSession.finalRecText = '';
               liveSession.interimText = '';
-              dispatchLiveVoiceTurn(merged, ctx.sampleRate, recSnap, streamedViaWs);
+              dispatchLiveVoiceTurn(merged, 16000, recSnap, isLiveWsOpen(), completeWsStream);
             }
           }
         };
@@ -5898,6 +6166,9 @@
       startLiveBrowserSpeechRec();
     } catch (err) {
       el('live-ai-caption').textContent = `Microphone unavailable (${err.message}). Check browser mic permission.`;
+      if (liveSession.micStream) { liveSession.micStream.getTracks().forEach((t) => t.stop()); liveSession.micStream = null; }
+      if (liveSession.audioCtx) { try { await liveSession.audioCtx.close(); } catch (_) {} liveSession.audioCtx = null; }
+      liveSession.ttsGain = null;
     }
   }
 
@@ -5915,6 +6186,8 @@
     if (liveSession.worklet) { try { liveSession.worklet.disconnect(); } catch (_) {} liveSession.worklet = null; }
     if (liveSession.micStream) { liveSession.micStream.getTracks().forEach((t) => t.stop()); liveSession.micStream = null; }
     if (liveSession.audioCtx) { try { await liveSession.audioCtx.close(); } catch (_) {} liveSession.audioCtx = null; }
+    liveSession.ttsGain = null;
+    liveSession.activeSource = null;
     el('live-voice-overlay').classList.add('hidden');
     el('btn-live-voice').classList.remove('is-active');
     syncLivePipVideo();
@@ -5981,7 +6254,56 @@
     feed.appendChild(box);
   }
 
+  function isFeedNearBottom(feedEl, thresholdPx = 95) {
+    if (!feedEl) return true;
+    return (feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight) <= thresholdPx;
+  }
+
+  function ensureScrollLatestPill(feedEl) {
+    let pill = document.getElementById('scroll-latest-pill');
+    if (!pill && feedEl) {
+      pill = mk('button', 'scroll-latest-pill hidden', '↓ Jump to latest');
+      pill.id = 'scroll-latest-pill';
+      pill.type = 'button';
+      pill.onclick = () => {
+        feedEl.scrollTop = feedEl.scrollHeight;
+        pill.classList.add('hidden');
+      };
+      feedEl.addEventListener('scroll', () => {
+        if (isFeedNearBottom(feedEl, 60)) pill.classList.add('hidden');
+      }, { passive: true });
+    }
+    return pill;
+  }
+
+  function maybeStickFeedToBottom(force = false) {
+    const feed = el('chat-feed');
+    if (!feed) return;
+    const pill = ensureScrollLatestPill(feed);
+    if (force || isFeedNearBottom(feed, 95)) {
+      feed.scrollTop = feed.scrollHeight;
+      if (pill) pill.classList.add('hidden');
+    } else if (pill) {
+      if (pill.parentNode !== feed) feed.appendChild(pill);
+      pill.classList.remove('hidden');
+    }
+  }
+
+  function clearStaleFollowUpRows() {
+    document.querySelectorAll('#chat-feed .followup-row').forEach((n) => n.remove());
+  }
+
+  function submitSuggestedPrompt(promptText) {
+    const clean = String(promptText || '').trim();
+    if (!clean) return;
+    clearStaleFollowUpRows();
+    const inp = el('inp-goal');
+    if (inp) inp.value = clean;
+    el('btn-send')?.click();
+  }
+
   function appendUserTurnDOM(text, attachments) {
+    clearStaleFollowUpRows();
     const feed = el('chat-feed');
     const empty = feed.querySelector('.empty-state');
     if (empty) empty.remove();
@@ -6028,7 +6350,7 @@
         msg.appendChild(topRow);
       }
     feed.appendChild(msg);
-    feed.scrollTop = feed.scrollHeight;
+    maybeStickFeedToBottom(true);
   }
 
   // --- Gemini Thinking + Copilot Action Timeline Renderer (Zero innerHTML) ---
@@ -6153,7 +6475,7 @@
     bodySlot.append(textSlot, mediaSlot, openuiSlot, extraSlot);
     card.appendChild(bodySlot);
     feed.appendChild(card);
-    feed.scrollTop = feed.scrollHeight;
+    maybeStickFeedToBottom(true);
 
     const liveTimeline = [];
     const mountedMediaMap = new Map();
@@ -6252,7 +6574,7 @@
             openuiSlot.appendChild(inlineDom);
           }
         }
-        feed.scrollTop = feed.scrollHeight;
+        maybeStickFeedToBottom(false);
       },
       finish(res) {
         if (finishedOnce) return;
@@ -6318,18 +6640,19 @@
         const answerTxt = safeRes.text ?? safeRes.final_answer ?? ((safeRes.errors && safeRes.errors.join('; ')) || '');
         textSlot.textContent = '';
         if (answerTxt) {
-          textSlot.appendChild(renderSafeMarkdownDOM(answerTxt, hasMediaNow));
+          textSlot.appendChild(renderSafeMarkdownDOM(answerTxt, hasMediaNow, safeRes.citations));
         }
 
         const trimmedSafeRes = {
           ...safeRes,
           text: '',
           final_answer: '',
+          copyableAnswerText: answerTxt,
           media_artifacts: [],
           openui_surfaces: mountedOpenUiCount > 0 ? [] : safeRes.openui_surfaces,
         };
         populateAssistantResultSlot(extraSlot, trimmedSafeRes);
-        feed.scrollTop = feed.scrollHeight;
+        maybeStickFeedToBottom(false);
       },
       cancelOrFail(err) {
         const msg = String((err && err.message) || err || '');
@@ -6379,15 +6702,68 @@
     return turnCtrl;
   }
 
-  function appendInlineMarkdown(parent, text) {
-    const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
+  function toSafeExternalHttpUrl(rawUrl) {
+    try {
+      const u = new URL(String(rawUrl || '').trim());
+      if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
+    } catch (_) {}
+    return '';
+  }
+
+  function appendInlineMarkdown(parent, text, webCitationByIndex = null) {
+    const tokenRe = /(\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*|\[(\d{1,2})\]|https?:\/\/[^\s)\]>"]+)/g;
     let last = 0;
     let m;
     while ((m = tokenRe.exec(text)) !== null) {
       if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
       const tok = m[0];
-      if (tok.startsWith('**') && tok.endsWith('**')) {
-        parent.appendChild(mk('strong', '', tok.slice(2, -2)));
+      if (m[2] && m[3]) {
+        const safeHref = toSafeExternalHttpUrl(m[3]);
+        if (safeHref) {
+          const isMaps = safeHref.includes('google.com/maps') || m[2].includes('📍');
+          const a = mk('a', isMaps ? 'md-maps-pill' : 'md-ext-link', isMaps ? m[2] : `${m[2]} ↗`);
+          a.href = safeHref;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          parent.appendChild(a);
+        } else {
+          appendInlineMarkdown(parent, m[2], webCitationByIndex);
+        }
+      } else if (m[4]) {
+        const idxNum = Number(m[4]);
+        const srcObj = webCitationByIndex ? webCitationByIndex.get(idxNum) : null;
+        const safeHref = srcObj ? toSafeExternalHttpUrl(srcObj.url) : '';
+        if (safeHref) {
+          const sup = mk('a', 'cite-sup', String(idxNum));
+          sup.href = safeHref;
+          sup.target = '_blank';
+          sup.rel = 'noopener noreferrer';
+          sup.title = `${srcObj.title || srcObj.domain} (${srcObj.domain})`;
+          parent.appendChild(sup);
+        } else {
+          parent.appendChild(mk('span', 'cite-sup', String(idxNum)));
+        }
+      } else if (tok.startsWith('http://') || tok.startsWith('https://')) {
+        const cleanUrl = tok.replace(/[.,;:!?]+$/, '');
+        const trail = tok.slice(cleanUrl.length);
+        const safeHref = toSafeExternalHttpUrl(cleanUrl);
+        if (safeHref) {
+          let labelDom = cleanUrl;
+          try { labelDom = new URL(safeHref).hostname.replace(/^www\./, '') + ' ↗'; } catch (_) {}
+          const a = mk('a', 'md-ext-link', labelDom);
+          a.href = safeHref;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.title = safeHref;
+          parent.appendChild(a);
+        } else {
+          parent.appendChild(document.createTextNode(cleanUrl));
+        }
+        if (trail) parent.appendChild(document.createTextNode(trail));
+      } else if (tok.startsWith('**') && tok.endsWith('**')) {
+        const stEl = mk('strong');
+        appendInlineMarkdown(stEl, tok.slice(2, -2), webCitationByIndex);
+        parent.appendChild(stEl);
       } else if (tok.startsWith('`') && tok.endsWith('`')) {
         const codeTxt = tok.slice(1, -1);
         const cEl = mk('code', '', codeTxt);
@@ -6406,28 +6782,107 @@
     if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
   }
 
-  function renderSafeMarkdownDOM(rawText, skipMdImages = false) {
+  function buildCodeBlockWithCopyDOM(codeStr, langLabel) {
+    const box = mk('div', 'md-code-box');
+    const hdr = mk('div', 'md-code-hdr');
+    hdr.appendChild(mk('span', '', langLabel || 'code'));
+    const cpBtn = mk('button', 'md-code-copy', 'Copy');
+    cpBtn.type = 'button';
+    cpBtn.onclick = () => {
+      navigator.clipboard?.writeText(codeStr).then(() => {
+        cpBtn.textContent = '✓ Copied';
+        setTimeout(() => { cpBtn.textContent = 'Copy'; }, 1100);
+      }).catch(() => {});
+    };
+    hdr.appendChild(cpBtn);
+    const pre = mk('pre', 'md-pre');
+    pre.appendChild(mk('code', '', sanitizeCodeLine(codeStr)));
+    box.append(hdr, pre);
+    return box;
+  }
+
+  function renderSafeMarkdownDOM(rawText, skipMdImages = false, citations = null) {
+    const webCitMap = new Map();
+    if (Array.isArray(citations)) {
+      for (const c of citations) {
+        if (c && c.kind === 'web' && c.index && c.url) webCitMap.set(Number(c.index), c);
+      }
+    }
     const root = mk('div', 'msg-body');
     root.style.whiteSpace = 'normal';
     const lines = String(rawText || '').split(/\r?\n/);
     let curList = null;
+    let curListTag = '';
     let inFence = false;
+    let fenceLang = '';
     let fenceLines = [];
+    let tableBuf = [];
+
+    const flushTable = () => {
+      if (tableBuf.length < 2) {
+        for (const rLn of tableBuf) {
+          const p = mk('p');
+          p.style.marginBottom = '6px';
+          appendInlineMarkdown(p, rLn, webCitMap);
+          root.appendChild(p);
+        }
+        tableBuf = [];
+        return;
+      }
+      const parseCells = (rowStr) => rowStr.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+      const hasSep = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/.test(tableBuf[1]);
+      if (!hasSep) {
+        for (const rLn of tableBuf) {
+          const p = mk('p');
+          p.style.marginBottom = '6px';
+          appendInlineMarkdown(p, rLn, webCitMap);
+          root.appendChild(p);
+        }
+        tableBuf = [];
+        return;
+      }
+      const wrap = mk('div', 'md-table-wrap');
+      const tbl = mk('table', 'md-table');
+      const thead = mk('thead');
+      const trH = mk('tr');
+      for (const hc of parseCells(tableBuf[0])) {
+        const th = mk('th');
+        appendInlineMarkdown(th, hc, webCitMap);
+        trH.appendChild(th);
+      }
+      thead.appendChild(trH);
+      const tbody = mk('tbody');
+      for (let rIdx = 2; rIdx < tableBuf.length; rIdx++) {
+        const tr = mk('tr');
+        for (const dc of parseCells(tableBuf[rIdx])) {
+          const td = mk('td');
+          appendInlineMarkdown(td, dc, webCitMap);
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      tbl.append(thead, tbody);
+      wrap.appendChild(tbl);
+      root.appendChild(wrap);
+      tableBuf = [];
+    };
+
     for (const ln of lines) {
       const t = ln.trim();
       if (!inFence && skipMdImages && /^!\[[^\]]*\]\([^)]+\)$/.test(t)) {
         continue;
       }
       if (t.startsWith('```')) {
-        curList = null;
+        if (tableBuf.length) flushTable();
+        curList = null; curListTag = '';
         if (inFence) {
-          const pre = mk('pre', 'md-pre');
-          pre.appendChild(mk('code', '', sanitizeCodeLine(fenceLines.join('\n'))));
-          root.appendChild(pre);
+          root.appendChild(buildCodeBlockWithCopyDOM(fenceLines.join('\n'), fenceLang));
           fenceLines = [];
+          fenceLang = '';
           inFence = false;
         } else {
           inFence = true;
+          fenceLang = t.slice(3).trim().slice(0, 24);
           fenceLines = [];
         }
         continue;
@@ -6436,43 +6891,52 @@
         fenceLines.push(ln);
         continue;
       }
-      if (!t) {
-        curList = null;
+      if (t.startsWith('|') && t.includes('|', 1)) {
+        curList = null; curListTag = '';
+        tableBuf.push(t);
         continue;
       }
-      const mBullet = t.match(/^(?:[-*]|\d+\.)\s+(.*)$/);
-      if (mBullet) {
-        if (!curList) {
-          curList = mk('ul');
-          curList.style.paddingLeft = '18px';
+      if (tableBuf.length) flushTable();
+      if (!t || /^-{3,}$/.test(t)) {
+        curList = null; curListTag = '';
+        continue;
+      }
+      const mOrdered = t.match(/^(\d+)\.\s+(.*)$/);
+      const mUnordered = !mOrdered ? t.match(/^[-*]\s+(.*)$/) : null;
+      if (mOrdered || mUnordered) {
+        const wantTag = mOrdered ? 'ol' : 'ul';
+        if (!curList || curListTag !== wantTag) {
+          curList = mk(wantTag);
+          curList.style.paddingLeft = '20px';
           curList.style.margin = '4px 0';
+          if (mOrdered && Number(mOrdered[1]) > 1) curList.start = Number(mOrdered[1]);
+          curListTag = wantTag;
           root.appendChild(curList);
         }
         const li = mk('li');
-        li.style.marginBottom = '3px';
-        appendInlineMarkdown(li, mBullet[1]);
+        li.style.marginBottom = '4px';
+        appendInlineMarkdown(li, mOrdered ? mOrdered[2] : mUnordered[1], webCitMap);
         curList.appendChild(li);
         continue;
       }
-      curList = null;
+      curList = null; curListTag = '';
       const mHead = t.match(/^(#{1,3})\s+(.*)$/);
       if (mHead) {
         const h = mk('h3', '', '');
         h.style.fontSize = '15px';
-        h.style.margin = '6px 0 3px';
-        appendInlineMarkdown(h, mHead[2]);
+        h.style.margin = '8px 0 4px';
+        appendInlineMarkdown(h, mHead[2], webCitMap);
         root.appendChild(h);
         continue;
       }
       const p = mk('p');
       p.style.marginBottom = '6px';
-      appendInlineMarkdown(p, t);
+      appendInlineMarkdown(p, t, webCitMap);
       root.appendChild(p);
     }
+    if (tableBuf.length) flushTable();
     if (inFence && fenceLines.length) {
-      const pre = mk('pre', 'md-pre');
-      pre.appendChild(mk('code', '', sanitizeCodeLine(fenceLines.join('\n'))));
-      root.appendChild(pre);
+      root.appendChild(buildCodeBlockWithCopyDOM(fenceLines.join('\n'), fenceLang));
     }
     return root;
   }
@@ -6561,6 +7025,103 @@
     return card;
   }
 
+  function renderWebSourcesStripDOM(webCits) {
+    const wrap = mk('div', 'web-sources-wrap');
+    wrap.appendChild(mk('div', 'web-sources-hdr', `🌐 Sources · ${webCits.length}`));
+    const strip = mk('div', 'web-sources-strip');
+    for (const c of webCits) {
+      const safeHref = toSafeExternalHttpUrl(c.url);
+      if (!safeHref) continue;
+      const card = mk('a', 'web-src-card');
+      card.href = safeHref;
+      card.target = '_blank';
+      card.rel = 'noopener noreferrer';
+      if (c.snippet) card.title = c.snippet;
+      const top = mk('div', 'web-src-top');
+      top.append(mk('span', 'web-src-idx', String(c.index || '•')), mk('span', '', `${c.domain || 'source'} ↗`));
+      const ttl = mk('div', 'web-src-title', c.title || c.domain || safeHref);
+      card.append(top, ttl);
+      strip.appendChild(card);
+    }
+    if (!strip.hasChildNodes()) return null;
+    wrap.appendChild(strip);
+    return wrap;
+  }
+
+  function renderPlacesDeckDOM(places) {
+    if (!Array.isArray(places) || places.length < 2) return null;
+    const deck = mk('div', 'places-deck');
+    const hdr = mk('div', 'places-deck-hdr');
+    hdr.appendChild(mk('div', 'places-deck-title', `✨ OpenUI Explorer · ${places.length} Recommended Places`));
+
+    const cats = ['All', ...Array.from(new Set(places.map((p) => p.category).filter(Boolean)))];
+    let activeCat = 'All';
+    let showAll = false;
+    const grid = mk('div', 'place-grid');
+    const moreBtn = mk('button', 'btn btn--sm', '');
+    moreBtn.type = 'button';
+
+    const renderCards = () => {
+      grid.textContent = '';
+      const filtered = activeCat === 'All' ? places : places.filter((p) => p.category === activeCat);
+      const visible = showAll ? filtered : filtered.slice(0, 4);
+      for (const pl of visible) {
+        const card = mk('div', 'place-card');
+        const info = mk('div');
+        if (pl.category) info.appendChild(mk('div', 'place-card-cat', pl.category));
+        info.appendChild(mk('div', 'place-card-name', pl.name));
+        if (pl.summary) info.appendChild(mk('div', 'place-card-desc', pl.summary));
+        const acts = mk('div', 'place-card-acts');
+        const safeMaps = toSafeExternalHttpUrl(pl.maps_url);
+        if (safeMaps) {
+          const mBtn = mk('a', 'place-act-link place-act-link--maps', '📍 Directions');
+          mBtn.href = safeMaps;
+          mBtn.target = '_blank';
+          mBtn.rel = 'noopener noreferrer';
+          acts.appendChild(mBtn);
+        }
+        const safeSrc = toSafeExternalHttpUrl(pl.source_url);
+        if (safeSrc) {
+          const sBtn = mk('a', 'place-act-link', `🌐 ${pl.source_domain || 'Source'} ↗`);
+          sBtn.href = safeSrc;
+          sBtn.target = '_blank';
+          sBtn.rel = 'noopener noreferrer';
+          acts.appendChild(sBtn);
+        }
+        card.append(info, acts);
+        grid.appendChild(card);
+      }
+      if (filtered.length > 4) {
+        moreBtn.classList.remove('hidden');
+        moreBtn.textContent = showAll ? 'Show fewer' : `Show all ${filtered.length} places`;
+      } else {
+        moreBtn.classList.add('hidden');
+      }
+    };
+
+    if (cats.length > 2) {
+      const fRow = mk('div', 'place-filter-row');
+      for (const cat of cats) {
+        const b = mk('button', 'oui-tab-btn' + (cat === 'All' ? ' is-active' : ''), cat);
+        b.type = 'button';
+        b.onclick = () => {
+          activeCat = cat;
+          Array.from(fRow.children).forEach((ch) => ch.classList.toggle('is-active', ch === b));
+          renderCards();
+        };
+        fRow.appendChild(b);
+      }
+      hdr.appendChild(fRow);
+    }
+    moreBtn.onclick = () => {
+      showAll = !showAll;
+      renderCards();
+    };
+    renderCards();
+    deck.append(hdr, grid, moreBtn);
+    return deck;
+  }
+
   function populateAssistantResultSlot(slot, res) {
     slot.textContent = '';
     slot.style.display = 'flex';
@@ -6569,8 +7130,9 @@
 
     const hasMediaCards = Boolean(Array.isArray(res.media_artifacts) && res.media_artifacts.length);
     const answerTxt = res.text ?? res.final_answer ?? ((res.errors && res.errors.join('; ')) || '');
+    const copyableTxt = answerTxt || res.copyableAnswerText || '';
     if (answerTxt) {
-      slot.appendChild(renderSafeMarkdownDOM(answerTxt, hasMediaCards));
+      slot.appendChild(renderSafeMarkdownDOM(answerTxt, hasMediaCards, res.citations));
     }
 
     if (Array.isArray(res.media_artifacts) && res.media_artifacts.length) {
@@ -6582,21 +7144,35 @@
       }
     }
 
-    // Grounded citation pills -> 1-click jump to Document/Image Stage
+    // Interactive OpenUI Place Explorer Deck (zero extra LLM latency, clickable Maps + Source buttons!)
+    if (Array.isArray(res.places_deck) && res.places_deck.length >= 2) {
+      const pDeck = renderPlacesDeckDOM(res.places_deck);
+      if (pDeck) slot.appendChild(pDeck);
+    }
+
+    // Grounded Web Sources Strip + Document/Image Attachment Citation Pills
     if (res.citations && res.citations.length) {
-      const cRow = mk('div', 'cite-row');
-      for (const c of res.citations) {
-        const pill = mk('button', 'cite-pill', `📎 ${c.label}`);
-        pill.type = 'button';
-        pill.onclick = () => {
-          stageUserCollapsed = false;
-          const rec = mediaMap.get(c.attachment_id);
-          if (rec && rec.kind === 'image') openImageInStage(c.attachment_id);
-          else openDocumentInStage(c.attachment_id, c.page_index || 0);
-        };
-        cRow.appendChild(pill);
+      const webCits = res.citations.filter((c) => c && c.kind === 'web' && c.url);
+      const attCits = res.citations.filter((c) => c && c.kind !== 'web' && c.attachment_id);
+      if (webCits.length) {
+        const wsDom = renderWebSourcesStripDOM(webCits);
+        if (wsDom) slot.appendChild(wsDom);
       }
-      slot.appendChild(cRow);
+      if (attCits.length) {
+        const cRow = mk('div', 'cite-row');
+        for (const c of attCits) {
+          const pill = mk('button', 'cite-pill', `📎 ${c.label}`);
+          pill.type = 'button';
+          pill.onclick = () => {
+            stageUserCollapsed = false;
+            const rec = mediaMap.get(c.attachment_id);
+            if (rec && rec.kind === 'image') openImageInStage(c.attachment_id);
+            else openDocumentInStage(c.attachment_id, c.page_index || 0);
+          };
+          cRow.appendChild(pill);
+        }
+        slot.appendChild(cRow);
+      }
     }
 
     // Render Interactive OpenUI surfaces DIRECTLY INLINE inside the Chat conversation!
@@ -6695,50 +7271,73 @@
       slot.appendChild(gate);
     }
 
-    // Symbol-first Speak + Copy action buttons
+    // Touch-friendly Speak + Copy (with Sources!) + Regenerate action bar + 1-tap Follow-Up Chips
     if (res.senses_used) illuminateSenses(res.senses_used);
-    if (answerTxt) {
-      const actRow = mk('div');
-      actRow.style.display = 'flex';
-      actRow.style.alignItems = 'center';
-      actRow.style.flexWrap = 'wrap';
-      actRow.style.gap = '6px';
+    if (copyableTxt) {
+      const actRow = mk('div', 'turn-act-row');
 
-      const spkBtn = mk('button', 'sym-btn');
+      const spkBtn = mk('button', 'turn-act-btn');
       spkBtn.type = 'button';
-      spkBtn.style.width = '30px';
-      spkBtn.style.height = '30px';
-      spkBtn.title = res.spoken_summary ? `Speak summary: ${res.spoken_summary}` : 'Speak answer';
-      spkBtn.setAttribute('aria-label', 'Speak summary');
-      const spkSvg = mkSvg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      spkBtn.title = res.spoken_summary ? `Speak summary: ${res.spoken_summary}` : 'Listen to answer';
+      const spkSvg = mkSvg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
       spkSvg.append(
         mkSvg('polygon', { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' }),
         mkSvg('path', { d: 'M15.54 8.46a5 5 0 0 1 0 7.07' })
       );
-      spkBtn.appendChild(spkSvg);
-      spkBtn.onclick = () => speakSummaryText(res.spoken_summary || answerTxt).catch((e) => alert(e.message));
+      spkBtn.append(spkSvg, mk('span', '', 'Listen'));
+      spkBtn.onclick = () => speakSummaryText(res.spoken_summary || copyableTxt).catch((e) => alert(e.message));
 
-      const copyBtn = mk('button', 'sym-btn');
+      const copyBtn = mk('button', 'turn-act-btn');
       copyBtn.type = 'button';
-      copyBtn.style.width = '30px';
-      copyBtn.style.height = '30px';
-      copyBtn.title = 'Copy answer';
-      copyBtn.setAttribute('aria-label', 'Copy answer');
-      const cpSvg = mkSvg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      copyBtn.title = 'Copy answer with sources';
+      const cpSvg = mkSvg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
       cpSvg.append(
         mkSvg('rect', { x: '9', y: '9', width: '13', height: '13', rx: '2' }),
         mkSvg('path', { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' })
       );
-      copyBtn.appendChild(cpSvg);
+      const cpLbl = mk('span', '', 'Copy');
+      copyBtn.append(cpSvg, cpLbl);
       copyBtn.onclick = () => {
-        navigator.clipboard?.writeText(answerTxt).then(() => {
+        const webCits = Array.isArray(res.citations) ? res.citations.filter((c) => c && c.kind === 'web' && c.url) : [];
+        const srcFooter = webCits.length
+          ? '\n\nSources:\n' + webCits.map((c) => `[${c.index || '•'}] ${c.title || c.domain}: ${c.url}`).join('\n')
+          : '';
+        navigator.clipboard?.writeText(copyableTxt + srcFooter).then(() => {
           copyBtn.classList.add('is-toggled');
-          setTimeout(() => copyBtn.classList.remove('is-toggled'), 900);
+          cpLbl.textContent = 'Copied';
+          setTimeout(() => {
+            copyBtn.classList.remove('is-toggled');
+            cpLbl.textContent = 'Copy';
+          }, 1100);
         }).catch(() => {});
       };
 
-      actRow.append(spkBtn, copyBtn);
+      const regenBtn = mk('button', 'turn-act-btn');
+      regenBtn.type = 'button';
+      regenBtn.title = 'Regenerate response';
+      regenBtn.textContent = '↻ Retry';
+      regenBtn.onclick = () => {
+        const cardEl = slot.closest('.msg');
+        let prev = cardEl ? cardEl.previousElementSibling : null;
+        while (prev && !prev.classList.contains('msg--user')) prev = prev.previousElementSibling;
+        const prevTxt = prev?.querySelector('.msg-body')?.textContent?.trim() || '';
+        if (prevTxt) submitSuggestedPrompt(prevTxt);
+      };
+
+      actRow.append(spkBtn, copyBtn, regenBtn);
       slot.appendChild(actRow);
+    }
+
+    if (Array.isArray(res.follow_ups) && res.follow_ups.length) {
+      clearStaleFollowUpRows();
+      const fRow = mk('div', 'followup-row');
+      for (const fu of res.follow_ups.slice(0, 3)) {
+        const chip = mk('button', 'followup-chip', `↳ ${fu}`);
+        chip.type = 'button';
+        chip.onclick = () => submitSuggestedPrompt(fu);
+        fRow.appendChild(chip);
+      }
+      slot.appendChild(fRow);
     }
   }
 
@@ -6804,7 +7403,7 @@
         populateAssistantResultSlot(slot, t);
       }
     }
-    feed.scrollTop = feed.scrollHeight;
+    maybeStickFeedToBottom(true);
     updateStageToggleBadge();
   }
 
@@ -7232,6 +7831,11 @@
       await startLiveMedia('webcam');
     }
   };
+  // Hide screen-share controls on mobile browsers where getDisplayMedia is unsupported (keeps 360px composer single-row!)
+  if (IS_MOBILE_LIVE_AUDIO || typeof navigator.mediaDevices?.getDisplayMedia !== 'function') {
+    el('btn-open-screen')?.classList.add('hidden');
+    el('btn-live-screen')?.classList.add('hidden');
+  }
   el('btn-open-screen').onclick = async () => {
     stageUserCollapsed = false;
     selectStageTab('cam');
