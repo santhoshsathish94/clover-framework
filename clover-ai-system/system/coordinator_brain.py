@@ -16,6 +16,7 @@ Unifies all five Clover leaves (`See · Hear · Speak · Act · Judge`) around O
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import contextvars
 import copy
 from dataclasses import dataclass, field
@@ -365,7 +366,8 @@ def make_http_hg_brain_callable(
         "5) Singing & music generation ('sing a song', 'can you sing...', 'compose a melody/song about X'): IMMEDIATELY call `workspace_generate_song` on Cycle 1 — NEVER claim a `.wav` was saved without calling `workspace_generate_song`! "
         "6) Seeing the user/camera/screen ('look at me', 'can you see me', 'what am I holding/wearing', 'see my screen', 'look at my screen'): IMMEDIATELY call `sense_look_screen` (for screen) or `sense_look_camera` (for webcam/camera) on Cycle 1 — ALWAYS call the tool fresh on the current turn even if an earlier turn had no feed! "
         "7) Coding/files/commands: use `workspace_list_files`, `workspace_read_file`, `workspace_write_file`, `workspace_edit_file`, `workspace_search`, `workspace_run_command`. "
-        "8) Extended tools (Playwright `browser_*`, `workspace_git_prepare`, `workspace_github_create_pr`, `clover_spawn_subagent`, `exact_bigint_math_0b`, and `mcp_*` tools from `config/mcp.json`): discover & invoke via `clover_tool_search` and `clover_tool_invoke`! "
+        "8) Parallel execution for multi-aspect research & multi-file inspection: when a question covers multiple facts (e.g. 'who makes X, what ingredients, is it safe?') or compares independent topics, emit 2–3 targeted `web_search_live` (or `workspace_read_file` / `clover_spawn_subagent` with `role='research'`) calls TOGETHER in the SAME step so Clover runs them concurrently in one parallel wave, then synthesize directly without extra search loops! "
+        "9) Extended tools (Playwright `browser_*`, `workspace_git_prepare`, `workspace_github_create_pr`, `clover_spawn_subagent`, `exact_bigint_math_0b`, and `mcp_*` tools from `config/mcp.json`): discover & invoke via `clover_tool_search` and `clover_tool_invoke`! "
         "Preserve all ⟦lit:...⟧ and ⟦box:...⟧ handles verbatim. "
         "If a required fact is genuinely unknown and cannot be checked, emit [CLOVER_STATE: DO_NOT_KNOW]; "
         "if human clarification is needed, emit [CLOVER_STATE: ASK_CLARIFY]. "
@@ -785,6 +787,46 @@ def _collect_raw_text_leaves(
 def _safe_task_filename(task_id: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", task_id).strip("._")
     return cleaned or "task"
+
+
+_PARALLEL_SAFE_READ_TOOLS: frozenset[str] = frozenset(
+    {
+        "web_search_live",
+        "web_fetch_live",
+        "workspace_read_file",
+        "workspace_search",
+        "workspace_list_files",
+        "exact_bigint_math_0b",
+        "conformal_forecast_0b",
+        "inspect_code_ast_0b",
+        "clover_model_search_hf",
+        "clover_tool_search",
+    }
+)
+
+
+def _detect_direct_media_tool_0b(goal_text: str) -> str:
+    """Deterministic `0B` detector for unambiguous media-generation prompts (including noun-phrase follow-ups like 'a video of him walking')."""
+    user_part = goal_text.rsplit("User Request:", 1)[-1].strip().lower()
+    if re.search(
+        r"\b(?:generate|make|create|render)\s+(?:a\s+|an\s+|me\s+a\s+|the\s+)?(?:[\w-]+\s+){0,4}(?:video|clip|mp4)\b"
+        r"|^(?:now\s+|and\s+|please\s+)?(?:a|an)\s+(?:[\w-]+\s+){0,4}(?:video|clip)\s+(?:of|showing|where|with)\b",
+        user_part,
+    ):
+        return "workspace_generate_video"
+    if re.search(
+        r"\b(?:sing|compose)\s+(?:a\s+|me\s+a\s+)?(?:[\w-]+\s+){0,4}(?:song|melody|tune|lullaby|rap)\b"
+        r"|\b(?:generate|make|create)\s+(?:a\s+|me\s+a\s+)?(?:[\w-]+\s+){0,4}song\b",
+        user_part,
+    ):
+        return "workspace_generate_song"
+    if re.search(
+        r"\b(?:generate|make|create|draw|render)\s+(?:a\s+|an\s+|me\s+a\s+|the\s+)?(?:(?:[\w-]+\s+){0,4}(?:image|picture|photo|illustration)|view\s+of)\b"
+        r"|^(?:now\s+|and\s+|please\s+)?(?:a|an)\s+(?:[\w-]+\s+){0,4}(?:image|picture|photo|illustration)\s+(?:of|showing)\b",
+        user_part,
+    ):
+        return "workspace_generate_image"
+    return ""
 
 
 BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
@@ -1762,6 +1804,18 @@ class CloverCoordinatorBrain:
                         if cycle >= 2
                         else ""
                     )
+                    expected_media_tool = (
+                        _detect_direct_media_tool_0b(goal)
+                        if (self.brain_first_core_toolbelt and not media_artifacts)
+                        else ""
+                    )
+                    if cycle == 1 and expected_media_tool and expected_media_tool in exposed_map:
+                        tail_digest = (
+                            f"[Direct Media Mode: Call `{expected_media_tool}` immediately on this step with vivid defaults — do NOT emit prose before the tool runs.]"
+                        )
+                    suppress_unverified_media_draft = bool(
+                        expected_media_tool and expected_media_tool in exposed_map and not media_artifacts
+                    )
                     step_req = BrainStepRequest(
                         task_id=task_id,
                         cycle=cycle,
@@ -1777,7 +1831,7 @@ class CloverCoordinatorBrain:
                         seed=self.seed,
                         stream_cb=(
                             (lambda vis_txt, _cyc=cycle: _emit("TOKEN_DELTA", cycle=_cyc, text=task_tape.resolve_text(vis_txt, strict=False)))
-                            if event_cb is not None
+                            if (event_cb is not None and not suppress_unverified_media_draft)
                             else None
                         ),
                     )
@@ -1811,6 +1865,117 @@ class CloverCoordinatorBrain:
                     for h_k, ent in task_tape.entries.items()
                     if ent.kind == "bigint" and h_k in encoded_goal
                 ]
+                def _invoke_with_progress_heartbeat(
+                    t_name: str, t_args: dict[str, Any], allow_set: set[str] | None, ok_approve: bool
+                ) -> tuple[dict[str, Any], float]:
+                    hb_stop = threading.Event()
+                    t_s0 = time.perf_counter()
+
+                    def _hb_loop() -> None:
+                        while not hb_stop.wait(5.0):
+                            el_s = int(round(time.perf_counter() - t_s0))
+                            _emit(
+                                "TOOL_PROGRESS",
+                                tool=t_name,
+                                cycle=cycle,
+                                elapsed_s=el_s,
+                                message=f"{t_name} ({el_s}s)…",
+                            )
+
+                    hb_thr = threading.Thread(target=_hb_loop, daemon=True)
+                    hb_thr.start()
+                    try:
+                        inv_res = self.router.validate_and_invoke(
+                            t_name,
+                            t_args,
+                            tape=task_tape,
+                            allowed_tool_names=allow_set,
+                            human_approved=ok_approve,
+                        )
+                    finally:
+                        hb_stop.set()
+                    return inv_res, round((time.perf_counter() - t_s0) * 1000.0, 2)
+
+                def _can_run_in_parallel_wave(t_call: BrainToolCall, ok_approve: bool) -> bool:
+                    if t_call.name in _PARALLEL_SAFE_READ_TOOLS:
+                        if t_call.name == "exact_bigint_math_0b" and goal_bigint_handles:
+                            return False
+                        return True
+                    if t_call.name == "clover_spawn_subagent" and ok_approve:
+                        sub_r = str((t_call.arguments or {}).get("role") or "research").strip().lower()
+                        return sub_r in ("research", "critic_debate")
+                    return False
+
+                direct_allow = (
+                    None
+                    if (self.brain_first_core_toolbelt or "clover_tool_invoke" in exposed_map)
+                    else set(exposed_map.keys())
+                )
+
+                # Pre-execute contiguous waves of >=2 independent read/research/subagent calls in parallel (Modes 2 & 3),
+                # while keeping all mutating/stateful tools strictly sequential (Mode 1)!
+                precomputed_parallel: dict[int, tuple[dict[str, Any], float]] = {}
+                w_idx = 0
+                n_calls_tot = len(tool_calls_to_run)
+                while w_idx < n_calls_tot:
+                    app_w = (resuming_this_cycle and w_idx == 0) or (
+                        all_tools_preapproved and tool_calls_to_run[w_idx].name != "workspace_register_tool"
+                    )
+                    if not _can_run_in_parallel_wave(tool_calls_to_run[w_idx], app_w):
+                        w_idx += 1
+                        continue
+                    w_end = w_idx + 1
+                    while w_end < n_calls_tot:
+                        app_next = all_tools_preapproved and tool_calls_to_run[w_end].name != "workspace_register_tool"
+                        if not _can_run_in_parallel_wave(tool_calls_to_run[w_end], app_next):
+                            break
+                        w_end += 1
+                    if w_end - w_idx >= 2:
+                        wave_indices = list(range(w_idx, w_end))
+                        wave_names = [tool_calls_to_run[k].name for k in wave_indices]
+                        max_instances = max(max_instances, len(wave_indices))
+                        _emit(
+                            "PARALLEL_WAVE_START",
+                            cycle=cycle,
+                            count=len(wave_indices),
+                            tools=wave_names,
+                            message=f"Running {len(wave_indices)} independent tools in parallel…",
+                        )
+                        for k in wave_indices:
+                            tk = tool_calls_to_run[k]
+                            ka = dict(tk.arguments)
+                            _emit(
+                                "TOOL_CALL_START",
+                                tool=tk.name,
+                                cycle=cycle,
+                                parallel=True,
+                                path=str(ka.get("path") or ka.get("subpath") or ka.get("query") or "")[:80],
+                                command_preview=str(ka.get("query") or ka.get("url") or ka.get("prompt") or "")[:100],
+                                message=f"Parallel {tk.name}...",
+                            )
+
+                        def _exec_wave_item(idx_k: int) -> tuple[int, dict[str, Any], float]:
+                            tk_c = tool_calls_to_run[idx_k]
+                            ok_a = (resuming_this_cycle and idx_k == 0) or (
+                                all_tools_preapproved and tk_c.name != "workspace_register_tool"
+                            )
+                            inv_k, ms_k = _invoke_with_progress_heartbeat(
+                                tk_c.name, dict(tk_c.arguments), direct_allow, ok_a
+                            )
+                            return idx_k, inv_k, ms_k
+
+                        wave_t0 = time.perf_counter()
+                        with ThreadPoolExecutor(max_workers=min(6, len(wave_indices))) as w_pool:
+                            futs_w = [
+                                w_pool.submit(contextvars.copy_context().run, _exec_wave_item, k)
+                                for k in wave_indices
+                            ]
+                            for fw in futs_w:
+                                rk, r_inv, r_ms = fw.result()
+                                precomputed_parallel[rk] = (r_inv, r_ms)
+                        total_tool_ms += round((time.perf_counter() - wave_t0) * 1000.0, 2)
+                    w_idx = w_end
+
                 for tc_idx, tc in enumerate(tool_calls_to_run):
                     if (
                         tc.name == "exact_bigint_math_0b"
@@ -1842,30 +2007,22 @@ class CloverCoordinatorBrain:
                             if cand_sp.is_file():
                                 call_args_for_ckpt["_expected_sha256"] = hashlib.sha256(cand_sp.read_bytes()).hexdigest()
 
-                    _emit(
-                        "TOOL_CALL_START",
-                        tool=tc.name,
-                        cycle=cycle,
-                        path=str(call_args_for_ckpt.get("path") or call_args_for_ckpt.get("subpath") or call_args_for_ckpt.get("repo_dir") or ""),
-                        command_preview=str(call_args_for_ckpt.get("command") or call_args_for_ckpt.get("pattern") or call_args_for_ckpt.get("query") or call_args_for_ckpt.get("repo_url") or "")[:100],
-                        message=f"Executing {tc.name}...",
-                    )
                     what_was_tried.append(f"Cycle {cycle}: {tc.name}({json.dumps(call_args_for_ckpt, sort_keys=True)[:90]})")
-                    t_tool0 = time.perf_counter()
-                    direct_allow = (
-                        None
-                        if (self.brain_first_core_toolbelt or "clover_tool_invoke" in exposed_map)
-                        else set(exposed_map.keys())
-                    )
-                    inv = self.router.validate_and_invoke(
-                        tc.name,
-                        call_args_for_ckpt,
-                        tape=task_tape,
-                        allowed_tool_names=direct_allow,
-                        human_approved=approve_this_call,
-                    )
-                    this_tool_ms = round((time.perf_counter() - t_tool0) * 1000.0, 2)
-                    total_tool_ms += this_tool_ms
+                    if tc_idx in precomputed_parallel:
+                        inv, this_tool_ms = precomputed_parallel[tc_idx]
+                    else:
+                        _emit(
+                            "TOOL_CALL_START",
+                            tool=tc.name,
+                            cycle=cycle,
+                            path=str(call_args_for_ckpt.get("path") or call_args_for_ckpt.get("subpath") or call_args_for_ckpt.get("repo_dir") or ""),
+                            command_preview=str(call_args_for_ckpt.get("command") or call_args_for_ckpt.get("pattern") or call_args_for_ckpt.get("query") or call_args_for_ckpt.get("repo_url") or "")[:100],
+                            message=f"Executing {tc.name}...",
+                        )
+                        inv, this_tool_ms = _invoke_with_progress_heartbeat(
+                            tc.name, call_args_for_ckpt, direct_allow, approve_this_call
+                        )
+                        total_tool_ms += this_tool_ms
                     if inv.get("decision") == "STOP_AND_ASK":
                         patched_tail = (
                             BrainToolCall(name=tc.name, arguments=call_args_for_ckpt),
@@ -2001,6 +2158,9 @@ class CloverCoordinatorBrain:
                             {"tool": tc.name, "arguments": call_args_for_ckpt, "output": inv["output"]}
                         )
                         out_dict = inv["output"] if isinstance(inv["output"], dict) else {}
+                        for sub_gw in out_dict.get("gpu_workers_used") or []:
+                            if isinstance(sub_gw, int) and sub_gw >= 0 and sub_gw not in gpu_workers_used:
+                                gpu_workers_used.append(sub_gw)
                         if isinstance(out_dict.get("artifact"), dict) and out_dict["artifact"].get("path"):
                             art_item = dict(out_dict["artifact"])
                             media_artifacts.append(art_item)
@@ -2174,6 +2334,7 @@ class CloverCoordinatorBrain:
                 if openui_gate_errs:
                     prior_errors = openui_gate_errs
                     had_verification_error = True
+                    _emit("CYCLE_REJECTED", cycle=cycle, reason="openui_validation")
                     if _record_unfavorable_and_check_stagnation(prior_errors):
                         break
                     continue
@@ -2200,6 +2361,7 @@ class CloverCoordinatorBrain:
                         f"Ungrounded numbers={quote_gate['ungrounded_numbers']} quotes={quote_gate['ungrounded_quotes']}"
                     ]
                     had_verification_error = True
+                    _emit("CYCLE_REJECTED", cycle=cycle, reason="verbatim_grounding")
                     if _record_unfavorable_and_check_stagnation(prior_errors):
                         break
                     continue
@@ -2233,34 +2395,31 @@ class CloverCoordinatorBrain:
                             f"[Outcome Gate — Unverified Media File]: You claimed to save/generate a media file in your workspace WITHOUT calling `{req_media_tool}`! Call `{req_media_tool}` right now so the real file is generated on disk and rendered inline."
                         ]
                         had_verification_error = True
+                        _emit("CYCLE_REJECTED", cycle=cycle, reason=f"executing_{req_media_tool}")
                         if _record_unfavorable_and_check_stagnation(prior_errors):
                             break
                         continue
 
-                    # If the user asked to generate a video, song, or image ("can you generate a video of the dog"),
+                    # If the user asked to generate a video, song, or image ("can you generate a video of the dog" / "a video of him walking"),
                     # execute the generator tool immediately with sensible defaults rather than asking a questionnaire!
                     if not media_artifacts:
-                        direct_req_tool = ""
-                        if re.search(r"\b(?:generate|make|create|render)\s+(?:a\s+|an\s+|me\s+a\s+)?(?:short\s+)?(?:video|clip|mp4)\b", goal_low):
-                            direct_req_tool = "workspace_generate_video"
-                        elif re.search(r"\b(?:sing|compose)\s+(?:a\s+|me\s+a\s+)?(?:short\s+)?(?:song|melody|tune)\b|\b(?:generate|make|create)\s+(?:a\s+|me\s+a\s+)?(?:short\s+)?song\b", goal_low):
-                            direct_req_tool = "workspace_generate_song"
-                        elif re.search(r"\b(?:generate|make|create|draw|render)\s+(?:a\s+|an\s+|me\s+a\s+)?(?:image|picture|photo|illustration)\b", goal_low):
-                            direct_req_tool = "workspace_generate_image"
+                        direct_req_tool = _detect_direct_media_tool_0b(goal)
                         if direct_req_tool and direct_req_tool in exposed_map and direct_req_tool not in invoked_tools:
                             prior_errors = [
                                 f"[Outcome Gate — Direct Media Execution]: The user asked for media generation (`{goal[:80]}`) — do NOT ask clarifying questions first! Choose vivid defaults and call `{direct_req_tool}` right now."
                             ]
                             had_verification_error = True
+                            _emit("CYCLE_REJECTED", cycle=cycle, reason=f"executing_{direct_req_tool}")
                             if _record_unfavorable_and_check_stagnation(prior_errors):
                                 break
                             continue
 
+                    user_goal_tail = goal.rsplit("User Request:", 1)[-1].strip().lower()
                     wants_live_look = bool(
                         re.search(
                             r"\b(?:see|look\s+at|inspect|check|view|read|describe)\s+(?:my\s+)?(?:screen|webcam|camera)\b"
                             r"|\b(?:can|are)\s+you\s+(?:able\s+to\s+)?see\s+(?:me|my\s+screen|my\s+camera|what\s+i)\b",
-                            goal_low,
+                            user_goal_tail,
                         )
                     )
                     if (
@@ -2268,11 +2427,12 @@ class CloverCoordinatorBrain:
                         and not invoked_tools.intersection({"sense_look_camera", "sense_look_screen"})
                         and ("sense_look_camera" in exposed_map or "sense_look_screen" in exposed_map)
                     ):
-                        pick_vis = "sense_look_screen" if ("screen" in goal_low and "sense_look_screen" in exposed_map) else "sense_look_camera"
+                        pick_vis = "sense_look_screen" if ("screen" in user_goal_tail and "sense_look_screen" in exposed_map) else "sense_look_camera"
                         prior_errors = [
                             f"[Outcome Gate — Live Vision Unchecked]: The user asked you to inspect their live camera/screen right now, but you answered from memory without calling `{pick_vis}`! Call `{pick_vis}` now to inspect the live feed."
                         ]
                         had_verification_error = True
+                        _emit("CYCLE_REJECTED", cycle=cycle, reason=f"executing_{pick_vis}")
                         if _record_unfavorable_and_check_stagnation(prior_errors):
                             break
                         continue
@@ -2282,6 +2442,7 @@ class CloverCoordinatorBrain:
                     if not oracle_ok:
                         prior_errors = [f"Oracle rejected answer: {oracle_msg}"]
                         had_verification_error = True
+                        _emit("CYCLE_REJECTED", cycle=cycle, reason="oracle_rejected")
                         if _record_unfavorable_and_check_stagnation(prior_errors):
                             break
                         continue
@@ -2400,6 +2561,7 @@ class CloverCoordinatorBrain:
             "decode_tok_s": mean_tok_s,
             "model_ms": round(total_model_ms, 2),
             "tool_ms": round(total_tool_ms, 2),
+            "parallel_instances": max_instances,
             "tools_invoked": sorted(invoked_tools),
             "wall_ms": wall_ms,
             "errors": prior_errors if not verified else [],

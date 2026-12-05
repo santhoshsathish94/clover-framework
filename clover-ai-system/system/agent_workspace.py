@@ -1627,6 +1627,35 @@ def web_search_live(query: str, *, max_results: int = 5, timeout_sec: float = 12
         except Exception:
             pass
 
+        # Mode 2 Parallel Top-Page Enrichment: fetch clean text excerpts from top 2 results concurrently
+        # so multi-fact research ("who makes X, ingredients, safety") finishes in 1 single wave (~3.5s) instead of 6 cycles!
+        top_cands = [
+            it for it in results[:cap]
+            if it.get("url") and "wikipedia.org" not in it["url"] and not it.get("page_excerpt")
+        ][:2]
+        if top_cands and os.environ.get("CLOVER_SEARCH_PARALLEL_EXCERPTS", "1") != "0":
+            from concurrent.futures import ThreadPoolExecutor
+
+            def _enrich_one(item: dict[str, str]) -> None:
+                try:
+                    _st_p, _ct_p, raw_p = _pinned_http_get(
+                        item["url"],
+                        headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0 Safari/537.36"},
+                        timeout_sec=3.2,
+                        max_bytes=160 * 1024,
+                    )
+                    if 200 <= _st_p < 300 and raw_p:
+                        txt_p = raw_p.decode("utf-8", errors="ignore")
+                        txt_p = re.sub(r"(?is)<(?:script|style|noscript|svg|header|footer|nav)[^>]*>.*?</(?:script|style|noscript|svg|header|footer|nav)>", " ", txt_p)
+                        txt_p = " ".join(re.sub(r"<[^>]+>", " ", txt_p).split())
+                        if len(txt_p) > 80:
+                            item["page_excerpt"] = txt_p[:900]
+                except Exception:
+                    pass
+
+            with ThreadPoolExecutor(max_workers=len(top_cands)) as ex_p:
+                list(ex_p.map(_enrich_one, top_cands))
+
     return {
         "ok": True,
         "query": q,

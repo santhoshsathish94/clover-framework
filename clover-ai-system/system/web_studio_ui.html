@@ -5397,6 +5397,7 @@
     if (!liveSession.open || liveSession.dispatchingTurn) return;
     liveSession.dispatchingTurn = true;
     setLiveOverlayState('thinking', 'Thinking…');
+    let liveTurnDom = null;
 
     try {
       // Ensure latest camera/screen frame is pushed over `/ws` right now (zero `.jpg` chat spam!)
@@ -5408,7 +5409,6 @@
 
       // Full-Duplex Continuous WebSocket Path: audio chunks already streamed -> commit & play pipelined TTS clauses!
       if (alreadyStreamedWs && isLiveWsOpen()) {
-        let liveTurnDom = null;
         const ttsQueue = [];
         let ttsPlayerRunning = false;
         const mySpeakGen = ++liveSpeakGen;
@@ -5437,8 +5437,10 @@
               if (ev.type === 'LIVE_USER_TURN' && ev.text) {
                 el('live-user-caption').textContent = `“${ev.text}”`;
                 el('live-ai-caption').textContent = '';
-                appendUserTurnDOM(ev.text, []);
-                liveTurnDom = createLiveAssistantTurnDOM();
+                if (!liveTurnDom) {
+                  appendUserTurnDOM(ev.text, []);
+                  liveTurnDom = createLiveAssistantTurnDOM();
+                }
               } else if (ev.type === 'LIVE_TTS_CLAUSE') {
                 ttsQueue.push(ev);
                 drainTtsQueue();
@@ -5527,7 +5529,7 @@
 
       if (!liveSession.open) return;
       appendUserTurnDOM(transcript, []);
-      const liveTurnDom = createLiveAssistantTurnDOM();
+      liveTurnDom = createLiveAssistantTurnDOM();
 
       const out = await new Promise(async (resolve, reject) => {
         jobWaiters.set(jid, {
@@ -5595,11 +5597,17 @@
         setLiveOverlayState('listening');
       }
     } catch (err) {
+      if (liveTurnDom) {
+        liveTurnDom.cancelOrFail(err);
+      }
       if (liveSession.open) {
         el('live-ai-caption').textContent = String(err.message || err);
         if (!liveSession.muted) setLiveOverlayState('listening');
       }
     } finally {
+      if (liveTurnDom) {
+        liveTurnDom.ensureStopped();
+      }
       liveSession.activeSolveJobId = '';
       liveSession.dispatchingTurn = false;
     }
@@ -6134,11 +6142,22 @@
     card.appendChild(changedSlot);
 
     const bodySlot = mk('div');
+    bodySlot.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
+    const textSlot = mk('div');
+    const mediaSlot = mk('div');
+    mediaSlot.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
+    const openuiSlot = mk('div');
+    openuiSlot.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
+    const extraSlot = mk('div');
+    extraSlot.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
+    bodySlot.append(textSlot, mediaSlot, openuiSlot, extraSlot);
     card.appendChild(bodySlot);
     feed.appendChild(card);
     feed.scrollTop = feed.scrollHeight;
 
     const liveTimeline = [];
+    const mountedMediaMap = new Map();
+    let mountedOpenUiCount = 0;
     let pendingToolRow = null;
     const t0 = performance.now();
     let lastActivityMs = t0;
@@ -6158,9 +6177,17 @@
         lastActivityMs = performance.now();
         if (ev.type === 'TOKEN_DELTA' && ev.text) {
           lastStreamedText = String(ev.text);
-          sumLeft.textContent = '⚡ Responding…';
-          bodySlot.textContent = '';
-          bodySlot.appendChild(renderSafeMarkdownDOM(lastStreamedText));
+          sumLeft.textContent = '⚡ Drafting…';
+          textSlot.textContent = '';
+          textSlot.appendChild(renderSafeMarkdownDOM(lastStreamedText, mountedMediaMap.size > 0));
+        } else if (ev.type === 'CYCLE_REJECTED') {
+          lastStreamedText = '';
+          textSlot.textContent = '';
+          sumLeft.textContent = '⚙️ Executing verified step…';
+        } else if (ev.type === 'PARALLEL_WAVE_START') {
+          sumLeft.textContent = `⚡ Parallel wave (${ev.count || 2} tools)…`;
+        } else if (ev.type === 'TOOL_PROGRESS') {
+          sumLeft.textContent = `⚙️ ${ev.tool || 'Working'} (${ev.elapsed_s || 0}s)…`;
         } else if (ev.type === 'BRAIN_STEP_DONE') {
           const tps = Number(ev.decode_tok_s || 0);
           if (tps > 0) lastDecodeTokS = tps;
@@ -6172,11 +6199,13 @@
           sumLeft.textContent = `🧠 ${ev.model_id || 'Model'}` + (tps > 0 ? ` · ${tps.toFixed(1)} tok/s` : '');
         } else if (ev.type === 'TOOL_CALL_START') {
           const labelTarget = ev.path ? ` ${ev.path}` : '';
-          sumLeft.textContent = `⚙️ ${ev.tool}${labelTarget}…`;
-          pendingToolRow = mk('div', 'tl-row');
-          pendingToolRow.style.opacity = '0.7';
-          pendingToolRow.append(mk('span', 'tl-ico', '⏳'), mk('span', 'tl-lbl', ev.tool || 'Running'), mk('span', 'tl-path', ev.path || '…'));
-          steps.appendChild(pendingToolRow);
+          if (!ev.parallel) {
+            sumLeft.textContent = `⚙️ ${ev.tool}${labelTarget}…`;
+            pendingToolRow = mk('div', 'tl-row');
+            pendingToolRow.style.opacity = '0.7';
+            pendingToolRow.append(mk('span', 'tl-ico', '⏳'), mk('span', 'tl-lbl', ev.tool || 'Running'), mk('span', 'tl-path', ev.path || '…'));
+            steps.appendChild(pendingToolRow);
+          }
         } else if (ev.type === 'TOOL_CALL_DONE') {
           if (pendingToolRow && pendingToolRow.parentNode) {
             pendingToolRow.remove();
@@ -6208,13 +6237,20 @@
             }
           }
         } else if (ev.type === 'MEDIA_ARTIFACT' && ev.artifact && ev.artifact.path) {
-          bodySlot.appendChild(renderGeneratedMediaCardDOM(ev.artifact));
+          if (!mountedMediaMap.has(ev.artifact.path)) {
+            const mCard = renderGeneratedMediaCardDOM(ev.artifact);
+            mountedMediaMap.set(ev.artifact.path, mCard);
+            mediaSlot.appendChild(mCard);
+          }
         } else if (ev.type === 'OPENUI_SURFACE' && ev.surface) {
           const row = mk('div', 'tl-row');
           row.append(mk('span', 'tl-ico', '✨'), mk('span', 'tl-lbl', 'OpenUI'), mk('span', 'tl-path', ev.surface.title));
           steps.appendChild(row);
           const inlineDom = renderInlineChatOpenUISurfaceDOM(ev.surface, [ev.surface]);
-          if (inlineDom) bodySlot.appendChild(inlineDom);
+          if (inlineDom) {
+            mountedOpenUiCount++;
+            openuiSlot.appendChild(inlineDom);
+          }
         }
         feed.scrollTop = feed.scrollHeight;
       },
@@ -6269,8 +6305,55 @@
           loadExplorerTree(true);
         }
 
-        populateAssistantResultSlot(bodySlot, safeRes);
+        // Preserve already-mounted mediaSlot & openuiSlot DOM nodes in-place (ZERO flicker, ZERO re-download!)
+        const allMediaArts = Array.isArray(safeRes.media_artifacts) ? safeRes.media_artifacts : [];
+        for (const art of allMediaArts) {
+          if (art && art.path && !mountedMediaMap.has(art.path)) {
+            const mCard = renderGeneratedMediaCardDOM(art);
+            mountedMediaMap.set(art.path, mCard);
+            mediaSlot.appendChild(mCard);
+          }
+        }
+        const hasMediaNow = mountedMediaMap.size > 0;
+        const answerTxt = safeRes.text ?? safeRes.final_answer ?? ((safeRes.errors && safeRes.errors.join('; ')) || '');
+        textSlot.textContent = '';
+        if (answerTxt) {
+          textSlot.appendChild(renderSafeMarkdownDOM(answerTxt, hasMediaNow));
+        }
+
+        const trimmedSafeRes = {
+          ...safeRes,
+          text: '',
+          final_answer: '',
+          media_artifacts: [],
+          openui_surfaces: mountedOpenUiCount > 0 ? [] : safeRes.openui_surfaces,
+        };
+        populateAssistantResultSlot(extraSlot, trimmedSafeRes);
         feed.scrollTop = feed.scrollHeight;
+      },
+      cancelOrFail(err) {
+        const msg = String((err && err.message) || err || '');
+        if (/barge-in/i.test(msg)) {
+          if (finishedOnce) return;
+          finishedOnce = true;
+          clearInterval(timer);
+          if (pendingToolRow && pendingToolRow.parentNode) pendingToolRow.remove();
+          spine.classList.remove('is-running');
+          sumLeft.textContent = lastStreamedText ? '✓ Interrupted' : '⏹ Cancelled (voice barge-in)';
+          sumRight.textContent = `${((Math.max(100, performance.now() - t0)) / 1000).toFixed(1)}s ▾`;
+          return;
+        }
+        turnCtrl.fail(msg);
+      },
+      ensureStopped() {
+        if (!finishedOnce) {
+          finishedOnce = true;
+          clearInterval(timer);
+          if (pendingToolRow && pendingToolRow.parentNode) pendingToolRow.remove();
+          spine.classList.remove('is-running');
+          sumLeft.textContent = lastStreamedText ? '✓ Completed' : '⏹ Stopped';
+          sumRight.textContent = `${((Math.max(100, performance.now() - t0)) / 1000).toFixed(1)}s ▾`;
+        }
       },
       fail(errMsg) {
         if (finishedOnce) return;
@@ -6398,7 +6481,7 @@
     const card = mk('div', 'gen-media-card');
     card.style.cssText = 'border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface-2);max-width:460px;margin-top:4px;';
     const mediaSlot = mk('div');
-    const streamUrl = `/api/workspace/media?path=${encodeURIComponent(art.path)}&v=${Date.now()}`;
+    const streamUrl = `/api/workspace/media?path=${encodeURIComponent(art.path)}`;
     const isAudio = art.kind === 'audio' || String(art.mime || '').startsWith('audio/') || /\.(wav|mp3|ogg)$/i.test(String(art.path || ''));
     const isVideo = art.kind === 'video' || String(art.mime || '').startsWith('video/') || /\.(mp4|webm)$/i.test(String(art.path || ''));
     let playerEl = null;
@@ -6661,6 +6744,10 @@
 
   function renderFullConversation(conv) {
     if (!conv) return;
+    if (conv.conversation_id === activeConvId && jobWaiters.size > 0 && document.querySelector('#chat-feed .activity-spine.is-running')) {
+      el('active-conv-title').textContent = conv.title || 'New Conversation';
+      return;
+    }
     activeConvId = conv.conversation_id;
     el('active-conv-title').textContent = conv.title || 'New Conversation';
     mediaMap.clear();

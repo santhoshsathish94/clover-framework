@@ -2094,6 +2094,121 @@ def test_multi_tester_session_isolation_2node_sharding_and_security_hardening(tm
         rt.close()
 
 
+def test_three_mode_parallel_wave_sequential_barrier_and_media_draft_suppression(tmp_path: Path) -> None:
+    from system.coordinator_brain import BrainToolCall, _detect_direct_media_tool_0b
+    from system.tool_router import ToolSpec
+
+    assert _detect_direct_media_tool_0b("a video of him walking down on earth") == "workspace_generate_video"
+    assert _detect_direct_media_tool_0b("generate a view of god") == "workspace_generate_image"
+    assert _detect_direct_media_tool_0b("sing a short acoustic song") == "workspace_generate_song"
+
+    active_now = 0
+    peak_concurrent = 0
+    lock_c = threading.Lock()
+    write_ran_after_reads = False
+
+    def _slow_search(args: dict[str, object]) -> dict[str, object]:
+        nonlocal active_now, peak_concurrent
+        with lock_c:
+            active_now += 1
+            peak_concurrent = max(peak_concurrent, active_now)
+        time.sleep(0.18)
+        with lock_c:
+            active_now -= 1
+        q = str(args.get("query", ""))
+        return {"ok": True, "query": q, "results": [{"title": q, "url": f"https://example.com/{q}"}]}
+
+    def _barrier_write(args: dict[str, object]) -> dict[str, object]:
+        nonlocal write_ran_after_reads
+        with lock_c:
+            assert active_now == 0, "Sequential write barrier must never overlap with parallel read wave!"
+            write_ran_after_reads = True
+        return {"ok": True, "path": str(args.get("path", "out.txt"))}
+
+    def _mock_brain(req: BrainStepRequest) -> BrainStepResponse:
+        if "a video of him walking" in req.encoded_goal:
+            if not req.tool_observations:
+                # Cycle 1 BEFORE video exists: stream_cb MUST be None so unverified "video is ready" never flashes!
+                assert req.stream_cb is None
+                return BrainStepResponse(
+                    model_id="mock-35b",
+                    tool_calls=(BrainToolCall("workspace_generate_video", {"prompt": "walking on earth"}),),
+                )
+            # Cycle 2 AFTER video exists: stream_cb turns ON so verified final caption streams smoothly!
+            assert req.stream_cb is not None
+            return BrainStepResponse(model_id="mock-35b", final_answer="Generated the video.")
+
+        if not req.tool_observations:
+            return BrainStepResponse(
+                model_id="mock-35b",
+                tool_calls=(
+                    BrainToolCall("web_search_live", {"query": "q_alpha"}),
+                    BrainToolCall("web_search_live", {"query": "q_beta"}),
+                    BrainToolCall("web_search_live", {"query": "q_gamma"}),
+                    BrainToolCall("workspace_write_file", {"path": "notes.txt", "content": "done"}),
+                ),
+            )
+        return BrainStepResponse(model_id="mock-35b", final_answer="Synthesized parallel wave.")
+
+    brain = CloverCoordinatorBrain(brain_fn=_mock_brain, brain_first_core_toolbelt=True)
+    brain.register_tool(
+        ToolSpec(
+            name="web_search_live",
+            description="Search web",
+            input_schema={"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+            tags=("web",),
+            is_0b_component=True,
+            risk_tier="read_only",
+            grounds_factual_claims=False,
+            handler=_slow_search,
+        )
+    )
+    brain.register_tool(
+        ToolSpec(
+            name="workspace_write_file",
+            description="Write file",
+            input_schema={"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}},
+            tags=("write",),
+            is_0b_component=True,
+            risk_tier="mutating",
+            grounds_factual_claims=False,
+            handler=_barrier_write,
+        )
+    )
+    brain.register_tool(
+        ToolSpec(
+            name="workspace_generate_video",
+            description="Gen video",
+            input_schema={"type": "object", "properties": {"prompt": {"type": "string"}}},
+            tags=("video",),
+            is_0b_component=False,
+            risk_tier="mutating",
+            grounds_factual_claims=False,
+            handler=lambda a: {"ok": True, "path": "walk.mp4", "artifact": {"kind": "video", "path": "walk.mp4", "mime": "video/mp4"}},
+        )
+    )
+    try:
+        events: list[dict[str, object]] = []
+        t0 = time.perf_counter()
+        res = brain.run_task("t_par", "Research alpha, beta, gamma and save notes", human_approved=True, event_cb=events.append)
+        elapsed_s = time.perf_counter() - t0
+        assert res["status"] == "VERIFIED"
+        assert peak_concurrent == 3
+        assert elapsed_s < 0.42  # 3 x 0.18s sequential = 0.54s+; parallel wave finishes in ~0.20s!
+        assert write_ran_after_reads is True
+        assert [o["arguments"].get("query") for o in res["observations"][:3]] == ["q_alpha", "q_beta", "q_gamma"]
+        assert any(e.get("type") == "PARALLEL_WAVE_START" and e.get("count") == 3 for e in events)
+
+        ev_vid: list[dict[str, object]] = []
+        r_vid = brain.run_task("t_vid", "a video of him walking down on earth", human_approved=True, event_cb=ev_vid.append)
+        assert r_vid["status"] == "VERIFIED"
+        assert r_vid["cycles"] == 2
+        assert len(r_vid["media_artifacts"]) == 1
+    finally:
+        brain.close()
+
+
+
 
 
 

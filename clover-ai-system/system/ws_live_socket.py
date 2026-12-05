@@ -189,8 +189,13 @@ def serve_host_websocket_session(
                                 local_pr_hook(inner_res)
                         ws_send_json(client_sock, send_lock, wire_ev, dumps_fn)
                 else:
-                    if not runtime.host_native and runtime.active_relay_config is not None and not runtime.jobs.has_running_local_connect():
-                        # Trigger clean reconnect so client splices straight onto the newly connected SSH Host!
+                    if (
+                        not runtime.host_native
+                        and runtime.active_relay_config is not None
+                        and not runtime.jobs.has_running_local_connect()
+                        and not (hasattr(runtime.jobs, "has_running_jobs") and runtime.jobs.has_running_jobs(tester_id))
+                    ):
+                        # Trigger clean reconnect only when idle so active video/research jobs never drop mid-flight!
                         ws_send_frame(client_sock, send_lock, 0x8, b"")
                         stop_ev.set()
                         break
