@@ -246,6 +246,7 @@ def serve_host_websocket_session(
                         attachment_ids=_a,
                         origin=_o,
                         execution_mode=_e,
+                        cancel_event=_cancel,
                         event_cb=emit,
                     ),
                     requested_job_id=req_jid,
@@ -263,7 +264,12 @@ def serve_host_websocket_session(
                 jid = runtime.jobs.start_job(
                     "resume",
                     lambda _jid, _cancel, emit, _p=pid, _ap=appr, _st=steer, _cr=cid_r: runtime.resume(
-                        _p, approved=_ap, steered_goal=_st, conversation_id=_cr, event_cb=emit
+                        _p,
+                        approved=_ap,
+                        steered_goal=_st,
+                        conversation_id=_cr,
+                        cancel_event=_cancel,
+                        event_cb=emit,
                     ),
                     requested_job_id=req_jid,
                 )
@@ -275,8 +281,9 @@ def serve_host_websocket_session(
                 cid_f = str(cmd.get("conversation_id", ""))
                 src_f = str(cmd.get("source", "webcam"))
                 jpg_f = str(cmd.get("jpeg_b64", ""))
+                facing_mode = str(cmd.get("facing_mode", ""))
                 if jpg_f and hasattr(runtime, "ingest_live_visual_frame_async"):
-                    runtime.ingest_live_visual_frame_async(cid_f, src_f, jpg_f)
+                    runtime.ingest_live_visual_frame_async(cid_f, src_f, jpg_f, facing_mode=facing_mode)
             elif op == "live_audio_chunk":
                 cid_a = str(cmd.get("conversation_id", ""))
                 pcm_b64 = str(cmd.get("pcm16_b64", ""))
@@ -296,6 +303,7 @@ def serve_host_websocket_session(
                 req_jid = str(cmd.get("job_id", ""))
                 lf_b64 = str(cmd.get("live_frame_b64", ""))
                 lf_src = str(cmd.get("live_frame_source", "webcam"))
+                facing_mode = str(cmd.get("facing_mode", ""))
                 full_pcm_b64 = str(cmd.get("pcm16_b64", ""))
                 commit_sr = int(cmd.get("sample_rate", 16000) or 16000)
                 if hasattr(runtime, "commit_live_audio_job"):
@@ -306,6 +314,7 @@ def serve_host_websocket_session(
                         requested_job_id=req_jid,
                         live_frame_b64=lf_b64,
                         live_frame_source=lf_src,
+                        facing_mode=facing_mode,
                         pcm16_b64=full_pcm_b64,
                         sample_rate=commit_sr,
                     )

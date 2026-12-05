@@ -38,6 +38,7 @@ import weakref
 
 from .act_components import build_act_tool_specs
 from .canary_ratchet import SystemMetricsLedger, TaskRunMetric
+from .constitution import build_clover_system_constitution
 from .defeasible_rules import DefeasibleRuleBook, evaluate_boundary_gate
 from .openui_engine import (
     auto_emit_openui_surfaces_0b,
@@ -45,6 +46,7 @@ from .openui_engine import (
     build_spoken_summary_0b,
     extract_and_validate_model_openui_0b,
 )
+from .proprioception import check_embodied_self_consistency_0b
 from .sense_hear_speak import build_hear_speak_tool_specs
 from .sense_see import build_see_tool_specs
 from .symbol_tape import ExactSymbolTape, verify_verbatim_quotes_and_numbers
@@ -204,6 +206,8 @@ class BrainStepRequest:
     tape_legend: tuple[tuple[str, str, str], ...] = ()
     seed: int = 0
     stream_cb: Callable[[str], None] | None = None
+    self_state: Any = None
+    cancel_event: threading.Event | None = None
 
 
 @dataclass(frozen=True)
@@ -682,40 +686,8 @@ def make_http_hg_brain_callable(
     pinned_gpu_worker: int = -1,
 ) -> Callable[[BrainStepRequest], BrainStepResponse]:
     """Build an OpenAI-compatible HTTP client hook with 100% prefix-stable `messages[0]` & deterministic JSON (`Manus` + `Clover S7`)."""
-    # Static byte-identical system prompt across ALL cycles (`Opus Section 2`) -> preserves >95% GPU LCP KV/GDN cache!
-    base_sys_prompt = (
-        "You are Clover, an intelligent engineering & multimodal AI system governed by AGENTS.md "
-        "(Context -> Direction -> Execution -> Outcome -> Growth). "
-        "Communicate naturally and concisely. For casual greetings, general questions, explanations, coding examples in chat, "
-        "and small everyday math, answer directly in one pass without calling tools. "
-        "YOU HAVE FULL MULTIMODAL, OPENUI & WORKSPACE TOOLS — USE THEM DIRECTLY WHENEVER NEEDED (even if the user prompt has typos or voice ASR errors): "
-        "1) Interactive OpenUI in Chat ('build a form', 'survey', 'onboarding', 'calculator', 'dashboard', 'quiz', 'openUI'): ALWAYS call `render_openui` (or emit a ```openui block) so an interactive form/card renders directly inside the chat conversation! If the user also wants a standalone custom web page/app, write an `.html` file via `workspace_write_file`. "
-        "2) Toolchain & package installation ('install tools/nodejs/npm/ripgrep/rg/gh/playwright/uv', 'install packages'): ALWAYS call `workspace_ensure_runtime` (for 'playwright', 'nodejs', 'uv', 'gh', 'ripgrep') or `workspace_install_packages` (for pip/npm packages) directly! "
-        "3) Image generation ('generate/draw an image/picture/diagram', 'can you make an image...'): IMMEDIATELY call `workspace_generate_image` on Cycle 1 — NEVER ask for confirmation first, NEVER say you cannot generate images, and NEVER invent a filename without calling the tool! "
-        "4) Video generation ('generate/make a video/clip', 'can you generate a video...'): IMMEDIATELY call `workspace_generate_video` on Cycle 1 — NEVER ask 'would you like me to?' and NEVER claim a `.mp4` was saved without calling `workspace_generate_video`! "
-        "5) Singing & music generation ('sing a song', 'can you sing...', 'compose a melody/song about X'): IMMEDIATELY call `workspace_generate_song` on Cycle 1 — NEVER claim a `.wav` was saved without calling `workspace_generate_song`! "
-        "6) Seeing the user/camera/screen ('look at me', 'can you see me', 'what am I holding/wearing', 'see my screen', 'look at my screen'): IMMEDIATELY call `sense_look_screen` (for screen) or `sense_look_camera` (for webcam/camera) on Cycle 1 — ALWAYS call the tool fresh on the current turn even if an earlier turn had no feed! "
-        "7) Coding/files/commands: use `workspace_list_files`, `workspace_read_file`, `workspace_write_file`, `workspace_edit_file`, `workspace_search`, `workspace_run_command`. "
-        "8) Parallel execution for multi-aspect research & multi-file inspection: when a question covers multiple facts (e.g. 'who makes X, what ingredients, is it safe?') or compares independent topics, emit 2–3 targeted `web_search_live` (or `workspace_read_file` / `clover_spawn_subagent` with `role='research'`) calls TOGETHER in the SAME step so Clover runs them concurrently in one parallel wave, then synthesize directly without extra search loops! "
-        "9) Extended tools (Playwright `browser_*`, `workspace_git_prepare`, `workspace_github_create_pr`, `clover_spawn_subagent`, `exact_bigint_math_0b`, and `mcp_*` tools from `config/mcp.json`): discover & invoke via `clover_tool_search` and `clover_tool_invoke`! "
-        "Preserve all ⟦lit:...⟧ and ⟦box:...⟧ handles verbatim. "
-        "If a required fact is genuinely unknown and cannot be checked, emit [CLOVER_STATE: DO_NOT_KNOW]; "
-        "if human clarification is needed, emit [CLOVER_STATE: ASK_CLARIFY]. "
-        "When calling a tool without native tool_calls, emit <tool_call>{\"name\": \"...\", \"arguments\": {...}}</tool_call>."
-    )
-    if enable_openui_hint:
-        base_sys_prompt += (
-            "\nInteractive OpenUI components (via `render_openui` tool or ```openui fence): "
-            "Form(title, subtitle, submit_label, [fields], columns), "
-            "TextInput(name, label, placeholder, input_type, required, default_value, helper), "
-            "TextArea(name, label, placeholder, rows, required), SelectField(name, label, options, default_value, required), "
-            "RadioGroup(name, label, options, default_value), CheckboxField(name, label, checked), "
-            "SliderField(name, label, min, max, step, default_value, unit), Tabs(tabs, [children]), "
-            "Card(title, subtitle, [children]), Grid(columns, [children]), StatCard(label, value, delta, tone), "
-            "DataTable(title, columns, rows), BarChart(title, labels, [Series(name, values)]), "
-            "LineChart(title, labels, [Series(name, values)]), Callout(title, text, tone), "
-            "ActionRow([@ToAssistant(label, prompt)]) — with `root = Form(...)` or `root = Card(...)`."
-        )
+    # Static byte-identical system prompt across ALL cycles (`Opus Section 2`) -> preserves 100% GPU LCP KV/GDN snapshot!
+    base_sys_prompt = build_clover_system_constitution(enable_openui_hint=enable_openui_hint)
 
     def _call(req: BrainStepRequest) -> BrainStepResponse:
         def _humanize_handles(txt: str) -> str:
@@ -734,6 +706,10 @@ def make_http_hg_brain_callable(
                 messages.append({"role": role, "content": _humanize_handles(str(turn["content"]))})
 
         goal_text = _humanize_handles(req.encoded_goal)
+        if req.self_state is not None and hasattr(req.self_state, "render_header"):
+            hdr_text = str(req.self_state.render_header() or "").strip()
+            if hdr_text:
+                goal_text = f"{hdr_text}\n\n{goal_text}"
         opaque_legend = [
             f"{h_tok} = {h_val}"
             for h_tok, h_kind, h_val in req.tape_legend
@@ -901,6 +877,8 @@ def make_http_hg_brain_callable(
                 last_emit_t = 0.0
                 emitted_first = False
                 while True:
+                    if req.cancel_event is not None and req.cancel_event.is_set():
+                        break
                     raw_ln = resp.readline()
                     if not raw_ln:
                         break
@@ -1745,6 +1723,7 @@ class CloverCoordinatorBrain:
         approved: bool,
         steered_goal: str = "",
         expected_scope: str | None = None,
+        cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         """Consume a one-time `pause_id` checkpoint (verifying `expected_scope` when bound to a conversation!)."""
@@ -1774,6 +1753,8 @@ class CloverCoordinatorBrain:
                 conversation_history=ckpt.get("conversation_history", ()),
                 grounding_sources=ckpt.get("grounding_sources", ()),
                 multimodal_images=ckpt.get("multimodal_images", ()),
+                self_state=ckpt.get("self_state"),
+                cancel_event=cancel_event,
                 event_cb=event_cb,
             )
 
@@ -1803,6 +1784,8 @@ class CloverCoordinatorBrain:
                 conversation_history=ckpt.get("conversation_history", ()),
                 grounding_sources=ckpt.get("grounding_sources", ()),
                 multimodal_images=ckpt.get("multimodal_images", ()),
+                self_state=ckpt.get("self_state"),
+                cancel_event=cancel_event,
                 event_cb=event_cb,
             )
 
@@ -1819,6 +1802,8 @@ class CloverCoordinatorBrain:
             conversation_history=ckpt.get("conversation_history", ()),
             grounding_sources=ckpt.get("grounding_sources", ()),
             multimodal_images=ckpt.get("multimodal_images", ()),
+            self_state=ckpt.get("self_state"),
+            cancel_event=cancel_event,
             event_cb=event_cb,
         )
 
@@ -1836,6 +1821,8 @@ class CloverCoordinatorBrain:
         multimodal_images: Sequence[dict[str, str]] = (),
         feature_slug: str = "",
         persist_task_files: bool = True,
+        self_state: Any = None,
+        cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         return self._execute_task_loop(
@@ -1852,6 +1839,8 @@ class CloverCoordinatorBrain:
             multimodal_images=tuple(multimodal_images),
             feature_slug=feature_slug,
             persist_task_files=persist_task_files,
+            self_state=self_state,
+            cancel_event=cancel_event,
             event_cb=event_cb,
         )
 
@@ -1871,6 +1860,8 @@ class CloverCoordinatorBrain:
         multimodal_images: tuple[dict[str, str], ...] = (),
         feature_slug: str = "",
         persist_task_files: bool = True,
+        self_state: Any = None,
+        cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
@@ -1897,14 +1888,21 @@ class CloverCoordinatorBrain:
             *grounding_sources,
             *(str(m.get("content", "")) for m in conversation_history if m.get("content")),
         ]
+        if self_state is not None and hasattr(self_state, "render_header"):
+            hdr_grounding = str(self_state.render_header() or "").strip()
+            if hdr_grounding:
+                all_grounding_sources.append(hdr_grounding)
 
         if resume_state is None:
             task_tape = ExactSymbolTape(scoped_nonce=True) if self.scoped_tape_per_task else self.tape
             components_used: set[str] = {"boundary_gate_0b"}
             models_used: set[str] = set()
 
-            _emit("GATE_CHECK", gate="Gate A (Boundary Safety)", message="Checking execution safety boundary...")
-            boundary = evaluate_boundary_gate(goal, human_approved=gate_a_approved)
+            if cancel_event is None or not cancel_event.is_set():
+                _emit("GATE_CHECK", gate="Gate A (Boundary Safety)", message="Checking execution safety boundary...")
+                boundary = evaluate_boundary_gate(goal, human_approved=gate_a_approved)
+            else:
+                boundary = {"allowed": True}
             if not boundary["allowed"]:
                 pause_id = self._save_pause_checkpoint(
                     {
@@ -1917,6 +1915,7 @@ class CloverCoordinatorBrain:
                         "conversation_history": conversation_history,
                         "grounding_sources": grounding_sources,
                         "multimodal_images": multimodal_images,
+                        "self_state": self_state,
                     }
                 )
                 _emit("APPROVAL_REQUIRED", pause_id=pause_id, boundary=boundary)
@@ -2115,17 +2114,24 @@ class CloverCoordinatorBrain:
         final_expanded = ""
         verified_openui_surfaces: list[dict[str, Any]] = []
         spoken_summary = ""
-        cycles_run = start_cycle
+        cycles_run = 0
         total_model_ms = 0.0
         total_tool_ms = 0.0
         ctx_file_path = ""
         todo_file_path = ""
         cur_ctx_rec: CloverContextRecord | None = self.get_context_record(task_id)
         last_candidate_answer = ""
+        last_streamed_partial = ""
         strict_source_grounding = bool(grounding_sources or active_conclusion or _STRICT_SOURCE_AUDIT_RE.search(goal))
 
         try:
             for cycle in range(start_cycle, self.max_cycles + 1):
+                if cancel_event is not None and cancel_event.is_set():
+                    final_status = "CANCELLED"
+                    discernment_state = "CANCELLED"
+                    final_expanded = last_candidate_answer or last_streamed_partial
+                    _emit("TASK_CANCELLED", cycle=cycle, message="Task cancelled.")
+                    break
                 cycles_run = cycle
                 _emit("CYCLE_START", cycle=cycle, max_cycles=self.max_cycles, message=f"Coordinator cycle {cycle}/{self.max_cycles}...")
                 resuming_this_cycle = pending_resume_batch is not None
@@ -2157,6 +2163,13 @@ class CloverCoordinatorBrain:
                     suppress_unverified_media_draft = bool(
                         expected_media_tool and expected_media_tool in exposed_map and not media_artifacts
                     )
+
+                    def _on_stream_delta(vis_txt: str, _cyc: int = cycle) -> None:
+                        nonlocal last_streamed_partial
+                        resolved_vis = task_tape.resolve_text(vis_txt, strict=False)
+                        last_streamed_partial = resolved_vis
+                        _emit("TOKEN_DELTA", cycle=_cyc, text=resolved_vis)
+
                     step_req = BrainStepRequest(
                         task_id=task_id,
                         cycle=cycle,
@@ -2171,10 +2184,12 @@ class CloverCoordinatorBrain:
                         tape_legend=tuple((k, v.kind, v.value) for k, v in task_tape.entries.items()),
                         seed=self.seed,
                         stream_cb=(
-                            (lambda vis_txt, _cyc=cycle: _emit("TOKEN_DELTA", cycle=_cyc, text=task_tape.resolve_text(vis_txt, strict=False)))
+                            _on_stream_delta
                             if (event_cb is not None and not suppress_unverified_media_draft)
                             else None
                         ),
+                        self_state=self_state,
+                        cancel_event=cancel_event,
                     )
                     resp = self.brain_fn(step_req)
                     models_used.add(resp.model_id)
@@ -2195,6 +2210,17 @@ class CloverCoordinatorBrain:
                         gpu_worker=resp.gpu_worker,
                         tool_call_count=len(resp.tool_calls),
                     )
+                    if cancel_event is not None and cancel_event.is_set():
+                        resp_partial = (
+                            task_tape.resolve_text(resp.final_answer, strict=False).strip()
+                            if resp.final_answer.strip()
+                            else ""
+                        )
+                        final_status = "CANCELLED"
+                        discernment_state = "CANCELLED"
+                        final_expanded = resp_partial or last_streamed_partial or last_candidate_answer
+                        _emit("TASK_CANCELLED", cycle=cycle, message="Task cancelled after brain step.")
+                        break
                     tool_calls_to_run = resp.tool_calls
                     resp_final_answer = resp.final_answer
                     resp_parse_errors = resp.parse_errors
@@ -2214,6 +2240,8 @@ class CloverCoordinatorBrain:
 
                     def _hb_loop() -> None:
                         while not hb_stop.wait(5.0):
+                            if cancel_event is not None and cancel_event.is_set():
+                                break
                             el_s = int(round(time.perf_counter() - t_s0))
                             _emit(
                                 "TOOL_PROGRESS",
@@ -2257,8 +2285,10 @@ class CloverCoordinatorBrain:
                 # while keeping all mutating/stateful tools strictly sequential (Mode 1)!
                 precomputed_parallel: dict[int, tuple[dict[str, Any], float]] = {}
                 w_idx = 0
-                n_calls_tot = len(tool_calls_to_run)
+                n_calls_tot = 0 if (cancel_event is not None and cancel_event.is_set()) else len(tool_calls_to_run)
                 while w_idx < n_calls_tot:
+                    if cancel_event is not None and cancel_event.is_set():
+                        break
                     app_w = (resuming_this_cycle and w_idx == 0) or (
                         all_tools_preapproved and tool_calls_to_run[w_idx].name != "workspace_register_tool"
                     )
@@ -2295,7 +2325,9 @@ class CloverCoordinatorBrain:
                                 message=f"Parallel {tk.name}...",
                             )
 
-                        def _exec_wave_item(idx_k: int) -> tuple[int, dict[str, Any], float]:
+                        def _exec_wave_item(idx_k: int) -> tuple[int, dict[str, Any] | None, float]:
+                            if cancel_event is not None and cancel_event.is_set():
+                                return idx_k, None, 0.0
                             tk_c = tool_calls_to_run[idx_k]
                             ok_a = (resuming_this_cycle and idx_k == 0) or (
                                 all_tools_preapproved and tk_c.name != "workspace_register_tool"
@@ -2313,11 +2345,18 @@ class CloverCoordinatorBrain:
                             ]
                             for fw in futs_w:
                                 rk, r_inv, r_ms = fw.result()
-                                precomputed_parallel[rk] = (r_inv, r_ms)
+                                if r_inv is not None:
+                                    precomputed_parallel[rk] = (r_inv, r_ms)
                         total_tool_ms += round((time.perf_counter() - wave_t0) * 1000.0, 2)
                     w_idx = w_end
 
                 for tc_idx, tc in enumerate(tool_calls_to_run):
+                    if cancel_event is not None and cancel_event.is_set():
+                        final_status = "CANCELLED"
+                        discernment_state = "CANCELLED"
+                        final_expanded = last_candidate_answer or last_streamed_partial
+                        _emit("TASK_CANCELLED", cycle=cycle, message="Task cancelled before tool call.")
+                        break
                     if (
                         tc.name == "exact_bigint_math_0b"
                         and goal_bigint_handles
@@ -2380,6 +2419,7 @@ class CloverCoordinatorBrain:
                                 "conversation_history": conversation_history,
                                 "grounding_sources": grounding_sources,
                                 "multimodal_images": multimodal_images,
+                                "self_state": self_state,
                                 "task_tape": copy.deepcopy(task_tape),
                                 "components_used": set(components_used),
                                 "models_used": set(models_used),
@@ -2541,6 +2581,13 @@ class CloverCoordinatorBrain:
                                 tool_output_texts.extend(raw_leaves)
                                 tool_output_texts.append(obs_json)
 
+                if final_status == "CANCELLED" or (cancel_event is not None and cancel_event.is_set()):
+                    final_status = "CANCELLED"
+                    discernment_state = "CANCELLED"
+                    final_expanded = last_candidate_answer or last_streamed_partial
+                    _emit("TASK_CANCELLED", cycle=cycle, message="Task cancelled.")
+                    break
+
                 def _record_unfavorable_and_check_stagnation(errs: list[str]) -> bool:
                     """Write unfavorable cycle to `context.md` BEFORE next cycle & return True if stagnant (`A->A` or `A->B->A`)."""
                     nonlocal cur_ctx_rec, ctx_file_path, todo_file_path, final_status, discernment_state
@@ -2683,7 +2730,24 @@ class CloverCoordinatorBrain:
                 candidate = clean_prose if clean_prose else candidate_raw
                 # Strip any model-invented placeholder tags (`[[tool_result:1]]`, `[[audio:...]]`, `[[video:...]]`) when real inline media cards render!
                 candidate = re.sub(r"\[\[(?:tool_result|audio|video|image|media):[^\]]*\]\]", "", candidate).strip()
+
                 last_candidate_answer = candidate
+
+                if resp_model_id != "local-0b-dispatcher" and self_state is not None:
+                    components_used.add("embodied_proprioception_0b")
+                    embodied_errs = check_embodied_self_consistency_0b(
+                        candidate,
+                        self_state,
+                        observations=observations,
+                        had_tool_errors=bool(cycle_errors),
+                    )
+                    if embodied_errs:
+                        prior_errors = embodied_errs
+                        had_verification_error = True
+                        _emit("CYCLE_REJECTED", cycle=cycle, reason="embodied_self_consistency")
+                        if _record_unfavorable_and_check_stagnation(prior_errors):
+                            break
+                        continue
 
                 components_used.add("verbatim_quote_gate_0b")
                 prose_for_gate = strip_code_fences_and_tech_tokens_for_prose_gate(candidate)
@@ -2837,7 +2901,14 @@ class CloverCoordinatorBrain:
         finally:
             self._tape_proxy.reset_thread_tape(tape_token)
 
-        if not final_expanded and last_candidate_answer and self.brain_first_core_toolbelt and oracle_fn is None and not strict_source_grounding:
+        if (
+            final_status != "CANCELLED"
+            and not final_expanded
+            and last_candidate_answer
+            and self.brain_first_core_toolbelt
+            and oracle_fn is None
+            and not strict_source_grounding
+        ):
             final_expanded = last_candidate_answer
 
         wall_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -2905,5 +2976,5 @@ class CloverCoordinatorBrain:
             "parallel_instances": max_instances,
             "tools_invoked": sorted(invoked_tools),
             "wall_ms": wall_ms,
-            "errors": prior_errors if not verified else [],
+            "errors": prior_errors if (not verified and final_status != "CANCELLED") else [],
         }
