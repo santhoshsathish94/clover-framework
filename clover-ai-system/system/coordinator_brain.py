@@ -340,6 +340,336 @@ def normalize_stagnation_signature(err_items: Sequence[str]) -> str:
     return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:16]
 
 
+def normalize_grounded_url(raw_url: str) -> str:
+    """Canonicalize an `http`/`https` URL for non-hallucination verification (`Opus Gate B Fix`)."""
+    from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
+
+    u = str(raw_url or "").strip()
+    if not u:
+        return ""
+    try:
+        parsed = urlparse(u)
+    except Exception:
+        return ""
+    scheme = parsed.scheme.lower()
+    if scheme not in ("http", "https") or not parsed.netloc:
+        return ""
+    host = parsed.netloc.lower()
+    if host.startswith("www."):
+        host = host[4:]
+    clean_q = [
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=False)
+        if not k.lower().startswith("utm_") and k.lower() not in ("ref", "fbclid", "gclid")
+    ]
+    norm_path = unquote(parsed.path or "").rstrip("/") or "/"
+    return urlunparse((scheme, host, norm_path, "", urlencode(sorted(clean_q)), ""))
+
+
+def extract_web_sources_from_observations(
+    observations: Sequence[dict[str, Any]],
+    *,
+    limit: int = 8,
+) -> list[dict[str, Any]]:
+    """Extract deduplicated, numbered web citations (`[1]..[limit]`) from `web_search_live` / `web_fetch_live` / subagent observations."""
+    from urllib.parse import urlparse
+
+    sources: list[dict[str, Any]] = []
+    seen_norm: set[str] = set()
+
+    def _add_url(url_s: str, title_s: str = "", snippet_s: str = "") -> None:
+        if len(sources) >= limit:
+            return
+        norm_u = normalize_grounded_url(url_s)
+        if not norm_u or norm_u in seen_norm:
+            return
+        seen_norm.add(norm_u)
+        try:
+            dom = urlparse(url_s).netloc.lower()
+            if dom.startswith("www."):
+                dom = dom[4:]
+        except Exception:
+            dom = "web"
+        clean_title = " ".join(re.sub(r"<[^>]+>", " ", str(title_s or dom)).split()).strip() or dom
+        clean_snip = " ".join(re.sub(r"<[^>]+>", " ", str(snippet_s or "")).split()).strip()[:220]
+        sources.append(
+            {
+                "kind": "web",
+                "index": len(sources) + 1,
+                "url": str(url_s).strip(),
+                "norm_url": norm_u,
+                "domain": dom,
+                "label": f"[{len(sources) + 1}] {dom}",
+                "title": clean_title[:120],
+                "snippet": clean_snip,
+            }
+        )
+
+    for obs in observations or []:
+        if not isinstance(obs, dict):
+            continue
+        t_name = str(obs.get("tool") or "")
+        out = obs.get("output")
+        if t_name == "web_search_live" and isinstance(out, dict):
+            for hit in out.get("results") or []:
+                if isinstance(hit, dict) and hit.get("url"):
+                    _add_url(
+                        str(hit["url"]),
+                        str(hit.get("title") or ""),
+                        str(hit.get("snippet") or hit.get("page_excerpt") or ""),
+                    )
+        elif t_name == "web_fetch_live" and isinstance(out, dict) and out.get("url"):
+            _add_url(
+                str(out["url"]),
+                str(out.get("title") or ""),
+                str(out.get("text") or out.get("content") or "")[:220],
+            )
+        elif t_name == "clover_spawn_subagent" and isinstance(out, dict):
+            sub_sum = str(out.get("summary") or "")
+            for m_u in re.finditer(r"https?://[^\s)\]>\"']+", sub_sum):
+                _add_url(m_u.group(0).rstrip(".,;:"))
+
+    return sources
+
+
+_PLACE_QUERY_INTENT_RE = re.compile(
+    r"\b(?:restaurants?|cafes?|coffee\s+shops?|hotels?|resorts?|places?\s+to\s+(?:eat|visit|stay)|"
+    r"eateries|street\s+food|bakeries|bars?|pubs?|gyms?|hospitals?|clinics?| malls?|attractions?|"
+    r"tourist\s+spots?|things\s+to\s+do\s+in|nearby|near\s+me)\b",
+    re.IGNORECASE,
+)
+
+
+def enrich_grounded_links_places_and_followups(
+    *,
+    goal_text: str,
+    answer_text: str,
+    spoken_summary: str,
+    observations: Sequence[dict[str, Any]],
+) -> dict[str, Any]:
+    """Verify/sanitize URLs against tool outputs, expand `{{maps:...}}`, build zero-latency `places_deck`, and extract `follow_ups`."""
+    from urllib.parse import quote_plus
+
+    web_sources = extract_web_sources_from_observations(observations, limit=8)
+    allowed_norm_urls = {s["norm_url"] for s in web_sources}
+    allowed_domains_to_src: dict[str, dict[str, Any]] = {}
+    for s in web_sources:
+        allowed_domains_to_src.setdefault(s["domain"], s)
+
+    text = str(answer_text or "")
+
+    # 1. Extract & remove [[followups: A | B | C]] from prose before rendering / speaking
+    follow_ups: list[str] = []
+    def _pull_followups(m_f: re.Match[str]) -> str:
+        for part in m_f.group(1).split("|"):
+            clean_p = part.strip(" -•*\t\r\n")
+            if 3 <= len(clean_p) <= 72 and clean_p not in follow_ups:
+                follow_ups.append(clean_p)
+        return ""
+
+    text = re.sub(r"\[\[followups?:\s*([^\]]+)\]\]", _pull_followups, text, flags=re.IGNORECASE).strip()
+
+    # 2. Sanitize Markdown links `[Label](url)` against grounded web_sources (strip invented URLs, keep Label!)
+    def _sanitize_md_link(m_l: re.Match[str]) -> str:
+        lbl, raw_u = m_l.group(1), m_l.group(2).strip()
+        if raw_u.startswith("https://www.google.com/maps/search/"):
+            return f"[{lbl}]({raw_u})"
+        norm_u = normalize_grounded_url(raw_u)
+        if norm_u and norm_u in allowed_norm_urls:
+            return f"[{lbl}]({raw_u})"
+        # Allow domain-root match if exact domain came from web_sources
+        try:
+            from urllib.parse import urlparse
+            dom_c = urlparse(raw_u).netloc.lower()
+            if dom_c.startswith("www."):
+                dom_c = dom_c[4:]
+            if dom_c in allowed_domains_to_src:
+                return f"[{lbl}]({allowed_domains_to_src[dom_c]['url']})"
+        except Exception:
+            pass
+        return lbl
+
+    text = re.sub(r"\[([^\]]+)\]\(\s*(https?://[^)\s]+)\s*\)", _sanitize_md_link, text)
+
+    # 3. Extract `{{maps:Place, Locality}}` tokens and expand to verified Google Maps search URLs!
+    explicit_places: list[str] = []
+
+    def _expand_maps_tok(m_m: re.Match[str]) -> str:
+        q_place = " ".join(m_m.group(1).split()).strip(" ,")
+        if not q_place:
+            return ""
+        if q_place not in explicit_places:
+            explicit_places.append(q_place)
+        maps_u = f"https://www.google.com/maps/search/?api=1&query={quote_plus(q_place)}"
+        return f"[📍 Maps]({maps_u})"
+
+    text = re.sub(r"\{\{maps:\s*([^}]+)\}\}", _expand_maps_tok, text, flags=re.IGNORECASE)
+
+    # 4. Build zero-latency interactive `places_deck` when local places/restaurants were queried or {{maps:...}} used!
+    places_deck: list[dict[str, Any]] = []
+    is_place_query = bool(explicit_places) or (bool(web_sources) and bool(_PLACE_QUERY_INTENT_RE.search(goal_text or "")))
+    if is_place_query:
+        # Try to extract locality hint from goal or web_search_live query
+        locality_hint = ""
+        for obs in observations or []:
+            if isinstance(obs, dict) and obs.get("tool") == "web_search_live":
+                q_obs = str((obs.get("arguments") or {}).get("query") or "")
+                m_loc = re.search(r"\b(?:in|near|around)\s+([A-Za-z][A-Za-z\s,]{2,40})", q_obs, re.IGNORECASE)
+                if m_loc:
+                    locality_hint = m_loc.group(1).strip(" ,.?")
+                    break
+        def _match_best_source(p_name_s: str) -> dict[str, Any] | None:
+            p_tok = p_name_s.split(",")[0].split("(")[0].strip().lower()
+            for ws in web_sources:
+                hay = f"{ws['title']} {ws['snippet']}".lower()
+                if p_tok and len(p_tok) >= 3 and p_tok in hay:
+                    return ws
+            return web_sources[0] if web_sources else None
+
+        # Priority 1: Use exact `{{maps:Place Name, Locality}}` entities emitted by the model!
+        lines_all = text.splitlines()
+        if explicit_places:
+            seen_exp: set[str] = set()
+            for q_raw in explicit_places[:8]:
+                disp_name = q_raw.split(",")[0].strip() or q_raw
+                if disp_name.lower() in seen_exp:
+                    continue
+                seen_exp.add(disp_name.lower())
+                maps_url = f"https://www.google.com/maps/search/?api=1&query={quote_plus(q_raw)}"
+                summary_bits: list[str] = []
+                for idx_l, ln_s in enumerate(lines_all):
+                    if maps_url in ln_s or disp_name.lower() in ln_s.lower():
+                        cleaned_same = re.sub(r"\[📍 Maps\]\([^)]+\)", "", ln_s)
+                        cleaned_same = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned_same)
+                        cleaned_same = re.sub(r"\[\d{1,2}\]", "", cleaned_same)
+                        cleaned_same = re.sub(r"^(?:#{1,4}|\d+\.|[-*])\s*", "", cleaned_same.strip())
+                        cleaned_same = re.sub(r"^\*{1,2}[^*]+\*{1,2}\s*[:\-–—]?\s*", "", cleaned_same).strip()
+                        if len(cleaned_same) >= 12:
+                            summary_bits.append(cleaned_same)
+                        for nxt in lines_all[idx_l + 1 : idx_l + 4]:
+                            ns = nxt.strip()
+                            if not ns or re.match(r"^(?:#{1,4}|\d+\.)\s", ns) or "[📍 Maps](" in ns:
+                                break
+                            ns_c = re.sub(r"^[-*]\s*", "", ns)
+                            ns_c = re.sub(r"\*\*([^*]+)\*\*", r"\1", ns_c)
+                            ns_c = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", ns_c)
+                            ns_c = re.sub(r"\[\d{1,2}\]", "", ns_c).strip()
+                            if ns_c:
+                                summary_bits.append(ns_c)
+                        break
+                sum_txt = " · ".join(summary_bits)[:165]
+                best_src = _match_best_source(disp_name)
+                places_deck.append(
+                    {
+                        "name": disp_name,
+                        "category": locality_hint[:28] if locality_hint else "Local Pick",
+                        "summary": (sum_txt + ("…" if len(sum_txt) >= 165 else "")) if sum_txt else q_raw,
+                        "maps_url": maps_url,
+                        "source_url": best_src["url"] if best_src else "",
+                        "source_domain": best_src["domain"] if best_src else "",
+                        "source_index": best_src["index"] if best_src else 0,
+                    }
+                )
+
+        # Priority 2 (Fallback when model omitted {{maps:...}}): parse top-level place bullets while skipping sub-attributes!
+        cur_category = "Recommended"
+        seen_place_names: set[str] = {p["name"].lower() for p in places_deck}
+        for raw_ln in ([] if len(places_deck) >= 2 else lines_all):
+            s_ln = raw_ln.strip()
+            m_cat = re.match(r"^(?:#{1,3}|\d+\.)\s+\*{0,2}([^*:]{3,60})\*{0,2}$", s_ln)
+            if m_cat and not s_ln.startswith(("-", "*")):
+                cur_category = re.sub(r"\([^)]*\)", "", m_cat.group(1)).strip() or cur_category
+                continue
+            m_item = re.match(r"^(?:[-*]|\d+\.)\s+\*\*([^*]{2,70})\*\*\s*[:\-–—]?\s*(.*)$", s_ln)
+            if not m_item:
+                m_item = re.match(r"^(?:[-*]|\d+\.)\s+\[\*\*?([^\]*]{2,70})\*\*?\]\([^)]+\)\s*[:\-–—]?\s*(.*)$", s_ln)
+            if m_item and len(places_deck) < 8:
+                p_name = m_item.group(1).strip(" :-–—")
+                if re.search(
+                    r"^(?:brand|manufacturer|context|note|pros|cons|summary|key\s+ingredients|overview|tips|budget|delivery|"
+                    r"best\s+for|must[- ]try|vibe|ambiance|ambience|location|address|price(?:\s+range)?|timings?|hours|"
+                    r"specialty|specialties|rating|highlights?|why\s+visit|known\s+for|what\s+to\s+order)$"
+                    r"|\b(?:options?|plans?|cuisine|platforms?|apps?|guides?|directories)\s*$",
+                    p_name,
+                    flags=re.IGNORECASE,
+                ):
+                    continue
+                norm_p = p_name.lower()
+                if norm_p in seen_place_names:
+                    continue
+                seen_place_names.add(norm_p)
+                desc_raw = re.sub(r"\[📍 Maps\]\([^)]+\)", "", m_item.group(2)).strip()
+                desc_clean = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", desc_raw)
+                desc_clean = re.sub(r"\[\d{1,2}\]", "", desc_clean).strip(" :-–—.")
+                q_maps = f"{p_name}, {locality_hint}" if (locality_hint and locality_hint.lower() not in p_name.lower()) else p_name
+                maps_url = f"https://www.google.com/maps/search/?api=1&query={quote_plus(q_maps)}"
+                best_src = _match_best_source(p_name)
+                places_deck.append(
+                    {
+                        "name": p_name,
+                        "category": cur_category[:32],
+                        "summary": (desc_clean[:160] + ("…" if len(desc_clean) > 160 else "")) if desc_clean else cur_category,
+                        "maps_url": maps_url,
+                        "source_url": best_src["url"] if best_src else "",
+                        "source_domain": best_src["domain"] if best_src else "",
+                        "source_index": best_src["index"] if best_src else 0,
+                    }
+                )
+        # If the model forgot {{maps:...}} on a place query, append [📍 Maps](...) to bullet items automatically!
+        if places_deck and "[📍 Maps](" not in text:
+            for pd in places_deck:
+                esc_n = re.escape(pd["name"])
+                text = re.sub(
+                    rf"(\*\*{esc_n}\*\*)",
+                    rf"\1 ([📍 Maps]({pd['maps_url']}))",
+                    text,
+                    count=1,
+                )
+        if len(places_deck) < 2:
+            places_deck = []
+
+    # 5. Smart deterministic fallback follow-ups ONLY when web sources or places exist (never noise on 'Hi'!)
+    if not follow_ups:
+        if places_deck:
+            follow_ups = [
+                "Pure vegetarian options nearby",
+                "Best family-friendly spots with parking",
+                "Budget-friendly options under ₹300",
+            ]
+        elif len(web_sources) >= 2:
+            follow_ups = [
+                "Compare the top options in a table",
+                "What are the main pros, cons, and risks?",
+                "Summarize key takeaways in 3 bullets",
+            ]
+
+    clean_spoken = re.sub(r"\[\[followups?:[^\]]+\]\]", "", str(spoken_summary or ""), flags=re.IGNORECASE)
+    clean_spoken = re.sub(r"\{\{maps:[^}]+\}\}", "", clean_spoken, flags=re.IGNORECASE)
+    clean_spoken = re.sub(r"\[📍 Maps\]\([^)]+\)", "", clean_spoken)
+    clean_spoken = re.sub(r"\[([^\]]+)\]\(https?://[^)\s]+\)", r"\1", clean_spoken)
+    clean_spoken = " ".join(clean_spoken.split()).strip()
+
+    public_web_citations = [
+        {
+            "kind": "web",
+            "index": s["index"],
+            "url": s["url"],
+            "domain": s["domain"],
+            "label": s["label"],
+            "title": s["title"],
+            "snippet": s["snippet"],
+        }
+        for s in web_sources
+    ]
+    return {
+        "final_answer": text,
+        "spoken_summary": clean_spoken,
+        "web_citations": public_web_citations,
+        "places_deck": places_deck,
+        "follow_ups": follow_ups[:3],
+    }
+
+
 def make_http_hg_brain_callable(
     endpoint_url: str,
     *,
@@ -475,9 +805,20 @@ def make_http_hg_brain_callable(
                 }
             )
 
-        # Append repair diagnostics strictly at the TAIL only when a verification gate failed,
-        # preserving 99%+ GPU KV/GDN prefix cache across normal multi-tool cycles!
+        # Append Grounded Web Sources Index when web_search_live / web_fetch_live observations exist so the model
+        # links named items to exact real URLs, emits {{maps:...}} for places, and preserves 100% of messages[0] GPU snapshot!
+        web_src_rows = extract_web_sources_from_observations(list(req.tool_observations), limit=8)
         tail_notes: list[str] = []
+        if web_src_rows and not req.prior_verification_errors:
+            idx_lines = [f"[{s['index']}] {s['title']} — {s['url']}" for s in web_src_rows]
+            tail_notes.append(
+                "[Grounded Web Sources — MUST link & cite]:\n"
+                + "\n".join(idx_lines)
+                + "\nRules: "
+                "(1) Link every named website, article, repo, product, or place as `[Name](exact_url_from_list_above)` and add `[1]`, `[2]` after claims — NEVER invent URLs! "
+                "(2) If recommending physical places/restaurants/hotels/cafes/shops, append `{{maps:Exact Place Name, Area/City}}` right after each place name so Clover renders 1-click Google Maps directions & an interactive Place Explorer card! "
+                "(3) End with 2–3 short, genuinely helpful follow-up options on one final line: `[[followups: Option 1 | Option 2 | Option 3]]`."
+            )
         if req.prior_verification_errors:
             if req.tail_context_note:
                 tail_notes.append(req.tail_context_note)

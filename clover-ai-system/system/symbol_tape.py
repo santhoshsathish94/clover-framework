@@ -341,6 +341,13 @@ def verify_verbatim_quotes_and_numbers(
     resolved_reply = (
         tape.resolve_text(candidate_reply, strict=False) if tape is not None else candidate_reply
     )
+    # Strip URL targets, bare http(s) URLs, {{maps:...}} place tokens, and [[followups:...]] chips
+    # before numeric/quote scanning so grounded URLs (containing years/IDs/coords) never trigger false Gate B errors!
+    reply_for_scan = re.sub(r"\]\(\s*https?://[^)\s]+\s*\)", "]", resolved_reply)
+    reply_for_scan = re.sub(r"https?://[^\s)\]>\"']+", " ", reply_for_scan)
+    reply_for_scan = re.sub(r"\{\{maps:[^}]+\}\}", " ", reply_for_scan, flags=re.IGNORECASE)
+    reply_for_scan = re.sub(r"\[\[followups?:[^\]]+\]\]", " ", reply_for_scan, flags=re.IGNORECASE)
+    reply_for_scan = re.sub(r"\[(\d{1,2})\]", " ", reply_for_scan)
 
     corpus_raw = "\n".join([*resolved_sources, *resolved_tools])
     corpus_norm = " ".join(_normalize_nfkc(corpus_raw).split())
@@ -356,24 +363,24 @@ def verify_verbatim_quotes_and_numbers(
 
     ungrounded_numbers: list[str] = []
     if bigint_only_mode:
-        for m_big in re.finditer(r"(?<![A-Za-z0-9_])(\d{8,})(?![A-Za-z0-9_])", _normalize_nfkc(resolved_reply)):
+        for m_big in re.finditer(r"(?<![A-Za-z0-9_])(\d{8,})(?![A-Za-z0-9_])", _normalize_nfkc(reply_for_scan)):
             b_val = Decimal(m_big.group(1)).normalize()
             if b_val not in allowed_values:
                 ungrounded_numbers.append(m_big.group(1))
     else:
         for val, raw_mention, requires_check in _extract_numeric_mentions(
-            resolved_reply, min_digits_for_bare_int=eff_min_digits
+            reply_for_scan, min_digits_for_bare_int=eff_min_digits
         ):
             if requires_check and val not in allowed_values:
                 ungrounded_numbers.append(raw_mention)
 
-        for num, den in _extract_ratios(resolved_reply):
+        for num, den in _extract_ratios(reply_for_scan):
             if (num, den) not in allowed_ratios and Decimal(num) not in allowed_values:
                 ungrounded_numbers.append(f"{num}:{den}")
 
     ungrounded_quotes: list[str] = []
     if not bigint_only_mode:
-        norm_reply = _normalize_nfkc(resolved_reply)
+        norm_reply = _normalize_nfkc(reply_for_scan)
         corpus_norm_lc = corpus_norm.lower()
         for q_pat in _QUOTE_PAIR_PATTERNS:
             for raw_q in q_pat.findall(norm_reply):

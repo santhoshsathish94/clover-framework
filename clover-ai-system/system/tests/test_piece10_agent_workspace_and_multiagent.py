@@ -2208,20 +2208,116 @@ def test_three_mode_parallel_wave_sequential_barrier_and_media_draft_suppression
         brain.close()
 
 
+def test_mobile_live_audio_commit_pcm16_override_and_speech_rec_guard(tmp_path: Path) -> None:
+    import base64
+
+    ui_html = (Path(__file__).resolve().parents[1] / "web_studio_ui.html").read_text(encoding="utf-8")
+    assert "if (IS_MOBILE_LIVE_AUDIO) return;" in ui_html
+    assert "downsampleFloat32To16k" in ui_html
+    assert "ctx.decodeAudioData" in ui_html
+
+    rt = CloverStudioRuntime(workspace_root=tmp_path / "mob_ws", state_root=tmp_path / "mob_state")
+    rt._local_sense_port = 9999
+    rt._invoke_sense = lambda action, payload: (  # type: ignore[method-assign]
+        {"transcript": "Hello from Samsung phone"}
+        if action == "hear"
+        else {"wav_base64": "", "fallback_browser_tts": True}
+    )
+    rt._active_brain_fn = lambda req: BrainStepResponse(
+        model_id="mock-35b",
+        final_answer="Hello there! Live voice is working on your phone.",
+    )
+    try:
+        conv_id = rt.create_new_conversation("Phone Voice")["conversation_id"]
+        # Simulate mobile live_audio_commit where SpeechRecognition fallback_transcript is "" and
+        # full 16kHz PCM16 is carried on commit (surviving mid-utterance mobile WS reconnects!).
+        pcm_250ms = b"\x10\x00" * 4000
+        jid = rt.commit_live_audio_job(
+            conv_id,
+            fallback_transcript="",
+            execution_mode="auto",
+            pcm16_b64=base64.b64encode(pcm_250ms).decode("ascii"),
+            sample_rate=16000,
+        )
+        deadline = time.time() + 5.0
+        st = None
+        while time.time() < deadline:
+            st = rt.jobs.get_job_status(jid)
+            if st and st["status"] in ("done", "error"):
+                break
+            time.sleep(0.05)
+        assert st is not None and st["status"] == "done"
+        assert st["result"]["result"]["status"] == "VERIFIED"
+        assert "working on your phone" in st["result"]["result"]["final_answer"]
+    finally:
+        rt.close()
 
 
+def test_grounded_web_citations_places_deck_url_sanitization_and_gate_b() -> None:
+    from system.coordinator_brain import enrich_grounded_links_places_and_followups
+    from system.symbol_tape import verify_verbatim_quotes_and_numbers
 
+    # 1. Gate B ignores 8+ digit IDs inside URLs while still catching ungrounded prose bigints!
+    ok_url = verify_verbatim_quotes_and_numbers(
+        sources=[],
+        tool_outputs=[],
+        candidate_reply="See [Menu](https://www.zomato.com/chennai/item/192837465910) [1] {{maps:Ratna Cafe, Kolathur}}.",
+        bigint_only_mode=True,
+    )
+    assert ok_url["verified"] is True
 
+    bad_prose = verify_verbatim_quotes_and_numbers(
+        sources=[],
+        tool_outputs=[],
+        candidate_reply="Revenue was 98765432109 rupees.",
+        bigint_only_mode=True,
+    )
+    assert bad_prose["verified"] is False
 
-
-
-
-
-
-
-
-
-
-
-
+    # 2. Grounded web citations, hallucinated URL stripping, Maps expansion & zero-latency Places Deck
+    obs = [
+        {
+            "tool": "web_search_live",
+            "arguments": {"query": "best restaurants in Kolathur Chennai"},
+            "output": {
+                "results": [
+                    {
+                        "title": "Top 10 Restaurants in Kolathur, Chennai - Zomato",
+                        "url": "https://www.zomato.com/chennai/kolathur-restaurants",
+                        "snippet": "Saravana Bhavan and Ratna Cafe are top South Indian restaurants in Kolathur.",
+                    },
+                    {
+                        "title": "Kaidi Kitchen Chennai Reviews - Tripadvisor",
+                        "url": "https://www.tripadvisor.in/Restaurant_Review-Kaidi_Kitchen",
+                        "snippet": "Authentic vegetarian meals in Chennai.",
+                    },
+                ]
+            },
+        }
+    ]
+    raw_ans = (
+        "Here are top spots in **Kolathur, Chennai** ([Zomato Guide](https://www.zomato.com/chennai/kolathur-restaurants)) [1] "
+        "and a [Fake Link](https://invented-hallucinated.example/foo):\n\n"
+        "1. **Traditional South Indian**\n"
+        "- **Saravana Bhavan** {{maps:Saravana Bhavan, Kolathur Chennai}}: Famous for Idli, Dosa, and Filter Coffee [1].\n"
+        "- **Kaidi Kitchen** {{maps:Kaidi Kitchen, Kolathur Chennai}}: Authentic meals on banana leaves [2].\n"
+        "[[followups: Pure veg only | Under ₹300 | Family dining]]"
+    )
+    out = enrich_grounded_links_places_and_followups(
+        goal_text="find me nearby restaurants in Kolathur, Chennai",
+        answer_text=raw_ans,
+        spoken_summary="Try [Saravana Bhavan](https://www.zomato.com/chennai/kolathur-restaurants) {{maps:Saravana Bhavan}} [[followups: Veg]]",
+        observations=obs,
+    )
+    assert "https://www.zomato.com/chennai/kolathur-restaurants" in out["final_answer"]
+    assert "invented-hallucinated.example" not in out["final_answer"]
+    assert "Fake Link" in out["final_answer"]
+    assert "https://www.google.com/maps/search/?api=1&query=" in out["final_answer"]
+    assert "[[followups" not in out["final_answer"]
+    assert "[[followups" not in out["spoken_summary"]
+    assert len(out["web_citations"]) == 2
+    assert len(out["places_deck"]) == 2
+    assert out["places_deck"][0]["name"] == "Saravana Bhavan"
+    assert out["places_deck"][0]["source_domain"] == "zomato.com"
+    assert out["follow_ups"] == ["Pure veg only", "Under ₹300", "Family dining"]
 
