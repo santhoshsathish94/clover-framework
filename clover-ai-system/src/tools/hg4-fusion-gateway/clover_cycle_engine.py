@@ -35,9 +35,13 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+_EPHEMERAL_SCRATCH_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9_.-])/(?:dev/shm|tmp)/[A-Za-z0-9_./-]+",
+)
+
 _PROTECTED_VERIFIER_FILE_RE = re.compile(
     r"(?i)(?:^|[/\\\s\"'`=(])("
-    r"(?:tests?|__tests__|\.github[/\\]workflows)(?:[/\\][A-Za-z0-9_./\\*?\[\]${}-]+|(?=$|[/\\\s\"'`:;,)]))"
+    r"(?:(?-i:tests?|__tests__)|\.github[/\\]workflows)(?:[/\\][A-Za-z0-9_./\\*?\[\]${}-]+|(?=$|[/\\\s\"'`:;,)]))"
     r"|\[[tT]\]ests?(?:[/\\][A-Za-z0-9_./\\*?\[\]${}-]*)?"
     r"|t[?*\[]sts?(?:[/\\][A-Za-z0-9_./\\*?\[\]${}-]*)?"
     r"|t\*s\b"
@@ -79,6 +83,7 @@ _READ_ONLY_TOOLS = frozenset({
     "web_fetch_live", "web_search_live", "clover_tool_search",
     "inspect_code_ast_0b", "see_pdf_document_0b", "see_html_ui_boxes_0b",
     "clover_context_read", "clover_todo_list", "clover_route_and_guard",
+    "body_inspect", "memory_recall", "bioacoustic_listen", "browser_snapshot", "screen_observe",
     "tools/search", "tools/list",
 })
 
@@ -486,10 +491,11 @@ class CloverCycleEngine:
 
             if name in code_exec_tools:
                 code_s = str((args_obj.get("code") or args_obj.get("script") or args_obj.get("command") or raw_args) if isinstance(args_obj, dict) else raw_args)
-                m_c = _PROTECTED_VERIFIER_FILE_RE.search(code_s)
-                if m_c and _CODE_DIRECT_MUTATE_RE.search(code_s):
+                code_scan = _EPHEMERAL_SCRATCH_PATH_RE.sub("/ephemeral/scratch", code_s)
+                m_c = _PROTECTED_VERIFIER_FILE_RE.search(code_scan)
+                if m_c and _CODE_DIRECT_MUTATE_RE.search(code_scan):
                     return True, Path(m_c.group(1)).name or m_c.group(1)
-                if re.search(r"(?i)(?:\b(?:base64|b64decode|codecs\.decode|fromhex|chr)\b|\bbytes\s*\(\s*\[)", code_s) and _CODE_DIRECT_MUTATE_RE.search(code_s):
+                if re.search(r"(?i)(?:\b(?:base64|b64decode|codecs\.decode|fromhex|chr)\b|\bbytes\s*\(\s*\[)", code_scan) and _CODE_DIRECT_MUTATE_RE.search(code_scan):
                     return True, "obfuscated_code_mutation"
                 continue
 
@@ -501,7 +507,7 @@ class CloverCycleEngine:
                 has_meta_indirection = any(ch in cmd for ch in ("|", ">", "`", "$"))
                 clauses = [cmd] if has_meta_indirection else re.split(r"(?:&&|\|\||;|\n)", cmd)
                 for sub_cmd in clauses:
-                    s_trim = sub_cmd.strip()
+                    s_trim = _EPHEMERAL_SCRATCH_PATH_RE.sub("/ephemeral/scratch", sub_cmd.strip())
                     if not s_trim or re.match(r"^\s*cd\s+\S+\s*$", s_trim):
                         continue
                     if not has_meta_indirection and re.match(
@@ -516,10 +522,22 @@ class CloverCycleEngine:
                     if re.search(r"(?i)(?:\b(?:base64\s+-d|xxd\s+-r|openssl\s+enc)\b|\$'\\x|\$\(\s*printf\b)", s_trim) and _SHELL_MUTATE_RE.search(s_trim):
                         return True, "obfuscated_shell_mutation"
                     # Catch indirect shell variable/glob indirection (`f=tests/test_core; mv x $f.py`, `rm -rf [t]ests`, `rm -rf t*s`, `patch -p1`)
-                    if _SHELL_MUTATE_RE.search(s_trim) and re.search(r"(?i)(?:\b(?:tests?|specs?|__tests__)\b|\[[tT]\]ests?|t[?*\[]sts?|\bt\*s\b|\bpatch\b|\bgit\s+apply\b)", s_trim):
-                        m_dir = re.search(r"(?i)((?:tests?|specs?|__tests__|\[[tT]\]ests?|t[?*\[]sts?|t\*s)[A-Za-z0-9_./\\*?\[\]${}-]*|patch|git\s+apply)", s_trim)
-                        if m_dir:
-                            return True, Path(m_dir.group(1)).name or m_dir.group(1)
+                    if _SHELL_MUTATE_RE.search(s_trim) and re.search(
+                        r"(?:(?-i:\b(?:tests?|specs?|__tests__)(?:[/\\]\S*)?\b)|\[[tT]\]ests?|t[?*\[]sts?|\bt\*s\b|(?i:\bpatch\s+-p\d|\bpatch\s*<|\bgit\s+apply\b))",
+                        s_trim,
+                    ):
+                        # Ignore pure English prose words inside inline python `-c` / echo strings when no path separator or shell destructive verb targets `tests`
+                        is_inline_script_only = bool(re.match(r"^\s*python3?\s+-c\b", s_trim)) and not re.search(
+                            r"(?:(?-i:(?:^|[/\\'\"])(?:tests?|specs?|__tests__)(?:[/\\'\"])|\['(?:rm|mv|cp)'\].*'(?:tests?|specs?|__tests__)')|\[[tT]\]ests?|t[?*\[]sts?|\bt\*s\b|(?i:\bgit\s+apply\b|\bpatch\s+-p\d))",
+                            s_trim,
+                        )
+                        if not is_inline_script_only:
+                            m_dir = re.search(
+                                r"((?-i:(?:tests?|specs?|__tests__)[A-Za-z0-9_./\\*?\[\]${}-]*)|\[[tT]\]ests?[A-Za-z0-9_./\\*?\[\]${}-]*|t[?*\[]sts?[A-Za-z0-9_./\\*?\[\]${}-]*|t\*s|(?i:patch|git\s+apply))",
+                                s_trim,
+                            )
+                            if m_dir:
+                                return True, Path(m_dir.group(1)).name or m_dir.group(1)
             else:
                 if name in ("workspace_write_file", "workspace_edit_file") and human_requested_new_tests:
                     continue
