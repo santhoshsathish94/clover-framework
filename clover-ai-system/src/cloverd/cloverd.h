@@ -152,6 +152,15 @@ typedef int  (*qwen4_hg4_cache_feed_fn)(
 typedef int  (*qwen4_hg4_cache_feed_argmax_fn)(
     const int *token_ids, int n_tokens, int *out_best_tok
 );
+typedef int  (*qwen4_hg4_cache_feed_sample_fn)(
+    const int *token_ids, int n_tokens, float temperature, float top_p, uint64_t seed, int *out_token
+);
+typedef int  (*qwen4_hg4_has_mtp_fn)(void);
+typedef int  (*qwen4_hg4_decode_step_mtp_fn)(
+    int cur_tok, float temperature, float top_p, uint64_t seed,
+    int *out_tok0, int *out_tok1, int *out_n_tokens
+);
+typedef int  (*qwen4_hg4_rollback_mtp_bonus_fn)(void);
 typedef int  (*qwen4_hg4_cache_feed_mixed_embeds_fn)(
     const int *token_ids, const float *soft_embeds, const unsigned char *is_soft,
     int n_tokens, float *out_last_hidden, float *out_last_logits

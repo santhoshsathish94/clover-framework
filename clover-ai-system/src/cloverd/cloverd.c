@@ -206,6 +206,10 @@ typedef struct {
     qwen4_hg4_is_gpu_resident_fn   fn_is_gpu;
     qwen4_hg4_cache_feed_fn        fn_feed;
     qwen4_hg4_cache_feed_argmax_fn fn_feed_argmax;
+    qwen4_hg4_cache_feed_sample_fn fn_feed_sample;
+    qwen4_hg4_has_mtp_fn           fn_has_mtp;
+    qwen4_hg4_decode_step_mtp_fn   fn_decode_mtp;
+    qwen4_hg4_rollback_mtp_bonus_fn fn_rollback_mtp;
     qwen4_hg4_cache_feed_mixed_embeds_fn fn_feed_mixed;
 
     /* Optional `libcloverd_ptx.so` handles */
@@ -508,6 +512,14 @@ static int execute_streaming_generation(
             } else {
                 first_tok = (int32_t)best;
             }
+        } else if (!greedy && g_srv.fn_feed_sample != NULL) {
+            int sampled = 0;
+            if (g_srv.fn_feed_sample((const int *)prompt_ids, (int)n_prompt,
+                                     temperature, top_p, rng_state, &sampled) < 0) {
+                engine_err = 1;
+            } else {
+                first_tok = (int32_t)sampled;
+            }
         } else if (g_srv.fn_feed != NULL) {
             cpu_logits = (float *)malloc((size_t)CLOVERD_VOCAB_QWEN4 * sizeof(float));
             if (!cpu_logits ||
@@ -528,11 +540,17 @@ static int execute_streaming_generation(
 
     double t_dec0 = cloverd_now_ms();
     int32_t cur_tok = first_tok;
-    int sock_broken = 0;
+    int32_t bonus_tok = -1;
+    int     has_bonus = 0;
+    int     sock_broken = 0;
+    int     can_mtp = (!g_srv.mock_engine && g_srv.fn_has_mtp != NULL &&
+                       g_srv.fn_decode_mtp != NULL && g_srv.fn_has_mtp() != 0 &&
+                       (greedy || temperature <= 0.75f)) ? 1 : 0;
 
     if (!engine_err && max_new_tokens > 0) {
         for (uint32_t step = 0; step < max_new_tokens; step++) {
             if (cloverd_atomic_load_u32_acq(&g_srv.ring.host_region->prod.stop_flag) != 0u) {
+                if (has_bonus && g_srv.fn_rollback_mtp) (void)g_srv.fn_rollback_mtp();
                 stopped = 1;
                 break;
             }
@@ -550,10 +568,17 @@ static int execute_streaming_generation(
             gen_count++;
 
             if (eos_token_id >= 0 && wire_tok == eos_token_id) {
+                if (has_bonus && g_srv.fn_rollback_mtp) (void)g_srv.fn_rollback_mtp();
                 break;
             }
             if (step + 1u >= max_new_tokens) {
+                if (has_bonus && g_srv.fn_rollback_mtp) (void)g_srv.fn_rollback_mtp();
                 break;
+            }
+            if (has_bonus) {
+                cur_tok   = bonus_tok;
+                has_bonus = 0;
+                continue;
             }
 
             if (g_srv.mock_engine) {
@@ -562,6 +587,20 @@ static int execute_streaming_generation(
                 }
                 mock_hash = (mock_hash ^ (uint64_t)(uint32_t)wire_tok) * 0x100000001B3ULL;
                 cur_tok = mock_engine_step_token(mock_hash, (int)(step + 1u), temperature, seed);
+            } else if (can_mtp && (max_new_tokens - gen_count) >= 2u) {
+                int t0_out = 0, t1_out = -1, n_acc = 0;
+                uint64_t step_seed = rng_state + (uint64_t)gen_count;
+                if (g_srv.fn_decode_mtp(
+                        (int)wire_tok, greedy ? 0.0f : temperature, top_p, step_seed,
+                        &t0_out, &t1_out, &n_acc) < 0) {
+                    engine_err = 1;
+                    break;
+                }
+                cur_tok = (int32_t)t0_out;
+                if (n_acc == 2) {
+                    bonus_tok = (int32_t)t1_out;
+                    has_bonus = 1;
+                }
             } else if (greedy && g_srv.fn_feed_argmax != NULL) {
                 int in_t = (int)wire_tok;
                 int best = 0;
@@ -570,6 +609,15 @@ static int execute_streaming_generation(
                     break;
                 }
                 cur_tok = (int32_t)best;
+            } else if (!greedy && g_srv.fn_feed_sample != NULL) {
+                int in_t = (int)wire_tok;
+                int sampled = 0;
+                uint64_t step_seed = rng_state + (uint64_t)gen_count;
+                if (g_srv.fn_feed_sample(&in_t, 1, temperature, top_p, step_seed, &sampled) < 0) {
+                    engine_err = 1;
+                    break;
+                }
+                cur_tok = (int32_t)sampled;
             } else if (g_srv.fn_feed != NULL) {
                 if (!cpu_logits) {
                     cpu_logits = (float *)malloc((size_t)CLOVERD_VOCAB_QWEN4 * sizeof(float));
@@ -1189,6 +1237,10 @@ static int load_qwen4_engine(void) {
     g_srv.fn_is_gpu      = (qwen4_hg4_is_gpu_resident_fn)cloverd_dlsym(dl, "qwen4_hg4_is_gpu_resident");
     g_srv.fn_feed        = (qwen4_hg4_cache_feed_fn)cloverd_dlsym(dl, "qwen4_hg4_cache_feed");
     g_srv.fn_feed_argmax = (qwen4_hg4_cache_feed_argmax_fn)cloverd_dlsym(dl, "qwen4_hg4_cache_feed_argmax");
+    g_srv.fn_feed_sample = (qwen4_hg4_cache_feed_sample_fn)cloverd_dlsym(dl, "qwen4_hg4_cache_feed_sample");
+    g_srv.fn_has_mtp     = (qwen4_hg4_has_mtp_fn)cloverd_dlsym(dl, "qwen4_hg4_has_mtp");
+    g_srv.fn_decode_mtp  = (qwen4_hg4_decode_step_mtp_fn)cloverd_dlsym(dl, "qwen4_hg4_decode_step_mtp");
+    g_srv.fn_rollback_mtp = (qwen4_hg4_rollback_mtp_bonus_fn)cloverd_dlsym(dl, "qwen4_hg4_rollback_mtp_bonus");
     g_srv.fn_feed_mixed  = (qwen4_hg4_cache_feed_mixed_embeds_fn)cloverd_dlsym(dl, "qwen4_hg4_cache_feed_mixed_embeds");
 
     if (!g_srv.fn_init || !g_srv.fn_reset || !g_srv.fn_feed) {

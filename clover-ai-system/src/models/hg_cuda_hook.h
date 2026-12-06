@@ -194,6 +194,18 @@ typedef struct {
     void            *ple_user_ctx;
 } hg_model_desc_t;
 
+/* Optional 1-Layer Multi-Token Prediction (`MTP`) Descriptor (`residual_linear_shared` + QSA/MoE + HC mixer) */
+typedef struct {
+    const float    *pre_fc_norm_emb; /* [d_model] */
+    const float    *pre_fc_norm_hid; /* [hc_count * d_model] */
+    hg_mat_desc_t   fc_emb;          /* [d_model, d_model] */
+    hg_mat_desc_t   fc_hid;          /* [d_model, d_model] */
+    hg_layer_desc_t layer;           /* 1 QSA + MoE layer */
+    const float    *final_hc_norm;   /* [hc_count * d_model] */
+    hg_mat_desc_t   final_hc_dn;
+    hg_mat_desc_t   final_hc_up;
+} hg_mtp_desc_t;
+
 typedef void *(*hg_engine_gpu_init_fn)(const hg_model_desc_t *desc);
 typedef void  (*hg_engine_gpu_reset_fn)(void *ctx);
 typedef int   (*hg_engine_gpu_save_prefix_fn)(void *ctx, int prefix_len);
@@ -203,6 +215,18 @@ typedef int   (*hg_engine_gpu_step_slotted_fn)(
     const int *h_ids, const int *h_slots, const int *h_pos, int T, int slot_stride,
     const int *h_out_rows, int n_out, int *h_out_argmax, float *h_out_hidden, float *h_out_logits
 );
+typedef int   (*hg_engine_gpu_set_sample_params_fn)(
+    void *ctx, float temperature, float top_p, uint64_t seed
+);
+typedef int   (*hg_engine_gpu_init_mtp_fn)(
+    void *ctx, const hg_mtp_desc_t *mtp_desc, size_t min_free_vram_bytes
+);
+typedef int   (*hg_engine_gpu_step_mtp_verify_fn)(
+    void *ctx, int cur_tok, int base_pos, int slot_stride,
+    float temperature, float top_p, uint64_t seed,
+    int *out_tok0, int *out_tok1, int *out_n_accepted
+);
+typedef int   (*hg_engine_gpu_rollback_mtp_bonus_fn)(void *ctx);
 typedef void  (*hg_engine_gpu_free_fn)(void *ctx);
 typedef int   (*hg_cuda_prepin_striped_fn)(const uint8_t *h_base, uint32_t n_exp_total, size_t exp_stride);
 typedef int   (*hg_cuda_try_router_topk_fn)(
@@ -243,6 +267,10 @@ static hg_engine_gpu_reset_fn         g_fn_hg_engine_reset     = NULL;
 static hg_engine_gpu_save_prefix_fn   g_fn_hg_engine_save_pfx  = NULL;
 static hg_engine_gpu_restore_prefix_fn g_fn_hg_engine_rest_pfx = NULL;
 static hg_engine_gpu_step_slotted_fn  g_fn_hg_engine_slotted   = NULL;
+static hg_engine_gpu_set_sample_params_fn g_fn_hg_engine_set_sample = NULL;
+static hg_engine_gpu_init_mtp_fn      g_fn_hg_engine_init_mtp  = NULL;
+static hg_engine_gpu_step_mtp_verify_fn g_fn_hg_engine_mtp_ver = NULL;
+static hg_engine_gpu_rollback_mtp_bonus_fn g_fn_hg_engine_mtp_rb = NULL;
 static hg_engine_gpu_free_fn          g_fn_hg_engine_free      = NULL;
 
 static void hg_cuda_hook_init_once(void) {
@@ -274,6 +302,10 @@ static void hg_cuda_hook_init_once(void) {
         g_fn_hg_engine_save_pfx  = (hg_engine_gpu_save_prefix_fn)GetProcAddress(h, "hg_engine_gpu_save_prefix");
         g_fn_hg_engine_rest_pfx  = (hg_engine_gpu_restore_prefix_fn)GetProcAddress(h, "hg_engine_gpu_restore_prefix");
         g_fn_hg_engine_slotted   = (hg_engine_gpu_step_slotted_fn)GetProcAddress(h, "hg_engine_gpu_step_slotted");
+        g_fn_hg_engine_set_sample = (hg_engine_gpu_set_sample_params_fn)GetProcAddress(h, "hg_engine_gpu_set_sample_params");
+        g_fn_hg_engine_init_mtp  = (hg_engine_gpu_init_mtp_fn)GetProcAddress(h, "hg_engine_gpu_init_mtp");
+        g_fn_hg_engine_mtp_ver   = (hg_engine_gpu_step_mtp_verify_fn)GetProcAddress(h, "hg_engine_gpu_step_mtp_verify");
+        g_fn_hg_engine_mtp_rb    = (hg_engine_gpu_rollback_mtp_bonus_fn)GetProcAddress(h, "hg_engine_gpu_rollback_mtp_bonus");
         g_fn_hg_engine_free      = (hg_engine_gpu_free_fn)GetProcAddress(h, "hg_engine_gpu_free");
     }
 #else
@@ -321,6 +353,10 @@ static void hg_cuda_hook_init_once(void) {
         g_fn_hg_engine_save_pfx  = (hg_engine_gpu_save_prefix_fn)dlsym(h, "hg_engine_gpu_save_prefix");
         g_fn_hg_engine_rest_pfx  = (hg_engine_gpu_restore_prefix_fn)dlsym(h, "hg_engine_gpu_restore_prefix");
         g_fn_hg_engine_slotted   = (hg_engine_gpu_step_slotted_fn)dlsym(h, "hg_engine_gpu_step_slotted");
+        g_fn_hg_engine_set_sample = (hg_engine_gpu_set_sample_params_fn)dlsym(h, "hg_engine_gpu_set_sample_params");
+        g_fn_hg_engine_init_mtp  = (hg_engine_gpu_init_mtp_fn)dlsym(h, "hg_engine_gpu_init_mtp");
+        g_fn_hg_engine_mtp_ver   = (hg_engine_gpu_step_mtp_verify_fn)dlsym(h, "hg_engine_gpu_step_mtp_verify");
+        g_fn_hg_engine_mtp_rb    = (hg_engine_gpu_rollback_mtp_bonus_fn)dlsym(h, "hg_engine_gpu_rollback_mtp_bonus");
         g_fn_hg_engine_free      = (hg_engine_gpu_free_fn)dlsym(h, "hg_engine_gpu_free");
     }
 #endif
@@ -392,6 +428,37 @@ static inline int hg_cuda_dispatch_engine_step_slotted(
 ) {
     if (g_hg_cuda_hook_state != 1 || !g_fn_hg_engine_slotted || !ctx) return 0;
     return g_fn_hg_engine_slotted(ctx, h_ids, h_slots, h_pos, T, slot_stride, h_out_rows, n_out, h_out_argmax, h_out_hidden, h_out_logits);
+}
+
+static inline int hg_cuda_dispatch_engine_set_sample_params(
+    void *ctx, float temperature, float top_p, uint64_t seed
+) {
+    if (g_hg_cuda_hook_state != 1 || !g_fn_hg_engine_set_sample || !ctx) return 0;
+    return g_fn_hg_engine_set_sample(ctx, temperature, top_p, seed);
+}
+
+static inline int hg_cuda_dispatch_engine_init_mtp(
+    void *ctx, const hg_mtp_desc_t *mtp_desc, size_t min_free_vram_bytes
+) {
+    if (g_hg_cuda_hook_state != 1 || !g_fn_hg_engine_init_mtp || !ctx || !mtp_desc) return 0;
+    return g_fn_hg_engine_init_mtp(ctx, mtp_desc, min_free_vram_bytes);
+}
+
+static inline int hg_cuda_dispatch_engine_step_mtp_verify(
+    void *ctx, int cur_tok, int base_pos, int slot_stride,
+    float temperature, float top_p, uint64_t seed,
+    int *out_tok0, int *out_tok1, int *out_n_accepted
+) {
+    if (g_hg_cuda_hook_state != 1 || !g_fn_hg_engine_mtp_ver || !ctx) return 0;
+    return g_fn_hg_engine_mtp_ver(
+        ctx, cur_tok, base_pos, slot_stride, temperature, top_p, seed,
+        out_tok0, out_tok1, out_n_accepted
+    );
+}
+
+static inline int hg_cuda_dispatch_engine_rollback_mtp_bonus(void *ctx) {
+    if (g_hg_cuda_hook_state != 1 || !g_fn_hg_engine_mtp_rb || !ctx) return 0;
+    return g_fn_hg_engine_mtp_rb(ctx);
 }
 
 static inline void hg_cuda_dispatch_engine_free(void *ctx) {

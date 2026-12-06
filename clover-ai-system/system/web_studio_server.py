@@ -103,6 +103,13 @@ from .sense_see import (
     extract_pdf_with_mojibake_gate_0b,
     parse_html_interactive_tree_0b,
 )
+from .group_rooms import (
+    GROUP_COOKIE_NAME,
+    GROUP_ID_RE,
+    VISITOR_COOKIE_NAME,
+    GroupRoomRegistry,
+    parse_group_invite_input,
+)
 from .speaker_voice_lock import (
     HEAR_MODE_ALL_SOUNDS,
     HEAR_MODE_MY_VOICE,
@@ -120,7 +127,7 @@ _CURRENT_TESTER_CVAR: contextvars.ContextVar[str] = contextvars.ContextVar("_CUR
 _CURRENT_COMPANION_CVAR: contextvars.ContextVar[str] = contextvars.ContextVar("clover_companion_id", default="")
 _IS_HOSTED_UNLOCKED_CVAR: contextvars.ContextVar[bool] = contextvars.ContextVar("clover_is_hosted_unlocked", default=False)
 COMPANION_COOKIE_NAME = "clover_companion_id"
-_COMPANION_ID_HEADER_RE = re.compile(r"^cmp_[a-f0-9]{24}$")
+_COMPANION_ID_HEADER_RE = re.compile(r"^(?:cmp_[a-f0-9]{24}|grp_[a-f0-9]{12}_mem_[a-f0-9]{12})$")
 GUEST_CONNECT_REQUIRED_ERROR = (
     "Connect your SSH GPU host (or unlock Hosted GPUs) in 'Connect Host' before running tasks."
 )
@@ -1061,7 +1068,25 @@ class CloverStudioRuntime:
         self._tenant_ssh_mgrs: dict[str, tuple[SSHHostManager, float]] = {}
         self._desktop_owner_lock = threading.Lock()
         self.desktop_agent_owners: dict[str, tuple[str, bool]] = {}
-        self._gated_public_mode: bool = False
+        self.group_rooms = GroupRoomRegistry(self.state_root)
+        self._group_mode_enabled: bool = os.environ.get("CLOVER_GROUP_MODE", "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+        self._selfhost_tunnel_mode: bool = (
+            os.environ.get("CLOVER_SELFHOST_TUNNEL", "").strip().lower() == "cloudflared"
+        )
+        self._gated_public_mode: bool = bool(self._group_mode_enabled and not self.host_native)
+        auto_ssh_boot = (
+            os.environ.get("CLOVER_AUTO_CONNECT_SSH") or os.environ.get("CLOVER_AUTO_SSH_HOST") or ""
+        ).strip()
+        if (self._group_mode_enabled or self._selfhost_tunnel_mode) and (auto_ssh_boot or self._selfhost_tunnel_mode):
+            self.group_rooms.ensure_auto_seeded_primary_group(
+                auto_ssh_boot or "local-host-native",
+                base_url=os.environ.get("CLOVER_PUBLIC_BASE_URL", "https://api.cloverframework.com"),
+            )
         use_disk_metrics = bool(
             self.host_native or state_root is not None or os.environ.get("CLOVER_STATE_ROOT")
         )
@@ -1531,21 +1556,32 @@ class CloverStudioRuntime:
         if tok.startswith("clv_desk_"):
             local_owner = self.screen_leases.verify_desktop_agent_token(tok)
             if local_owner:
-                unlk_l = True if (self.host_native or not self._gated_public_mode) else (not local_owner.startswith("g_"))
+                unlk_l = self._is_tester_unlocked_for_hosted(local_owner)
                 return (local_owner, unlk_l)
             rest = tok[len("clv_desk_") :]
             if "." in rest:
                 cand_tid = re.sub(r"[^A-Za-z0-9_-]+", "", rest.split(".", 1)[0])[:32]
                 if cand_tid:
-                    unlk_e = True if (self.host_native or not self._gated_public_mode) else (not cand_tid.startswith("g_"))
+                    unlk_e = self._is_tester_unlocked_for_hosted(cand_tid)
                     return (cand_tid, unlk_e)
         raw_p2 = str(pair_code or "").strip()
         if "." in raw_p2:
             cand_tid_p = re.sub(r"[^A-Za-z0-9_-]+", "", raw_p2.split(".", 1)[0])[:32]
             if cand_tid_p:
-                unlk_p = True if (self.host_native or not self._gated_public_mode) else (not cand_tid_p.startswith("g_"))
+                unlk_p = self._is_tester_unlocked_for_hosted(cand_tid_p)
                 return (cand_tid_p, unlk_p)
         return ("project", True)
+
+    def _is_tester_unlocked_for_hosted(self, tid: str) -> bool:
+        if tid.startswith("grp_"):
+            if self.host_native and not self._selfhost_tunnel_mode:
+                return True
+            return self.group_rooms.is_auto_seeded_group(tid)
+        if self.host_native and not self._selfhost_tunnel_mode:
+            return True
+        if not self._gated_public_mode and not self._selfhost_tunnel_mode:
+            return True
+        return not tid.startswith("g_")
 
     def probe_tenant_ssh_host(
         self,
@@ -1595,16 +1631,19 @@ class CloverStudioRuntime:
         return {**res, "status": combined, "telemetry": self.metrics.summary()}
 
     def _is_hosted_unlocked(self) -> bool:
-        """Fail-closed when password gate is active; True only on local dev / `--host-native` without password gate."""
-        if self.host_native or not self._gated_public_mode:
+        """Fail-closed when public/group gate is active; True on local/upstream nodes without public gate."""
+        if self.host_native and not self._selfhost_tunnel_mode:
+            return True
+        if not self._gated_public_mode and not self._selfhost_tunnel_mode:
             return True
         return bool(_IS_HOSTED_UNLOCKED_CVAR.get())
 
     def _enforce_guest_execution_guard(self) -> None:
+        cur_tid = _CURRENT_TESTER_CVAR.get()
         if (
-            self._gated_public_mode
+            (self._gated_public_mode or self._selfhost_tunnel_mode)
             and not self._is_hosted_unlocked()
-            and self.active_relay_for_tester(_CURRENT_TESTER_CVAR.get()) is None
+            and self.active_relay_for_tester(cur_tid) is None
         ):
             raise PermissionError(GUEST_CONNECT_REQUIRED_ERROR)
 
@@ -1614,7 +1653,7 @@ class CloverStudioRuntime:
         return self.active_relay_for_tester(_CURRENT_TESTER_CVAR.get())
 
     def active_relay_for_tester(self, tester_id: str = "project") -> tuple[str, str, str] | None:
-        """Route custom BYO-GPU tenants exclusively to their isolated `tenant_ssh_mgr`; shard unlocked users across Hosted GPUs!"""
+        """Route custom BYO-GPU tenants & non-primary Group Rooms exclusively to their isolated `tenant_ssh_mgr`!"""
         tmgr = self.get_existing_tenant_ssh_mgr(tester_id)
         if tmgr is not None and tmgr.check_tunnel_health() and tmgr.local_studio_port > 0:
             return (
@@ -1622,6 +1661,8 @@ class CloverStudioRuntime:
                 tmgr.remote_daemon_token,
                 tmgr.remote_human_token,
             )
+        if tester_id.startswith("grp_") and not self.group_rooms.is_auto_seeded_group(tester_id):
+            return None
         # P0 #1: Un-unlocked guests MUST NEVER fall through to Hosted GPUs (`80.15.7.37` / `_relay_upstream_url`)!
         if not self._is_hosted_unlocked():
             return None
@@ -2644,7 +2685,11 @@ class CloverStudioRuntime:
         companion_id: str = "",
     ) -> dict[str, Any]:
         resolved_owner, resolved_cid = self._current_owner_and_companion_id(owner_id)
-        if companion_id and _COMPANION_ID_HEADER_RE.fullmatch(companion_id.strip().lower()):
+        if (
+            not resolved_cid.startswith("grp_")
+            and companion_id
+            and _COMPANION_ID_HEADER_RE.fullmatch(companion_id.strip().lower())
+        ):
             resolved_cid = companion_id.strip().lower()
         return self.companion_memory.load_profile(resolved_owner, resolved_cid)
 
@@ -2656,9 +2701,24 @@ class CloverStudioRuntime:
         companion_id: str = "",
     ) -> dict[str, Any]:
         resolved_owner, resolved_cid = self._current_owner_and_companion_id(owner_id)
-        if companion_id and _COMPANION_ID_HEADER_RE.fullmatch(companion_id.strip().lower()):
+        if (
+            not resolved_cid.startswith("grp_")
+            and companion_id
+            and _COMPANION_ID_HEADER_RE.fullmatch(companion_id.strip().lower())
+        ):
             resolved_cid = companion_id.strip().lower()
         return self.companion_memory.read_context_file_for_ui(resolved_owner, resolved_cid, rel_path)
+
+    def seed_group_member_companion_name(self, group_id: str, comp_id: str, member_name: str) -> None:
+        clean_n = str(member_name or "").strip()
+        if not clean_n or clean_n.lower() in ("member", "owner", "guest", "user"):
+            return
+        try:
+            prof = self.companion_memory.load_profile(group_id, comp_id)
+            if not str(prof.get("name") or "").strip():
+                self.companion_memory.update_profile_from_ui(group_id, comp_id, name=clean_n)
+        except Exception:
+            pass
 
     def _record_checkpoint_episode_if_created(
         self,
@@ -2904,59 +2964,38 @@ class CloverStudioRuntime:
             conv.live_audio_gen += 1
 
     def append_live_audio_chunk_async(self, conversation_id: str, pcm16_b64: str, sample_rate: int = 16000) -> None:
-        """Continuous `/ws` audio chunk buffer + incremental live preview captions."""
+        """Continuous `/ws` audio chunk ring buffer + lightweight non-text RMS pulse (ZERO partial ASR)."""
         self._enforce_guest_execution_guard()
         sample_rate = max(8000, min(48000, int(sample_rate or 16000)))
         raw_pcm = base64.b64decode(pcm16_b64)
         conv = self.get_or_create_conversation(conversation_id)
-        snap_pcm = b""
-        snap_gen = 0
+        emit_rms_db: float | None = None
         with self._conv_lock:
             conv.live_audio_sr = sample_rate
             conv.live_audio_pcm16.extend(raw_pcm)
             max_b = sample_rate * 2 * 45
             if len(conv.live_audio_pcm16) > max_b:
+                overflow_b = len(conv.live_audio_pcm16) - max_b
                 del conv.live_audio_pcm16[:-max_b]
+                conv.live_audio_last_asr_bytes = max(0, conv.live_audio_last_asr_bytes - overflow_b)
             cur_len = len(conv.live_audio_pcm16)
-            if (not conv.live_audio_busy) and (cur_len - conv.live_audio_last_asr_bytes >= sample_rate * 2):
-                conv.live_audio_busy = True
+            if cur_len - conv.live_audio_last_asr_bytes >= sample_rate * 2:
                 conv.live_audio_last_asr_bytes = cur_len
-                # Bound partial preview to a sliding 8-second window so GPU cost stays O(1) (`Opus F5`)!
-                win_b = sample_rate * 2 * 8
-                snap_pcm = bytes(conv.live_audio_pcm16[-win_b:])
-                snap_gen = conv.live_audio_gen
+                win_b = min(cur_len, sample_rate * 2)
+                win_b -= win_b % 2
+                if win_b >= 2:
+                    pcm_i16 = np.frombuffer(memoryview(conv.live_audio_pcm16)[-win_b:], dtype="<i2")
+                    rms = float(np.sqrt(np.mean((pcm_i16.astype(np.float32) / 32768.0) ** 2) + 1e-16))
+                    emit_rms_db = round(max(-90.0, 20.0 * math.log10(max(rms, 1e-8))), 1)
 
-        if not snap_pcm or not (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
-            return
-
-        owner_asr = conv.owner_id
-        unlocked_asr = self._is_hosted_unlocked()
-
-        def _partial_asr() -> None:
-            _CURRENT_TESTER_CVAR.set(owner_asr)
-            _IS_HOSTED_UNLOCKED_CVAR.set(unlocked_asr)
-            try:
-                wav_b64 = self._pcm16_bytes_to_wav_b64(snap_pcm, sample_rate)
-                rem = self._invoke_sense("hear", {"wav_base64": wav_b64})
-                preview_txt = str((rem or {}).get("heard_summary") or (rem or {}).get("transcript") or "").strip()
-                if preview_txt:
-                    with self._conv_lock:
-                        still_same_gen = (conv.live_audio_gen == snap_gen)
-                    if still_same_gen:
-                        self.jobs.publish(
-                            {
-                                "type": "LIVE_PARTIAL_ASR",
-                                "conversation_id": conv.conversation_id,
-                                "text": preview_txt,
-                            }
-                        )
-            except Exception:
-                pass
-            finally:
-                with self._conv_lock:
-                    conv.live_audio_busy = False
-
-        threading.Thread(target=_partial_asr, name="clover-live-asr", daemon=True).start()
+        if emit_rms_db is not None:
+            self.jobs.publish(
+                {
+                    "type": "LIVE_AUDIO_LEVEL",
+                    "conversation_id": conv.conversation_id,
+                    "rms_db": emit_rms_db,
+                }
+            )
 
     def update_client_context(self, conversation_id: str, client_ctx: dict[str, Any] | None) -> dict[str, Any]:
         """Update RAM-only `conv.live_client_context` (timezone, locale, and opt-in transient GPS).
@@ -3104,13 +3143,14 @@ class CloverStudioRuntime:
     ) -> dict[str, Any]:
         """Clear learned speaker centroids for the active companion/conversation and emit `VOICE_LOCK_STATUS`."""
         cvar_comp = (_CURRENT_COMPANION_CVAR.get() or "").strip()
-        eff_comp = str(companion_id or cvar_comp).strip()
+        eff_comp = cvar_comp if cvar_comp.startswith("grp_") else str(companion_id or cvar_comp).strip()
         eff_conv = str(conversation_id or "").strip()
-        primary_key = str(session_key or eff_comp or eff_conv or "default").strip() or "default"
+        primary_key = str((eff_comp if cvar_comp.startswith("grp_") else session_key) or eff_comp or eff_conv or "default").strip() or "default"
         res = self.speaker_voice_lock.reset_voice(primary_key)
-        for alt_key in (eff_comp, eff_conv, "default"):
-            if alt_key and alt_key != primary_key:
-                self.speaker_voice_lock.reset_voice(alt_key)
+        if not cvar_comp.startswith("grp_"):
+            for alt_key in (eff_comp, eff_conv, "default"):
+                if alt_key and alt_key != primary_key:
+                    self.speaker_voice_lock.reset_voice(alt_key)
         self.jobs.publish(
             {
                 "type": "VOICE_LOCK_STATUS",
@@ -3254,6 +3294,12 @@ class CloverStudioRuntime:
             sound_events: list[str] = []
             tone_and_emotion = ""
             wav_b64_saved = ""
+            reply_text = ""
+            spoken_wav_b64 = ""
+            spoken_sr = 0
+            speech_from_internal_states = False
+            needs_tools = False
+            t_audio_start = time.perf_counter()
             if len(pcm_bytes) >= min_pcm_bytes and has_asr_backend:
                 try:
                     wav_b64_saved = self._pcm16_bytes_to_wav_b64(pcm_bytes, sr)
@@ -3273,16 +3319,36 @@ class CloverStudioRuntime:
                                 "wav_base64": wav_b64_saved,
                                 "context_hint": ctx_hint_s,
                                 "hear_mode": eff_hear_mode,
+                                "generate_speech": True,
                             },
                         )
                     except Exception:
                         snd_raw = None
 
-                    if isinstance(snd_raw, dict) and ("heard_summary" in snd_raw or "sound_events" in snd_raw):
+                    if isinstance(snd_raw, dict) and (
+                        "heard_summary" in snd_raw
+                        or "sound_events" in snd_raw
+                        or "speech_from_internal_states" in snd_raw
+                        or "spoken_wav_base64" in snd_raw
+                    ):
                         direct_sound_pkt = dict(snd_raw)
                         transcript = str(
                             snd_raw.get("heard_summary") or snd_raw.get("transcript") or ""
                         ).strip()
+                        reply_text = str(
+                            snd_raw.get("reply_text") or snd_raw.get("direct_reply") or ""
+                        ).strip()
+                        spoken_wav_b64 = str(snd_raw.get("spoken_wav_base64") or "").strip()
+                        spoken_sr = int(
+                            snd_raw.get("spoken_sample_rate") or (24000 if spoken_wav_b64 else 0)
+                        )
+                        speech_from_internal_states = bool(
+                            snd_raw.get("speech_from_internal_states", False) and spoken_wav_b64
+                        )
+                        needs_tools = bool(
+                            snd_raw.get("needs_tools", False)
+                            or snd_raw.get("needs_workspace_or_web_tools", False)
+                        )
                         raw_ev = snd_raw.get("sound_events")
                         if isinstance(raw_ev, (list, tuple)):
                             sound_events = [str(x).strip() for x in raw_ev if str(x).strip()]
@@ -3298,7 +3364,7 @@ class CloverStudioRuntime:
                 except Exception:
                     transcript = ""
 
-            if not transcript and not sound_events:
+            if not transcript and not sound_events and not (speech_from_internal_states and reply_text):
                 transcript = fallback_transcript.strip()
 
             # Preserve Tamil (`\u0B80-\u0BFF`) & all Indic/Unicode scripts AND expressive direct-sound events (sighs, laughter, humming, animals)!
@@ -3309,6 +3375,7 @@ class CloverStudioRuntime:
             ]
             has_expressive_sound = bool(
                 meaningful_events
+                or (speech_from_internal_states and bool(spoken_wav_b64))
                 or (
                     tone_and_emotion
                     and tone_and_emotion.lower() not in ("neutral", "calm", "none", "silence", "quiet", "unknown")
@@ -3354,6 +3421,180 @@ class CloverStudioRuntime:
                     ),
                 }
             )
+
+            # Stage 1 Internal-State Speech Fast-Path (`Thinker-HG4 -> h_t -> Talker -> Token2Wav`):
+            # When Omni synthesized 24 kHz audio directly from continuous internal states and no
+            # external workspace/web/body tools (or Tamil `mms-tts-tam` script) are required,
+            # emit `AUDIO_CLAUSE` directly with ZERO Kokoro TTS call and ZERO extra Qwen4-35B hop!
+            has_tamil_reply = bool(re.search(r"[\u0B80-\u0BFF]", reply_text))
+            if (
+                direct_sound_pkt is not None
+                and speech_from_internal_states
+                and bool(spoken_wav_b64)
+                and not needs_tools
+                and not has_tamil_reply
+            ):
+                if cancel_ev.is_set():
+                    return {
+                        "ok": True,
+                        "cancelled": True,
+                        "result": {"status": "CANCELLED", "discernment_state": "CANCELLED", "final_answer": ""},
+                    }
+                final_spoken_text = reply_text or str(direct_sound_pkt.get("direct_reply") or "").strip() or ui_turn_text
+                wall_ms_omni = round((time.perf_counter() - t_audio_start) * 1000.0, 1)
+                model_ms_omni = float(direct_sound_pkt.get("latency_ms") or wall_ms_omni)
+                voice_eng_id = "qwen2.5-omni-talker-internal-states"
+                speech_mode_id = str(direct_sound_pkt.get("speech_mode") or "omni_talker_internal_states")
+
+                emit(
+                    {
+                        "type": "TOKEN_DELTA",
+                        "conversation_id": conv.conversation_id,
+                        "text": final_spoken_text,
+                    }
+                )
+                clause_payload: dict[str, Any] = {
+                    "conversation_id": conv.conversation_id,
+                    "idx": 0,
+                    "text": final_spoken_text,
+                    "wav_base64": spoken_wav_b64,
+                    "sample_rate": spoken_sr or 24000,
+                    "fallback_browser_tts": False,
+                    "voice_engine": voice_eng_id,
+                    "speech_mode": speech_mode_id,
+                    "speech_from_internal_states": True,
+                    "zero_asr": True,
+                }
+                emit({"type": "AUDIO_CLAUSE", **clause_payload})
+                emit({"type": "LIVE_TTS_CLAUSE", **clause_payload})
+
+                task_id_fast = f"omni_{int(time.time() * 1000)}_{secrets.token_hex(3)}"
+                conv_id_fast = conv.conversation_id
+                components_fast = [
+                    str(direct_sound_pkt.get("converter_id") or "qwen2.5-omni-3b-talker-hg4-16r"),
+                    voice_eng_id,
+                ]
+                fast_result: dict[str, Any] = {
+                    "task_id": task_id_fast,
+                    "conversation_id": conv_id_fast,
+                    "status": "VERIFIED",
+                    "discernment_state": "VERIFIED",
+                    "origin": "live_voice",
+                    "final_answer": final_spoken_text,
+                    "spoken_summary": final_spoken_text,
+                    "voice_engine": voice_eng_id,
+                    "speech_mode": speech_mode_id,
+                    "zero_asr": True,
+                    "speech_from_internal_states": True,
+                    "spoken_sample_rate": spoken_sr or 24000,
+                    "cycles": 1,
+                    "decode_tok_s": 0.0,
+                    "model_ms": model_ms_omni,
+                    "tool_ms": 0.0,
+                    "wall_ms": wall_ms_omni,
+                    "tools_invoked": [],
+                    "timeline_events": [],
+                    "components_used": components_fast,
+                    "senses_used": ["hear", "speak"],
+                    "openui_surfaces": [],
+                    "media_artifacts": [],
+                    "places_deck": [],
+                    "follow_ups": [],
+                    "citations": [],
+                    "diff_summary": {"files_changed": 0, "insertions": 0, "deletions": 0},
+                    "errors": [],
+                }
+                now_ts = round(time.time(), 3)
+                u_turn_fast = {
+                    "turn_id": f"u_{task_id_fast}",
+                    "role": "user",
+                    "text": ui_turn_text,
+                    "prompt_context": str(direct_sound_pkt.get("coordinator_perception_prompt") or ui_turn_text),
+                    "attachments": [],
+                    "zero_asr": True,
+                    "ts": now_ts,
+                }
+                a_turn_fast = {
+                    "turn_id": f"a_{task_id_fast}",
+                    "role": "assistant",
+                    "task_id": task_id_fast,
+                    "status": "VERIFIED",
+                    "text": final_spoken_text,
+                    "spoken_summary": final_spoken_text,
+                    "voice_engine": voice_eng_id,
+                    "speech_mode": speech_mode_id,
+                    "zero_asr": True,
+                    "speech_from_internal_states": True,
+                    "spoken_sample_rate": spoken_sr or 24000,
+                    "cycles": 1,
+                    "decode_tok_s": 0.0,
+                    "model_ms": model_ms_omni,
+                    "tool_ms": 0.0,
+                    "wall_ms": wall_ms_omni,
+                    "tools_invoked": [],
+                    "timeline_events": [],
+                    "diff_summary": {"files_changed": 0, "insertions": 0, "deletions": 0},
+                    "components_used": components_fast,
+                    "openui_surfaces": [],
+                    "media_artifacts": [],
+                    "places_deck": [],
+                    "follow_ups": [],
+                    "citations": [],
+                    "pause_id": None,
+                    "boundary": None,
+                    "errors": [],
+                    "ts": now_ts,
+                }
+                with self._conv_lock:
+                    if conv.title == "New Conversation" and ui_turn_text:
+                        conv.title = ui_turn_text[:52] + ("…" if len(ui_turn_text) > 52 else "")
+                    conv.updated_at = time.time()
+                    conv.turns.extend([u_turn_fast, a_turn_fast])
+                    turns_len_after = len(conv.turns)
+                    title_after = conv.title
+                self.checkpoint_store.append_turns(
+                    conv.owner_id, conv_id_fast, [u_turn_fast, a_turn_fast], turns_len_after
+                )
+                self.record_tester_telemetry(
+                    "turn_complete",
+                    conversation_id=conv_id_fast,
+                    task_id=task_id_fast,
+                    origin="live_voice",
+                    execution_mode=execution_mode,
+                    goal_preview=ui_turn_text[:200],
+                    status="VERIFIED",
+                    voice_engine=voice_eng_id,
+                    zero_asr=True,
+                    speech_from_internal_states=True,
+                    model_ms=model_ms_omni,
+                    tool_ms=0.0,
+                    wall_ms=wall_ms_omni,
+                    cycles=1,
+                    tools_invoked=[],
+                    components_used=components_fast,
+                    errors=[],
+                )
+                fast_out: dict[str, Any] = {
+                    "ok": True,
+                    "conversation_id": conv_id_fast,
+                    "conversation_title": title_after,
+                    "voice_engine": voice_eng_id,
+                    "zero_asr": True,
+                    "speech_from_internal_states": True,
+                    "result": fast_result,
+                    "workspace": None,
+                    "telemetry": self.metrics.summary(),
+                }
+                if gate_res is not None:
+                    fast_out.update(
+                        {
+                            "hear_mode": eff_hear_mode,
+                            "lock_status": gate_res.lock_status,
+                            "suggest_reset": gate_res.suggest_reset,
+                        }
+                    )
+                return fast_out
+
             solve_out = self.solve(
                 ui_turn_text,
                 conversation_id=conv.conversation_id,
@@ -3378,6 +3619,19 @@ class CloverStudioRuntime:
 
     def get_combined_host_status(self) -> dict[str, Any]:
         if self.host_native:
+            if self._selfhost_tunnel_mode and not self._is_hosted_unlocked():
+                return {
+                    "phase": "unconfigured",
+                    "step_index": 0,
+                    "steps_total": 4,
+                    "progress_pct": 0,
+                    "substep": "",
+                    "message": "Open your Group Invite Link or enter the Group Join Code to connect.",
+                    "connected": False,
+                    "host_native": True,
+                    "hosted_locked": True,
+                    "logs": [],
+                }
             with self._brain_fn_lock:
                 n_w = len(self._worker_brain_fns) or 1
             return {
@@ -3442,9 +3696,15 @@ class CloverStudioRuntime:
 
         prim = self.ssh_mgr.get_status_snapshot()
         sec = self.secondary_ssh_mgr.get_status_snapshot()
+        relay_live = bool(self.active_relay_config is not None)
+        if relay_live and not prim.get("connected"):
+            prim["connected"] = True
+            prim["phase"] = "ready"
+            prim["step_index"] = 4
+            prim["progress_pct"] = 100
         prim["secondary_host"] = sec if sec.get("connected") or sec.get("phase") == "provisioning" else None
         prim["federated_gpu_hosts"] = int(bool(prim.get("connected"))) + int(bool(sec.get("connected")))
-        prim["relay_mode_active"] = bool(self.active_relay_config is not None)
+        prim["relay_mode_active"] = relay_live
         prim["hosted_locked"] = False
         return prim
 
@@ -6055,7 +6315,7 @@ def _is_loopback_origin(
     origin_or_host: str,
     *,
     allow_empty: bool = False,
-    extra_allowed_hosts: frozenset[str] = frozenset(),
+    extra_allowed_hosts: frozenset[str] | set[str] = frozenset(),
 ) -> bool:
     if not origin_or_host or not origin_or_host.strip():
         return allow_empty
@@ -6063,7 +6323,14 @@ def _is_loopback_origin(
     hostname = (parsed.hostname or "").lower()
     if hostname in ("127.0.0.1", "localhost", "::1"):
         return True
-    return hostname in extra_allowed_hosts
+    if hostname in extra_allowed_hosts:
+        return True
+    for pat in extra_allowed_hosts:
+        if pat.startswith("*.") and len(pat) > 2:
+            suffix = pat[1:].lower()
+            if hostname.endswith(suffix) and len(hostname) > len(suffix):
+                return True
+    return False
 
 
 class ScryptPasswordGate:
@@ -6355,8 +6622,25 @@ def create_web_studio_server(
     auth_gate: ScryptPasswordGate | None = None,
 ) -> ThreadingHTTPServer:
     effective_gate = auth_gate if auth_gate is not None else ScryptPasswordGate.from_env()
-    runtime._gated_public_mode = bool(effective_gate is not None)
-    extra_hosts = effective_gate.allowed_hosts if effective_gate is not None else frozenset()
+    env_group_mode = os.environ.get("CLOVER_GROUP_MODE", "").strip().lower() in ("1", "true", "yes", "on")
+    is_public_group_mode = bool(effective_gate is not None or env_group_mode or runtime._group_mode_enabled)
+    runtime._gated_public_mode = bool(is_public_group_mode and not runtime.host_native)
+    extra_hosts: set[str] = set(effective_gate.allowed_hosts if effective_gate is not None else ())
+    raw_env_hosts = os.environ.get("CLOVER_ALLOWED_HOSTS", "").strip()
+    if raw_env_hosts:
+        for h_item in raw_env_hosts.split(","):
+            if h_item.strip():
+                extra_hosts.add(h_item.strip().lower())
+    if runtime._selfhost_tunnel_mode:
+        extra_hosts.add("*.trycloudflare.com")
+    auto_ssh_srv = (
+        os.environ.get("CLOVER_AUTO_CONNECT_SSH") or os.environ.get("CLOVER_AUTO_SSH_HOST") or ""
+    ).strip()
+    if (is_public_group_mode or runtime._selfhost_tunnel_mode) and (auto_ssh_srv or runtime._selfhost_tunnel_mode):
+        runtime.group_rooms.ensure_auto_seeded_primary_group(
+            auto_ssh_srv or "local-host-native",
+            base_url=os.environ.get("CLOVER_PUBLIC_BASE_URL", "https://api.cloverframework.com"),
+        )
     ui_template = UI_HTML_PATH.read_text(encoding="utf-8")
     robo_clover_bytes = b""
     if ROBO_CLOVER_LOCAL_PNG.is_file():
@@ -6407,6 +6691,17 @@ def create_web_studio_server(
     class _Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
+        def parse_request(self) -> bool:
+            # CRITICAL HTTP/1.1 keep-alive reset: `BaseHTTPRequestHandler` reuses `self` across requests
+            # on the same socket (including Caddy reverse-proxy connection pools)!
+            self._cached_session_identity = None
+            self._resolved_group_context = None
+            self._revoked_group_cookie_reason = ""
+            self._minted_guest_cookie_token = ""
+            self._minted_visitor_cookie_token = ""
+            self._body_consumed = False
+            return super().parse_request()
+
         def log_message(self, fmt: str, *args: Any) -> None:
             return
 
@@ -6420,7 +6715,15 @@ def create_web_studio_server(
                     f"{effective_gate.COOKIE_NAME}={minted_g}; Path=/; "
                     f"Max-Age={effective_gate.SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax{sec_flag_g}",
                 )
-            self.send_header("Cache-Control", "no-store")
+            minted_v = getattr(self, "_minted_visitor_cookie_token", "")
+            if minted_v:
+                self._minted_visitor_cookie_token = ""
+                sec_flag_v = "; Secure" if self._is_https_request() else ""
+                self.send_header(
+                    "Set-Cookie",
+                    f"{VISITOR_COOKIE_NAME}={minted_v}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax{sec_flag_v}",
+                )
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
@@ -6432,18 +6735,55 @@ def create_web_studio_server(
                 self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
             self.send_header("Content-Security-Policy", custom_csp or default_csp_header)
 
+        def _is_loopback_host_header(self) -> bool:
+            h_raw = self.headers.get("Host", "").strip()
+            if not h_raw:
+                return False
+            h_name = (urlparse(f"http://{h_raw}").hostname or "").lower()
+            return h_name in ("127.0.0.1", "localhost", "::1")
+
         def _resolve_session_identity(self) -> tuple[str, bool]:
             cached = getattr(self, "_cached_session_identity", None)
             if cached is not None:
                 return cached
+            self._resolved_group_context: tuple[dict[str, Any], dict[str, Any]] | None = None
+            self._revoked_group_cookie_reason = ""
             if self._has_daemon_bearer():
                 raw_tid = self.headers.get("X-Clover-Tester-Id", "").strip()
                 clean_tid = re.sub(r"[^A-Za-z0-9_-]+", "", raw_tid)[:24] or "project"
                 res_id = (clean_tid, True)
                 self._cached_session_identity = res_id
                 return res_id
+
+            cookie_hdr = self.headers.get("Cookie", "")
+            grp_d, mem_d, grp_status = runtime.group_rooms.verify_cookie(cookie_hdr)
+            if grp_status == "ok" and grp_d is not None and mem_d is not None:
+                self._resolved_group_context = (grp_d, mem_d)
+                gid = str(grp_d["group_id"])
+                is_unlk_g = (
+                    True
+                    if (runtime.host_native and not runtime._selfhost_tunnel_mode)
+                    else bool(grp_d.get("is_auto_seeded", False))
+                )
+                res_id = (gid, is_unlk_g)
+                self._cached_session_identity = res_id
+                return res_id
+            if grp_status != "no_cookie":
+                self._revoked_group_cookie_reason = grp_status
+                res_id = ("g_0000000000000000", False)
+                self._cached_session_identity = res_id
+                return res_id
+
+            if runtime.host_native and runtime._selfhost_tunnel_mode and not self._is_loopback_host_header():
+                vid_t, minted_vt = runtime.group_rooms.extract_or_mint_visitor_id(cookie_hdr)
+                if minted_vt:
+                    self._minted_visitor_cookie_token = minted_vt
+                res_id = (vid_t, False)
+                self._cached_session_identity = res_id
+                return res_id
+
             if effective_gate is not None:
-                tid_c, unlocked_c = effective_gate.extract_session_identity(self.headers.get("Cookie", ""))
+                tid_c, unlocked_c = effective_gate.extract_session_identity(cookie_hdr)
                 if tid_c:
                     res_id = (tid_c, unlocked_c)
                 else:
@@ -6452,6 +6792,15 @@ def create_web_studio_server(
                     res_id = (fresh_tok.split(".", 1)[0], False)
                 self._cached_session_identity = res_id
                 return res_id
+
+            if is_public_group_mode:
+                vid, minted_v = runtime.group_rooms.extract_or_mint_visitor_id(cookie_hdr)
+                if minted_v:
+                    self._minted_visitor_cookie_token = minted_v
+                res_id = (vid, False)
+                self._cached_session_identity = res_id
+                return res_id
+
             res_id = ("project", True)
             self._cached_session_identity = res_id
             return res_id
@@ -6461,15 +6810,86 @@ def create_web_studio_server(
 
         def _has_valid_companion_cookie(self) -> bool:
             raw_c = _extract_cookie_value(self.headers.get("Cookie", ""), COMPANION_COOKIE_NAME).lower()
-            return bool(_COMPANION_ID_HEADER_RE.fullmatch(raw_c))
+            return bool(re.fullmatch(r"^cmp_[a-f0-9]{24}$", raw_c))
+
+        def _resolve_device_companion_id(self) -> str:
+            raw_cookie = _extract_cookie_value(self.headers.get("Cookie", ""), COMPANION_COOKIE_NAME)
+            return runtime.companion_memory.mint_or_validate_companion_id(raw_cookie)
 
         def _resolve_companion_id(self) -> str:
+            self._resolve_session_identity()
             if self._has_daemon_bearer():
                 raw_hdr = self.headers.get("X-Clover-Companion-Id", "").strip().lower()
                 if _COMPANION_ID_HEADER_RE.fullmatch(raw_hdr):
                     return raw_hdr
-            raw_cookie = _extract_cookie_value(self.headers.get("Cookie", ""), COMPANION_COOKIE_NAME)
-            return runtime.companion_memory.mint_or_validate_companion_id(raw_cookie)
+            grp_ctx = getattr(self, "_resolved_group_context", None)
+            if grp_ctx is not None:
+                grp_d, mem_d = grp_ctx
+                return f"{grp_d['group_id']}_{mem_d['member_id']}"
+            return self._resolve_device_companion_id()
+
+        def _reject_if_revoked_group_cookie(self) -> bool:
+            reason = getattr(self, "_revoked_group_cookie_reason", "")
+            if not reason:
+                return False
+            self._send_json(
+                401,
+                {
+                    "ok": False,
+                    "revoked": True,
+                    "reason": reason,
+                    "error": "Group membership has been revoked or session expired.",
+                },
+            )
+            return True
+
+        def _build_current_group_payload(self, req_tid: str, is_hosted_unlocked: bool) -> dict[str, Any]:
+            host_st = runtime.get_combined_host_status()
+            grp_ctx = getattr(self, "_resolved_group_context", None)
+            if grp_ctx is not None:
+                grp_d, mem_d = grp_ctx
+                gid = str(grp_d["group_id"])
+                pub_k = (
+                    runtime.ssh_mgr.get_public_key()
+                    if grp_d.get("is_auto_seeded")
+                    else runtime.get_existing_tenant_ssh_pubkey(gid)
+                )
+                return {
+                    "ok": True,
+                    "in_group": True,
+                    **runtime.group_rooms.format_group_info(grp_d, mem_d),
+                    "companion_id": f"{gid}_{mem_d['member_id']}",
+                    "connected": bool(host_st.get("connected")),
+                    "host_status": host_st,
+                    "ssh_public_key": pub_k,
+                    "public_key": pub_k,
+                    "has_auth_gate": bool(effective_gate is not None),
+                    "csrf_token": runtime.csrf_token,
+                }
+            return {
+                "ok": True,
+                "in_group": False,
+                "group_id": "",
+                "connected": bool(host_st.get("connected") and is_hosted_unlocked),
+                "has_auth_gate": bool(effective_gate is not None),
+                "group_mode": bool(is_public_group_mode or runtime._selfhost_tunnel_mode),
+                "csrf_token": runtime.csrf_token,
+            }
+
+        def _send_json_with_cookies(
+            self, code: int, payload: dict[str, Any], cookies: list[str]
+        ) -> None:
+            self._minted_guest_cookie_token = ""
+            self._minted_visitor_cookie_token = ""
+            raw = _json_safe_dumps(payload).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            for ck in cookies:
+                self.send_header("Set-Cookie", ck)
+            self._send_security_headers()
+            self.end_headers()
+            self.wfile.write(raw)
 
         def _send_json(self, code: int, payload: dict[str, Any]) -> None:
             if code >= 400 and not getattr(self, "_body_consumed", False):
@@ -6537,6 +6957,12 @@ def create_web_studio_server(
             ):
                 self._send_json(403, {"ok": False, "error": "Loopback or authorized Host/Origin required"})
                 return False
+            if raw_origin and not _is_loopback_origin(raw_origin, allow_empty=False):
+                orig_h = (urlparse(raw_origin).hostname or "").lower()
+                req_h = (urlparse(f"http://{self.headers.get('Host', '')}").hostname or "").lower()
+                if orig_h and req_h and orig_h != req_h:
+                    self._send_json(403, {"ok": False, "error": "Origin must match Host"})
+                    return False
 
             has_daemon_bearer = self._has_daemon_bearer()
             csrf_hdr = self.headers.get("X-Clover-Token", "")
@@ -6772,8 +7198,14 @@ def create_web_studio_server(
                 self.wfile.write(robo_clover_bytes)
                 return
 
-            if path in ("/", "/index.html", "/try", "/try/", "/studio", "/studio/"):
-                req_nonce = secrets.token_hex(16) if effective_gate is not None else runtime.csp_nonce
+            if path in ("/", "/index.html", "/try", "/try/", "/studio", "/studio/") or bool(
+                re.fullmatch(r"/g/grp_[0-9a-f]{12}/?", path.lower())
+            ):
+                req_nonce = (
+                    secrets.token_hex(16)
+                    if (is_public_group_mode or runtime._selfhost_tunnel_mode)
+                    else runtime.csp_nonce
+                )
                 page_bytes = (
                     ui_template.replace("__CLOVER_CSRF_TOKEN__", runtime.csrf_token)
                     .replace("__CLOVER_CSP_NONCE__", req_nonce)
@@ -6784,10 +7216,11 @@ def create_web_studio_server(
                 self.send_header("Content-Length", str(len(page_bytes)))
                 self._send_security_headers(_make_csp_header(req_nonce))
                 if not self._has_valid_companion_cookie():
+                    dev_comp_id = self._resolve_device_companion_id()
                     sec_flag_c = "; Secure" if self._is_https_request() else ""
                     self.send_header(
                         "Set-Cookie",
-                        f"{COMPANION_COOKIE_NAME}={req_comp_id}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{sec_flag_c}",
+                        f"{COMPANION_COOKIE_NAME}={dev_comp_id}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{sec_flag_c}",
                     )
                 self.end_headers()
                 self.wfile.write(page_bytes)
@@ -6800,6 +7233,33 @@ def create_web_studio_server(
                 self._send_security_headers()
                 self.end_headers()
                 self.wfile.write(WORKLET_JS_BYTES)
+                return
+
+            if path == "/api/csrf":
+                self._send_json(200, {"ok": True, "csrf_token": runtime.csrf_token})
+                return
+
+            if path == "/api/health":
+                if runtime.host_native:
+                    auth_hdr = self.headers.get("Authorization", "")
+                    if not (
+                        auth_hdr.startswith("Bearer ")
+                        and secrets.compare_digest(auth_hdr[7:].strip(), runtime.daemon_token)
+                    ):
+                        self._send_json(401, {"ok": False, "error": "Unauthorized daemon health check"})
+                        return
+                self._send_json(200, {"ok": True, "host_native": runtime.host_native})
+                return
+
+            if path == "/api/screen-control/agent/poll":
+                if self._handle_desktop_agent_request(path, method="GET", parsed_query=parsed_u.query):
+                    return
+
+            if self._reject_if_revoked_group_cookie():
+                return
+
+            if path == "/api/groups/current":
+                self._send_json(200, self._build_current_group_payload(req_tid, is_hosted_unlocked))
                 return
 
             if path == "/ws":
@@ -6823,6 +7283,16 @@ def create_web_studio_server(
                     has_csrf_q
                     or (has_daemon and human_hdr_ws and secrets.compare_digest(human_hdr_ws, runtime.human_token))
                 )
+                grp_ws_ctx = getattr(self, "_resolved_group_context", None)
+                ws_session_valid_fn = (
+                    (
+                        lambda _g=str(grp_ws_ctx[0]["group_id"]), _m=str(grp_ws_ctx[1]["member_id"]): runtime.group_rooms.is_member_active(
+                            _g, _m
+                        )
+                    )
+                    if grp_ws_ctx is not None
+                    else None
+                )
                 self.close_connection = True
                 relay_ws = runtime.active_relay_for_tester(req_tid)
                 if relay_ws is not None:
@@ -6835,6 +7305,7 @@ def create_web_studio_server(
                             include_human_token=has_human_ws,
                             tester_id=req_tid,
                             companion_id=req_comp_id,
+                            session_valid_fn=ws_session_valid_fn,
                         )
                     except Exception:
                         pass
@@ -6846,42 +7317,36 @@ def create_web_studio_server(
                     has_human_auth=has_human_ws,
                     after_seq=after_seq_ws,
                     dumps_fn=_json_safe_dumps,
-                    local_pr_hook=(None if (runtime.host_native or effective_gate is not None) else _fulfill_deferred_github_prs_locally),
+                    local_pr_hook=(None if (runtime.host_native or is_public_group_mode) else _fulfill_deferred_github_prs_locally),
                     tester_id=req_tid,
                     tester_cvar=_CURRENT_TESTER_CVAR,
                     companion_id=req_comp_id,
                     companion_cvar=_CURRENT_COMPANION_CVAR,
                     is_hosted_unlocked=is_hosted_unlocked,
                     hosted_unlocked_cvar=_IS_HOSTED_UNLOCKED_CVAR,
+                    session_valid_fn=ws_session_valid_fn,
                 )
                 return
 
-            if path == "/api/screen-control/agent/poll":
-                if self._handle_desktop_agent_request(path, method="GET", parsed_query=parsed_u.query):
-                    return
-
-            if path == "/api/health":
-                if runtime.host_native:
-                    auth_hdr = self.headers.get("Authorization", "")
-                    if not (
-                        auth_hdr.startswith("Bearer ")
-                        and secrets.compare_digest(auth_hdr[7:].strip(), runtime.daemon_token)
-                    ):
-                        self._send_json(401, {"ok": False, "error": "Unauthorized daemon health check"})
-                        return
-                self._send_json(200, {"ok": True, "host_native": runtime.host_native})
-                return
-
             if path == "/api/host/tenant-key":
-                pub_gen = runtime.get_or_create_tenant_ssh_pubkey(req_tid)
+                pub_gen = (
+                    runtime.ssh_mgr.get_public_key()
+                    if (is_hosted_unlocked and not req_tid.startswith("grp_"))
+                    or runtime.group_rooms.is_auto_seeded_group(req_tid)
+                    else runtime.get_or_create_tenant_ssh_pubkey(req_tid)
+                )
                 self._send_json(
                     200,
                     {"ok": True, "public_key": pub_gen, "ssh_public_key": pub_gen},
                 )
                 return
 
-            # P0 #2 & #4: Un-unlocked guests NEVER touch Hosted GPUs or execute local k3 routes without their own tenant relay!
-            if effective_gate is not None and not is_hosted_unlocked:
+            # P0 #2 & #4 + Group Hard Wall: Un-unlocked visitors & non-primary groups NEVER touch Hosted GPUs or local k3 routes!
+            must_isolate_get = bool(
+                (is_public_group_mode or runtime._selfhost_tunnel_mode or req_tid.startswith("grp_"))
+                and not is_hosted_unlocked
+            )
+            if must_isolate_get:
                 guest_relay_get = runtime.active_relay_for_tester(req_tid)
                 if guest_relay_get is None:
                     if path == "/api/admin/telemetry" and not self._has_daemon_bearer():
@@ -6951,7 +7416,7 @@ def create_web_studio_server(
                     except Exception:
                         conv_state = runtime.list_conversations()
                         telemetry = runtime.metrics.summary()
-                elif effective_gate is not None and not is_hosted_unlocked:
+                elif must_isolate_get:
                     telemetry = runtime.metrics.summary()
                     conv_state = {
                         "active_conversation_id": "",
@@ -6970,8 +7435,9 @@ def create_web_studio_server(
                     {
                         "ok": True,
                         "requirements": get_minimum_and_scaling_requirements_0b(),
-                        "ssh_keys": [] if effective_gate is not None else list_local_ssh_keys(runtime.ssh_mgr._ssh_dir),
+                        "ssh_keys": [] if is_public_group_mode else list_local_ssh_keys(runtime.ssh_mgr._ssh_dir),
                         "host_status": runtime.get_combined_host_status(),
+                        "group": self._build_current_group_payload(req_tid, is_hosted_unlocked),
                         "telemetry": telemetry,
                         "companion_memory": companion_mem_boot,
                         **conv_state,
@@ -7238,7 +7704,9 @@ def create_web_studio_server(
                 )
                 return True
 
-            if effective_gate is not None and not owner_unlocked:
+            if (
+                is_public_group_mode or runtime._selfhost_tunnel_mode or owner_tid.startswith("grp_")
+            ) and not owner_unlocked:
                 self._send_json(409, {"ok": False, "error": GUEST_CONNECT_REQUIRED_ERROR})
                 return True
 
@@ -7411,17 +7879,40 @@ def create_web_studio_server(
                 if self._handle_desktop_agent_request(path, method="POST", parsed_query=parsed_u.query):
                     return
 
-            if effective_gate is not None and path == "/api/auth/unlock":
-                if not self._verify_local_security(require_csrf=False):
+            if path == "/api/groups/seed-primary":
+                if not self._has_daemon_bearer():
+                    self._send_json(401, {"ok": False, "error": "Daemon bearer authorization required"})
                     return
-                u_tok = self.headers.get("X-Clover-Unlock-Token", "")
-                c_tok = self.headers.get("X-Clover-Token", "")
-                has_valid_unlock_tok = bool(
-                    (u_tok and secrets.compare_digest(u_tok, effective_gate.unlock_csrf_nonce))
-                    or (c_tok and secrets.compare_digest(c_tok, runtime.csrf_token))
+                body_sp = self._read_json_body()
+                if body_sp is None:
+                    return
+                base_u_sp = str(body_sp.get("base_url") or "https://api.cloverframework.com").strip().rstrip("/")
+                ssh_t_sp = str(body_sp.get("ssh_target") or auto_ssh_srv or "local-host-native").strip()
+                if bool(body_sp.get("enable_tunnel", False)):
+                    runtime._selfhost_tunnel_mode = True
+                    extra_hosts.add("*.trycloudflare.com")
+                    if "://" in base_u_sp:
+                        th_name = (urlparse(base_u_sp).hostname or "").lower()
+                        if th_name:
+                            extra_hosts.add(th_name)
+                grp_sp, own_sp, tok_sp, inv_url_sp = runtime.group_rooms.ensure_auto_seeded_primary_group(
+                    ssh_t_sp,
+                    base_url=base_u_sp,
                 )
-                if not has_valid_unlock_tok:
-                    self._send_json(403, {"ok": False, "error": "Invalid unlock token — refresh page and try again."})
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        **runtime.group_rooms.format_group_info(grp_sp, own_sp),
+                        "invite_url": inv_url_sp,
+                        "owner_cookie": tok_sp,
+                    },
+                )
+                return
+
+            if effective_gate is not None and path == "/api/auth/unlock":
+                # Same-origin Origin/Host checked — NEVER fails on a stale <meta name="clover-csrf"> on phones!
+                if not self._verify_local_security(require_csrf=False):
                     return
                 body_u = self._read_json_body()
                 if body_u is None:
@@ -7433,36 +7924,219 @@ def create_web_studio_server(
                     code_pw = 429 if "Too many" in err_pw else 401
                     self._send_json(code_pw, {"ok": False, "error": err_pw})
                     return
-                # Always mint a fresh rotated `t_<16hex>` session cookie to prevent pre-auth `g_` session fixation!
-                self._minted_guest_cookie_token = ""
+                # 1. Mint fresh rotated `t_<16hex>` cookie FIRST (preserves exact backward-compatibility!)
                 sess_tok = effective_gate.mint_session_token()
                 sec_flag = "; Secure" if self._is_https_request() else ""
                 cookie_val = (
                     f"{effective_gate.COOKIE_NAME}={sess_tok}; Path=/; "
                     f"Max-Age={effective_gate.SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax{sec_flag}"
                 )
-                raw_ok = b'{"ok":true}'
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(raw_ok)))
-                self.send_header("Set-Cookie", cookie_val)
-                self._send_security_headers()
-                self.end_headers()
-                self.wfile.write(raw_ok)
+                # 2. Also ensure Group #1 (`is_auto_seeded=True`) & mint Owner `clover_group_session` cookie!
+                owner_nm_u = str(body_u.get("owner_name") or body_u.get("name") or "Owner").strip() or "Owner"
+                grp_p1, mem_p1, grp_tok_p1, _inv_u = runtime.group_rooms.ensure_auto_seeded_primary_group(
+                    auto_ssh_srv or "primary-hosted-gpu",
+                    base_url=os.environ.get("CLOVER_PUBLIC_BASE_URL", "https://api.cloverframework.com"),
+                    owner_name=owner_nm_u,
+                )
+                grp_cookie_val = (
+                    f"{GROUP_COOKIE_NAME}={grp_tok_p1}; Path=/; "
+                    f"Max-Age={runtime.group_rooms.SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax{sec_flag}"
+                )
+                self._send_json_with_cookies(
+                    200,
+                    {
+                        "ok": True,
+                        "csrf_token": runtime.csrf_token,
+                        "group": runtime.group_rooms.format_group_info(grp_p1, mem_p1),
+                    },
+                    [cookie_val, grp_cookie_val],
+                )
                 return
 
             if effective_gate is not None and path == "/api/auth/logout":
                 if not self._verify_local_security(require_csrf=True):
                     return
-                self._minted_guest_cookie_token = ""
-                raw_bye = b'{"ok":true}'
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(raw_bye)))
-                self.send_header("Set-Cookie", f"{effective_gate.COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
-                self._send_security_headers()
-                self.end_headers()
-                self.wfile.write(raw_bye)
+                self._send_json_with_cookies(
+                    200,
+                    {"ok": True},
+                    [
+                        f"{effective_gate.COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+                        f"{GROUP_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+                    ],
+                )
+                return
+
+            if path == "/api/groups/create":
+                if not self._verify_local_security(require_csrf=False):
+                    return
+                if runtime._selfhost_tunnel_mode and not self._is_loopback_host_header() and not self._has_daemon_bearer():
+                    self._send_json(
+                        403,
+                        {
+                            "ok": False,
+                            "error": "This self-hosted GPU belongs to its primary group; join using the owner's invite link or join code.",
+                        },
+                    )
+                    return
+                body_gc = self._read_json_body()
+                if body_gc is None:
+                    return
+                g_name = str(body_gc.get("name") or body_gc.get("group_name") or "GPU Group").strip()
+                o_name = str(body_gc.get("owner_name") or body_gc.get("member_name") or "Owner").strip()
+                ssh_init = str(body_gc.get("ssh_target") or body_gc.get("ssh") or "").strip()
+                grp_c, mem_c, g_cookie_c = runtime.group_rooms.create_group(
+                    g_name,
+                    o_name,
+                    ssh_target=ssh_init,
+                    is_auto_seeded=False,
+                )
+                gid_c = str(grp_c["group_id"])
+                comp_c = f"{gid_c}_{mem_c['member_id']}"
+                runtime.seed_group_member_companion_name(gid_c, comp_c, str(mem_c["name"]))
+                pub_c = runtime.get_or_create_tenant_ssh_pubkey(gid_c)
+                sec_flag_gc = "; Secure" if self._is_https_request() else ""
+                ck_gc = (
+                    f"{GROUP_COOKIE_NAME}={g_cookie_c}; Path=/; "
+                    f"Max-Age={runtime.group_rooms.SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax{sec_flag_gc}"
+                )
+                self._send_json_with_cookies(
+                    200,
+                    {
+                        "ok": True,
+                        "in_group": True,
+                        **runtime.group_rooms.format_group_info(grp_c, mem_c),
+                        "companion_id": comp_c,
+                        "connected": False,
+                        "public_key": pub_c,
+                        "ssh_public_key": pub_c,
+                        "csrf_token": runtime.csrf_token,
+                    },
+                    [ck_gc],
+                )
+                return
+
+            if path == "/api/groups/join":
+                if not self._verify_local_security(require_csrf=False):
+                    return
+                body_gj = self._read_json_body()
+                if body_gj is None:
+                    return
+                raw_gid = str(body_gj.get("group_id") or "").strip().lower()
+                raw_cap = str(
+                    body_gj.get("capability")
+                    or body_gj.get("cap_secret")
+                    or body_gj.get("invite_secret")
+                    or ""
+                ).strip()
+                raw_code = str(body_gj.get("join_code") or "").strip()
+                raw_inv_str = str(body_gj.get("invite_url") or body_gj.get("invite") or "").strip()
+                if raw_inv_str and not (raw_cap or raw_code):
+                    p_gid, p_cap, p_code = parse_group_invite_input(raw_inv_str)
+                    raw_gid = raw_gid or p_gid
+                    raw_cap = raw_cap or p_cap
+                    raw_code = raw_code or p_code
+                m_name = str(body_gj.get("member_name") or body_gj.get("name") or "Member").strip()
+
+                # Reuse active member slot if same browser reloads its own group invite link
+                ex_grp_ck, ex_mem_ck, ex_st_ck = runtime.group_rooms.verify_cookie(
+                    self.headers.get("Cookie", "")
+                )
+                existing_mid = ""
+                if (
+                    ex_st_ck == "ok"
+                    and ex_grp_ck is not None
+                    and ex_mem_ck is not None
+                    and (not raw_gid or str(ex_grp_ck.get("group_id")) == raw_gid)
+                ):
+                    existing_mid = str(ex_mem_ck.get("member_id") or "")
+
+                try:
+                    if raw_cap:
+                        grp_j, mem_j, g_cookie_j = runtime.group_rooms.join_group_by_capability(
+                            raw_gid,
+                            raw_cap,
+                            m_name,
+                            existing_member_id=existing_mid,
+                        )
+                    elif raw_code:
+                        grp_j, mem_j, g_cookie_j = runtime.group_rooms.join_group_by_code(
+                            raw_code,
+                            m_name,
+                            client_ip=self._client_ip(),
+                            group_id=raw_gid,
+                            existing_member_id=existing_mid,
+                        )
+                    else:
+                        self._send_json(
+                            400,
+                            {"ok": False, "error": "Provide a group invite link capability or 8-character join code."},
+                        )
+                        return
+                except RuntimeError as rl_exc:
+                    self._send_json(429, {"ok": False, "error": str(rl_exc)})
+                    return
+                except PermissionError as p_exc:
+                    self._send_json(401, {"ok": False, "error": str(p_exc)})
+                    return
+
+                gid_j = str(grp_j["group_id"])
+                unlk_j = True if runtime.host_native else bool(grp_j.get("is_auto_seeded", False))
+                comp_j = f"{gid_j}_{mem_j['member_id']}"
+                _CURRENT_TESTER_CVAR.set(gid_j)
+                _IS_HOSTED_UNLOCKED_CVAR.set(unlk_j)
+                _CURRENT_COMPANION_CVAR.set(comp_j)
+                runtime.seed_group_member_companion_name(gid_j, comp_j, str(mem_j["name"]))
+                relay_j = runtime.active_relay_for_tester(gid_j)
+                if relay_j is not None and str(mem_j["name"]).strip() and str(mem_j["name"]).strip().lower() != "member":
+                    try:
+                        up_b_j, d_tok_j, _h_tok_j = relay_j
+                        req_seed_j = urllib.request.Request(
+                            f"{up_b_j}/api/companion/memory",
+                            data=json.dumps({"action": "set_name", "name": str(mem_j["name"])}).encode("utf-8"),
+                            headers={
+                                "Host": urlparse(up_b_j).netloc,
+                                "Content-Type": "application/json; charset=utf-8",
+                                "X-Clover-Tester-Id": gid_j,
+                                "X-Clover-Companion-Id": comp_j,
+                                **({"Authorization": f"Bearer {d_tok_j}"} if d_tok_j else {}),
+                            },
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(req_seed_j, timeout=2.0):
+                            pass
+                    except Exception:
+                        pass
+
+                host_st_j = runtime.get_combined_host_status()
+                sec_flag_gj = "; Secure" if self._is_https_request() else ""
+                ck_gj = (
+                    f"{GROUP_COOKIE_NAME}={g_cookie_j}; Path=/; "
+                    f"Max-Age={runtime.group_rooms.SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax{sec_flag_gj}"
+                )
+                self._send_json_with_cookies(
+                    200,
+                    {
+                        "ok": True,
+                        "in_group": True,
+                        **runtime.group_rooms.format_group_info(grp_j, mem_j),
+                        "companion_id": comp_j,
+                        "connected": bool(host_st_j.get("connected")),
+                        "host_status": host_st_j,
+                        "csrf_token": runtime.csrf_token,
+                    },
+                    [ck_gj],
+                )
+                return
+
+            if path == "/api/groups/leave":
+                if not self._verify_local_security(require_csrf=False):
+                    return
+                _ = self._read_raw_checked_body()
+                self._send_json_with_cookies(
+                    200,
+                    {"ok": True, "in_group": False, "csrf_token": runtime.csrf_token},
+                    [f"{GROUP_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"],
+                )
                 return
 
             req_tid, is_hosted_unlocked = self._resolve_session_identity()
@@ -7470,6 +8144,9 @@ def create_web_studio_server(
             _CURRENT_TESTER_CVAR.set(req_tid)
             _IS_HOSTED_UNLOCKED_CVAR.set(is_hosted_unlocked)
             _CURRENT_COMPANION_CVAR.set(req_comp_id)
+
+            if self._reject_if_revoked_group_cookie():
+                return
 
             needs_human = path in (
                 "/api/solve/resume",
@@ -7500,8 +8177,57 @@ def create_web_studio_server(
                 self._send_json(400, {"ok": False, "error": f"Invalid JSON: {exc}"})
                 return
 
-            # P0 #2 & #4: Strict default-deny firewall for un-unlocked guests without a connected tenant SSH GPU!
-            if effective_gate is not None and not is_hosted_unlocked:
+            if path == "/api/groups/rotate-invite":
+                grp_ctx_rot = getattr(self, "_resolved_group_context", None)
+                if grp_ctx_rot is None:
+                    self._send_json(401, {"ok": False, "error": "Active group session required."})
+                    return
+                try:
+                    rot_out = runtime.group_rooms.rotate_invite(
+                        str(grp_ctx_rot[0]["group_id"]),
+                        str(grp_ctx_rot[1]["member_id"]),
+                    )
+                    self._send_json(200, {"ok": True, **rot_out})
+                except PermissionError as p_rot:
+                    self._send_json(403, {"ok": False, "error": str(p_rot)})
+                except Exception as exc_rot:
+                    self._send_json(400, {"ok": False, "error": str(exc_rot)})
+                return
+
+            if path == "/api/groups/revoke-member":
+                grp_ctx_rev = getattr(self, "_resolved_group_context", None)
+                if grp_ctx_rev is None:
+                    self._send_json(401, {"ok": False, "error": "Active group session required."})
+                    return
+                target_mid = str(body.get("member_id") or body.get("target_member_id") or "").strip()
+                try:
+                    rev_ok = runtime.group_rooms.revoke_member(
+                        str(grp_ctx_rev[0]["group_id"]),
+                        str(grp_ctx_rev[1]["member_id"]),
+                        target_mid,
+                    )
+                    updated_grp = runtime.group_rooms.get_group(str(grp_ctx_rev[0]["group_id"])) or grp_ctx_rev[0]
+                    self._send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "revoked": rev_ok,
+                            "revoked_member_id": target_mid,
+                            **runtime.group_rooms.format_group_info(updated_grp, grp_ctx_rev[1]),
+                        },
+                    )
+                except PermissionError as p_rev:
+                    self._send_json(403, {"ok": False, "error": str(p_rev)})
+                except ValueError as v_rev:
+                    self._send_json(400, {"ok": False, "error": str(v_rev)})
+                return
+
+            # P0 #2 & #4 + Group Hard Wall: Strict default-deny firewall for un-unlocked visitors & unconnected groups!
+            must_isolate_post = bool(
+                (is_public_group_mode or runtime._selfhost_tunnel_mode or req_tid.startswith("grp_"))
+                and not is_hosted_unlocked
+            )
+            if must_isolate_post:
                 guest_relay_post = runtime.active_relay_for_tester(req_tid)
                 if guest_relay_post is None:
                     if path == "/api/peers":
@@ -7616,10 +8342,20 @@ def create_web_studio_server(
                     kind = str(body.get("kind", ""))
                     req_jid = str(body.get("job_id", ""))
                     if kind == "host_connect":
+                        grp_hc_ctx = getattr(self, "_resolved_group_context", None)
+                        if grp_hc_ctx is not None and grp_hc_ctx[1].get("role") != "owner":
+                            self._send_json(403, {"ok": False, "error": "Only the group owner can connect or change the group SSH GPU server."})
+                            return
                         raw_ssh = str(body.get("ssh", ""))
                         key_name = str(body.get("key_name", ""))
                         priv_key = str(body.get("private_key", ""))
-                        if effective_gate is not None and not self._has_daemon_bearer():
+                        use_tenant_hc = bool(
+                            ((is_public_group_mode or req_tid.startswith("grp_")) and not runtime.group_rooms.is_auto_seeded_group(req_tid))
+                            and not self._has_daemon_bearer()
+                        )
+                        if req_tid.startswith("grp_") and raw_ssh.strip():
+                            runtime.group_rooms.update_group_ssh_target(req_tid, raw_ssh)
+                        if use_tenant_hc:
                             jid = runtime.jobs.start_job(
                                 "host_connect",
                                 lambda _jid, cancel_ev, emit, _tid=req_tid, _s=raw_ssh, _k=key_name, _pk=priv_key: runtime.connect_tenant_ssh_host(
@@ -7644,7 +8380,7 @@ def create_web_studio_server(
                             )
                         self._send_json(200, {"ok": True, "job_id": jid})
                     elif kind == "host_connect_secondary":
-                        if effective_gate is not None and not self._has_daemon_bearer():
+                        if (is_public_group_mode or req_tid.startswith("grp_")) and not runtime.group_rooms.is_auto_seeded_group(req_tid) and not self._has_daemon_bearer():
                             self._send_json(
                                 403,
                                 {
@@ -7875,8 +8611,16 @@ def create_web_studio_server(
                     )
                     self._send_json(200, out)
                 elif path == "/api/host/tenant-key":
+                    grp_tk_ctx = getattr(self, "_resolved_group_context", None)
+                    if "private_key" in body and grp_tk_ctx is not None and grp_tk_ctx[1].get("role") != "owner":
+                        self._send_json(403, {"ok": False, "error": "Only the group owner can upload an SSH private key."})
+                        return
                     priv_k_in = str(body.get("private_key", ""))
-                    if effective_gate is not None and not self._has_daemon_bearer():
+                    use_tenant_tk = bool(
+                        ((is_public_group_mode or req_tid.startswith("grp_")) and not runtime.group_rooms.is_auto_seeded_group(req_tid))
+                        and not self._has_daemon_bearer()
+                    )
+                    if use_tenant_tk:
                         tmgr_k = runtime.get_or_create_tenant_ssh_mgr(req_tid)
                         kname_out = tmgr_k.set_ephemeral_private_key(priv_k_in) if "private_key" in body else ""
                         pub_out = tmgr_k.get_public_key()
@@ -7886,10 +8630,18 @@ def create_web_studio_server(
                         pub_out = runtime.ssh_mgr.get_public_key()
                         self._send_json(200, {"ok": True, "key_name": kname_out, "public_key": pub_out, "ssh_public_key": pub_out})
                 elif path == "/api/host/probe":
+                    grp_hp_ctx = getattr(self, "_resolved_group_context", None)
+                    if grp_hp_ctx is not None and grp_hp_ctx[1].get("role") != "owner":
+                        self._send_json(403, {"ok": False, "error": "Only the group owner can probe or configure the group SSH GPU server."})
+                        return
                     raw_ssh_p = str(body.get("ssh", ""))
                     key_name_p = str(body.get("key_name", ""))
                     priv_k_p = str(body.get("private_key", ""))
-                    if effective_gate is not None and not self._has_daemon_bearer():
+                    use_tenant_hp = bool(
+                        ((is_public_group_mode or req_tid.startswith("grp_")) and not runtime.group_rooms.is_auto_seeded_group(req_tid))
+                        and not self._has_daemon_bearer()
+                    )
+                    if use_tenant_hp:
                         out = runtime.probe_tenant_ssh_host(
                             req_tid, raw_ssh_p, key_name=key_name_p, private_key=priv_k_p
                         )
@@ -7899,10 +8651,20 @@ def create_web_studio_server(
                         out = runtime.ssh_mgr.probe_host(raw_ssh_p, key_name=key_name_p)
                     self._send_json(200, {"ok": True, **out})
                 elif path == "/api/host/connect":
+                    grp_hc2_ctx = getattr(self, "_resolved_group_context", None)
+                    if grp_hc2_ctx is not None and grp_hc2_ctx[1].get("role") != "owner":
+                        self._send_json(403, {"ok": False, "error": "Only the group owner can connect or change the group SSH GPU server."})
+                        return
                     raw_ssh_c = str(body.get("ssh", ""))
                     key_name_c = str(body.get("key_name", ""))
                     priv_k_c = str(body.get("private_key", ""))
-                    if effective_gate is not None and not self._has_daemon_bearer():
+                    use_tenant_hc2 = bool(
+                        ((is_public_group_mode or req_tid.startswith("grp_")) and not runtime.group_rooms.is_auto_seeded_group(req_tid))
+                        and not self._has_daemon_bearer()
+                    )
+                    if req_tid.startswith("grp_") and raw_ssh_c.strip():
+                        runtime.group_rooms.update_group_ssh_target(req_tid, raw_ssh_c)
+                    if use_tenant_hc2:
                         out = runtime.connect_tenant_ssh_host(
                             req_tid, raw_ssh_c, key_name=key_name_c, private_key=priv_k_c
                         )

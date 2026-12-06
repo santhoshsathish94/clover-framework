@@ -1926,10 +1926,12 @@ def _run_op(op, payload):
             wav_raw = base64.b64decode(payload["wav_base64"])
             pcm, sr = read_wav_pcm_0b(wav_raw)
             aud_dev = "cuda:1" if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else ("cuda:0" if torch.cuda.is_available() else "cpu")
-            omni_dev = "cuda:0" if torch.cuda.is_available() else "cpu"
+            omni_dev = "cuda:1" if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else ("cuda:0" if torch.cuda.is_available() else "cpu")
             hotwords = list(payload.get("hotwords") or ())
             ctx_hint = str(payload.get("context_hint", ""))
             hear_mode = str(payload.get("hear_mode") or "my_voice").strip().lower()
+            generate_speech = bool(payload.get("generate_speech", True))
+            speaker = str(payload.get("speaker") or "Chelsie")
             allow_world_animals = hear_mode in ("all_sounds", "world_audio")
             if "direct_sound" not in CACHE:
                 try:
@@ -1939,6 +1941,8 @@ def _run_op(op, payload):
                     CACHE["direct_sound"] = DirectSoundSenseOrgan(
                         device=omni_dev,
                         omni_model_dir=omni_dir,
+                        enable_talker=True,
+                        speaker=speaker,
                         naturelm_model_dir=nlm_dir_ds,
                         naturelm_engine=CACHE.get("naturelm_hg4"),
                         ast_classifier=getattr(CACHE.get("gpu_ear"), "ast_pipe", None),
@@ -1961,12 +1965,32 @@ def _run_op(op, payload):
                                 context_hint=ctx_hint,
                                 extra_hotwords=hotwords,
                                 hear_mode=hear_mode,
+                                generate_speech=generate_speech,
+                                speaker=speaker,
                             )
                         except TypeError:
-                            res = u_fn(
-                                pcm, sr, context_hint=ctx_hint, extra_hotwords=hotwords
-                            )
-                        return {"ok": True, **res}
+                            try:
+                                res = u_fn(
+                                    pcm,
+                                    sr,
+                                    context_hint=ctx_hint,
+                                    extra_hotwords=hotwords,
+                                    hear_mode=hear_mode,
+                                )
+                            except TypeError:
+                                res = u_fn(
+                                    pcm, sr, context_hint=ctx_hint, extra_hotwords=hotwords
+                                )
+                        res_out = dict(res)
+                        res_out.setdefault("reply_text", str(res_out.get("direct_reply") or ""))
+                        res_out.setdefault("spoken_wav_base64", "")
+                        res_out.setdefault(
+                            "spoken_sample_rate",
+                            24000 if res_out.get("spoken_wav_base64") else 0,
+                        )
+                        res_out.setdefault("speech_from_internal_states", False)
+                        res_out.setdefault("needs_tools", False)
+                        return {"ok": True, **res_out}
                 except Exception:
                     pass
             # Fallback ONLY if Omni weights are still downloading
@@ -1997,6 +2021,10 @@ def _run_op(op, payload):
                     "tone_and_emotion": "neutral",
                     "needs_tools": True,
                     "direct_reply": "",
+                    "reply_text": "",
+                    "spoken_wav_base64": "",
+                    "spoken_sample_rate": 0,
+                    "speech_from_internal_states": False,
                     **(ear_res if (allow_world_animals or explicit_bio_ask) else {**ear_res, "bioacoustic": {"detected": False}}),
                 }
             return {"ok": False, "error": "Direct sound and GPU ear organs still initializing"}
@@ -2412,7 +2440,7 @@ def _prewarm_specialists():
         with GPU_LOCK:
             import torch
             aud_dev = "cuda:1" if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else ("cuda:0" if torch.cuda.is_available() else "cpu")
-            omni_dev = "cuda:0" if torch.cuda.is_available() else "cpu"
+            omni_dev = "cuda:1" if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else ("cuda:0" if torch.cuda.is_available() else "cpu")
             k_dir = os.path.join(MDIR, "kokoro-82m")
             if os.path.isdir(k_dir) and "voice" not in CACHE:
                 from system.live_converters import load_live_kokoro_voice_converter
@@ -2434,6 +2462,7 @@ def _prewarm_specialists():
                     CACHE["direct_sound"] = DirectSoundSenseOrgan(
                         device=omni_dev,
                         omni_model_dir=os.path.join(MDIR, "qwen2.5-omni-thinker-hg4"),
+                        enable_talker=True,
                         naturelm_model_dir=os.path.join(MDIR, "naturelm-audio-hg4"),
                         naturelm_engine=CACHE.get("naturelm_hg4"),
                         ast_classifier=getattr(CACHE.get("gpu_ear"), "ast_pipe", None),
