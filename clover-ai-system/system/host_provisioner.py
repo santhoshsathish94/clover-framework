@@ -1952,6 +1952,38 @@ def _stream_op(op, payload, cancel_ev=None):
             max_cl = int(payload.get("max_clause_chars") or 60)
             max_tok = int(payload.get("max_new_tokens") or 160)
             voice_eng = _ensure_voice_unlocked()
+            # Qwen2.5-Omni lacks Tamil training: check warm Whisper-v3-turbo (`~90 ms`) for Tamil/Indic script
+            # so Tamil utterances route cleanly to Qwen4-35B (`105 tok/s` native Tamil) -> `mms-tts-tam`!
+            gpu_ear_st = CACHE.get("gpu_ear")
+            if gpu_ear_st is not None and hear_mode != "all_sounds":
+                try:
+                    import re as _re_ind
+                    ear_chk = gpu_ear_st.transcribe_with_telemetry(pcm, sr, extra_hotwords=hotwords)
+                    ear_lang = str(ear_chk.get("language") or "").lower().strip()
+                    ear_txt = str(ear_chk.get("transcript") or "").strip()
+                    if ear_txt and (
+                        ear_lang in ("ta", "tamil", "hi", "hindi", "te", "telugu", "ml", "malayalam", "kn", "kannada")
+                        or bool(_re_ind.search(r"[\u0900-\u0D7F]", ear_txt))
+                    ):
+                        yield {
+                            "event": "done",
+                            "ok": True,
+                            "zero_asr": False,
+                            "language": ear_lang or "ta",
+                            "needs_tools": True,
+                            "heard_summary": ear_txt,
+                            "transcript": ear_txt,
+                            "direct_reply": "",
+                            "reply_text": "",
+                            "clauses_count": 0,
+                            "coordinator_perception_prompt": (
+                                f"[Spoken {ear_lang or 'Tamil'} Utterance Heard: {ear_txt}]\n"
+                                "Respond naturally, warmly, and concisely in the speaker's exact language (Tamil தமிழ் if Tamil)!"
+                            ),
+                        }
+                        return
+                except Exception:
+                    pass
             ds_organ = _ensure_direct_sound_unlocked(str(payload.get("speaker") or "Chelsie"))
             if ds_organ is not None and hasattr(ds_organ, "stream_direct_sound_clauses"):
                 for evt in ds_organ.stream_direct_sound_clauses(
@@ -2646,6 +2678,12 @@ def _prewarm_specialists():
                     )
                 except Exception:
                     CACHE["direct_sound"] = None
+            try:
+                v_w = CACHE.get("voice")
+                if v_w is not None and hasattr(v_w, "synthesize_clauses"):
+                    v_w.synthesize_clauses("Ready.")
+            except Exception:
+                pass
             print(f"[sense-daemon] Pre-warmed Direct Sound Organ ({omni_dev}) + Multilingual Voice ({aud_dev})", flush=True)
     except Exception as exc:
         print(f"[sense-daemon] Audio prewarm warning: {exc}", flush=True)
