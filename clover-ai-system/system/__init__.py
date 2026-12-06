@@ -38,6 +38,7 @@ from .coordinator_brain import (
     BrainToolCall,
     CloverCoordinatorBrain,
     HGBrainModelSpec,
+    classify_tool_failure_0b,
     classify_turn_intent_0b,
     derive_feature_slug_0b,
     make_http_hg_brain_callable,

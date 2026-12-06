@@ -1194,11 +1194,112 @@ def _detect_direct_media_tool_0b(goal_text: str) -> str:
     return ""
 
 
+_BOUNDARY_FAILURE_GUIDANCE: str = (
+    "Human-owned boundary (AGENTS.md) — respect this boundary and ask the human rather than routing around it with another tool."
+)
+_OBSTACLE_FAILURE_GUIDANCE: str = (
+    "Technical obstacle ('one hand busy') — switch effectors immediately to reach the goal via an alternative path!"
+)
+
+_HUMAN_BOUNDARY_ERROR_SIGNALS: tuple[str, ...] = (
+    "paused by the user",
+    "sharing with agent",
+    "browser sharing session expired",
+    "cross-domain navigation",
+    "screen control is not currently passed",
+    "pass control",
+    "human took back screen control",
+    "password/credential",
+    "password/payment",
+    "password",
+    "credential field",
+    "refusing autonomous financial",
+    "protected verification",
+    "existing verification file",
+    "new test creation without direction",
+    "clover runtime policy rejected",
+    "outside assigned owned_paths",
+    "ask mode",
+    "requires explicit human approval",
+    "requires human approval",
+    "restricted: external ai peers",
+    "ai peers cannot",
+    "reached per-turn screen control lease limit",
+    "not yet approved for integrated browser",
+    "human verification / captcha",
+)
+
+
+def _contextual_alternatives_for_tool_0b(tool_name: str) -> list[str]:
+    t = str(tool_name or "").strip().lower()
+    if t.startswith("browser_"):
+        return [
+            "workspace_run_command (curl / python3 / cli-anything)",
+            "web_fetch_live",
+            "web_search_live",
+        ]
+    if t in ("web_fetch_live", "web_search_live"):
+        return [
+            "browser_navigate",
+            "workspace_run_command (curl / python3)",
+        ]
+    if t in ("workspace_edit_file", "workspace_read_file", "workspace_write_file", "workspace_list_files", "workspace_search"):
+        return [
+            "workspace_run_command (python3 / rg / sed)",
+            "workspace_search",
+        ]
+    if t in ("workspace_run_command", "workspace_install_packages", "workspace_ensure_runtime"):
+        return [
+            "python3 stdlib script in workspace_run_command",
+            "memory_recall (check CLI-Anything SKILL.md)",
+            "browser_navigate",
+        ]
+    if t == "screen_act":
+        return [
+            "sense_look_screen",
+            "browser_navigate",
+            "workspace_run_command (curl / python3)",
+        ]
+    if t in ("sense_look_screen", "sense_look_camera"):
+        return [
+            "browser_read_page",
+            "workspace_run_command",
+        ]
+    if t in ("workspace_generate_image", "workspace_generate_video", "workspace_generate_song"):
+        return [
+            "workspace_run_command (python3 Pillow / matplotlib / ffmpeg / wave)",
+            "render_openui",
+        ]
+    return [
+        "workspace_run_command (python3 / curl / cli-anything)",
+        "web_search_live",
+        "memory_recall",
+    ]
+
+
+def classify_tool_failure_0b(tool_name: str, error_text: str) -> dict[str, Any]:
+    """Deterministically classify a failed tool step as `'boundary'` (stop & ask) vs `'obstacle'` (switch hands)."""
+    err_low = str(error_text or "").strip().lower()
+    if any(sig in err_low for sig in _HUMAN_BOUNDARY_ERROR_SIGNALS):
+        return {
+            "failure_kind": "boundary",
+            "guidance": _BOUNDARY_FAILURE_GUIDANCE,
+        }
+    return {
+        "failure_kind": "obstacle",
+        "alternatives": _contextual_alternatives_for_tool_0b(tool_name),
+        "guidance": _OBSTACLE_FAILURE_GUIDANCE,
+    }
+
+
 BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
     "memory_recall",
+    "memory_evolve",
     "render_openui",
     "sense_look_camera",
     "sense_look_screen",
+    "screen_act",
+    "bioacoustic_listen",
     "browser_navigate",
     "browser_read_page",
     "browser_click",
@@ -1206,8 +1307,6 @@ BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
     "workspace_generate_image",
     "workspace_generate_video",
     "workspace_generate_song",
-    "workspace_ensure_runtime",
-    "workspace_install_packages",
     "workspace_list_files",
     "workspace_read_file",
     "workspace_write_file",
@@ -2575,14 +2674,52 @@ class CloverCoordinatorBrain:
                         }
 
                     if not inv["ok"]:
-                        _emit("TOOL_CALL_ERROR", tool=tc.name, error=inv["error"])
-                        err_text = f"Tool {tc.name} error ({inv.get('error_kind')}): {inv['error']}"
+                        f_meta = classify_tool_failure_0b(tc.name, str(inv.get("error") or ""))
+                        _emit("TOOL_CALL_ERROR", tool=tc.name, error=inv["error"], failure_kind=f_meta["failure_kind"])
+                        err_text = (
+                            f"Tool {tc.name} error ({inv.get('error_kind')}, failure_kind={f_meta['failure_kind']}): {inv['error']}"
+                        )
+                        if f_meta.get("alternatives"):
+                            err_text += f" | alternatives={f_meta['alternatives']}"
+                        if f_meta.get("guidance"):
+                            err_text += f" | {f_meta['guidance']}"
                         if inv.get("error_kind") == "unexposed_tool":
                             err_text += " (Hint: use clover_tool_search / clover_tool_invoke for non-core tools without mutating schema)"
+                        if inv.get("error_kind") in ("infra_or_io_error", "deterministic_tool_error"):
+                            synth_out = {
+                                "ok": False,
+                                "error": str(inv.get("error") or ""),
+                                "error_kind": str(inv.get("error_kind") or "tool_error"),
+                                **f_meta,
+                            }
+                            synth_json = json.dumps(synth_out, ensure_ascii=False, sort_keys=True, default=str)
+                            synth_hash = hashlib.sha256(synth_json.encode("utf-8")).hexdigest()[:16]
+                            if synth_hash not in seen_observation_hashes:
+                                seen_observation_hashes.add(synth_hash)
+                                new_evidence_gained_this_cycle = True
+                            observations.append(
+                                {"tool": tc.name, "arguments": call_args_for_ckpt, "output": synth_out, "cycle": cycle}
+                            )
                         cycle_errors.append(err_text)
                         what_the_system_showed.append(err_text[:180])
                     else:
                         out_dict = inv["output"] if isinstance(inv["output"], dict) else {}
+                        if isinstance(inv["output"], dict) and (out_dict.get("ok") is False or bool(out_dict.get("error"))):
+                            err_probe = str(
+                                out_dict.get("error")
+                                or out_dict.get("stderr")
+                                or out_dict.get("reason")
+                                or out_dict.get("summary")
+                                or "tool returned ok=False"
+                            )
+                            f_meta = classify_tool_failure_0b(tc.name, err_probe)
+                            if out_dict.get("failure_kind") == "boundary":
+                                f_meta = {
+                                    "failure_kind": "boundary",
+                                    "guidance": _BOUNDARY_FAILURE_GUIDANCE,
+                                }
+                            out_dict = {**out_dict, **f_meta}
+                            inv = {**inv, "output": out_dict}
                         is_peer_restricted = bool(
                             out_dict.get("ok") is False
                             and str(out_dict.get("error") or "").startswith("Restricted: external AI peers")
@@ -2597,7 +2734,7 @@ class CloverCoordinatorBrain:
                             new_evidence_gained_this_cycle = True
                         what_the_system_showed.append(f"{tc.name} -> {obs_json[:160]}")
                         observations.append(
-                            {"tool": tc.name, "arguments": call_args_for_ckpt, "output": inv["output"]}
+                            {"tool": tc.name, "arguments": call_args_for_ckpt, "output": inv["output"], "cycle": cycle}
                         )
                         for sub_gw in out_dict.get("gpu_workers_used") or []:
                             if isinstance(sub_gw, int) and sub_gw >= 0 and sub_gw not in gpu_workers_used:

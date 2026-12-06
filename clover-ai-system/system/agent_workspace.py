@@ -1543,6 +1543,9 @@ _CURRENT_USER_LOCATION_CVAR: ContextVar[dict[str, Any] | None] = ContextVar("clo
 _CURRENT_MEMORY_RECALL_CVAR: ContextVar[Callable[[str, str, int], dict[str, Any]] | None] = ContextVar(
     "clover_memory_recall_cb", default=None
 )
+_CURRENT_MEMORY_EVOLVE_CVAR: ContextVar[Callable[[dict[str, Any]], dict[str, Any]] | None] = ContextVar(
+    "clover_memory_evolve_cb", default=None
+)
 
 _REVERSE_GEOCODE_CACHE: OrderedDict[tuple[float, float], tuple[float, dict[str, str]]] = OrderedDict()
 _REVERSE_GEOCODE_CACHE_LOCK = threading.Lock()
@@ -3141,13 +3144,26 @@ def build_workspace_tool_specs(
             return {**res, "provenance": "sandbox_observation"}
         return {"ok": False, "error": "Invalid memory_recall response", "provenance": "sandbox_observation"}
 
+    def _memory_evolve_dispatch(args_ev: dict[str, Any]) -> dict[str, Any]:
+        cb = _CURRENT_MEMORY_EVOLVE_CVAR.get()
+        if cb is None:
+            return {
+                "ok": False,
+                "error": "No companion memory store attached in this standalone context.",
+                "provenance": "sandbox_observation",
+            }
+        res = cb(dict(args_ev or {}))
+        if isinstance(res, dict):
+            return {**res, "provenance": "sandbox_observation"}
+        return {"ok": False, "error": "Invalid memory_evolve response", "provenance": "sandbox_observation"}
+
     write_tier = "mutating" if builder_writes_preauthorized else "destructive"
     core_specs: list[ToolSpec] = [
         ToolSpec(
             name="memory_recall",
             description=(
-                "Search or read Clover's 3-tier long-term companion memory context files "
-                "(`INDEX.md`, `memory.md`, `topics/*.md`, `episodes/*.md`) via FTS5 BM25 search (`query`) "
+                "Search or read Clover's 3-tier long-term companion memory context & living skill files "
+                "(`INDEX.md`, `memory.md`, `skills/<slug>/SKILL.md`, `topics/*.md`, `episodes/*.md`) via FTS5 BM25 search (`query`) "
                 "or exact file read (`file`)."
             ),
             input_schema={
@@ -3156,12 +3172,12 @@ def build_workspace_tool_specs(
                     "query": {
                         "type": "string",
                         "default": "",
-                        "description": "Keywords or topic phrase to search across topics/*.md and episodes/*.md (top 3 BM25 hits)",
+                        "description": "Keywords or topic phrase to search across skills/*/SKILL.md, topics/*.md, and episodes/*.md (top 3 BM25 hits)",
                     },
                     "file": {
                         "type": "string",
                         "default": "",
-                        "description": "Relative memory Markdown file to read (e.g. 'INDEX.md', 'topics/clover-architecture.md', 'episodes/2026-12-05-session.md')",
+                        "description": "Relative memory Markdown file to read (e.g. 'INDEX.md', 'skills/libreoffice-cli/SKILL.md', 'topics/clover-architecture.md')",
                     },
                     "max_tokens": {
                         "type": "integer",
@@ -3170,7 +3186,7 @@ def build_workspace_tool_specs(
                     },
                 },
             },
-            tags=("memory", "recall", "companion", "topics", "episodes", "context", "history"),
+            tags=("memory", "recall", "companion", "skills", "topics", "episodes", "context", "history"),
             is_0b_component=True,
             risk_tier="read_only",
             grounds_factual_claims=True,
@@ -3179,6 +3195,50 @@ def build_workspace_tool_specs(
                 str(a.get("file") or a.get("file_rel_path") or a.get("path") or ""),
                 int(a.get("max_tokens") or 650),
             ),
+        ),
+        ToolSpec(
+            name="memory_evolve",
+            description=(
+                "Actively evolve, rewrite, or deprecate a living procedural skill (`skills/<slug>/SKILL.md`) "
+                "or update a long-term topic file (`topics/<slug>.md`) in-place when a better workflow, "
+                "effector switch, or changed user context is verified."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["evolve_skill", "upsert_topic", "deprecate_skill"],
+                        "description": "Operation: 'evolve_skill' (create/rewrite skills/<slug>/SKILL.md), 'upsert_topic' (replace/update topics/<slug>.md in-place), or 'deprecate_skill'.",
+                    },
+                    "slug": {
+                        "type": "string",
+                        "description": "Kebab-case skill or topic slug (e.g. 'libreoffice-cli' or 'clover-architecture').",
+                    },
+                    "summary": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Concise 1-line description or summary of the skill or topic.",
+                    },
+                    "body_markdown": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Updated Markdown content for the skill or topic.",
+                    },
+                    "reason_changed": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Concrete reason why this skill or topic changed (required when rewriting or deprecating an existing skill).",
+                    },
+                },
+                "required": ["action", "slug"],
+            },
+            tags=("memory", "evolve", "skill", "topic", "update", "rewrite", "adapt", "learn"),
+            is_0b_component=True,
+            risk_tier="mutating",
+            grounds_factual_claims=False,
+            executes_commands=False,
+            handler=lambda a: _memory_evolve_dispatch(a),
         ),
         ToolSpec(
             name="workspace_list_files",

@@ -129,6 +129,8 @@ class LiveProprioceptionState:
     sense_organs_online: bool = True
     execution_mode: str = "auto"
     browser_status: str = "ready"
+    screen_control_status: str = "view_only"
+    voice_acoustic_note: str = ""
     local_time: str = ""
     locale: str = ""
     location_label: str = ""
@@ -142,11 +144,13 @@ class LiveProprioceptionState:
         organs_field = "online" if self.sense_organs_online else "offline"
         gpus_count = max(1, int(self.brain_gpus or 1))
         browser_clean = str(self.browser_status or "ready").strip() or "ready"
+        sc_clean = str(self.screen_control_status or "view_only").strip() or "view_only"
         parts: list[str] = [
             f"modality={self.modality}",
             f"speak={self.voice_out}",
             f"hear={self.ears_in}",
             f"see={see_field}",
+            f"screen_ctrl={sc_clean}",
             f"browser={browser_clean}",
             f"organs={organs_field}",
             f"gpus={gpus_count}",
@@ -162,6 +166,15 @@ class LiveProprioceptionState:
         parts.append(f"location={loc_clean or 'unshared'}")
         header = f"[Clover Self-State: {' | '.join(parts)}]"
         lines: list[str] = [header]
+        if sc_clean.startswith("active("):
+            lines.append(
+                f"[Screen-Share PASS CONTROL ACTIVE ({sc_clean}) — the user handed you live control of their shared tab/desktop! "
+                "Call `screen_act(op='observe' | 'click' | 'type' | 'key' | 'scroll' | 'wait_reply_settle', ...)` directly to act on their shared screen "
+                "(when chatting with an AI tab like ChatGPT, run `screen_act(op='observe')` -> `screen_act(op='type', text=..., submit=True)` -> `screen_act(op='wait_reply_settle')`)!]"
+            )
+        voice_ac_clean = str(self.voice_acoustic_note or "").strip()
+        if voice_ac_clean:
+            lines.append(voice_ac_clean)
         if browser_clean.startswith("shared("):
             lines.append(
                 f"[Integrated Playwright Browser ACTIVE ({browser_clean}) — you have full live browser & internet access! "

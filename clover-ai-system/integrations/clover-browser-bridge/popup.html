@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Clover Browser Bridge</title>
+  <style>
+    :root {
+      --bg: #faf8f2;
+      --surface: #fffefb;
+      --ink: #132018;
+      --muted: #55665b;
+      --line: #dcd4c3;
+      --green: #16794f;
+      --green-soft: #e6f5ee;
+      --red: #b91c1c;
+      --red-soft: #fee2e2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 320px;
+      padding: 14px 16px 16px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #eee9dc;
+      color: var(--muted);
+    }
+    .pill.active {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    .tab-name {
+      font-weight: 600;
+      word-break: break-word;
+    }
+    .tab-origin {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+      word-break: break-all;
+    }
+    .err {
+      display: none;
+      background: var(--red-soft);
+      color: var(--red);
+      border: 1px solid #fca5a5;
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    button {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.12s ease;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .btn-bind {
+      background: var(--green);
+      color: #fff;
+    }
+    .btn-disconnect {
+      background: var(--red);
+      color: #fff;
+      display: none;
+    }
+    .foot {
+      margin-top: 10px;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <span class="title">Clover Browser Bridge</span>
+    <span id="status-pill" class="pill">Idle</span>
+  </div>
+
+  <div class="card">
+    <div class="label">Bound Tab Status</div>
+    <div id="bound-title" class="tab-name">No tab bound</div>
+    <div id="bound-origin" class="tab-origin">Click below to pass control of a tab</div>
+  </div>
+
+  <div id="error-box" class="err"></div>
+
+  <div class="actions">
+    <button id="bind-btn" class="btn-bind" type="button">Bind Current Tab</button>
+    <button id="disconnect-btn" class="btn-disconnect" type="button">Disconnect</button>
+  </div>
+
+  <div class="foot">Human owns Direction · Press <b>Esc</b> anytime to revoke</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

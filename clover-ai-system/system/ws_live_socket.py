@@ -136,12 +136,21 @@ def serve_host_websocket_session(
     tester_cvar: Any = None,
     companion_id: str = "",
     companion_cvar: Any = None,
+    is_hosted_unlocked: bool | None = None,
+    hosted_unlocked_cvar: Any = None,
 ) -> None:
     """Upgrade `client_sock` to RFC 6455 WebSocket and run full-duplex event push + command dispatch."""
+    eff_hosted_unlocked = (
+        (bool(getattr(runtime, "host_native", False)) or not bool(getattr(runtime, "_gated_public_mode", False)))
+        if is_hosted_unlocked is None
+        else bool(is_hosted_unlocked)
+    )
     if tester_cvar is not None:
         tester_cvar.set(tester_id)
     if companion_cvar is not None:
         companion_cvar.set(companion_id)
+    if hosted_unlocked_cvar is not None:
+        hosted_unlocked_cvar.set(eff_hosted_unlocked)
     set_tcp_nodelay(client_sock)
     client_sock.settimeout(None)
     accept_val = compute_ws_accept(sec_key)
@@ -179,6 +188,8 @@ def serve_host_websocket_session(
             tester_cvar.set(tester_id)
         if companion_cvar is not None:
             companion_cvar.set(companion_id)
+        if hosted_unlocked_cvar is not None:
+            hosted_unlocked_cvar.set(eff_hosted_unlocked)
         cur_seq = start_seq
         try:
             while not stop_ev.is_set():
@@ -320,13 +331,29 @@ def serve_host_websocket_session(
                 jpg_f = str(cmd.get("jpeg_b64", ""))
                 facing_mode = str(cmd.get("facing_mode", ""))
                 if jpg_f and hasattr(runtime, "ingest_live_visual_frame_async"):
-                    runtime.ingest_live_visual_frame_async(cid_f, src_f, jpg_f, facing_mode=facing_mode)
+                    try:
+                        runtime.ingest_live_visual_frame_async(cid_f, src_f, jpg_f, facing_mode=facing_mode)
+                    except PermissionError as exc:
+                        ws_send_json(
+                            client_sock,
+                            send_lock,
+                            {"type": "error", "req_id": req_id, "ok": False, "error": str(exc), "code": 409},
+                            dumps_fn,
+                        )
             elif op == "live_audio_chunk":
                 cid_a = str(cmd.get("conversation_id", ""))
                 pcm_b64 = str(cmd.get("pcm16_b64", ""))
                 sr_a = int(cmd.get("sample_rate", 16000) or 16000)
                 if pcm_b64 and hasattr(runtime, "append_live_audio_chunk_async"):
-                    runtime.append_live_audio_chunk_async(cid_a, pcm_b64, sr_a)
+                    try:
+                        runtime.append_live_audio_chunk_async(cid_a, pcm_b64, sr_a)
+                    except PermissionError as exc:
+                        ws_send_json(
+                            client_sock,
+                            send_lock,
+                            {"type": "error", "req_id": req_id, "ok": False, "error": str(exc), "code": 409},
+                            dumps_fn,
+                        )
             elif op == "live_audio_reset":
                 cid_r2 = str(cmd.get("conversation_id", ""))
                 if hasattr(runtime, "reset_live_audio_buffer"):
@@ -345,18 +372,27 @@ def serve_host_websocket_session(
                 commit_sr = int(cmd.get("sample_rate", 16000) or 16000)
                 c_ctx_c = cmd.get("client_context") if isinstance(cmd.get("client_context"), dict) else None
                 if hasattr(runtime, "commit_live_audio_job"):
-                    jid = runtime.commit_live_audio_job(
-                        cid_c,
-                        fallback_transcript=fb_txt,
-                        execution_mode=exec_mc,
-                        requested_job_id=req_jid,
-                        live_frame_b64=lf_b64,
-                        live_frame_source=lf_src,
-                        facing_mode=facing_mode,
-                        pcm16_b64=full_pcm_b64,
-                        sample_rate=commit_sr,
-                        client_context=c_ctx_c,
-                    )
+                    try:
+                        jid = runtime.commit_live_audio_job(
+                            cid_c,
+                            fallback_transcript=fb_txt,
+                            execution_mode=exec_mc,
+                            requested_job_id=req_jid,
+                            live_frame_b64=lf_b64,
+                            live_frame_source=lf_src,
+                            facing_mode=facing_mode,
+                            pcm16_b64=full_pcm_b64,
+                            sample_rate=commit_sr,
+                            client_context=c_ctx_c,
+                        )
+                    except PermissionError as exc:
+                        ws_send_json(
+                            client_sock,
+                            send_lock,
+                            {"type": "error", "req_id": req_id, "ok": False, "error": str(exc), "code": 409},
+                            dumps_fn,
+                        )
+                        continue
                     ws_send_json(client_sock, send_lock, {"type": "WS_ACK", "req_id": req_id, "ok": True, "job_id": jid}, dumps_fn)
     except (EOFError, OSError, ValueError):
         pass
