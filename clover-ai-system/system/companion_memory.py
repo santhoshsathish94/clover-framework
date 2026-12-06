@@ -13,6 +13,7 @@ Provides:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
 import json
 import math
 import os
@@ -1937,6 +1938,438 @@ class CompanionMemoryStore:
             self._notify_git_dirty(f"skill-status({safe_slug}): {meta_obj.get('status', 'active')}")
             return {"ok": True, "slug": safe_slug, "status": meta_obj.get("status", "active"), "fail_count": fails}
 
+    def evolve_skill_or_topic(
+        self,
+        owner_id: str,
+        companion_id: str,
+        *,
+        action: str = "evolve_skill",
+        slug: str = "",
+        description: str = "",
+        body_markdown: str = "",
+        reason_changed: str = "",
+        verified_outcome: bool = True,
+        origin: str = "user",
+        summary: str = "",
+    ) -> dict[str, Any]:
+        """Mutate, rewrite, or deprecate a living `skills/<slug>/SKILL.md` or replace `topics/<slug>.md` in-place."""
+        if str(origin or "user").strip().lower() == "ai_peer":
+            return {
+                "ok": False,
+                "reason": "ai_peer_forbidden",
+                "error": "Restricted: external AI peers cannot evolve or mutate procedural skills or companion memory.",
+            }
+        act = str(action or "evolve_skill").strip().lower()
+        if act not in ("evolve_skill", "upsert_topic", "deprecate_skill"):
+            return {
+                "ok": False,
+                "reason": "invalid_action",
+                "error": f"Unsupported memory_evolve action {action!r}; expected 'evolve_skill', 'upsert_topic', or 'deprecate_skill'.",
+            }
+        eff_desc_raw = str(description or summary or "").strip()
+        clean_desc, _ = scrub_secrets_and_gps_0b(re.sub(r"\s+", " ", eff_desc_raw)[:160])
+        clean_reason, _ = scrub_secrets_and_gps_0b(re.sub(r"\s+", " ", str(reason_changed or "").strip())[:240])
+        clean_body_raw, _ = scrub_secrets_and_gps_0b(str(body_markdown or "").strip())
+        clean_body = re.sub(r"\A---\s*\r?\n[\s\S]*?\r?\n---\s*\r?\n?", "", clean_body_raw).strip()[:2600]
+        today_s = _today_utc_iso()
+        now_ts = round(time.time(), 3)
+
+        safe_slug = _normalize_kebab_slug(slug or clean_desc, fallback="")[:48].rstrip("-")
+        if not safe_slug:
+            return {"ok": False, "reason": "empty_slug", "error": "A non-empty kebab-case slug is required."}
+
+        _, pdir = self._person_dir(owner_id, companion_id)
+
+        if act == "upsert_topic":
+            if not clean_body and not clean_desc:
+                return {"ok": False, "reason": "empty_body", "error": "Topic evolution requires body_markdown or summary."}
+            with self._lock:
+                topics_dir = pdir / "topics"
+                topics_dir.mkdir(parents=True, exist_ok=True)
+                final_slug, replaced_existing = self._resolve_canonical_topic_slug_locked(topics_dir, safe_slug)
+                target_fp = (topics_dir / f"{final_slug}.md").resolve()
+                if not target_fp.is_relative_to(topics_dir.resolve()):
+                    raise ValueError("Invalid topic file path")
+                existing_md = target_fp.read_text(encoding="utf-8", errors="replace") if (target_fp.is_file() and not target_fp.is_symlink()) else ""
+                parsed = _parse_topic_markdown(existing_md, final_slug.replace("-", " ").title())
+                eff_title = parsed["title"] or final_slug.replace("-", " ").title()
+                eff_summary = clean_desc or parsed["summary"] or eff_title
+
+                new_active_bullets: list[str] = []
+                for raw_ln in clean_body.splitlines():
+                    ln = raw_ln.strip()
+                    if not ln or ln.startswith("#") or ln.startswith(">"):
+                        continue
+                    b_txt = re.sub(r"^[-*•\s]+", "", ln).strip()
+                    b_txt = _UPDATED_DATE_SUFFIX_RE.sub("", b_txt).strip()[:280]
+                    if b_txt:
+                        new_active_bullets.append(f"{b_txt} (Updated: {today_s})")
+                if not new_active_bullets and eff_summary:
+                    new_active_bullets.append(f"{eff_summary} (Updated: {today_s})")
+
+                new_core_set = {_UPDATED_DATE_SUFFIX_RE.sub("", b).strip().lower() for b in new_active_bullets}
+                history_bullets = list(parsed["history_bullets"])
+                hist_seen = {h.lower() for h in history_bullets}
+                for old_b in parsed["active_bullets"]:
+                    old_core = _UPDATED_DATE_SUFFIX_RE.sub("", old_b).strip()
+                    if old_core and old_core.lower() not in new_core_set:
+                        reason_tag = f" ({clean_reason[:80]})" if clean_reason else ""
+                        h_item = f"[Replaced {today_s}{reason_tag}] {old_core}"
+                        if h_item.lower() not in hist_seen:
+                            history_bullets.insert(0, h_item)
+                            hist_seen.add(h_item.lower())
+
+                md_lines = [
+                    f"# {eff_title}",
+                    f"> Summary: {eff_summary} (Updated: {today_s})",
+                    "",
+                    "## Active Notes",
+                    *(f"- {b}" for b in new_active_bullets[:36]),
+                ]
+                if history_bullets:
+                    md_lines.extend(["", "## History", *(f"- {h}" for h in history_bullets[:16])])
+                final_md = "\n".join(md_lines).strip() + "\n"
+                _atomic_write_text(target_fp, final_md)
+                rel_t = f"topics/{final_slug}.md"
+                self._fts_upsert_locked(pdir, rel_t, eff_title, final_md)
+                idx_md = self._write_index_md_locked(pdir)
+                self._notify_git_dirty(f"evolve-topic({final_slug})")
+                return {
+                    "ok": True,
+                    "action": "upsert_topic",
+                    "slug": final_slug,
+                    "path": rel_t,
+                    "replaced_existing": replaced_existing,
+                    "active_count": len(new_active_bullets),
+                    "index_md": idx_md,
+                }
+
+        with self._lock:
+            self.skills_dir.mkdir(parents=True, exist_ok=True)
+            s_dir = (self.skills_dir / safe_slug).resolve()
+            if not s_dir.is_relative_to(self.skills_dir):
+                raise ValueError("Invalid skill slug")
+            sk_fp = s_dir / "SKILL.md"
+            meta_fp = s_dir / "meta.json"
+            is_existing = sk_fp.is_file() and not sk_fp.is_symlink()
+
+            prev_meta: dict[str, Any] = {}
+            if meta_fp.is_file() and not meta_fp.is_symlink():
+                try:
+                    loaded_m = json.loads(meta_fp.read_text(encoding="utf-8"))
+                    if isinstance(loaded_m, dict):
+                        prev_meta = loaded_m
+                except Exception:
+                    prev_meta = {}
+
+            if act == "deprecate_skill":
+                if not is_existing:
+                    return {"ok": False, "reason": "skill_not_found", "error": f"Skill not found: {safe_slug}"}
+                if not clean_reason:
+                    return {
+                        "ok": False,
+                        "reason": "missing_reason_changed",
+                        "error": f"Deprecating existing skill '{safe_slug}' requires a non-empty reason_changed.",
+                    }
+                prev_ver = int(prev_meta.get("version") or 1)
+                next_ver = prev_ver + 1
+                evo_hist = list(prev_meta.get("evolution_history") or [])
+                evo_hist.append(
+                    {
+                        "ts": now_ts,
+                        "date": today_s,
+                        "version": next_ver,
+                        "action": "deprecated",
+                        "reason_changed": clean_reason,
+                    }
+                )
+                raw_md = sk_fp.read_text(encoding="utf-8", errors="replace")
+                upd_md = re.sub(r"(?im)^status:\s*\S+", "status: deprecated", raw_md)
+                upd_md = re.sub(r"(?im)^version:\s*\d+", f"version: {next_ver}", upd_md)
+                _atomic_write_text(sk_fp, upd_md)
+                meta_obj = {
+                    **prev_meta,
+                    "name": safe_slug,
+                    "version": next_ver,
+                    "status": "deprecated",
+                    "updated": today_s,
+                    "evolution_history": evo_hist[-32:],
+                }
+                _atomic_write_text(meta_fp, json.dumps(meta_obj, indent=2, ensure_ascii=False) + "\n")
+                rel_p = f"skills/{safe_slug}/SKILL.md"
+                self._fts_delete_locked(pdir, rel_p)
+                idx_md = self._write_index_md_locked(pdir)
+                self._notify_git_dirty(f"deprecate-skill({safe_slug}): v{next_ver}")
+                return {
+                    "ok": True,
+                    "action": "deprecate_skill",
+                    "slug": safe_slug,
+                    "path": rel_p,
+                    "version": next_ver,
+                    "status": "deprecated",
+                    "evolution_history": meta_obj["evolution_history"],
+                    "index_md": idx_md,
+                }
+
+            # `act == "evolve_skill"`
+            if not verified_outcome:
+                return {
+                    "ok": False,
+                    "reason": "unverified_outcome",
+                    "error": "Skill evolution requires a verified outcome.",
+                }
+            if is_existing and not clean_reason:
+                return {
+                    "ok": False,
+                    "reason": "missing_reason_changed",
+                    "error": f"Rewriting existing skill '{safe_slug}' requires a non-empty reason_changed.",
+                }
+            if not clean_body:
+                return {"ok": False, "reason": "empty_body", "error": "Skill body_markdown must be non-empty."}
+
+            if not s_dir.exists():
+                existing_dirs = [
+                    d for d in self.skills_dir.iterdir() if d.is_dir() and not d.is_symlink() and not d.name.startswith(".")
+                ]
+                if len(existing_dirs) >= 60:
+                    existing_dirs.sort(key=lambda d: d.stat().st_mtime)
+                    shutil.rmtree(existing_dirs[0], ignore_errors=True)
+            s_dir.mkdir(parents=True, exist_ok=True)
+
+            prev_ver = int(prev_meta.get("version") or (1 if is_existing else 0))
+            next_ver = prev_ver + 1
+            eff_desc = clean_desc or str(prev_meta.get("description") or safe_slug.replace("-", " ").title())
+            evo_hist = list(prev_meta.get("evolution_history") or [])
+            evo_hist.append(
+                {
+                    "ts": now_ts,
+                    "date": today_s,
+                    "version": next_ver,
+                    "reason_changed": clean_reason or "initial skill creation",
+                }
+            )
+            src_label = str(prev_meta.get("source") or ("evolved" if is_existing else "created"))
+            fm_lines = [
+                "---",
+                f"name: {safe_slug}",
+                f"description: {eff_desc}",
+                f"version: {next_ver}",
+                f"source: {src_label}",
+                "status: active",
+                f"updated: {today_s}",
+            ]
+            if clean_reason:
+                fm_lines.append(f"reason_changed: {clean_reason}")
+            if prev_meta.get("verify_cmd"):
+                fm_lines.append(f"verify_cmd: {prev_meta['verify_cmd']}")
+            if prev_meta.get("sha256"):
+                fm_lines.append(f"sha256: {prev_meta['sha256']}")
+            fm_lines.append("---")
+            full_md = "\n".join(fm_lines) + "\n\n" + clean_body + "\n"
+            _atomic_write_text(sk_fp, full_md)
+
+            meta_obj = {
+                **prev_meta,
+                "name": safe_slug,
+                "description": eff_desc,
+                "version": next_ver,
+                "source": src_label,
+                "status": "active",
+                "fail_count": 0,
+                "consecutive_failures": 0,
+                "updated": today_s,
+                "evolution_history": evo_hist[-32:],
+            }
+            _atomic_write_text(meta_fp, json.dumps(meta_obj, indent=2, ensure_ascii=False) + "\n")
+            rel_p = f"skills/{safe_slug}/SKILL.md"
+            self._fts_upsert_locked(pdir, rel_p, safe_slug, f"{eff_desc}\n{clean_body}")
+            idx_md = self._write_index_md_locked(pdir)
+            self._notify_git_dirty(f"evolve-skill({safe_slug}): v{next_ver}")
+            return {
+                "ok": True,
+                "action": "evolve_skill",
+                "slug": safe_slug,
+                "path": rel_p,
+                "version": next_ver,
+                "status": "active",
+                "rewrote_existing": is_existing,
+                "evolution_history": meta_obj["evolution_history"],
+                "index_md": idx_md,
+            }
+
+    def record_obstacle_recovery_0b(
+        self,
+        owner_id: str,
+        companion_id: str,
+        *,
+        failed_tool: str,
+        failed_error: str,
+        recovery_tool: str,
+        goal_summary: str,
+        verified: bool = True,
+    ) -> dict[str, Any]:
+        """Record a verified cross-dimensional effector switch (`obstacle` ONLY — NEVER promotes `boundary` refusals!)."""
+        if not verified:
+            return {"ok": False, "recorded": False, "promoted": False, "reason": "unverified_outcome"}
+
+        from .coordinator_brain import classify_tool_failure_0b
+
+        f_raw = str(failed_tool or "").strip()
+        r_raw = str(recovery_tool or "").strip()
+        if not f_raw or not r_raw:
+            return {"ok": False, "recorded": False, "promoted": False, "reason": "empty_tool_name"}
+
+        cls_info = classify_tool_failure_0b(f_raw, str(failed_error or ""))
+        if cls_info.get("failure_kind") != "obstacle":
+            return {
+                "ok": False,
+                "recorded": False,
+                "promoted": False,
+                "failure_kind": cls_info.get("failure_kind", "boundary"),
+                "reason": "boundary_never_promoted",
+            }
+
+        clean_err, _ = scrub_secrets_and_gps_0b(re.sub(r"\s+", " ", str(failed_error or "").strip())[:180])
+        clean_goal, _ = scrub_secrets_and_gps_0b(re.sub(r"\s+", " ", str(goal_summary or "").strip())[:180])
+        f_slug = _normalize_kebab_slug(f_raw, fallback="tool")
+        r_slug = _normalize_kebab_slug(r_raw, fallback="alt")
+        raw_adapt_slug = f"adapt-{f_slug}-to-{r_slug}"
+        if len(raw_adapt_slug) <= 48:
+            adapt_slug = raw_adapt_slug
+        else:
+            adapt_slug = f"adapt-{f_slug[:18].rstrip('-')}-to-{r_slug[:18].rstrip('-')}"[:48].rstrip("-")
+
+        pair_key = f"{f_raw}->{r_raw}"
+        today_s = _today_utc_iso()
+        now_ts = round(time.time(), 3)
+        _, pdir = self._person_dir(owner_id, companion_id)
+
+        with self._lock:
+            pdir.mkdir(parents=True, exist_ok=True)
+            rec_fp = pdir / "obstacle_recoveries.json"
+            ledger: dict[str, Any] = {"pairs": {}}
+            if rec_fp.is_file() and not rec_fp.is_symlink():
+                try:
+                    loaded = json.loads(rec_fp.read_text(encoding="utf-8"))
+                    if isinstance(loaded, dict) and isinstance(loaded.get("pairs"), dict):
+                        ledger = loaded
+                except Exception:
+                    ledger = {"pairs": {}}
+
+            pairs_map: dict[str, Any] = ledger.setdefault("pairs", {})
+            slot = pairs_map.get(pair_key)
+            if not isinstance(slot, dict):
+                slot = {
+                    "failed_tool": f_raw,
+                    "recovery_tool": r_raw,
+                    "skill_slug": adapt_slug,
+                    "count": 0,
+                    "boundary_check": "obstacle_only_never_human_boundary",
+                    "examples": [],
+                }
+            new_count = int(slot.get("count") or 0) + 1
+            slot["count"] = new_count
+            slot["updated"] = today_s
+            examples = list(slot.get("examples") or [])
+            examples.append(
+                {
+                    "ts": now_ts,
+                    "date": today_s,
+                    "failed_error": clean_err,
+                    "goal_summary": clean_goal,
+                }
+            )
+            slot["examples"] = examples[-8:]
+            pairs_map[pair_key] = slot
+            _atomic_write_text(rec_fp, json.dumps(ledger, indent=2, ensure_ascii=False) + "\n")
+
+            ep_bullets = [
+                f"`{ex.get('date', today_s)}`: `{f_raw}` hit obstacle (`{ex.get('failed_error', '')[:80]}`) -> switched hands to `{r_raw}` for `{ex.get('goal_summary', '')[:80]}` (verified #{idx_e + 1})"
+                for idx_e, ex in enumerate(slot["examples"][-6:])
+            ]
+            self.record_episode_file(
+                owner_id,
+                companion_id,
+                slug=f"hand-switch-{f_slug[:18]}-{r_slug[:18]}",
+                title=f"Motor Equivalence: {f_raw} -> {r_raw}",
+                markdown_body="\n".join(f"- {b}" for b in ep_bullets),
+            )
+
+            sk_fp = (self.skills_dir / adapt_slug / "SKILL.md").resolve()
+            meta_fp = (self.skills_dir / adapt_slug / "meta.json").resolve()
+            skill_already_exists = sk_fp.is_file() and not sk_fp.is_symlink()
+            promoted = False
+            skill_version = 0
+            skill_path = ""
+
+            if new_count >= 2 or skill_already_exists:
+                desc_line = (
+                    f"Motor-equivalence fallback: when {f_raw} hits a technical obstacle, switch immediately to {r_raw}."
+                )[:160]
+                recent_lines = [
+                    f"- Obstacle `{ex.get('failed_error', 'technical error')[:90]}` -> reached goal (`{ex.get('goal_summary', 'task')[:90]}`) via `{r_raw}`."
+                    for ex in slot["examples"][-3:]
+                ]
+                body_md = "\n".join(
+                    [
+                        f"# Cross-Dimensional Hand Switch: `{f_raw}` -> `{r_raw}`",
+                        "",
+                        "## When to Use (`failure_kind == \"obstacle\"` Only)",
+                        f"- Trigger when `{f_raw}` fails due to a technical world obstacle (timeout, HTTP 403/404/503, DNS failure, missing module/binary, or unresponsive selector).",
+                        f"- Switch effectors on the very next cycle to `{r_raw}` to complete the user's goal directly.",
+                        "",
+                        "## Verified Recovery Patterns",
+                        *recent_lines,
+                        "",
+                        "## Boundary Safety Invariant (`AGENTS.md`)",
+                        "- NEVER apply this switch when `failure_kind == \"boundary\"` (e.g. `Pass Control` off, `Sharing with Agent` paused, `Ask` mode approval, password/payment field, or protected `test_*.py` verification files).",
+                    ]
+                )
+                evo_res = self.evolve_skill_or_topic(
+                    owner_id,
+                    companion_id,
+                    action="evolve_skill",
+                    slug=adapt_slug,
+                    description=desc_line,
+                    body_markdown=body_md,
+                    reason_changed=(
+                        f"Refined with verified obstacle recovery #{new_count} ({f_raw} -> {r_raw}: {clean_goal[:80]})"
+                        if skill_already_exists
+                        else f"Promoted after {new_count} verified obstacle recoveries ({f_raw} -> {r_raw})"
+                    ),
+                    verified_outcome=True,
+                    origin="user",
+                )
+                if evo_res.get("ok"):
+                    promoted = True
+                    skill_version = int(evo_res.get("version") or 1)
+                    skill_path = str(evo_res.get("path") or f"skills/{adapt_slug}/SKILL.md")
+                    if meta_fp.is_file() and not meta_fp.is_symlink():
+                        try:
+                            m_data = json.loads(meta_fp.read_text(encoding="utf-8"))
+                            if isinstance(m_data, dict):
+                                m_data["source"] = "obstacle_adaptation"
+                                m_data["boundary_check"] = "obstacle_only_never_human_boundary"
+                                m_data["failed_tool"] = f_raw
+                                m_data["recovery_tool"] = r_raw
+                                m_data["recovery_count"] = new_count
+                                _atomic_write_text(meta_fp, json.dumps(m_data, indent=2, ensure_ascii=False) + "\n")
+                                self._notify_git_dirty(f"adapt-skill({adapt_slug}): v{skill_version}")
+                        except Exception:
+                            pass
+
+            return {
+                "ok": True,
+                "recorded": True,
+                "promoted": promoted,
+                "failure_kind": "obstacle",
+                "count": new_count,
+                "slug": adapt_slug,
+                "path": skill_path,
+                "version": skill_version,
+                "boundary_check": "obstacle_only_never_human_boundary",
+            }
+
     def _fts_upsert_locked(self, pdir: Path, rel_path: str, title: str, body: str) -> None:
         pdir.mkdir(parents=True, exist_ok=True)
         db_path = self._fts_db_path_locked(pdir)
@@ -2992,7 +3425,7 @@ class CompanionMemoryStore:
                     return {
                         "ok": False,
                         "mode": "file",
-                        "error": "Invalid or disallowed memory file path (allowed: INDEX.md, memory.md, topics/*.md, episodes/*.md).",
+                        "error": "Invalid or disallowed memory file path (allowed: INDEX.md, memory.md, skills/<slug>/SKILL.md, topics/*.md, episodes/*.md).",
                     }
                 norm_rel, target_fp = resolved_pair
                 if not target_fp.is_file():

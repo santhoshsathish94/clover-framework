@@ -633,14 +633,20 @@ static void q4_cpu_run_moe(const float *u, float *y_out, int T, const q4_moe_tai
     free(sh_hid); free(sh_out); free(topk_ids); free(topk_w);
 }
 
-static void q4_cpu_step_ple(const int *ids, int pos_off, int T, float *x_hc) {
+static void q4_cpu_step_ple_masked(
+    const int *ids, const unsigned char *is_soft, int pos_off, int T, float *x_hc
+) {
     if (!g_q4.ple.present) return;
     q4_ple_t *P = &g_q4.ple;
+    int *safe_ids = (int *)malloc((size_t)T * sizeof(int));
     int *slots = (int *)calloc((size_t)T, sizeof(int));
     int *pos   = (int *)malloc((size_t)T * sizeof(int));
-    for (int t = 0; t < T; t++) pos[t] = pos_off + t;
+    for (int t = 0; t < T; t++) {
+        safe_ids[t] = (is_soft && is_soft[t]) ? 0 : (ids ? ids[t] : 0);
+        pos[t] = pos_off + t;
+    }
     float *emb = (float *)malloc((size_t)T * Q4_D * sizeof(float));
-    q4_ple_lookup_host_cb(NULL, ids, slots, pos, T, emb);
+    q4_ple_lookup_host_cb(NULL, safe_ids, slots, pos, T, emb);
 
     float *kp  = (float *)malloc((size_t)T * Q4_HC_D * sizeof(float));
     float *vp  = (float *)malloc((size_t)T * Q4_D * sizeof(float));
@@ -654,6 +660,10 @@ static void q4_cpu_step_ple(const int *ids, int pos_off, int T, float *x_hc) {
 
     const float inv_sqrt_d = 1.0f / sqrtf((float)Q4_D);
     for (int t = 0; t < T; t++) {
+        if (is_soft && is_soft[t]) {
+            memset(gv + (size_t)t * Q4_HC_D, 0, Q4_HC_D * sizeof(float));
+            continue;
+        }
         for (int s = 0; s < Q4_HC; s++) {
             const float *ks = kp + ((size_t)t * Q4_HC + s) * Q4_D;
             const float *qs = qn + ((size_t)t * Q4_HC + s) * Q4_D;
@@ -669,18 +679,30 @@ static void q4_cpu_step_ple(const int *ids, int pos_off, int T, float *x_hc) {
         }
     }
     q4_cpu_group_rmsnorm(gv, P->norm_conv, gvn, T, Q4_HC, Q4_D);
+    if (is_soft) {
+        for (int t = 0; t < T; t++) {
+            if (is_soft[t]) memset(gvn + (size_t)t * Q4_HC_D, 0, Q4_HC_D * sizeof(float));
+        }
+    }
 
     if (pos_off == 0) memset(P->cpu_conv_hist, 0, 9 * Q4_HC_D * sizeof(float));
-    for (int c = 0; c < Q4_HC_D; c++) {
-        const float *cw = P->conv_w + (size_t)c * 4;
-        for (int t = 0; t < T; t++) {
+    for (int t = 0; t < T; t++) {
+        if (is_soft && is_soft[t]) {
+            /* Opus 5.5 PLE invariant: soft latent tokens have no discrete PLE ID and clear lag history */
+            continue;
+        }
+        for (int c = 0; c < Q4_HC_D; c++) {
+            const float *cw = P->conv_w + (size_t)c * 4;
             float acc = 0.0f;
             for (int tap = 0; tap < 4; tap++) {
                 int lag = (3 - tap) * 3;
                 float v = 0.0f;
                 if (pos_off + t >= lag) {
-                    if (t >= lag) v = gvn[(size_t)(t - lag) * Q4_HC_D + c];
-                    else          v = P->cpu_conv_hist[(size_t)(9 - (lag - t)) * Q4_HC_D + c];
+                    if (t >= lag) {
+                        if (!(is_soft && is_soft[t - lag])) v = gvn[(size_t)(t - lag) * Q4_HC_D + c];
+                    } else {
+                        v = P->cpu_conv_hist[(size_t)(9 - (lag - t)) * Q4_HC_D + c];
+                    }
                 }
                 acc += v * cw[tap];
             }
@@ -688,12 +710,26 @@ static void q4_cpu_step_ple(const int *ids, int pos_off, int T, float *x_hc) {
             x_hc[(size_t)t * Q4_HC_D + c] += gv[(size_t)t * Q4_HC_D + c] + cy;
         }
     }
-    int keep = (T >= 9) ? 0 : (9 - T);
-    if (keep > 0) memmove(P->cpu_conv_hist, P->cpu_conv_hist + (size_t)T * Q4_HC_D, (size_t)keep * Q4_HC_D * sizeof(float));
-    int copy_n = 9 - keep;
-    memcpy(P->cpu_conv_hist + (size_t)keep * Q4_HC_D, gvn + (size_t)(T - copy_n) * Q4_HC_D, (size_t)copy_n * Q4_HC_D * sizeof(float));
+    int any_trailing_soft = 0;
+    if (is_soft) {
+        for (int t = (T > 9 ? T - 9 : 0); t < T; t++) {
+            if (is_soft[t]) any_trailing_soft = 1;
+        }
+    }
+    if (any_trailing_soft && is_soft[T - 1]) {
+        memset(P->cpu_conv_hist, 0, 9 * Q4_HC_D * sizeof(float));
+    } else {
+        int keep = (T >= 9) ? 0 : (9 - T);
+        if (keep > 0) memmove(P->cpu_conv_hist, P->cpu_conv_hist + (size_t)T * Q4_HC_D, (size_t)keep * Q4_HC_D * sizeof(float));
+        int copy_n = 9 - keep;
+        memcpy(P->cpu_conv_hist + (size_t)keep * Q4_HC_D, gvn + (size_t)(T - copy_n) * Q4_HC_D, (size_t)copy_n * Q4_HC_D * sizeof(float));
+    }
 
-    free(slots); free(pos); free(emb); free(kp); free(vp); free(qn); free(gv); free(gvn);
+    free(safe_ids); free(slots); free(pos); free(emb); free(kp); free(vp); free(qn); free(gv); free(gvn);
+}
+
+static void q4_cpu_step_ple(const int *ids, int pos_off, int T, float *x_hc) {
+    q4_cpu_step_ple_masked(ids, NULL, pos_off, T, x_hc);
 }
 
 static void q4_cpu_forward_layer(q4_layer_t *lyr, float *x_hc, int pos_off, int T) {
@@ -1244,6 +1280,65 @@ Q4_API int qwen4_hg4_cache_feed(
     }
     for (int l = 0; l < g_q4.n_layers; l++) {
         if (l == 1) q4_cpu_step_ple(token_ids, g_q4.cache_len, n_tokens, x_hc);
+        q4_cpu_forward_layer(&g_q4.layers[l], x_hc, g_q4.cache_len, n_tokens);
+    }
+    g_q4.cache_len += n_tokens;
+
+    float h_last[Q4_D];
+    q4_cpu_hc_forward(x_hc + (size_t)(n_tokens - 1) * Q4_HC_D, &g_q4.final_hc, h_last, NULL, 1);
+    if (out_last_hidden) memcpy(out_last_hidden, h_last, Q4_D * sizeof(float));
+    if (out_last_logits) q4_cpu_matmul(&g_q4.lm_mat, h_last, out_last_logits, 1, 0);
+    free(x_hc);
+    return g_q4.cache_len;
+}
+
+Q4_API int qwen4_hg4_embed_lookup_row(int token_id, float *out_emb) {
+    if (!g_q4.ready || !out_emb || token_id < 0 || token_id >= Q4_VOCAB) return -1;
+    q4_embed_lookup_row_cpu(token_id, out_emb);
+    return Q4_D;
+}
+
+/*
+ * Mixed Discrete-ID + Continuous Soft-Embedding Prefill (`qwen4_hg4_cache_feed_mixed_embeds`):
+ *   - Broadcasts each `Q4_D=2048` soft vector (`is_soft[t] != 0`) across all `Q4_HC` hyper-connection
+ *     residual streams (`x_hc`), while using exact `HG4` dequantized `embed_tokens[token_ids[t]]`
+ *     where `is_soft[t] == 0`.
+ *   - Masks Layer-1 Per-Layer Embeddings (`PLE`) and clears PLE lag-3/6/9 history on soft frames.
+ *   - Bit-exact parity with `qwen4_hg4_cache_feed` whenever `is_soft` is all zeros!
+ */
+Q4_API int qwen4_hg4_cache_feed_mixed_embeds(
+    const int *token_ids,
+    const float *soft_embeds,
+    const unsigned char *is_soft,
+    int n_tokens,
+    float *out_last_hidden,
+    float *out_last_logits
+) {
+    if (!g_q4.ready || n_tokens <= 0 || g_q4.cache_len + n_tokens > g_q4.max_seq) return -1;
+    int any_soft = 0;
+    if (is_soft && soft_embeds) {
+        for (int t = 0; t < n_tokens; t++) {
+            if (is_soft[t]) { any_soft = 1; break; }
+        }
+    }
+    if (!any_soft) {
+        return qwen4_hg4_cache_feed(token_ids, n_tokens, out_last_hidden, out_last_logits);
+    }
+
+    float *x_hc = (float *)malloc((size_t)n_tokens * Q4_HC_D * sizeof(float));
+    for (int t = 0; t < n_tokens; t++) {
+        float e_row[Q4_D];
+        if (is_soft && is_soft[t] && soft_embeds) {
+            memcpy(e_row, soft_embeds + (size_t)t * Q4_D, Q4_D * sizeof(float));
+        } else {
+            q4_embed_lookup_row_cpu(token_ids ? token_ids[t] : 0, e_row);
+        }
+        for (int s = 0; s < Q4_HC; s++) {
+            memcpy(x_hc + ((size_t)t * Q4_HC + s) * Q4_D, e_row, Q4_D * sizeof(float));
+        }
+    }
+    for (int l = 0; l < g_q4.n_layers; l++) {
+        if (l == 1) q4_cpu_step_ple_masked(token_ids, is_soft, g_q4.cache_len, n_tokens, x_hc);
         q4_cpu_forward_layer(&g_q4.layers[l], x_hc, g_q4.cache_len, n_tokens);
     }
     g_q4.cache_len += n_tokens;

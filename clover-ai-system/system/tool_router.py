@@ -282,10 +282,12 @@ class TopKToolRouter:
             }
 
         if spec.executes_commands is False:
-            # Pure file-content / todo-text write tools (already path-guarded by WorkspaceVerificationGuard):
-            # check only path/identifier fields, NOT HTML/CSS/JS/Python file body text!
+            # Pure file-content / todo-text / memory-markdown write tools (already path-guarded by WorkspaceVerificationGuard):
+            # check only path/identifier fields, NOT HTML/CSS/JS/Python/Markdown file body text!
             meta_only_args = {
-                k: v for k, v in args.items() if k not in ("content", "old_str", "new_str", "description")
+                k: v
+                for k, v in args.items()
+                if k not in ("content", "old_str", "new_str", "description", "body_markdown", "summary", "reason_changed")
             }
             for str_candidate in _iter_boundary_candidates(meta_only_args, include_joined_all=False):
                 gate = evaluate_boundary_gate(

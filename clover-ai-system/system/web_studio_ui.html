@@ -1326,6 +1326,35 @@
   .req-tier:first-child { border-top: none; padding-top: 0; }
   .req-gain { color: var(--green); font-weight: 700; font-size: 11.4px; display: block; margin-top: 2px; }
   code { font-family: Consolas, monospace; font-size: 11.4px; background: rgba(0,0,0,0.06); padding: 1px 4px; border-radius: 4px; }
+  .screen-ctrl-banner {
+    flex-shrink: 0; min-height: 36px; padding: 5px 16px;
+    background: var(--green); color: #fffefb;
+    border-bottom: 1px solid var(--green-dark);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    font-size: 12.6px; font-weight: 600; z-index: 45;
+  }
+  .screen-ctrl-rev-btn {
+    padding: 4px 12px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.72);
+    background: #fffefb; color: var(--green-dark);
+    font-size: 11.8px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  }
+  .screen-ctrl-rev-btn:hover { background: var(--green-bg); }
+  .bridge-card {
+    border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px;
+    background: var(--surface-soft); display: flex; flex-direction: column; gap: 9px;
+  }
+  .bridge-status-pill {
+    display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; background: var(--surface); border: 1px solid var(--line); color: var(--muted);
+  }
+  .bridge-status-pill.is-connected {
+    background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark);
+  }
+  .tier-c-assist-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; border-radius: 9px; border: 1px solid var(--green-border);
+    background: var(--green-bg); font-size: 12px; color: var(--green-dark);
+  }
 </style>
 </head>
 <body>
@@ -1339,6 +1368,11 @@
     </linearGradient>
   </defs>
 </svg>
+
+<div id="screen-ctrl-banner" class="screen-ctrl-banner hidden" role="status" aria-live="polite">
+  <span id="screen-ctrl-banner-text">Clover Controlling: Shared Screen — Press Esc to Take Back</span>
+  <button id="btn-take-back-ctrl" class="screen-ctrl-rev-btn" type="button">Take Back Control</button>
+</div>
 
 <header class="topbar">
   <div class="top-left">
@@ -1527,6 +1561,8 @@
           <button id="btn-start-webcam" class="btn btn--sm" type="button">Start Camera</button>
           <button id="btn-flip-cam" class="btn btn--sm" type="button" title="Switch front / rear camera">Flip Camera</button>
           <button id="btn-start-screen" class="btn btn--sm" type="button">Share Screen</button>
+          <button id="btn-pass-control" class="btn btn--sm" type="button">Pass Control</button>
+          <button id="btn-screen-bridges" class="btn btn--sm" type="button">Control Setup</button>
           <button id="btn-stop-media" class="btn btn--danger btn--sm hidden" type="button">Stop Sharing</button>
         </div>
       </div>
@@ -1534,6 +1570,10 @@
         <video id="cam-video" autoplay playsinline muted></video>
         <canvas id="cam-overlay" class="cam-overlay"></canvas>
         <span id="cam-live-badge" class="live-badge hidden">LIVE · Private Local Preview</span>
+      </div>
+      <div id="tier-c-assist-bar" class="tier-c-assist-bar hidden">
+        <span id="tier-c-assist-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+        <button id="btn-tier-c-copy" class="btn btn--primary btn--sm" type="button">Copy Text</button>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <span id="cam-diff-stat" style="font-size:12px;color:var(--muted);">Camera idle.</span>
@@ -1621,7 +1661,8 @@
       <span id="live-state-text">Listening…</span>
     </div>
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;">
-      <span id="live-engine-lbl" class="live-engine-lbl">Hands-free · Interrupt anytime</span>
+      <span id="live-engine-lbl" class="live-engine-lbl">Direct Audio Understanding · Multilingual Voice</span>
+      <button id="btn-live-pass-ctrl" class="live-min-btn hidden" type="button">Pass Control</button>
       <button id="btn-live-minimize" class="live-min-btn" type="button" title="Minimize to browse chat &amp; links while talking" aria-label="Minimize to browse chat and links while talking">▾ Chat</button>
     </div>
   </div>
@@ -1673,7 +1714,7 @@
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
       <div>
         <h2 style="font-size:21px;">Choose How to Run Clover AI System</h2>
-        <p style="font-size:13px;color:var(--muted);">Use this Web Studio from any laptop, desktop, or phone — connect our recommended 24 GB GPU setup over SSH for all 5 senses, or run Minimal Local 0B Mode offline.</p>
+        <p id="host-modal-subtitle" style="font-size:13px;color:var(--muted);">Connect your own 24 GB+ GPU over SSH for all 5 senses, self-host directly in 1 command, or unlock our warm Hosted 4× GPU Cluster.</p>
       </div>
       <button id="btn-close-modal" class="btn btn--sm" type="button">Continue to Studio ✕</button>
     </div>
@@ -1681,23 +1722,43 @@
     <div class="setup-grid">
       <section style="display:flex;flex-direction:column;gap:10px;">
         <div class="oui-card">
-          <div class="oui-card-title">Connect Remote or Local SSH Compute Host</div>
-          <div class="oui-card-sub">Paste any cloud GPU SSH string (Vast.ai, RunPod, Lambda, Hetzner, AWS) or your <code>~/.ssh/config</code> alias:</div>
+          <div class="oui-card-title">1. Connect Your Own SSH GPU Host</div>
+          <div class="oui-card-sub">Paste any cloud GPU SSH string (Vast.ai, RunPod, Lambda, Hetzner, AWS):</div>
           <div class="field" style="margin-top:6px;">
             <label for="inp-ssh">SSH Command or <code>user@host:port</code></label>
-            <input id="inp-ssh" type="text" placeholder="e.g. ssh -p 11966 root@89.92.37.93   or   ssh k3" autocomplete="off">
+            <input id="inp-ssh" type="text" placeholder="e.g. ssh -p 11966 root@175.155.64.183" autocomplete="off">
           </div>
-          <div class="field">
+
+          <div id="tenant-pubkey-wrap" class="field hidden" style="margin-top:4px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <label for="txt-session-pubkey" style="margin:0;font-weight:650;font-size:12px;">Session SSH Public Key (isolated Ed25519)</label>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button id="btn-copy-session-pubkey" class="btn btn--sm" type="button">Copy Session SSH Public Key</button>
+                <button id="btn-copy-authkeys-cmd" class="btn btn--sm" type="button">Copy authorized_keys 1-Liner</button>
+              </div>
+            </div>
+            <input id="txt-session-pubkey" type="text" readonly value="" style="margin-top:6px;font-family:var(--mono, monospace);font-size:11.3px;" aria-label="Session SSH Public Key">
+          </div>
+
+          <details id="details-paste-pem" style="margin-top:4px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);">
+            <summary style="cursor:pointer;font-size:12.3px;font-weight:600;color:var(--ink);user-select:none;">Paste SSH Private Key (optional — for Vast.ai / RunPod instances)</summary>
+            <div style="margin-top:7px;display:flex;flex-direction:column;gap:5px;">
+              <div style="font-size:11.6px;color:var(--muted);">Unencrypted OpenSSH/PEM private key. Stored <code>0600</code> in an isolated session folder and never logged.</div>
+              <textarea id="inp-ssh-pem" rows="4" spellcheck="false" autocomplete="off" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;...&#10;-----END OPENSSH PRIVATE KEY-----" style="width:100%;font-family:var(--mono, monospace);font-size:11.4px;padding:8px;border-radius:8px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);resize:vertical;"></textarea>
+            </div>
+          </details>
+
+          <div id="field-ssh-key-local" class="field">
             <label for="sel-ssh-key">SSH Private Key (<code>~/.ssh</code>)</label>
             <select id="sel-ssh-key">
               <option value="">Auto-detect matching key in ~/.ssh</option>
             </select>
           </div>
-          <div class="field">
+          <div id="field-ssh-sec" class="field">
             <label for="inp-ssh-sec">Optional 2nd SSH GPU Host (Zero-Contention Senses + 2× Parallelism)</label>
             <input id="inp-ssh-sec" type="text" placeholder="e.g. ssh -p 40120 root@50.99.109.129" autocomplete="off">
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
             <button id="btn-probe" class="btn" type="button">1. Inspect Hardware</button>
             <button id="btn-connect" class="btn btn--primary" type="button">2. Deploy Primary Host &rarr;</button>
             <button id="btn-connect-sec" class="btn" type="button">+ Connect 2nd GPU Host</button>
@@ -1722,6 +1783,27 @@
 
           <div id="probe-result" class="oui-callout oui-callout--verified hidden"></div>
           <div id="setup-logs" class="log-box hidden"></div>
+        </div>
+
+        <div id="self-host-card" class="oui-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div class="oui-card-title">2. 1-Command Self-Hosted Option (Run Directly on Your GPU)</div>
+              <div class="oui-card-sub">Zero cloud relay — run this on your GPU box and forward <code>-L 8795:localhost:8795</code> to open <code>http://localhost:8795</code>:</div>
+            </div>
+            <button id="btn-copy-selfhost-cmd" class="btn btn--sm" type="button">Copy 1-Command Script</button>
+          </div>
+          <pre id="txt-selfhost-cmd" style="margin-top:6px;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:11.4px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;">git clone https://github.com/santhoshsathish94/clover-framework.git &amp;&amp; bash clover-framework/clover-ai-system/scripts/start_host.sh</pre>
+        </div>
+
+        <div id="hosted-unlock-card" class="oui-card hidden">
+          <div class="oui-card-title">3. Unlock Hosted 4× GPU Cluster</div>
+          <div class="oui-card-sub">Have a tester access password? Attach immediately to our warm 4× RTX 3090 constellation:</div>
+          <form id="hosted-unlock-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;">
+            <input id="inp-hosted-pw" type="password" placeholder="Hosted GPU access password" autocomplete="current-password" style="flex:1 1 210px;">
+            <button id="btn-hosted-unlock" class="btn btn--primary" type="submit">Unlock Hosted GPUs</button>
+          </form>
+          <div id="hosted-unlock-err" role="alert" style="font-size:12px;color:#b91c1c;margin-top:4px;min-height:16px;"></div>
         </div>
 
         <div class="oui-card">
@@ -1836,6 +1918,57 @@
 
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:4px;border-top:1px solid var(--line);min-height:22px;">
       <span id="peers-modal-status" style="font-size:11.8px;color:var(--green-dark);font-weight:600;"></span>
+    </div>
+  </div>
+</div>
+
+<!-- SCREEN CONTROL BRIDGES SETUP MODAL -->
+<div id="screen-ctrl-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="screen-ctrl-modal-title">
+  <div class="modal-card" style="max-width:600px;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+      <div>
+        <h2 id="screen-ctrl-modal-title" style="font-size:19px;">Screen Control Setup</h2>
+        <p style="font-size:12.6px;color:var(--muted);margin-top:3px;line-height:1.45;">Let Clover click, type, and scroll on a browser tab or full desktop when you click Pass Control. Press Esc anytime to take back control immediately.</p>
+      </div>
+      <button id="btn-close-screen-ctrl-modal" class="btn btn--sm" type="button">Close</button>
+    </div>
+
+    <div class="bridge-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <b style="font-size:13.5px;">Browser Tab Control (Chrome / Edge Extension)</b>
+        <span id="ext-bridge-status-pill" class="bridge-status-pill">Not installed</span>
+      </div>
+      <div id="ext-tab-picker-row" class="hidden" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <select id="sel-ext-tab" style="flex:1;min-width:200px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;"></select>
+        <button id="btn-ext-refresh-tabs" class="btn btn--sm" type="button">Refresh Tabs</button>
+        <button id="btn-ext-bind-tab" class="btn btn--primary btn--sm" type="button">Bind Tab</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <a id="lnk-download-ext" href="/api/screen-control/download/extension.zip" download="clover-browser-bridge.zip" class="btn btn--sm" style="text-decoration:none;">Download Extension</a>
+        <span style="font-size:11.8px;color:var(--muted);line-height:1.4;">1. Unzip the downloaded archive and open <code>chrome://extensions</code> (Developer mode on).<br>2. Click <code>Load unpacked</code> and select the <code>clover-browser-bridge</code> folder.</span>
+      </div>
+    </div>
+
+    <div class="bridge-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <b style="font-size:13.5px;">Full Desktop Control (AnyDesk-Style Helper)</b>
+        <span id="desk-bridge-status-pill" class="bridge-status-pill">Not paired</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button id="btn-gen-pair-code" class="btn btn--primary btn--sm" type="button">Generate Pair Code</button>
+        <a id="lnk-download-desk" href="/api/screen-control/download/clover_desktop_control.py" download="clover_desktop_control.py" class="btn btn--sm" style="text-decoration:none;">Download Desktop Helper</a>
+      </div>
+      <div id="desk-pair-code-box" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span style="font-size:12px;">Pair Code: <code id="desk-pair-code-val" style="font-size:13.5px;font-weight:700;letter-spacing:0.08em;"></code></span>
+          <button id="btn-copy-pair-cmd" class="btn btn--sm" type="button">Copy Command</button>
+        </div>
+        <pre id="desk-pair-cmd-text" class="peer-curl-box" style="margin:0;">python clover_desktop_control.py --server https://api.cloverframework.com --pair-code ------</pre>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:4px;border-top:1px solid var(--line);min-height:22px;">
+      <span id="screen-ctrl-modal-status" style="font-size:11.8px;color:var(--green-dark);font-weight:600;"></span>
     </div>
   </div>
 </div>
@@ -2511,6 +2644,529 @@
     if (curlEl) curlEl.textContent = '';
   }
 
+  // --- Screen-Share Pass Control & 3-Tier Bridge Orchestration ---
+  const screenControlState = {
+    active: false,
+    leaseId: '',
+    bridgeKind: 'web_capture_controller',
+    targetLabel: 'Shared Screen',
+    extensionInstalled: false,
+    extensionConnected: false,
+    extensionBoundTabId: null,
+    extensionLeaseId: '',
+    extensionTargetLabel: '',
+    desktopAgentConnected: false,
+    desktopAgentLabel: '',
+    lastExtSyncKey: '',
+    lastPairCommand: '',
+    lastTierCText: '',
+  };
+  const extRpcWaiters = new Map();
+  let extReqSeq = 0;
+  let extHeartbeatTimer = null;
+  let tierCSpotlight = null;
+
+  function setScreenCtrlModalStatus(msg, isErr = false) {
+    const stEl = el('screen-ctrl-modal-status');
+    if (!stEl) return;
+    stEl.textContent = msg || '';
+    stEl.style.color = isErr ? 'var(--red)' : 'var(--green-dark)';
+  }
+
+  function syncScreenControlUI() {
+    const isActive = Boolean(screenControlState.active);
+    const lbl = String(screenControlState.targetLabel || 'Shared Screen').trim() || 'Shared Screen';
+    const banner = el('screen-ctrl-banner');
+    const bannerTxt = el('screen-ctrl-banner-text');
+    if (banner) banner.classList.toggle('hidden', !isActive);
+    if (bannerTxt) bannerTxt.textContent = `Clover Controlling: ${lbl} — Press Esc to Take Back`;
+
+    const passBtn = el('btn-pass-control');
+    if (passBtn) {
+      passBtn.textContent = isActive ? 'Take Back Control' : 'Pass Control';
+      passBtn.classList.toggle('btn--danger', isActive);
+    }
+
+    const livePassBtn = el('btn-live-pass-ctrl');
+    if (livePassBtn) {
+      const showInLive = Boolean(isActive || (camStream && liveSession.videoSource === 'screen'));
+      livePassBtn.classList.toggle('hidden', !showInLive);
+      livePassBtn.textContent = isActive ? 'Take Back Control' : 'Pass Control';
+    }
+
+    const extConnected = Boolean(screenControlState.extensionInstalled || screenControlState.extensionConnected);
+    const extPill = el('ext-bridge-status-pill');
+    if (extPill) {
+      extPill.textContent = extConnected ? 'Connected' : 'Not installed';
+      extPill.classList.toggle('is-connected', extConnected);
+    }
+    el('ext-tab-picker-row')?.classList.toggle('hidden', !extConnected);
+
+    const deskConnected = Boolean(screenControlState.desktopAgentConnected);
+    const deskPill = el('desk-bridge-status-pill');
+    if (deskPill) {
+      deskPill.textContent = deskConnected
+        ? (screenControlState.desktopAgentLabel ? `Connected (${screenControlState.desktopAgentLabel})` : 'Connected')
+        : 'Not paired';
+      deskPill.classList.toggle('is-connected', deskConnected);
+    }
+  }
+
+  function applyScreenControlStatusPayload(st) {
+    if (!st || typeof st !== 'object') return;
+    if (typeof st.active === 'boolean') screenControlState.active = st.active;
+    if (typeof st.lease_id === 'string') screenControlState.leaseId = st.lease_id;
+    if (typeof st.bridge_kind === 'string' && st.bridge_kind) screenControlState.bridgeKind = st.bridge_kind;
+    if (typeof st.target_label === 'string' && st.target_label) screenControlState.targetLabel = st.target_label;
+    if (typeof st.extension_connected === 'boolean') screenControlState.extensionConnected = st.extension_connected;
+    if (typeof st.extension_target_label === 'string' && st.extension_target_label) {
+      screenControlState.extensionTargetLabel = st.extension_target_label;
+    }
+    if (typeof st.desktop_agent_connected === 'boolean') screenControlState.desktopAgentConnected = st.desktop_agent_connected;
+    if (typeof st.desktop_agent_label === 'string') screenControlState.desktopAgentLabel = st.desktop_agent_label;
+    ensureExtensionHeartbeatLoop();
+    syncScreenControlUI();
+  }
+
+  async function refreshScreenControlStatus() {
+    try {
+      const r = await fetch('/api/screen-control', { credentials: 'same-origin', cache: 'no-store' });
+      if (!r.ok) return;
+      const data = await r.json();
+      if (data && data.ok !== false) applyScreenControlStatusPayload(data);
+    } catch (_) {}
+  }
+
+  function sendExtensionBridgeReq(op, args = {}, leaseId = '', timeoutMs = 22000, forcedReqId = '') {
+    const reqId = forcedReqId || `ui_ext_${Date.now()}_${++extReqSeq}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        extRpcWaiters.delete(reqId);
+        resolve({ ok: false, error: `Timed out waiting for Clover Browser Bridge (${op}).` });
+      }, Math.max(1000, Number(timeoutMs) || 22000));
+      extRpcWaiters.set(reqId, {
+        resolve: (resPayload) => {
+          clearTimeout(timer);
+          resolve(resPayload);
+        },
+      });
+      window.postMessage(
+        {
+          source: 'clover-studio-page',
+          type: 'CLOVER_BRIDGE_REQ',
+          req_id: reqId,
+          lease_id: leaseId || screenControlState.leaseId || null,
+          op,
+          args: args || {},
+        },
+        window.location.origin
+      );
+    });
+  }
+
+  function ensureExtensionHeartbeatLoop() {
+    const needHb = Boolean(
+      screenControlState.extensionInstalled
+      && (screenControlState.extensionBoundTabId || (screenControlState.active && screenControlState.bridgeKind === 'browser_extension'))
+    );
+    if (needHb && !extHeartbeatTimer) {
+      extHeartbeatTimer = setInterval(() => {
+        if (!screenControlState.extensionInstalled) return;
+        const hbLease = screenControlState.extensionLeaseId || screenControlState.leaseId || '';
+        void sendExtensionBridgeReq('heartbeat', {}, hbLease, 4000);
+      }, 2400);
+    } else if (!needHb && extHeartbeatTimer) {
+      clearInterval(extHeartbeatTimer);
+      extHeartbeatTimer = null;
+    }
+  }
+
+  function pingExtensionBridge() {
+    try {
+      window.postMessage({ source: 'clover-studio-page', type: 'BRIDGE_PING' }, window.location.origin);
+    } catch (_) {}
+  }
+
+  let revokeInProgress = false;
+  async function revokeScreenControl(reason = 'human_revoked') {
+    const wasActive = screenControlState.active;
+    screenControlState.active = false;
+    screenControlState.leaseId = '';
+    screenControlState.extensionBoundTabId = null;
+    screenControlState.extensionLeaseId = '';
+    tierCSpotlight = null;
+    ensureExtensionHeartbeatLoop();
+    syncScreenControlUI();
+    if (screenControlState.extensionInstalled && reason !== 'extension_detached') {
+      void sendExtensionBridgeReq('revoke', { reason }, '', 3500);
+    }
+    if (!wasActive && revokeInProgress) return;
+    revokeInProgress = true;
+    try {
+      const out = await apiPost('/api/screen-control', { action: 'revoke', reason });
+      if (out && out.ok !== false) applyScreenControlStatusPayload(out);
+    } catch (_) {
+    } finally {
+      revokeInProgress = false;
+    }
+  }
+
+  async function grantScreenControl() {
+    try {
+      let preferredBridge = 'auto';
+      let targetLbl = '';
+      if (screenControlState.extensionInstalled) {
+        if (!screenControlState.extensionBoundTabId) {
+          const tabsOut = await sendExtensionBridgeReq('list_tabs', {}, '', 4000);
+          const candidateTabs = Array.isArray(tabsOut?.tabs) ? tabsOut.tabs : [];
+          const chosenTab = candidateTabs.find((t) => t.bound) || candidateTabs.find((t) => t.active) || candidateTabs[0];
+          if (chosenTab && chosenTab.tabId) {
+            screenControlState.extensionBoundTabId = chosenTab.tabId;
+            targetLbl = chosenTab.title || chosenTab.origin || '';
+          }
+        } else {
+          targetLbl = screenControlState.extensionTargetLabel || '';
+        }
+        if (screenControlState.extensionBoundTabId) {
+          preferredBridge = 'browser_extension';
+        }
+      } else if (screenControlState.desktopAgentConnected) {
+        preferredBridge = 'desktop_agent';
+        targetLbl = screenControlState.desktopAgentLabel || 'Local Desktop';
+      } else {
+        if (!camStream || liveSession.videoSource !== 'screen') {
+          if (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function') {
+            await startLiveMedia('screen');
+          }
+        }
+        preferredBridge = 'web_capture_controller';
+        targetLbl = 'Shared Screen';
+      }
+
+      const granted = await apiPost('/api/screen-control', {
+        action: 'grant',
+        bridge_kind: preferredBridge,
+        target_label: targetLbl,
+      });
+      if (granted && granted.ok !== false) {
+        applyScreenControlStatusPayload(granted);
+        if (granted.bridge_kind === 'browser_extension' && screenControlState.extensionBoundTabId) {
+          const bindRes = await sendExtensionBridgeReq(
+            'bind_tab',
+            { tabId: screenControlState.extensionBoundTabId, lease_id: granted.lease_id },
+            granted.lease_id,
+            6000
+          );
+          if (bindRes && bindRes.ok) {
+            screenControlState.extensionLeaseId = bindRes.lease_id || granted.lease_id;
+            const boundLbl = bindRes.title || bindRes.origin || targetLbl;
+            if (boundLbl) {
+              screenControlState.targetLabel = boundLbl;
+              void apiPost('/api/screen-control', {
+                action: 'extension_status',
+                connected: true,
+                target_label: boundLbl,
+              }).catch(() => {});
+            }
+          }
+        }
+        ensureExtensionHeartbeatLoop();
+        syncScreenControlUI();
+      }
+    } catch (err) {
+      setScreenCtrlModalStatus(err.message || 'Could not pass screen control', true);
+    }
+  }
+
+  function toggleScreenControl() {
+    if (screenControlState.active) {
+      void revokeScreenControl('human_clicked_take_back');
+    } else {
+      void grantScreenControl();
+    }
+  }
+
+  async function refreshExtensionTabs() {
+    const sel = el('sel-ext-tab');
+    if (!sel || !screenControlState.extensionInstalled) return;
+    const out = await sendExtensionBridgeReq('list_tabs', {}, '', 5000);
+    sel.textContent = '';
+    const tabs = Array.isArray(out?.tabs) ? out.tabs : [];
+    if (!tabs.length) {
+      const emptyOpt = mk('option', '', 'No controllable http/https tabs open');
+      emptyOpt.value = '';
+      sel.appendChild(emptyOpt);
+      return;
+    }
+    for (const t of tabs) {
+      const lbl = `${t.title ? t.title.slice(0, 56) : t.origin} (${t.origin})`;
+      const opt = mk('option', '', lbl);
+      opt.value = String(t.tabId);
+      if (t.bound || t.tabId === screenControlState.extensionBoundTabId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+
+  async function bindSelectedExtensionTab() {
+    const sel = el('sel-ext-tab');
+    const tabId = Number(sel?.value || 0);
+    if (!tabId) {
+      setScreenCtrlModalStatus('Select an open browser tab first.', true);
+      return;
+    }
+    setScreenCtrlModalStatus('');
+    const targetLease = screenControlState.leaseId || '';
+    const res = await sendExtensionBridgeReq('bind_tab', { tabId, lease_id: targetLease || undefined }, targetLease, 6000);
+    if (!res || !res.ok) {
+      setScreenCtrlModalStatus(res?.error || 'Could not bind browser tab.', true);
+      return;
+    }
+    screenControlState.extensionBoundTabId = res.boundTabId || tabId;
+    screenControlState.extensionLeaseId = res.lease_id || targetLease;
+    screenControlState.extensionTargetLabel = res.title || res.origin || 'Browser Tab';
+    ensureExtensionHeartbeatLoop();
+    try {
+      const st = await apiPost('/api/screen-control', {
+        action: 'extension_status',
+        connected: true,
+        target_label: screenControlState.extensionTargetLabel,
+      });
+      applyScreenControlStatusPayload(st);
+      setScreenCtrlModalStatus(`Bound tab: ${screenControlState.extensionTargetLabel}`);
+    } catch (_) {}
+  }
+
+  async function generateDesktopPairCode() {
+    const btn = el('btn-gen-pair-code');
+    if (btn) btn.disabled = true;
+    setScreenCtrlModalStatus('');
+    try {
+      const out = await apiPost('/api/screen-control', { action: 'pair_code' });
+      const code = String(out?.pair_code || '').trim();
+      if (!code) throw new Error(out?.error || 'Failed to generate pairing code');
+      const serverBase = (window.location.origin && /^https?:\/\//i.test(window.location.origin) && !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname))
+        ? window.location.origin
+        : 'https://api.cloverframework.com';
+      const cmd = `python clover_desktop_control.py --server ${serverBase} --pair-code ${code}`;
+      screenControlState.lastPairCommand = cmd;
+      const codeEl = el('desk-pair-code-val');
+      const cmdEl = el('desk-pair-cmd-text');
+      if (codeEl) codeEl.textContent = code;
+      if (cmdEl) cmdEl.textContent = cmd;
+      el('desk-pair-code-box')?.classList.remove('hidden');
+      setScreenCtrlModalStatus('Run the command on your machine to pair full desktop control.');
+    } catch (err) {
+      setScreenCtrlModalStatus(err.message || 'Could not generate pair code', true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function openScreenCtrlModal() {
+    setScreenCtrlModalStatus('');
+    el('screen-ctrl-modal')?.classList.remove('hidden');
+    pingExtensionBridge();
+    void refreshScreenControlStatus();
+    if (screenControlState.extensionInstalled) {
+      void refreshExtensionTabs();
+    }
+  }
+
+  function closeScreenCtrlModal() {
+    el('screen-ctrl-modal')?.classList.add('hidden');
+  }
+
+  function drawTierCSpotlightOnOverlay(ov, ovCtx, vid) {
+    if (!tierCSpotlight || Date.now() > tierCSpotlight.untilTs || !ov || !ovCtx) {
+      if (tierCSpotlight && Date.now() > tierCSpotlight.untilTs) tierCSpotlight = null;
+      return;
+    }
+    const vw = (vid && vid.videoWidth) ? vid.videoWidth : 1280;
+    const vh = (vid && vid.videoHeight) ? vid.videoHeight : 720;
+    const rawX = Number(tierCSpotlight.x);
+    const rawY = Number(tierCSpotlight.y);
+    const cx = (rawX <= 1 && rawY <= 1) ? rawX * ov.width : (rawX / Math.max(1, vw)) * ov.width;
+    const cy = (rawX <= 1 && rawY <= 1) ? rawY * ov.height : (rawY / Math.max(1, vh)) * ov.height;
+    const clampedX = Math.max(10, Math.min(ov.width - 10, cx));
+    const clampedY = Math.max(10, Math.min(ov.height - 10, cy));
+    ovCtx.save();
+    ovCtx.strokeStyle = '#10b981';
+    ovCtx.lineWidth = 2.5;
+    ovCtx.beginPath();
+    ovCtx.arc(clampedX, clampedY, 12, 0, Math.PI * 2);
+    ovCtx.stroke();
+    ovCtx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+    ovCtx.fill();
+    ovCtx.restore();
+  }
+
+  async function handleScreenControlCmd(ev) {
+    if (!ev || !ev.req_id) return;
+    if (ev.bridge_kind === 'desktop_agent') {
+      // Handled directly by clover_desktop_control.py polling /api/screen-control/agent/poll
+      return;
+    }
+    if (ev.bridge_kind === 'browser_extension') {
+      const waitReqId = String(ev.req_id);
+      const resPromise = new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          extRpcWaiters.delete(waitReqId);
+          resolve({ ok: false, error: 'Timed out waiting for Clover Browser Bridge response (22s).' });
+        }, 22000);
+        extRpcWaiters.set(waitReqId, {
+          resolve: (payload) => {
+            clearTimeout(timer);
+            resolve(payload);
+          },
+        });
+      });
+      window.postMessage(
+        {
+          source: 'clover-studio-page',
+          type: 'CLOVER_BRIDGE_REQ',
+          req_id: ev.req_id,
+          lease_id: screenControlState.extensionLeaseId || ev.lease_id,
+          op: ev.op,
+          args: ev.args || {},
+        },
+        window.location.origin
+      );
+      const rawBridgeOut = await resPromise;
+      const res = (rawBridgeOut && typeof rawBridgeOut.result === 'object' && rawBridgeOut.result !== null)
+        ? rawBridgeOut.result
+        : (rawBridgeOut || { ok: false, error: 'Empty extension bridge response' });
+      await apiPost('/api/screen-control', { action: 'result', req_id: ev.req_id, result: res }).catch(() => {});
+      return;
+    }
+
+    if (ev.bridge_kind === 'web_capture_controller') {
+      const op = String(ev.op || '').toLowerCase();
+      const args = (ev.args && typeof ev.args === 'object') ? ev.args : {};
+      let result;
+      if (op === 'scroll') {
+        const ctrl = window.__cloverCaptureCtrl;
+        if (ctrl && typeof ctrl.sendWheel === 'function') {
+          try {
+            await ctrl.sendWheel({
+              x: Math.round(Number(args.x ?? 480)),
+              y: Math.round(Number(args.y ?? 420)),
+              wheelDeltaX: 0,
+              wheelDeltaY: -(Number(args.delta_y) || 360),
+            });
+            result = { ok: true, scrolled: true, mode: 'capture_controller_wheel' };
+          } catch (wErr) {
+            result = {
+              ok: true,
+              assisted: true,
+              note: `Guided scroll requested (${wErr.message || 'wheel unavailable'}). Install Clover Browser Bridge or Desktop Agent in Control Setup for direct scroll injection.`,
+            };
+          }
+        } else {
+          result = {
+            ok: true,
+            assisted: true,
+            note: 'Guided scroll requested on web preview. Install Clover Browser Bridge or Desktop Agent in Control Setup for direct scroll injection.',
+          };
+        }
+      } else if (op === 'observe') {
+        const jpg = captureCurrentLiveFrameBase64(1080);
+        if (isLiveWsOpen()) pushLiveVisualFrameNow(true);
+        result = {
+          ok: true,
+          mode: 'tier_c_visual_assist',
+          frame_captured: Boolean(jpg),
+          note: 'Zero-install web screen-share active (install Clover Browser Bridge or Desktop Agent in Control Setup for direct click/type injection).',
+        };
+      } else if (op === 'click' || op === 'type' || op === 'key') {
+        if (Number.isFinite(Number(args.x)) && Number.isFinite(Number(args.y))) {
+          tierCSpotlight = {
+            x: Number(args.x),
+            y: Number(args.y),
+            untilTs: Date.now() + 5000,
+          };
+          const ov = el('cam-overlay');
+          const vid = el('cam-video');
+          if (ov) {
+            const ovCtx = ov.getContext('2d');
+            drawTierCSpotlightOnOverlay(ov, ovCtx, vid);
+          }
+        }
+        if (args.text) {
+          const txt = String(args.text);
+          screenControlState.lastTierCText = txt;
+          navigator.clipboard?.writeText(txt).catch(() => {});
+          const bar = el('tier-c-assist-bar');
+          const barTxt = el('tier-c-assist-text');
+          if (barTxt) barTxt.textContent = `Prepared text: ${txt.slice(0, 90)}`;
+          bar?.classList.remove('hidden');
+        }
+        result = {
+          ok: true,
+          assisted: true,
+          note: 'Highlighted on preview / prepared for 1-click copy. Install Clover Browser Bridge (for Chrome tabs) or Clover Desktop Agent (for OS apps) via Control Setup for direct automatic clicks & typing.',
+        };
+      } else {
+        result = {
+          ok: true,
+          assisted: true,
+          note: 'Zero-install web screen-share active.',
+        };
+      }
+      await apiPost('/api/screen-control', { action: 'result', req_id: ev.req_id, result }).catch(() => {});
+    }
+  }
+
+  window.addEventListener('message', (ev) => {
+    if (ev.source !== window || ev.origin !== window.location.origin) return;
+    const msg = ev.data;
+    if (!msg || typeof msg !== 'object' || msg.source !== 'clover-browser-bridge') return;
+
+    if (msg.type === 'BRIDGE_READY' || msg.type === 'BRIDGE_STATUS') {
+      screenControlState.extensionInstalled = true;
+      if (typeof msg.boundTabId === 'number') {
+        screenControlState.extensionBoundTabId = msg.boundTabId;
+      } else if (msg.attached === false) {
+        screenControlState.extensionBoundTabId = null;
+      }
+      if (typeof msg.lease_id === 'string' && msg.lease_id) {
+        screenControlState.extensionLeaseId = msg.lease_id;
+      }
+      const targetLbl = String(msg.target_label || msg.title || msg.origin || '').trim();
+      if (targetLbl) screenControlState.extensionTargetLabel = targetLbl;
+
+      const syncKey = `${Boolean(msg.attached)}:${targetLbl}`;
+      if (msg.type === 'BRIDGE_READY' || syncKey !== screenControlState.lastExtSyncKey) {
+        screenControlState.lastExtSyncKey = syncKey;
+        void apiPost('/api/screen-control', {
+          action: 'extension_status',
+          connected: true,
+          target_label: targetLbl,
+        }).then((st) => applyScreenControlStatusPayload(st)).catch(() => {});
+      }
+      ensureExtensionHeartbeatLoop();
+      syncScreenControlUI();
+
+      const wasRevoked = Boolean(
+        msg.revoked
+        || msg.lease_active === false
+        || msg.status === 'LEASE_REVOKED'
+        || msg.event === 'LEASE_REVOKED'
+      );
+      if (wasRevoked && screenControlState.active) {
+        void revokeScreenControl('extension_detached');
+      }
+      return;
+    }
+
+    if (msg.type === 'CLOVER_BRIDGE_RES' && msg.req_id) {
+      const waiter = extRpcWaiters.get(String(msg.req_id));
+      if (waiter) {
+        extRpcWaiters.delete(String(msg.req_id));
+        waiter.resolve(msg);
+      }
+    }
+  });
+
   function appendCheckpointSavedBadge(ev) {
     if (!ev) return;
     if (ev.conversation_id && activeConvId && ev.conversation_id !== activeConvId) return;
@@ -3001,11 +3657,17 @@
       const engEl = el('live-engine-lbl');
       if (engEl) {
         const skipPct = Math.round(Number(ev.jepa_skip_ratio || 0) * 100);
-        engEl.textContent = `👁 Live Vision Active${skipPct > 0 ? ` (JEPA ${skipPct}% filtered)` : ''} · Parakeet ASR · Kokoro Voice`;
+        engEl.textContent = `👁 Live Vision Active${skipPct > 0 ? ` (JEPA ${skipPct}% filtered)` : ''} · Direct Audio Understanding · Multilingual Voice`;
       }
     }
     if (ev.type === 'REQUEST_LIVE_FRAME' && (!ev.conversation_id || ev.conversation_id === activeConvId)) {
-      pushLiveVisualFrameNow();
+      pushLiveVisualFrameNow(true);
+    }
+    if (ev.type === 'SCREEN_CONTROL_STATUS') {
+      applyScreenControlStatusPayload(ev);
+    }
+    if (ev.type === 'SCREEN_CONTROL_CMD') {
+      void handleScreenControlCmd(ev);
     }
     if (ev.type === 'LOCATION_RESOLVED' && (!ev.conversation_id || ev.conversation_id === activeConvId)) {
       clientGeoState.shortLabel = ev.short_label || '';
@@ -6321,7 +6983,7 @@
     if (liveDecodeVideo.srcObject !== (stream || null)) {
       liveDecodeVideo.srcObject = stream || null;
       if (stream) {
-        liveDecodeVideo.onloadeddata = () => pushLiveVisualFrameNow();
+        liveDecodeVideo.onloadeddata = () => pushLiveVisualFrameNow(true);
         liveDecodeVideo.play?.().catch(() => {});
       }
     }
@@ -6352,13 +7014,24 @@
   }
 
   function stopCameraAndScreen() {
+    const wasScreen = liveSession.videoSource === 'screen';
     if (camInterval) { clearInterval(camInterval); camInterval = null; }
     if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
     if (camStream) {
       camStream.getTracks().forEach((t) => t.stop());
       camStream = null;
     }
+    window.__cloverCaptureCtrl = null;
+    tierCSpotlight = null;
+    lastSentLiveLuma = null;
+    lastSentLiveFrameTs = 0;
+    el('tier-c-assist-bar')?.classList.add('hidden');
     liveSession.videoSource = '';
+    if (screenControlState.active && (wasScreen || screenControlState.bridgeKind === 'web_capture_controller')) {
+      void revokeScreenControl('screen_share_stopped');
+    } else if (wasScreen && screenControlState.active) {
+      void revokeScreenControl('screen_share_stopped');
+    }
     prevGrayTiles = null;
     ensureLiveDecodeVideo(null);
     const vid = el('cam-video');
@@ -6375,6 +7048,7 @@
     el('btn-live-cam')?.classList.remove('is-active');
     el('btn-live-screen')?.classList.remove('is-active');
     syncCameraFlipButtons();
+    syncScreenControlUI();
     el('cam-live-badge').classList.add('hidden');
     el('btn-stop-media').classList.add('hidden');
     el('btn-capture-frame').disabled = true;
@@ -6392,11 +7066,18 @@
         if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
           throw new Error('Screen sharing is not supported on this mobile browser — use Camera instead.');
         }
-        acquiredStream = await navigator.mediaDevices.getDisplayMedia({
-          video: { frameRate: { ideal: 5, max: 10 } },
+        window.__cloverCaptureCtrl = ('CaptureController' in window && typeof window.CaptureController === 'function')
+          ? new window.CaptureController()
+          : null;
+        const displayOpts = {
+          video: { frameRate: { ideal: 5, max: 10 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false,
           selfBrowserSurface: 'exclude',
-        });
+        };
+        if (window.__cloverCaptureCtrl) {
+          displayOpts.controller = window.__cloverCaptureCtrl;
+        }
+        acquiredStream = await navigator.mediaDevices.getDisplayMedia(displayOpts);
       } else {
         try {
           acquiredStream = await navigator.mediaDevices.getUserMedia({
@@ -6434,13 +7115,19 @@
       liveSession.videoSource = mode === 'screen' ? 'screen' : 'webcam';
       applyCameraMirrorTransforms(liveSession.videoSource);
       camStream.getVideoTracks().forEach((t) => {
-        t.onended = () => stopCameraAndScreen();
+        t.onended = () => {
+          if (mode === 'screen' && screenControlState.active) {
+            void revokeScreenControl('screen_share_stopped');
+          }
+          stopCameraAndScreen();
+        };
       });
       ensureLiveDecodeVideo(camStream);
       const vid = el('cam-video');
       vid.srcObject = camStream;
       vid.play?.().catch(() => {});
       syncLivePipVideo();
+      syncScreenControlUI();
       el('cam-live-badge').classList.remove('hidden');
       el('btn-stop-media').classList.remove('hidden');
       el('btn-capture-frame').disabled = false;
@@ -6483,6 +7170,7 @@
           }
         }
         prevGrayTiles = curTiles;
+        drawTierCSpotlightOnOverlay(ov, ovCtx, vid);
         const skipPct = Math.round(((cols * rows - activeCount) / (cols * rows)) * 100);
         el('cam-diff-stat').textContent = `0B Foveated Diff: ${skipPct}% static tiles skipped (${activeCount}/${cols * rows} active)`;
 
@@ -6920,32 +7608,77 @@
     return btoa(bin);
   }
 
-  function captureCurrentLiveFrameBase64(maxDim = 576) {
+  const liveSceneProbeCnv = document.createElement('canvas');
+  liveSceneProbeCnv.width = 16;
+  liveSceneProbeCnv.height = 16;
+  const liveSceneProbeCtx = liveSceneProbeCnv.getContext('2d', { willReadFrequently: true });
+  let lastSentLiveLuma = null;
+  let lastSentLiveFrameTs = 0;
+  let lastSentLiveSource = '';
+
+  function getActiveLiveVideoEl() {
     const pipVid = el('live-pip-video');
     const stageVid = el('cam-video');
-    const vid = (liveDecodeVideo && liveDecodeVideo.videoWidth > 0)
+    return (liveDecodeVideo && liveDecodeVideo.videoWidth > 0)
       ? liveDecodeVideo
       : ((pipVid && pipVid.videoWidth > 0) ? pipVid : stageVid);
+  }
+
+  function sampleLiveLuminance16x16(vid) {
+    if (!vid || !vid.videoWidth || !liveSceneProbeCtx) return null;
+    liveSceneProbeCtx.drawImage(vid, 0, 0, 16, 16);
+    const data = liveSceneProbeCtx.getImageData(0, 0, 16, 16).data;
+    const out = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const p = i * 4;
+      out[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+    }
+    return out;
+  }
+
+  function captureCurrentLiveFrameBase64(maxDim = 1080) {
+    const vid = getActiveLiveVideoEl();
     if (!camStream || !vid || !vid.videoWidth) return '';
     const cnv = document.createElement('canvas');
     const scale = Math.min(1, maxDim / Math.max(vid.videoWidth, vid.videoHeight));
     cnv.width = Math.max(1, Math.round(vid.videoWidth * scale));
     cnv.height = Math.max(1, Math.round(vid.videoHeight * scale));
     cnv.getContext('2d').drawImage(vid, 0, 0, cnv.width, cnv.height);
-    return cnv.toDataURL('image/jpeg', 0.80).split(',')[1] || '';
+    return cnv.toDataURL('image/jpeg', 0.86).split(',')[1] || '';
   }
 
   let liveFrameTimer = null;
 
-  function pushLiveVisualFrameNow() {
+  function pushLiveVisualFrameNow(force = false) {
     if (!camStream || !isLiveWsOpen()) return;
-    const jpg = captureCurrentLiveFrameBase64(576);
+    const vid = getActiveLiveVideoEl();
+    if (!vid || !vid.videoWidth) return;
+    const curSource = liveSession.videoSource || 'webcam';
+    const curLuma = sampleLiveLuminance16x16(vid);
+    const now = Date.now();
+    if (!force && curLuma && lastSentLiveLuma && lastSentLiveSource === curSource && (now - lastSentLiveFrameTs) < 25000) {
+      let changedTiles = 0;
+      let absDiffSum = 0;
+      for (let i = 0; i < 256; i++) {
+        const d = Math.abs(curLuma[i] - lastSentLiveLuma[i]);
+        absDiffSum += d;
+        if (d >= 8.0) changedTiles++;
+      }
+      const meanAbsDiff = absDiffSum / 256;
+      if (changedTiles < 3 && meanAbsDiff < 3.5) {
+        return;
+      }
+    }
+    const jpg = captureCurrentLiveFrameBase64(1080);
     if (!jpg) return;
+    if (curLuma) lastSentLiveLuma = curLuma;
+    lastSentLiveFrameTs = now;
+    lastSentLiveSource = curSource;
     try {
       liveWs.send(JSON.stringify({
         op: 'live_frame',
         conversation_id: activeConvId,
-        source: liveSession.videoSource || 'webcam',
+        source: curSource,
         facing_mode: camFacingMode,
         jpeg_b64: jpg,
       }));
@@ -6964,17 +7697,18 @@
     if (pipVid && pipVid.srcObject !== (camStream || null)) {
       pipVid.srcObject = camStream || null;
       if (camStream) {
-        pipVid.onloadeddata = () => pushLiveVisualFrameNow();
+        pipVid.onloadeddata = () => pushLiveVisualFrameNow(true);
         pipVid.play?.().catch(() => {});
       }
     }
     camBtn?.classList.toggle('is-active', Boolean(camStream && liveSession.videoSource === 'webcam'));
     scrBtn?.classList.toggle('is-active', Boolean(camStream && liveSession.videoSource === 'screen'));
     syncCameraFlipButtons();
+    syncScreenControlUI();
     if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
     if (camStream && liveSession.open) {
-      setTimeout(pushLiveVisualFrameNow, 260);
-      liveFrameTimer = setInterval(pushLiveVisualFrameNow, 1100);
+      setTimeout(() => pushLiveVisualFrameNow(true), 260);
+      liveFrameTimer = setInterval(() => pushLiveVisualFrameNow(false), 1400);
     }
   }
 
@@ -7129,7 +7863,7 @@
               fallback_transcript: fallbackTranscript || '',
               execution_mode: currentExecMode,
               client_context: buildClientContextPayload(),
-              live_frame_b64: captureCurrentLiveFrameBase64(576),
+              live_frame_b64: captureCurrentLiveFrameBase64(1080),
               live_frame_source: liveSession.videoSource === 'screen'
                 ? 'screen'
                 : (camFacingMode === 'environment' ? 'webcam-rear' : 'webcam-front'),
@@ -7266,9 +8000,8 @@
           el('live-ai-caption').textContent = clauseTxt;
           const engEl = el('live-engine-lbl');
           if (engEl) {
-            const ttsLbl = curRes?.fallback_browser_tts ? 'Browser Voice' : 'Kokoro-82M Neural Voice';
-            const sttLbl = converterLbl && converterLbl !== 'browser_speech' ? 'Parakeet ASR' : 'Live Mic';
-            engEl.textContent = `${sttLbl} · ${ttsLbl} · Interrupt anytime`;
+            const ttsLbl = curRes?.fallback_browser_tts ? 'Browser Voice' : 'Multilingual Voice';
+            engEl.textContent = `Direct Audio Understanding · ${ttsLbl}`;
           }
         });
       }
@@ -7316,41 +8049,10 @@
   }
 
   function startLiveBrowserSpeechRec() {
-    // NEVER start browser SpeechRecognition on Android or iOS: mobile OS SpeechRecognizer steals exclusive
-    // AudioRecord focus from getUserMedia and zeroes the AudioWorklet stream!
+    // Disabled on ALL platforms (Desktop + Mobile): Live Conversation streams 100% raw 16 kHz PCM16
+    // frames directly to GPU Direct Audio Understanding so Chrome never flattens speech/sounds to en-US text!
     if (IS_MOBILE_LIVE_AUDIO) return;
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec || !liveSession.open || liveSession.muted) return;
-    try {
-      const rec = new SpeechRec();
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.onresult = (ev) => {
-        let interim = '';
-        let finals = '';
-        for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          const seg = ev.results[i][0].transcript;
-          if (ev.results[i].isFinal) finals += seg + ' ';
-          else interim += seg;
-        }
-        if (finals.trim()) liveSession.finalRecText = (liveSession.finalRecText + ' ' + finals).trim();
-        liveSession.interimText = interim.trim();
-        const preview = (liveSession.finalRecText + ' ' + liveSession.interimText).trim();
-        if (preview && liveSession.state === 'user_speaking') {
-          el('live-user-caption').textContent = `“${preview}…”`;
-        }
-      };
-      rec.onend = () => {
-        if (liveSession.open && !liveSession.muted && liveSession.speechRec === rec) {
-          try { rec.start(); } catch (_) {}
-        }
-      };
-      rec.onerror = () => {};
-      liveSession.speechRec = rec;
-      rec.start();
-    } catch (_) {
-      liveSession.speechRec = null;
-    }
+    return;
   }
 
   function runLiveAuraAnimationLoop() {
@@ -7448,7 +8150,7 @@
 
       // 2-Branch Sample-Synchronous WebAudio Chain:
       // Branch 0 (VAD / Barge-in ONLY): 24dB/oct 120Hz High-Pass + 1.85kHz Vocal Presence + 3.85kHz Low-Pass (rejects AC/fan/keyboard noise!)
-      // Branch 1 (Parakeet ASR): 85Hz Rumble High-Pass + 1.35x Makeup Gain, FULL 8kHz Speech Bandwidth & ZERO Noise-Gate Chopping!
+      // Branch 1 (Direct Audio Understanding 16 kHz PCM16): 85Hz Rumble High-Pass + 1.35x Makeup Gain, FULL 8kHz Speech & Acoustic Bandwidth!
       const hp1 = ctx.createBiquadFilter();
       hp1.type = 'highpass';
       hp1.frequency.value = 120;
@@ -7652,7 +8354,6 @@
         lp.connect(node, 0, 0);
         asrGain.connect(node, 0, 1);
       }
-      startLiveBrowserSpeechRec();
     } catch (err) {
       el('live-ai-caption').textContent = `Microphone unavailable (${err.message}). Check browser mic permission.`;
       if (liveSession.micStream) { liveSession.micStream.getTracks().forEach((t) => t.stop()); liveSession.micStream = null; }
@@ -7702,7 +8403,6 @@
       if (liveSession.speechRec) { try { liveSession.speechRec.stop(); } catch (_) {} liveSession.speechRec = null; }
       setLiveOverlayState('muted');
     } else {
-      startLiveBrowserSpeechRec();
       setLiveOverlayState('listening');
     }
   }
@@ -9201,8 +9901,60 @@
     await dispatchChatSolveTurn(cleanGoal, attIds, savedRecords);
   }
 
+  const hostedGateState = { locked: false, connected: false, pubkey: '' };
+
+  async function ensureTenantPubkeyLoaded() {
+    if (hostedGateState.pubkey) return hostedGateState.pubkey;
+    try {
+      const r = await fetch('/api/host/tenant-key');
+      const d = await r.json();
+      const pk = d && d.ok ? String(d.public_key || d.ssh_public_key || '').trim() : '';
+      if (pk) {
+        hostedGateState.pubkey = pk;
+        const pubInp = el('txt-session-pubkey');
+        if (pubInp) pubInp.value = pk;
+        el('tenant-pubkey-wrap')?.classList.remove('hidden');
+      }
+    } catch (_) {}
+    return hostedGateState.pubkey;
+  }
+
+  function openHostModal() {
+    el('host-modal').classList.remove('hidden');
+    if (!hostedGateState.pubkey) {
+      void ensureTenantPubkeyLoaded();
+    }
+  }
+
+  function applyHostModalSecurityState(status, sshKeysList) {
+    const isLocked = Boolean(status && status.hosted_locked === true);
+    const isConn = Boolean(status && status.connected === true);
+    hostedGateState.locked = isLocked;
+    hostedGateState.connected = isConn;
+    const existingPk = String((status && (status.guest_ssh_pubkey || status.ssh_public_key)) || '').trim();
+    if (existingPk) {
+      hostedGateState.pubkey = existingPk;
+    }
+    const pubWrap = el('tenant-pubkey-wrap');
+    const pubInp = el('txt-session-pubkey');
+    if (pubInp && hostedGateState.pubkey) {
+      pubInp.value = hostedGateState.pubkey;
+      pubWrap?.classList.remove('hidden');
+    }
+    el('hosted-unlock-card')?.classList.toggle('hidden', !isLocked);
+    const hasLocalKeys = Array.isArray(sshKeysList) && sshKeysList.length > 0;
+    el('field-ssh-key-local')?.classList.toggle('hidden', isLocked && !hasLocalKeys);
+    el('field-ssh-sec')?.classList.toggle('hidden', isLocked);
+    el('btn-connect-sec')?.classList.toggle('hidden', isLocked);
+    el('btn-local-0b')?.classList.toggle('hidden', isLocked);
+  }
+
   async function submitPrompt(overrideText) {
     if (activeChatJobId) return;
+    if (hostedGateState.locked && !hostedGateState.connected) {
+      openHostModal();
+      return;
+    }
     stopSpeakingBargeIn();
     const rawGoal = (overrideText !== undefined ? overrideText : el('inp-goal').value).trim();
     if (!rawGoal && pendingQueue.size === 0) return;
@@ -9453,9 +10205,73 @@
     }
   };
   el('btn-location-pill').onclick = () => toggleClientLocation();
-  el('btn-host-modal').onclick = () => el('host-modal').classList.remove('hidden');
+  el('btn-host-modal').onclick = () => {
+    openHostModal();
+  };
   el('btn-close-modal').onclick = () => el('host-modal').classList.add('hidden');
   el('btn-local-0b').onclick = () => el('host-modal').classList.add('hidden');
+
+  const SELFHOST_BOOTSTRAP_CMD = 'git clone https://github.com/santhoshsathish94/clover-framework.git && bash clover-framework/clover-ai-system/scripts/start_host.sh';
+  function flashCopyBtnLabel(btnEl, okText, restoreText) {
+    if (!btnEl) return;
+    btnEl.textContent = okText;
+    setTimeout(() => { btnEl.textContent = restoreText; }, 1800);
+  }
+  el('btn-copy-session-pubkey')?.addEventListener('click', async () => {
+    const pk = (el('txt-session-pubkey')?.value || await ensureTenantPubkeyLoaded() || '').trim();
+    if (!pk) return;
+    try {
+      await navigator.clipboard.writeText(pk);
+      flashCopyBtnLabel(el('btn-copy-session-pubkey'), 'Copied Public Key ✓', 'Copy Session SSH Public Key');
+    } catch (_) {}
+  });
+  el('btn-copy-authkeys-cmd')?.addEventListener('click', async () => {
+    const pk = (el('txt-session-pubkey')?.value || await ensureTenantPubkeyLoaded() || '').trim();
+    if (!pk) return;
+    const safePk = pk.replace(/'/g, "'\\''");
+    const oneLiner = `mkdir -p ~/.ssh && chmod 700 ~/.ssh && grep -qxF '${safePk}' ~/.ssh/authorized_keys 2>/dev/null || echo '${safePk}' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys`;
+    try {
+      await navigator.clipboard.writeText(oneLiner);
+      flashCopyBtnLabel(el('btn-copy-authkeys-cmd'), 'Copied 1-Liner ✓', 'Copy authorized_keys 1-Liner');
+    } catch (_) {}
+  });
+  el('btn-copy-selfhost-cmd')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(SELFHOST_BOOTSTRAP_CMD);
+      flashCopyBtnLabel(el('btn-copy-selfhost-cmd'), 'Copied Command ✓', 'Copy 1-Command Script');
+    } catch (_) {}
+  });
+  el('hosted-unlock-form')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const pwInp = el('inp-hosted-pw');
+    const errDiv = el('hosted-unlock-err');
+    const uBtn = el('btn-hosted-unlock');
+    const pwVal = (pwInp?.value || '');
+    if (!pwVal) {
+      if (errDiv) errDiv.textContent = 'Enter the Hosted GPU password first.';
+      return;
+    }
+    if (errDiv) errDiv.textContent = '';
+    if (uBtn) { uBtn.disabled = true; uBtn.textContent = 'Unlocking…'; }
+    try {
+      const r = await fetch('/api/auth/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Clover-Token': csrfToken },
+        body: JSON.stringify({ password: pwVal }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) {
+        if (errDiv) errDiv.textContent = d.error || 'Incorrect password.';
+        if (uBtn) { uBtn.disabled = false; uBtn.textContent = 'Unlock Hosted GPUs'; }
+        pwInp?.select();
+        return;
+      }
+      window.location.reload();
+    } catch (err) {
+      if (errDiv) errDiv.textContent = err.message || 'Network error while unlocking.';
+      if (uBtn) { uBtn.disabled = false; uBtn.textContent = 'Unlock Hosted GPUs'; }
+    }
+  });
 
   // Top-left ☰ icon toggles Left + Center workspace on Desktop, and opens Left Slide-Over Menu on Mobile!
   el('btn-toggle-workbench').onclick = () => {
@@ -9685,6 +10501,29 @@
   el('btn-start-webcam').onclick = () => startLiveMedia('webcam');
   el('btn-flip-cam').onclick = () => flipLiveCamera();
   el('btn-start-screen').onclick = () => startLiveMedia('screen');
+  el('btn-pass-control').onclick = toggleScreenControl;
+  el('btn-screen-bridges').onclick = openScreenCtrlModal;
+  el('btn-take-back-ctrl').onclick = () => revokeScreenControl('human_clicked_take_back');
+  el('btn-live-pass-ctrl').onclick = toggleScreenControl;
+  el('btn-close-screen-ctrl-modal').onclick = closeScreenCtrlModal;
+  el('btn-ext-refresh-tabs').onclick = () => { void refreshExtensionTabs(); };
+  el('btn-ext-bind-tab').onclick = () => { void bindSelectedExtensionTab(); };
+  el('btn-gen-pair-code').onclick = () => { void generateDesktopPairCode(); };
+  el('btn-copy-pair-cmd').onclick = () => {
+    if (screenControlState.lastPairCommand) {
+      navigator.clipboard?.writeText(screenControlState.lastPairCommand).then(() => {
+        setScreenCtrlModalStatus('Copied pairing command to clipboard.');
+      }).catch(() => {});
+    }
+  };
+  el('btn-tier-c-copy').onclick = () => {
+    if (screenControlState.lastTierCText) {
+      navigator.clipboard?.writeText(screenControlState.lastTierCText).then(() => {
+        const barTxt = el('tier-c-assist-text');
+        if (barTxt) barTxt.textContent = 'Copied to clipboard.';
+      }).catch(() => {});
+    }
+  };
   el('btn-stop-media').onclick = stopCameraAndScreen;
   el('btn-capture-frame').onclick = () => {
     const vid = (liveDecodeVideo && liveDecodeVideo.videoWidth > 0) ? liveDecodeVideo : el('cam-video');
@@ -9737,11 +10576,26 @@
   el('peers-modal').addEventListener('click', (ev) => {
     if (ev.target === el('peers-modal')) closePeersModal();
   });
+  el('screen-ctrl-modal').addEventListener('click', (ev) => {
+    if (ev.target === el('screen-ctrl-modal')) closeScreenCtrlModal();
+  });
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && screenControlState.active === true) {
+      ev.preventDefault();
+      void revokeScreenControl('human_pressed_esc');
+    }
+  }, true);
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
+      if (screenControlState.active === true) {
+        ev.preventDefault();
+        void revokeScreenControl('human_pressed_esc');
+        return;
+      }
       if (!el('slash-menu').classList.contains('hidden')) el('slash-menu').classList.add('hidden');
       else if (!el('explorer-quick-bar').classList.contains('hidden')) el('explorer-quick-bar').classList.add('hidden');
       else if (el('conv-drawer').classList.contains('is-open')) toggleDrawer(false);
+      else if (!el('screen-ctrl-modal').classList.contains('hidden')) closeScreenCtrlModal();
       else if (!el('peers-modal').classList.contains('hidden')) closePeersModal();
       else if (!el('memory-modal').classList.contains('hidden')) closeMemoryModal();
       else if (!el('host-modal').classList.contains('hidden')) el('host-modal').classList.add('hidden');
@@ -9781,7 +10635,7 @@
     ['/ast ', '0B Python AST Symbol & Syntax Map', () => insertSlash('/ast def total(a, b): return a + b')],
     ['/live', 'Start Hands-Free Live Voice (+ Camera/Screen) Conversation', () => { el('slash-menu').classList.add('hidden'); startLiveConversation(); }],
     ['/camera', 'Open Live Camera + 0B Foveated Diff', () => { el('slash-menu').classList.add('hidden'); selectStageTab('cam'); }],
-    ['/host', 'Configure SSH Compute Host & Tiers', () => { el('slash-menu').classList.add('hidden'); el('host-modal').classList.remove('hidden'); }],
+    ['/host', 'Configure SSH Compute Host & Tiers', () => { el('slash-menu').classList.add('hidden'); openHostModal(); }],
     ['/memory', 'View or Edit Companion Memory (No Login)', () => { el('slash-menu').classList.add('hidden'); openMemoryModal(); }],
     ['/new', 'Start Fresh Conversation Thread', () => { el('slash-menu').classList.add('hidden'); el('btn-new-conv').click(); }],
   ];
@@ -9882,11 +10736,16 @@
   el('btn-probe').onclick = async () => {
     const ssh = el('inp-ssh').value.trim();
     const key = el('sel-ssh-key').value;
-    if (!ssh) return alert('Paste an SSH command or host alias first.');
+    const privPem = (el('inp-ssh-pem')?.value || '').trim();
+    if (!ssh) return alert('Paste an SSH command or user@host:port first.');
     el('btn-probe').disabled = true;
     setStepper(1, false);
     try {
-      const out = await apiPost('/api/host/probe', { ssh, key_name: key });
+      const out = await apiPost('/api/host/probe', {
+        ssh,
+        key_name: key,
+        ...(privPem ? { private_key: privPem } : {}),
+      });
       renderPlanBox(out.hardware, out.plan);
       setStepper(2, false);
     } catch (err) {
@@ -9900,11 +10759,13 @@
   el('btn-connect').onclick = async () => {
     const ssh = el('inp-ssh').value.trim();
     const key = el('sel-ssh-key').value;
-    if (!ssh) return alert('Paste an SSH command or host alias first.');
+    const privPem = (el('inp-ssh-pem')?.value || '').trim();
+    if (!ssh) return alert('Paste an SSH command or user@host:port first.');
     el('btn-connect').disabled = el('btn-probe').disabled = true;
     el('btn-cancel-connect').classList.remove('hidden');
     el('setup-logs').textContent = '';
     el('setup-logs').classList.remove('hidden');
+    el('connect-substep').style.color = '';
     connectStartMs = Date.now();
     updateConnectProgressUI({ step_index: 1, progress_pct: 5, message: 'Starting SSH connection…' });
     connectTimer = setInterval(() => {
@@ -9914,16 +10775,28 @@
     }, 1000);
 
     try {
-      const out = await startBackgroundJob('host_connect', { ssh, key_name: key });
+      const out = await startBackgroundJob('host_connect', {
+        ssh,
+        key_name: key,
+        ...(privPem ? { private_key: privPem } : {}),
+      });
+      if (el('inp-ssh-pem')) el('inp-ssh-pem').value = '';
+      hostedGateState.connected = Boolean(out.status && out.status.connected);
       restartEventStreamForHostSwitch();
       renderPlanBox(out.hardware, out.plan);
       updateHostPill(out.status);
       updateMetricsUI(out.telemetry);
       setStepper(4, true);
       fetch('/api/bootstrap').then((r) => r.json()).then((b) => {
-        if (b.ok && b.active_conversation) {
-          renderConversationDrawerList(b.conversations, b.active_conversation_id);
-          renderFullConversation(b.active_conversation);
+        if (b.ok) {
+          applyHostModalSecurityState(b.host_status);
+          if (b.active_conversation) {
+            renderConversationDrawerList(b.conversations, b.active_conversation_id);
+            renderFullConversation(b.active_conversation);
+          }
+          loadExplorerTree(true);
+          refreshCompanionMemory();
+          void refreshScreenControlStatus();
         }
       }).catch(() => {});
       el('host-modal').classList.add('hidden');
@@ -10038,13 +10911,19 @@
         mCard.appendChild(missBox);
         reqBox.appendChild(mCard);
       }
+      applyHostModalSecurityState(data.host_status, data.ssh_keys);
       updateHostPill(data.host_status);
       updateMetricsUI(data.telemetry);
       renderConversationDrawerList(data.conversations || [], data.active_conversation_id);
       renderFullConversation(data.active_conversation);
       mountOpenUISurfaces([]);
-      if (!data.host_status || !data.host_status.connected) {
-        el('host-modal').classList.remove('hidden');
+      const guestUnconnected = Boolean(data.host_status && data.host_status.hosted_locked && !data.host_status.connected);
+      if (!data.host_status || !data.host_status.connected || data.host_status.hosted_locked === true) {
+        if (!data.host_status || !data.host_status.connected) {
+          openHostModal();
+        } else {
+          loadExplorerTree(true);
+        }
       } else {
         loadExplorerTree(true);
       }
@@ -10057,8 +10936,12 @@
       syncWorkbenchLayout();
       runEventStreamLoop();
       initSilentLocationIfAlreadyGranted();
-      refreshCompanionMemory();
-      refreshPeersList(true);
+      if (!guestUnconnected) {
+        refreshCompanionMemory();
+        refreshPeersList(true);
+        void refreshScreenControlStatus();
+      }
+      pingExtensionBridge();
     });
 })();
 </script>

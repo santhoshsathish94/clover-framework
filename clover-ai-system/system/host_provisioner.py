@@ -15,15 +15,19 @@ string (`ssh -p 11966 root@89.92.37.93`, `ssh k3`, `ubuntu@host`) in the Clover 
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+import ipaddress
 import json
 import os
 from pathlib import Path
 import queue
 import re
+import secrets
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from typing import Any, Callable
@@ -161,19 +165,19 @@ def get_minimum_and_scaling_requirements_0b() -> dict[str, Any]:
                 "cost_hint": "~$0.28–$0.39/hr rented via SSH, or 1 local 24 GB workstation GPU",
                 "summary": "The sweet spot for Clover AI System: runs all 5 senses at full interactive speed without paying for idle cluster GPUs.",
                 "what_you_get": [
-                    "Qwen3.6-35B-A3B-HG4 Coordinator Brain at 110–155 tok/s (35× faster than CPU)",
-                    "Qwen3.5-27B-HG4 Native Vision (13.4 GiB) + PaddleOCR-VL-1.6 (0.9B) scanned PDF/table OCR",
-                    "Parakeet-TDT-0.6B-v3 instant voice input (34× RTF) + Kokoro-82M natural speech output",
-                    "Model2Vec 5-language router (91.7% Top-1 across 150 tools) + 100% of 0B exact proofs",
+                    "Qwen4-35B-A3B-HG4 Coordinator Brain at 115–155 tok/s (0.32 ms prefix snapshot)",
+                    "Qwen2.5-VL Live Vision + PaddleOCR-VL-1.6 (0.9B) scanned PDF/table OCR",
+                    "Qwen2.5-Omni / Whisper-v3-turbo + NatureLM-HG4 direct sound & bioacoustic understanding + Kokoro-82M multilingual voice",
+                    "FLUX.2 image & Wan 2.2 video generation + Model2Vec 5-language router + 100% of 0B exact proofs",
                 ],
-                "duplex_upgrade_note": "Add a 2nd 24 GB GPU (2× 4090 / 48 GB) if you want zero stream contention while streaming live camera + voice during long 35B generations.",
+                "duplex_upgrade_note": "Add a 2nd 24 GB GPU (2× 4090 / 48 GB) if you want zero stream contention while streaming live camera + direct audio during long 35B generations.",
             },
             "parallelism_scale_out": {
                 "badge": "⚡ Multi-GPU Parallelism & Scale-Out",
-                "title": "4× to 8×+ GPUs (4×/8× RTX 4090, A100, H100, H200, B200, MI300X)",
-                "summary": "Only needed when running parallel sub-agents, team-wide concurrent streams, or 120B–2.8T frontier escalation.",
+                "title": "4× to 8×+ GPUs (4×/8× RTX 3090 / 4090, A100, H100, H200, B200, MI300X)",
+                "summary": "Ideal for parallel multi-agent SWE constellations, zero-swap media generation, or 120B–2.8T frontier escalation.",
                 "what_you_get": [
-                    "Dedicated parallel GPUs so Vision, Prover (Goedel-32B), Audio, and Brain run simultaneously with zero queueing",
+                    "Dedicated parallel GPUs so Qwen4-35B-A3B-HG4 Brain, Qwen2.5-VL Vision, Qwen2.5-Omni + NatureLM-HG4 Audio, and FLUX.2 / Wan 2.2 run simultaneously with zero queueing",
                     "32–256+ clubbed concurrent streams (1,226–10,288 tok/s aggregate throughput)",
                     "4-GPU Nemotron-120B-HG4 (68.5 tok/s) or 8-GPU Kimi-K3.1-Pro 2.8T deep escalation",
                 ],
@@ -182,39 +186,39 @@ def get_minimum_and_scaling_requirements_0b() -> dict[str, Any]:
             "minimal_local_setup": {
                 "badge": "💻📱 Minimal Local Setup (Laptop & Phone)",
                 "title": "Laptop (16 GB RAM CPU or 8–12 GB GPU) & Phone Browser",
-                "summary": "Zero cloud cost for exact 0B tools, digital documents, and lightweight use — with clear limits vs. a 24 GB GPU host.",
+                "summary": "Zero cloud cost for exact 0B tools, digital documents, and lightweight local use — with clear limits vs. a 24 GB GPU host.",
                 "what_you_get": [
                     "Instant (<15 ms) 0B Exact BigInt Math, Rational Linear Solver, CSP Scheduler, Conformal Forecaster & Python AST",
-                    "0B born-digital PDF & HTML extraction + local 0B 16×16 camera tile-diff + /direct slash tools",
+                    "0B born-digital PDF & HTML extraction + local 0B JEPA camera focus + /direct slash tools",
                     "Compact LFM3-Omni-2B-HG4 / Qwen3.5-9B-HG4 on 8–12 GB laptop GPUs; 0 GB phone RAM when using phone browser as client",
                 ],
                 "what_you_miss": [
-                    "No 35B / 27B high-speed reasoning (35B on CPU is ~3.5 tok/s vs 110–155 tok/s on 1× 4090; phones cannot host 35B weights offline)",
-                    "No PaddleOCR-VL-1.6 GPU table/handwriting OCR on scanned PDFs & camera photos",
-                    "No 34× RTF instant Parakeet voice transcription or Kokoro-82M neural voice synthesis without a host",
-                    "No 128K long-context KV cache or parallel sub-agent execution",
+                    "No Qwen4-35B-A3B-HG4 high-speed reasoning (35B on CPU is ~3.5 tok/s vs 115–155 tok/s on 1× 4090)",
+                    "No Qwen2.5-VL live scene understanding or PaddleOCR-VL-1.6 GPU table/handwriting OCR",
+                    "No Qwen2.5-Omni / Whisper-v3-turbo + NatureLM-HG4 direct sound understanding or FLUX.2 / Wan 2.2 GPU media generation",
+                    "No 128K long-context KV cache or parallel multi-GPU sub-agent execution",
                 ],
             },
         },
         "minimum_floor": {
             "cpu_only": "8+ CPU cores, 16+ GB RAM, 25+ GB free disk (runs LFM3-Omni-2B-HG4 + Kokoro-82M + Moonshine + PP-OCRv4 + all 0B tools)",
-            "entry_gpu": "1x 8–12 GB GPU (NVIDIA CUDA or AMD ROCm), 16+ GB RAM, 35+ GB disk (runs Qwen3-8B-HG4 / LFM3-2B-HG4 + full 5-sense converters)",
+            "entry_gpu": "1x 8–12 GB GPU (NVIDIA CUDA or AMD ROCm), 16+ GB RAM, 35+ GB disk (runs Qwen3-8B-HG4 / LFM3-2B-HG4 + 5-sense converters)",
         },
         "scaling_tiers": [
             {
                 "hardware": "1x 16–24 GB GPU (RTX 3090 / 4080 / 4090 / L4 / A10G)",
-                "what_runs": "Qwen3.5-27B-HG4 (13.4 GiB native vision) or Qwen3.6-35B-A3B-HG4 + PaddleOCR-VL-1.6 + Parakeet-0.6B + Kokoro-82M",
+                "what_runs": "Qwen4-35B-A3B-HG4 + Qwen2.5-VL + PaddleOCR-VL-1.6 + Qwen2.5-Omni / Whisper-v3-turbo + NatureLM-HG4 + Kokoro-82M",
                 "benefit": "75–155 tok/s single-GPU 5-sense workstation (~$0.25–$0.40/hr)",
             },
             {
                 "hardware": "2x 24 GB GPUs or 1x 48 GB GPU (2x 4090 / 2x 3090 / L40S / A6000)",
-                "what_runs": "GPU 0: Uninterrupted 35B-HG4 Brain (128K KV) | GPU 1: 27B Vision + PaddleOCR-VL-1.6 + Duplex Parakeet/Kokoro",
-                "benefit": "Zero stream contention: live vision & voice never pause Brain tokens",
+                "what_runs": "GPU 0: Uninterrupted Qwen4-35B-A3B-HG4 Brain (128K KV) | GPU 1: Qwen2.5-VL + Qwen2.5-Omni / NatureLM-HG4 + FLUX.2 / Wan 2.2",
+                "benefit": "Zero stream contention: live vision, direct audio & media never pause Brain tokens",
             },
             {
-                "hardware": "4x 24 GB GPUs or 1x 80+ GB GPU (4x 4090 / A100 / H100 / MI300X)",
-                "what_runs": "Dedicated GPUs for 35B Brain + 27B Vision/OCR + Goedel-32B Prover + Duplex Audio — OR 4-GPU Nemotron-120B-HG4 (68.5 tok/s)",
-                "benefit": "All specialist petals hot in VRAM simultaneously with instant 120B escalation",
+                "hardware": "4x 24 GB GPUs or 1x 80+ GB GPU (4x 3090 / 4x 4090 / A100 / H100 / MI300X)",
+                "what_runs": "Dedicated GPUs for Qwen4-35B-A3B-HG4 Workers + Qwen2.5-VL + Qwen2.5-Omni / NatureLM-HG4 + FLUX.2 / Wan 2.2",
+                "benefit": "All specialist organs hot in VRAM simultaneously with parallel SWE subagents",
             },
             {
                 "hardware": "8x 24+ GB GPUs (8x 3090 / 8x 4090 / 8x H200 / 8x B200 / 8x MI300X)",
@@ -372,9 +376,9 @@ def plan_optimal_topology_0b(hw: DiscoveredHardware) -> TopologyPlan:
     total_vram_gib = round(sum(g.vram_total_mib for g in gpus) / 1024.0, 2)
     max_single_gib = round((gpus[0].vram_total_mib / 1024.0), 2) if gpus else 0.0
 
-    if hw.disk_free_gib < 20.0:
+    if hw.disk_free_gib < 25.0:
         warnings.append(
-            f"Low free disk ({hw.disk_free_gib:.1f} GiB < 20 GiB recommended); large model downloads may fail."
+            f"Low free disk ({hw.disk_free_gib:.1f} GiB < 25 GiB recommended); large model downloads may fail."
         )
 
     # Case 0: CPU-only host (e.g. Hetzner k3 or cloud CPU VM)
@@ -764,11 +768,112 @@ def _pick_free_local_port() -> int:
         return int(s.getsockname()[1])
 
 
+_CGNAT_TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
+_NAT64_WELL_KNOWN_NET = ipaddress.ip_network("64:ff9b::/96")
+_NAT64_LOCAL_NET = ipaddress.ip_network("64:ff9b:1::/48")
+
+
+def _discover_local_interface_ips() -> set[str]:
+    """Best-effort discovery of this host's own interface IPs so tenants can never SSH back into `k3`."""
+    ips: set[str] = {"127.0.0.1", "::1"}
+    try:
+        hname = socket.gethostname()
+        for info in socket.getaddrinfo(hname, None):
+            raw = str(info[4][0]).split("%", 1)[0]
+            try:
+                ip_obj = ipaddress.ip_address(raw)
+                ips.add(str(ip_obj))
+                if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+                    ips.add(str(ip_obj.ipv4_mapped))
+            except ValueError:
+                pass
+    except Exception:
+        pass
+    for probe_dest in (("8.8.8.8", 80, socket.AF_INET), ("2001:4860:4860::8888", 80, socket.AF_INET6)):
+        s_tmp: socket.socket | None = None
+        try:
+            s_tmp = socket.socket(probe_dest[2], socket.SOCK_DGRAM)
+            s_tmp.connect((probe_dest[0], probe_dest[1]))
+            own_ip = str(s_tmp.getsockname()[0]).split("%", 1)[0]
+            ips.add(str(ipaddress.ip_address(own_ip)))
+        except Exception:
+            pass
+        finally:
+            if s_tmp is not None:
+                try:
+                    s_tmp.close()
+                except Exception:
+                    pass
+    return ips
+
+
+def _check_tenant_ip_allowed(
+    ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address,
+    *,
+    blocked_ips: set[str],
+) -> None:
+    """Hard-block non-global, loopback, RFC1918, link-local, CGNAT/Tailscale, IPv4-mapped, NAT64, and admin-reserved IPs."""
+    if isinstance(ip_obj, ipaddress.IPv6Address):
+        if ip_obj in _NAT64_WELL_KNOWN_NET or ip_obj in _NAT64_LOCAL_NET:
+            raise PermissionError(f"NAT64 translation prefix is disallowed in tenant SSH mode: {ip_obj}")
+        if ip_obj.ipv4_mapped is not None:
+            _check_tenant_ip_allowed(ip_obj.ipv4_mapped, blocked_ips=blocked_ips)
+            if str(ip_obj) in blocked_ips:
+                raise PermissionError(f"Target SSH host {ip_obj} is reserved by server policy.")
+            return
+        if ip_obj.sixtofour is not None:
+            _check_tenant_ip_allowed(ip_obj.sixtofour, blocked_ips=blocked_ips)
+        if ip_obj.teredo is not None:
+            _check_tenant_ip_allowed(ip_obj.teredo[0], blocked_ips=blocked_ips)
+            _check_tenant_ip_allowed(ip_obj.teredo[1], blocked_ips=blocked_ips)
+
+    if isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_TAILSCALE_NET:
+        raise PermissionError(f"CGNAT / Tailscale address range (100.64.0.0/10) is disallowed: {ip_obj}")
+
+    if (
+        not ip_obj.is_global
+        or ip_obj.is_loopback
+        or ip_obj.is_private
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    ):
+        raise PermissionError(f"Non-public / internal IP address is disallowed in tenant SSH mode: {ip_obj}")
+
+    if str(ip_obj) in blocked_ips:
+        raise PermissionError(f"Target SSH host {ip_obj} is reserved by server policy.")
+
+
 class SSHHostManager:
     """Thread-safe manager for SSH host probing, streaming Clover provisioning, and dual `127.0.0.1` tunneling."""
 
-    def __init__(self, *, ssh_dir: Path | None = None) -> None:
-        self._ssh_dir = ssh_dir or (Path.home() / ".ssh")
+    def __init__(
+        self,
+        *,
+        ssh_dir: Path | None = None,
+        isolated_tenant_mode: bool = False,
+        blocked_hosts: set[str] | frozenset[str] | None = None,
+    ) -> None:
+        self.isolated_tenant_mode: bool = bool(isolated_tenant_mode)
+        self._ephemeral_tenant_dir: Path | None = None
+        if ssh_dir is not None:
+            self._ssh_dir = Path(ssh_dir).resolve()
+        elif self.isolated_tenant_mode:
+            base_t = Path(tempfile.gettempdir()) / "clover_tenant_ssh" / f"tenant_{secrets.token_hex(8)}"
+            self._ephemeral_tenant_dir = base_t.resolve()
+            self._ssh_dir = self._ephemeral_tenant_dir
+        else:
+            self._ssh_dir = Path.home() / ".ssh"
+        if self.isolated_tenant_mode:
+            self._ssh_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                os.chmod(self._ssh_dir, 0o700)
+            except OSError:
+                pass
+        self._blocked_hosts_raw: set[str] = {
+            str(h).strip() for h in (blocked_hosts or set()) if str(h).strip()
+        }
         self._lock = threading.Lock()
         self._provision_lock = threading.Lock()
         self._reconnect_lock = threading.Lock()
@@ -779,6 +884,7 @@ class SSHHostManager:
         self._remote_sense_key: str = ""
         self._remote_daemon_token: str = ""
         self._remote_human_token: str = ""
+        self._validated_connect_ip: str = ""
         self._pinned_destination: str = ""
         self._pinned_fingerprint: str = ""
         self._generation: int = 0
@@ -801,6 +907,228 @@ class SSHHostManager:
             "logs": [],
         }
 
+    def update_blocked_hosts(self, extra_hosts: set[str] | frozenset[str]) -> None:
+        with self._lock:
+            for h in extra_hosts:
+                s = str(h).strip()
+                if s:
+                    self._blocked_hosts_raw.add(s)
+
+    def _ensure_tenant_keypair(self) -> Path:
+        self._ssh_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self._ssh_dir, 0o700)
+        except OSError:
+            pass
+        priv_path = self._ssh_dir / "id_ed25519"
+        pub_path = self._ssh_dir / "id_ed25519.pub"
+        if not (priv_path.is_file() and pub_path.is_file()):
+            for stale in (priv_path, pub_path):
+                if stale.exists():
+                    try:
+                        stale.unlink()
+                    except OSError:
+                        pass
+            subprocess.run(
+                [
+                    "ssh-keygen",
+                    "-q",
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-C",
+                    "clover-studio-session",
+                    "-f",
+                    str(priv_path),
+                ],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=True,
+            )
+        try:
+            os.chmod(priv_path, 0o600)
+        except OSError:
+            pass
+        return priv_path
+
+    def get_public_key(self) -> str:
+        """Return the `0600` session Ed25519 public key (or derived public key if a custom PEM was uploaded)."""
+        with self._lock:
+            uploaded_pub = self._ssh_dir / "uploaded_key.pub"
+            if uploaded_pub.is_file():
+                txt_u = uploaded_pub.read_text(encoding="utf-8", errors="replace").strip()
+                if txt_u:
+                    return txt_u
+            priv = self._ensure_tenant_keypair()
+            pub = priv.with_suffix(".pub")
+            return pub.read_text(encoding="utf-8", errors="replace").strip()
+
+    @staticmethod
+    def _lock_private_key_permissions(key_path: Path) -> None:
+        try:
+            os.chmod(key_path, 0o600)
+        except OSError:
+            pass
+        if sys.platform == "win32":
+            user_dom = (os.environ.get("USERDOMAIN") or "").strip()
+            user_nm = (os.environ.get("USERNAME") or "").strip()
+            principal = f"{user_dom}\\{user_nm}" if (user_dom and user_nm) else user_nm
+            if principal:
+                subprocess.run(
+                    ["icacls", str(key_path), "/inheritance:r", "/grant:r", f"{principal}:(R,W)"],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    timeout=8,
+                    check=False,
+                )
+
+    def set_ephemeral_private_key(self, pem_text: str) -> str:
+        """Validate & store an unencrypted SSH private key as `0600` `<ssh_dir>/uploaded_key` (never logged!)."""
+        cleaned = (pem_text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+        if not cleaned:
+            with self._lock:
+                for p in (self._ssh_dir / "uploaded_key", self._ssh_dir / "uploaded_key.pub"):
+                    if p.exists():
+                        try:
+                            p.unlink()
+                        except OSError:
+                            pass
+            return ""
+        if len(cleaned) > 32768 or "PRIVATE KEY-----" not in cleaned:
+            raise ValueError("Invalid SSH private key format (expected OpenSSH/PEM private key block).")
+        normalized_bytes = (cleaned + "\n").encode("utf-8")
+        with self._lock:
+            self._ssh_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                os.chmod(self._ssh_dir, 0o700)
+            except OSError:
+                pass
+            tmp_key = self._ssh_dir / f".uploaded_key_{secrets.token_hex(4)}.tmp"
+            dest_key = self._ssh_dir / "uploaded_key"
+            dest_pub = self._ssh_dir / "uploaded_key.pub"
+            try:
+                fd = os.open(str(tmp_key), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                try:
+                    os.write(fd, normalized_bytes)
+                finally:
+                    os.close(fd)
+                self._lock_private_key_permissions(tmp_key)
+                check_proc = subprocess.run(
+                    ["ssh-keygen", "-y", "-f", str(tmp_key)],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=False,
+                )
+                pub_line = (check_proc.stdout or "").strip()
+                if check_proc.returncode != 0 or not pub_line.startswith(("ssh-", "ecdsa-")):
+                    raise ValueError(
+                        "Invalid or passphrase-protected SSH private key (provide an unencrypted Ed25519/RSA/ECDSA key)."
+                    )
+                os.replace(str(tmp_key), str(dest_key))
+                self._lock_private_key_permissions(dest_key)
+                dest_pub.write_text(pub_line + "\n", encoding="utf-8")
+                return "uploaded_key"
+            finally:
+                if tmp_key.exists():
+                    try:
+                        tmp_key.unlink()
+                    except OSError:
+                        pass
+
+    def _validate_isolated_target(self, target: SSHTarget) -> str:
+        """Enforce strict SSRF, port, alias, and blocked-host firewall when `isolated_tenant_mode=True`."""
+        if not self.isolated_tenant_mode:
+            return ""
+        if target.uses_ssh_config_alias or target.host in _ssh_config_aliases():
+            raise PermissionError("SSH config aliases are disallowed in isolated tenant mode.")
+        eff_port = target.effective_port
+        if eff_port != 22 and not (1024 <= eff_port <= 65535):
+            raise PermissionError(f"Tenant SSH port must be 22 or >= 1024 (got {eff_port}).")
+        if target.identity_file:
+            cand_id = Path(target.identity_file).resolve()
+            if cand_id.parent != self._ssh_dir.resolve() or not cand_id.is_file():
+                raise PermissionError("SSH identity file must reside inside isolated tenant SSH directory.")
+
+        raw_host = target.host.strip()
+        unbracketed = raw_host[1:-1] if (raw_host.startswith("[") and raw_host.endswith("]")) else raw_host
+        host_low = unbracketed.lower()
+
+        with self._lock:
+            raw_blocked = set(self._blocked_hosts_raw)
+        blocked_names: set[str] = {"localhost", "localhost.localdomain", socket.gethostname().lower()}
+        blocked_ips: set[str] = _discover_local_interface_ips()
+        for entry in raw_blocked:
+            clean_e = entry.strip()
+            if not clean_e:
+                continue
+            if " " in clean_e or "@" in clean_e:
+                try:
+                    parsed_b = parse_ssh_target_0b(clean_e)
+                    clean_e = parsed_b.host
+                except Exception:
+                    pass
+            eb = clean_e[1:-1] if (clean_e.startswith("[") and clean_e.endswith("]")) else clean_e
+            try:
+                bip = ipaddress.ip_address(eb)
+                blocked_ips.add(str(bip))
+                if isinstance(bip, ipaddress.IPv6Address) and bip.ipv4_mapped is not None:
+                    blocked_ips.add(str(bip.ipv4_mapped))
+            except ValueError:
+                blocked_names.add(eb.lower())
+                try:
+                    for binfo in socket.getaddrinfo(eb, None, proto=socket.IPPROTO_TCP):
+                        blocked_ips.add(str(ipaddress.ip_address(str(binfo[4][0]).split("%", 1)[0])))
+                except Exception:
+                    pass
+
+        if host_low in blocked_names:
+            raise PermissionError(f"Target SSH host {unbracketed!r} is reserved by server policy.")
+
+        # Direct IP literal check first (zero DNS dependency, catches 127/8, RFC1918, 100.64/10, ::ffff:, 64:ff9b::/96, 80.15.7.37)
+        try:
+            literal_ip = ipaddress.ip_address(unbracketed)
+        except ValueError:
+            literal_ip = None
+
+        if literal_ip is not None:
+            _check_tenant_ip_allowed(literal_ip, blocked_ips=blocked_ips)
+            resolved_ip = str(literal_ip)
+            with self._lock:
+                self._validated_connect_ip = resolved_ip
+            return resolved_ip
+
+        if "." not in unbracketed:
+            raise PermissionError(f"Single-label local hostname {unbracketed!r} is disallowed; use a public IP or FQDN.")
+
+        try:
+            infos = socket.getaddrinfo(unbracketed, eff_port, proto=socket.IPPROTO_TCP)
+        except socket.gaierror as gexc:
+            raise ValueError(f"Could not resolve SSH hostname {unbracketed!r}: {gexc}") from gexc
+        if not infos:
+            raise ValueError(f"SSH hostname {unbracketed!r} returned no IP addresses.")
+
+        validated_v4: list[str] = []
+        validated_all: list[str] = []
+        for info in infos:
+            addr_s = str(info[4][0]).split("%", 1)[0]
+            ip_obj = ipaddress.ip_address(addr_s)
+            _check_tenant_ip_allowed(ip_obj, blocked_ips=blocked_ips)
+            ip_str = str(ip_obj)
+            if ip_str not in validated_all:
+                validated_all.append(ip_str)
+            if isinstance(ip_obj, ipaddress.IPv4Address) and ip_str not in validated_v4:
+                validated_v4.append(ip_str)
+
+        resolved_ip = validated_v4[0] if validated_v4 else validated_all[0]
+        with self._lock:
+            self._validated_connect_ip = resolved_ip
+        return resolved_ip
+
     @property
     def generation(self) -> int:
         with self._lock:
@@ -809,6 +1137,10 @@ class SSHHostManager:
     def close(self) -> None:
         with self._lock:
             self._stop_tunnel_locked()
+            eph = self._ephemeral_tenant_dir
+            self._ephemeral_tenant_dir = None
+        if eph is not None and eph.is_dir():
+            shutil.rmtree(eph, ignore_errors=True)
 
     def _stop_tunnel_locked(self) -> None:
         self._generation += 1
@@ -824,6 +1156,7 @@ class SSHHostManager:
             self._tunnel_proc = None
         self._tunnel_argv = []
         self._connected_ssh_argv = []
+        self._validated_connect_ip = ""
         self.local_tunnel_port = 0
         self.local_sense_port = 0
         self.local_studio_port = 0
@@ -937,6 +1270,7 @@ class SSHHostManager:
 
     def _build_ssh_argv_candidates(self, target: SSHTarget) -> list[list[str]]:
         """Build safe `ssh` argv candidates (only passing `-p` when explicitly specified!)."""
+        validated_ip = self._validate_isolated_target(target)
         common_opts = [
             "-o",
             "BatchMode=yes",
@@ -947,6 +1281,45 @@ class SSHHostManager:
         ]
         if target.port is not None:
             common_opts.extend(["-p", str(target.port)])
+
+        if self.isolated_tenant_mode:
+            known_hosts_file = str((self._ssh_dir / "known_hosts").resolve())
+            raw_orig_host = target.host.strip()
+            orig_host_alias = (
+                raw_orig_host[1:-1]
+                if (raw_orig_host.startswith("[") and raw_orig_host.endswith("]"))
+                else raw_orig_host
+            )
+            connect_ip = validated_ip or self._validated_connect_ip
+            tenant_isolation_opts = [
+                "-F",
+                "/dev/null",
+                "-o",
+                "IdentitiesOnly=yes",
+                "-o",
+                "IdentityAgent=none",
+                "-o",
+                f"UserKnownHostsFile={known_hosts_file}",
+            ]
+            if connect_ip:
+                tenant_isolation_opts.extend(["-o", f"HostKeyAlias={orig_host_alias}"])
+                connect_dest = f"{target.user}@{connect_ip}" if target.user else connect_ip
+            else:
+                connect_dest = target.destination
+            tenant_isolation_opts.extend(common_opts)
+            if target.identity_file:
+                return [["ssh", *tenant_isolation_opts, "-i", target.identity_file, "--", connect_dest]]
+            key_paths: list[str] = []
+            uploaded = self._ssh_dir / "uploaded_key"
+            if uploaded.is_file():
+                key_paths.append(str(uploaded.resolve()))
+            gen_priv = self._ensure_tenant_keypair()
+            if str(gen_priv.resolve()) not in key_paths:
+                key_paths.append(str(gen_priv.resolve()))
+            return [
+                ["ssh", *tenant_isolation_opts, "-i", kp, "--", connect_dest]
+                for kp in key_paths
+            ]
 
         if target.uses_ssh_config_alias:
             base = ["ssh", *common_opts]
@@ -969,6 +1342,9 @@ class SSHHostManager:
     def _probe_internal(
         self, raw_ssh: str, *, key_name: str = ""
     ) -> tuple[SSHTarget, DiscoveredHardware, TopologyPlan, list[str]]:
+        if self.isolated_tenant_mode and key_name:
+            if any(sep in key_name for sep in ("/", "\\", "..", ":")):
+                raise PermissionError("Path traversal in SSH key_name is disallowed.")
         target = parse_ssh_target_0b(raw_ssh, key_name=key_name, ssh_dir=self._ssh_dir)
         remote_cmd = "python3 -c " + shlex.quote(_REMOTE_PROBE_PY)
         last_err = "SSH connection failed"
@@ -1519,8 +1895,20 @@ def _run_op(op, payload):
         with GPU_LOCK:
             if "voice" not in CACHE:
                 from system.live_converters import load_live_kokoro_voice_converter
-                CACHE["voice"] = load_live_kokoro_voice_converter(os.path.join(MDIR, "kokoro-82m"))
-            out = CACHE["voice"].synthesize_clauses(route["lyrics_or_text"] or raw_text)
+                k_voice = load_live_kokoro_voice_converter(os.path.join(MDIR, "kokoro-82m"))
+                try:
+                    import torch
+                    from system.multilingual_indic_voice import MultilingualIndicVoiceRouter
+                    aud_dev = "cuda:1" if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else ("cuda:0" if torch.cuda.is_available() else "cpu")
+                    CACHE["voice"] = MultilingualIndicVoiceRouter(kokoro_voice=k_voice, enable_indic_parler=False, device=aud_dev)
+                except Exception:
+                    CACHE["voice"] = k_voice
+            tts_text = route["lyrics_or_text"] or raw_text
+            voice_eng = CACHE["voice"]
+            try:
+                out = voice_eng.synthesize_clauses(tts_text, style_hint=str(payload.get("style", "")))
+            except TypeError:
+                out = voice_eng.synthesize_clauses(tts_text)
             wav_bytes = write_wav_pcm16_0b(out["audio"], sample_rate=out["sample_rate"])
             return {
                 "ok": True,
@@ -1531,8 +1919,90 @@ def _run_op(op, payload):
                 "wav_base64": base64.b64encode(wav_bytes).decode("ascii"),
             }
 
+    if op == "understand_sound_native":
+        with GPU_LOCK:
+            import torch
+            from system.sense_hear_speak import read_wav_pcm_0b
+            wav_raw = base64.b64decode(payload["wav_base64"])
+            pcm, sr = read_wav_pcm_0b(wav_raw)
+            aud_dev = "cuda:1" if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else ("cuda:0" if torch.cuda.is_available() else "cpu")
+            omni_dev = "cuda:0" if torch.cuda.is_available() else "cpu"
+            hotwords = list(payload.get("hotwords") or ())
+            ctx_hint = str(payload.get("context_hint", ""))
+            if "direct_sound" not in CACHE:
+                try:
+                    from system.direct_sound_organ import DirectSoundSenseOrgan
+                    omni_dir = os.path.join(MDIR, "qwen2.5-omni-thinker-hg4")
+                    nlm_dir_ds = os.path.join(MDIR, "naturelm-audio-hg4")
+                    CACHE["direct_sound"] = DirectSoundSenseOrgan(
+                        device=omni_dev,
+                        omni_model_dir=omni_dir,
+                        naturelm_model_dir=nlm_dir_ds,
+                        naturelm_engine=CACHE.get("naturelm_hg4"),
+                        ast_classifier=getattr(CACHE.get("gpu_ear"), "ast_pipe", None),
+                    )
+                except Exception:
+                    CACHE["direct_sound"] = None
+            ds_organ = CACHE.get("direct_sound")
+            if ds_organ is not None:
+                try:
+                    u_fn = (
+                        getattr(ds_organ, "understand", None)
+                        or getattr(ds_organ, "understand_raw_audio", None)
+                        or getattr(ds_organ, "understand_sound", None)
+                    )
+                    if u_fn is not None:
+                        res = u_fn(
+                            pcm, sr, context_hint=ctx_hint, extra_hotwords=hotwords
+                        )
+                        return {"ok": True, **res}
+                except Exception:
+                    pass
+            # Fallback ONLY if Omni weights are still downloading
+            if "gpu_ear" not in CACHE:
+                try:
+                    from system.multilingual_indic_voice import GpuMultilingualIndicEar
+                    CACHE["gpu_ear"] = GpuMultilingualIndicEar(device=aud_dev)
+                except Exception:
+                    CACHE["gpu_ear"] = None
+            if CACHE.get("gpu_ear") is not None:
+                ear_res = CACHE["gpu_ear"].transcribe_with_telemetry(
+                    pcm, sr, language_hint=str(payload.get("language", "")), extra_hotwords=hotwords
+                )
+                tr_txt = str(ear_res.get("transcript") or "").strip()
+                bio_d = ear_res.get("bioacoustic") if isinstance(ear_res.get("bioacoustic"), dict) else {}
+                ev_list = [str(bio_d.get("taxon") or "animal")] if bio_d.get("detected") else []
+                return {
+                    "ok": True,
+                    "heard_summary": tr_txt,
+                    "transcript": tr_txt,
+                    "sound_events": ev_list,
+                    "tone_and_emotion": "neutral",
+                    "needs_tools": True,
+                    "direct_reply": "",
+                    **ear_res,
+                }
+            return {"ok": False, "error": "Direct sound and GPU ear organs still initializing"}
+
     if op == "hear":
         with GPU_LOCK:
+            from system.sense_hear_speak import read_wav_pcm_0b
+            wav_raw = base64.b64decode(payload["wav_base64"])
+            pcm, sr = read_wav_pcm_0b(wav_raw)
+            if "gpu_ear" not in CACHE:
+                try:
+                    import torch
+                    from system.multilingual_indic_voice import GpuMultilingualIndicEar
+                    aud_dev = "cuda:1" if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else ("cuda:0" if torch.cuda.is_available() else "cpu")
+                    CACHE["gpu_ear"] = GpuMultilingualIndicEar(device=aud_dev)
+                except Exception as _ear_exc:
+                    CACHE["gpu_ear"] = None
+            if CACHE.get("gpu_ear") is not None:
+                hotwords = list(payload.get("hotwords") or ())
+                res = CACHE["gpu_ear"].transcribe_with_telemetry(
+                    pcm, sr, language_hint=str(payload.get("language", "")), extra_hotwords=hotwords
+                )
+                return {"ok": True, **res}
             if "ear" not in CACHE:
                 from system.live_converters import load_live_sherpa_ear_converter
                 pk_dir = os.path.join(MDIR, "parakeet/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8")
@@ -1541,11 +2011,46 @@ def _run_op(op, payload):
                     CACHE["ear"] = load_live_sherpa_ear_converter(pk_dir, arch="parakeet", license_spdx="CC-BY-4.0")
                 else:
                     CACHE["ear"] = load_live_sherpa_ear_converter(ms_dir, arch="moonshine", license_spdx="MIT")
+            res = CACHE["ear"].transcribe_with_telemetry(pcm, sr)
+            return {"ok": True, **res}
+
+    if op == "bioacoustic_listen":
+        with GPU_LOCK:
+            import torch
+            from system.sense_bioacoustic import classify_bioacoustic_events, extract_bioacoustic_physics_0b
             from system.sense_hear_speak import read_wav_pcm_0b
             wav_raw = base64.b64decode(payload["wav_base64"])
             pcm, sr = read_wav_pcm_0b(wav_raw)
-            res = CACHE["ear"].transcribe_with_telemetry(pcm, sr)
-            return {"ok": True, **res}
+            ast_p = getattr(CACHE.get("gpu_ear"), "ast_pipe", None)
+            if ast_p is None and "ast_bio" not in CACHE:
+                try:
+                    from transformers import pipeline
+                    dev_i = 1 if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else (0 if torch.cuda.is_available() else -1)
+                    CACHE["ast_bio"] = pipeline("audio-classification", model="MIT/ast-finetuned-audioset-10-10-0.4593", device=dev_i)
+                except Exception:
+                    CACHE["ast_bio"] = None
+            bio_res = classify_bioacoustic_events(pcm, sr, ast_classifier=ast_p or CACHE.get("ast_bio"), min_animal_score=0.12)
+            nlm_dir = os.path.join(MDIR, "naturelm-audio-hg4")
+            nlm_out = {}
+            if os.path.isfile(os.path.join(nlm_dir, "llama_merged_hg4.hgpack")):
+                try:
+                    if "naturelm_hg4" not in CACHE:
+                        for mp in ("/workspace/clover-framework/clover-ai-system/src/models/media", "/workspace/clover-ai-system/src/models/media"):
+                            if os.path.isdir(mp) and mp not in sys.path:
+                                sys.path.insert(0, mp)
+                        from convert_naturelm_audio_hg4 import NatureLMAudioHG4Engine
+                        dev_i = 1 if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else 0
+                        CACHE["naturelm_hg4"] = NatureLMAudioHG4Engine(nlm_dir, dev=dev_i)
+                    q_s = str(payload.get("question") or "Caption the audio, using the common name for any animal species.\n<AudioHere>")
+                    nlm_out = CACHE["naturelm_hg4"].analyze_animal_audio(pcm, sr, query=q_s, max_new_tokens=96)
+                except Exception as _nlm_e:
+                    nlm_out = {"naturelm_error": str(_nlm_e)[:180]}
+            return {
+                "ok": True,
+                "acoustics": bio_res.get("acoustics") or extract_bioacoustic_physics_0b(pcm, sr),
+                "bioacoustic": bio_res,
+                **nlm_out,
+            }
 
     if op == "see_ocr":
         with GPU_LOCK:
@@ -1575,7 +2080,7 @@ def _run_op(op, payload):
             if "vlm" not in CACHE:
                 vlm_dir = os.path.join(MDIR, "qwen2.5-vl-3b")
                 repo_id = vlm_dir if os.path.isdir(vlm_dir) else "Qwen/Qwen2.5-VL-3B-Instruct"
-                vlm_proc = AutoProcessor.from_pretrained(repo_id, min_pixels=128 * 28 * 28, max_pixels=768 * 28 * 28)
+                vlm_proc = AutoProcessor.from_pretrained(repo_id, min_pixels=256 * 28 * 28, max_pixels=1280 * 28 * 28)
                 vlm_mod = Qwen2_5_VLForConditionalGeneration.from_pretrained(
                     repo_id,
                     torch_dtype=torch.bfloat16,
@@ -1583,12 +2088,15 @@ def _run_op(op, payload):
                 ).eval()
                 CACHE["vlm"] = (vlm_mod, vlm_proc)
             vlm_mod, vlm_proc = CACHE["vlm"]
-            prompt = str(payload.get("prompt") or "Describe clearly and accurately what is visible in this live frame (people, objects, UI windows, readable text, and layout).")
-            max_new = max(32, min(256, int(payload.get("max_tokens", 140) or 140)))
+            prompt = str(
+                payload.get("prompt")
+                or "Look at the whole reality of this scene first — the full environment, primary subject (e.g. the whole tree & canopy, sky & weather conditions, animal, or person and what they are doing), and how things connect — before noting smaller secondary details."
+            )
+            max_new = max(64, min(420, int(payload.get("max_tokens", 340) or 340)))
             raw_img = base64.b64decode(str(payload["image_base64"]).strip())
             pil_im = Image.open(io.BytesIO(raw_img)).convert("RGB")
-            if max(pil_im.size) > 1024:
-                scale = 1024.0 / float(max(pil_im.size))
+            if max(pil_im.size) > 1280:
+                scale = 1280.0 / float(max(pil_im.size))
                 pil_im = pil_im.resize((max(28, int(pil_im.width * scale)), max(28, int(pil_im.height * scale))), Image.Resampling.BICUBIC)
             msgs = [{
                 "role": "user",
@@ -1885,19 +2393,37 @@ def _prewarm_specialists():
 
     try:
         with GPU_LOCK:
+            import torch
+            aud_dev = "cuda:1" if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else ("cuda:0" if torch.cuda.is_available() else "cpu")
+            omni_dev = "cuda:0" if torch.cuda.is_available() else "cpu"
             k_dir = os.path.join(MDIR, "kokoro-82m")
             if os.path.isdir(k_dir) and "voice" not in CACHE:
                 from system.live_converters import load_live_kokoro_voice_converter
-                CACHE["voice"] = load_live_kokoro_voice_converter(k_dir)
-            ms_dir = os.path.join(MDIR, "moonshine/sherpa-onnx-moonshine-base-en-int8")
-            pk_dir = os.path.join(MDIR, "parakeet/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8")
-            if "ear" not in CACHE:
-                from system.live_converters import load_live_sherpa_ear_converter
-                if os.path.isdir(pk_dir):
-                    CACHE["ear"] = load_live_sherpa_ear_converter(pk_dir, arch="parakeet", license_spdx="CC-BY-4.0")
-                elif os.path.isdir(ms_dir):
-                    CACHE["ear"] = load_live_sherpa_ear_converter(ms_dir, arch="moonshine", license_spdx="MIT")
-            print("[sense-daemon] Pre-warmed CPU Kokoro-82M + Speech-Ear (0B VRAM)", flush=True)
+                k_voice = load_live_kokoro_voice_converter(k_dir)
+                try:
+                    from system.multilingual_indic_voice import MultilingualIndicVoiceRouter
+                    CACHE["voice"] = MultilingualIndicVoiceRouter(kokoro_voice=k_voice, enable_indic_parler=False, device=aud_dev)
+                except Exception:
+                    CACHE["voice"] = k_voice
+            if "gpu_ear" not in CACHE:
+                try:
+                    from system.multilingual_indic_voice import GpuMultilingualIndicEar
+                    CACHE["gpu_ear"] = GpuMultilingualIndicEar(device=aud_dev)
+                except Exception:
+                    CACHE["gpu_ear"] = None
+            if "direct_sound" not in CACHE:
+                try:
+                    from system.direct_sound_organ import DirectSoundSenseOrgan
+                    CACHE["direct_sound"] = DirectSoundSenseOrgan(
+                        device=omni_dev,
+                        omni_model_dir=os.path.join(MDIR, "qwen2.5-omni-thinker-hg4"),
+                        naturelm_model_dir=os.path.join(MDIR, "naturelm-audio-hg4"),
+                        naturelm_engine=CACHE.get("naturelm_hg4"),
+                        ast_classifier=getattr(CACHE.get("gpu_ear"), "ast_pipe", None),
+                    )
+                except Exception:
+                    CACHE["direct_sound"] = None
+            print(f"[sense-daemon] Pre-warmed Direct Sound Organ ({omni_dev}) + Multilingual Voice ({aud_dev})", flush=True)
     except Exception as exc:
         print(f"[sense-daemon] Audio prewarm warning: {exc}", flush=True)
 
@@ -1993,6 +2519,12 @@ def check_port(p, key=""):
 
 work = "/workspace" if os.path.isdir("/workspace") else ("/mnt/nvme1/clover-autohost" if os.path.isdir("/mnt/nvme1") else "/tmp/clover-host")
 os.makedirs(work, exist_ok=True)
+try:
+    _free_gib = shutil.disk_usage(work).free / float(1024 ** 3)
+    if _free_gib < 25.0:
+        emit_prog(23, f"WARNING: Low free disk ({{_free_gib:.1f}} GiB < 25 GiB recommended in {{work}}); large model downloads may fail.")
+except Exception:
+    pass
 secret_dir = "/root/.clover" if (hasattr(os, "geteuid") and os.geteuid() == 0 and os.path.isdir("/root")) else os.path.join(work, ".clover_secrets")
 os.makedirs(secret_dir, mode=0o700, exist_ok=True)
 try:
@@ -2022,17 +2554,30 @@ def ensure_secret(fname, legacy_path=""):
 def ensure_sense_daemon():
     sense_port = 8794
     s_key = ensure_secret("sense_key", os.path.join(work, ".clover_sense_key"))
-    try:
-        if urllib.request.urlopen(f"http://127.0.0.1:{{sense_port}}/health", timeout=1.5).status == 200:
-            return sense_port, s_key
-    except Exception:
-        pass
     daemon_py = os.path.join(work, "clover_sense_daemon.py")
-    if not os.path.isfile(daemon_py):
+    expected_src = {sense_daemon_src}
+    cur_src = ""
+    if os.path.isfile(daemon_py):
+        try:
+            with open(daemon_py, "r", encoding="utf-8") as fh:
+                cur_src = fh.read()
+        except Exception:
+            cur_src = ""
+    daemon_updated = cur_src != expected_src
+    if daemon_updated:
         with open(daemon_py, "w", encoding="utf-8") as fh:
-            fh.write({sense_daemon_src})
+            fh.write(expected_src)
+        subprocess.run(["pkill", "-f", "clover_sense_daemon\\.py"], check=False)
+        time.sleep(0.5)
+    if not daemon_updated:
+        try:
+            if urllib.request.urlopen(f"http://127.0.0.1:{{sense_port}}/health", timeout=1.5).status == 200:
+                return sense_port, s_key
+        except Exception:
+            pass
     py_cand = next((p for p in ("/mnt/nvme1/clover-system-live/venv/bin/python", "/venv/main/bin/python", os.path.join(work, "venv/bin/python")) if os.path.isfile(p)), "python3")
-    env = dict(os.environ, CLOVER_SENSE_KEY=s_key, PYTHONUNBUFFERED="1")
+    repo_cand = next((p for p in (os.path.join(work, "clover-ai-system"), "/mnt/nvme1/clover-system-live/clover-ai-system") if os.path.isdir(p)), work)
+    env = dict(os.environ, CLOVER_SENSE_KEY=s_key, PYTHONUNBUFFERED="1", PYTHONPATH=repo_cand)
     try:
         gpu_lines = subprocess.check_output(["nvidia-smi", "-L"], text=True, timeout=4).strip().splitlines()
         if len(gpu_lines) >= 4:
@@ -2065,17 +2610,17 @@ def ensure_host_studio_daemon(gw_port, gw_key, wk_ports, sp, sk, sel_model):
     if not repo_sys:
         return 0, d_tok, h_tok
     hdrs = {{"Authorization": f"Bearer {{d_tok}}"}}
-    for cand_sp in (8795, 8080):
+    for cand_sp in (8795, 8796, 8080):
         try:
             req = urllib.request.Request(f"http://127.0.0.1:{{cand_sp}}/api/health", headers=hdrs)
             if urllib.request.urlopen(req, timeout=1.5).status == 200:
                 return cand_sp, d_tok, h_tok
         except Exception:
             pass
-    # Pick 8795 when 8080 is occupied by Vast.ai / RunPod Jupyter Notebook
+    # Prefer 8795 first before 8080 (Vast.ai / RunPod occupy 8080 for Jupyter/portal!)
     import socket as _sock
     studio_port = 8795
-    for cand_sp in (8080, 8795, 8796):
+    for cand_sp in (8795, 8796, 8080):
         s_test = _sock.socket(_sock.AF_INET, _sock.SOCK_STREAM)
         try:
             s_test.bind(("127.0.0.1", cand_sp))
@@ -2105,9 +2650,8 @@ def ensure_host_studio_daemon(gw_port, gw_key, wk_ports, sp, sk, sel_model):
         CLOVER_WORKSPACE_ROOT=ws_root,
         CLOVER_STATE_ROOT=st_root,
     )
-    if os.path.isdir("/root/.clover-memory-repo/.git"):
+    if os.path.isdir("/root/.clover-memory-repo/.git") and os.path.isfile("/root/.clover_secrets/memory_git_askpass"):
         env.setdefault("CLOVER_MEMORY_REPO_DIR", "/root/.clover-memory-repo")
-    if os.path.isfile("/root/.clover_secrets/memory_git_askpass"):
         env.setdefault("CLOVER_MEMORY_GIT_ASKPASS", "/root/.clover_secrets/memory_git_askpass")
     subprocess.Popen(
         [py_cand, "-u", "-m", "system", "--host", "127.0.0.1", "--port", str(studio_port), "--no-browser", "--host-native"],
@@ -2119,7 +2663,7 @@ def ensure_host_studio_daemon(gw_port, gw_key, wk_ports, sp, sk, sel_model):
         close_fds=True,
         env=env,
     )
-    for _ in range(20):
+    for _ in range(100):
         try:
             req = urllib.request.Request(f"http://127.0.0.1:{{studio_port}}/api/health", headers=hdrs)
             if urllib.request.urlopen(req, timeout=1.0).status == 200:
@@ -2207,8 +2751,16 @@ except Exception:
 
 repo = os.path.join(work, "clover-framework")
 if not os.path.isdir(repo):
-    emit_prog(30, "Cloning Clover AI System repository (depth=1)...")
-    subprocess.check_call(["git", "clone", "--depth", "1", "--branch", "feat/clover-ai-system", "https://github.com/santhoshsathish94/clover-framework.git", repo], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    emit_prog(30, "Cloning Clover AI System repository (branch=main, depth=1)...")
+    subprocess.check_call(["git", "clone", "--depth", "1", "--branch", "main", "https://github.com/santhoshsathish94/clover-framework.git", repo], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+elif os.path.isdir(os.path.join(repo, ".git")):
+    emit_prog(30, "Syncing Clover AI System repository (origin/main)...")
+    try:
+        fr = subprocess.run(["git", "-C", repo, "fetch", "--depth", "1", "origin", "main"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
+        if fr.returncode == 0:
+            subprocess.run(["git", "-C", repo, "checkout", "-f", "FETCH_HEAD"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=False)
+    except Exception:
+        pass
 
 py_bin = "/venv/main/bin/python" if os.path.isfile("/venv/main/bin/python") else "python3"
 if py_bin == "python3" and not os.path.isfile(os.path.join(work, "venv/bin/python")):

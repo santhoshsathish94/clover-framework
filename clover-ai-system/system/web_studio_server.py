@@ -50,6 +50,7 @@ from .agent_workspace import (
     AgentSandboxRunner,
     SAFE_GIT_FLAGS,
     ScopedCustomToolManager,
+    _CURRENT_MEMORY_EVOLVE_CVAR,
     _CURRENT_MEMORY_RECALL_CVAR,
     _CURRENT_SEARCH_REGION_CVAR,
     _CURRENT_USER_LOCATION_CVAR,
@@ -82,12 +83,14 @@ from .host_provisioner import (
     SSHHostManager,
     get_minimum_and_scaling_requirements_0b,
     list_local_ssh_keys,
+    parse_ssh_target_0b,
 )
 from .integrated_browser import format_browser_proprioception_status
 from .jepa_focus_and_jev import JEPASemanticFocusTracker
 from .multi_agent_constellation import MultiAgentConstellation
 from .openui_engine import auto_emit_openui_surfaces_0b
 from .proprioception import LiveProprioceptionState, format_user_local_time, normalize_eyes_source
+from .screen_control_lease import ScreenControlLeaseManager
 from .sense_hear_speak import (
     extract_neutral_prosody_telemetry_0b,
     normalize_tts_text_0b,
@@ -106,8 +109,14 @@ MAX_MEDIA_PER_CONV = 24
 MAX_CONVERSATIONS = 256
 _CURRENT_TESTER_CVAR: contextvars.ContextVar[str] = contextvars.ContextVar("_CURRENT_TESTER_CVAR", default="project")
 _CURRENT_COMPANION_CVAR: contextvars.ContextVar[str] = contextvars.ContextVar("clover_companion_id", default="")
+_IS_HOSTED_UNLOCKED_CVAR: contextvars.ContextVar[bool] = contextvars.ContextVar("clover_is_hosted_unlocked", default=False)
 COMPANION_COOKIE_NAME = "clover_companion_id"
 _COMPANION_ID_HEADER_RE = re.compile(r"^cmp_[a-f0-9]{24}$")
+GUEST_CONNECT_REQUIRED_ERROR = (
+    "Connect your SSH GPU host (or unlock Hosted GPUs) in 'Connect Host' before running tasks."
+)
+MAX_TENANT_SSH_MANAGERS = 32
+TENANT_SSH_IDLE_TTL_SECONDS = 12.0 * 3600.0
 
 
 def _extract_cookie_value(cookie_hdr: str, name: str) -> str:
@@ -553,7 +562,13 @@ class JobRegistry:
 
     def publish(self, event: dict[str, Any]) -> dict[str, Any]:
         cur_owner = _CURRENT_TESTER_CVAR.get()
-        is_global = event.get("type") in ("HOST_STATUS", "STEP_PROGRESS") or event.get("job_kind") in ("host_connect", "host_connect_secondary")
+        is_global = (
+            cur_owner in ("", "project")
+            and (
+                event.get("type") in ("HOST_STATUS", "STEP_PROGRESS")
+                or event.get("job_kind") in ("host_connect", "host_connect_secondary")
+            )
+        )
         with self._cond:
             self._seq += 1
             stamped = {
@@ -592,6 +607,7 @@ class JobRegistry:
     ) -> str:
         caller_owner = _CURRENT_TESTER_CVAR.get()
         caller_comp = _CURRENT_COMPANION_CVAR.get()
+        caller_hosted_unlocked = _IS_HOSTED_UNLOCKED_CVAR.get()
         cancel_ev = threading.Event()
         with self._cond:
             if (
@@ -624,6 +640,7 @@ class JobRegistry:
         def _worker() -> None:
             _CURRENT_TESTER_CVAR.set(caller_owner)
             _CURRENT_COMPANION_CVAR.set(caller_comp)
+            _IS_HOSTED_UNLOCKED_CVAR.set(caller_hosted_unlocked)
             self.publish({"type": "JOB_START", "job_id": job_id, "job_kind": kind, "_owner_id": caller_owner})
             try:
                 res = runner(job_id, cancel_ev, _emit)
@@ -688,6 +705,9 @@ RELAY_ALLOWED_GET_PATHS = frozenset(
         "/api/mcp/status",
         "/api/terminal/state",
         "/api/browser/state",
+        "/api/screen-control",
+        "/api/screen-control/download/extension.zip",
+        "/api/screen-control/download/clover_desktop_control.py",
         "/api/companion/memory",
         "/api/peers",
         "/api/jobs/status",
@@ -700,6 +720,10 @@ RELAY_ALLOWED_POST_PATHS = frozenset(
         "/api/jobs/cancel",
         "/api/companion/memory",
         "/api/peers",
+        "/api/screen-control",
+        "/api/screen-control/pair-code",
+        "/api/screen-control/result",
+        "/api/screen-control/revoke",
         "/api/conversations/new",
         "/api/conversations/select",
         "/api/conversations/rename",
@@ -739,6 +763,51 @@ PEER_TOOL_DENIED_ERROR: str = (
     "Restricted: external AI peers cannot access private human senses, memory, or workspace writes "
     "(AGENTS.md: human holds Direction)."
 )
+
+SCREEN_ACT_DESCRIPTION: str = (
+    "Act on the user's shared browser tab or OS desktop when Screen-Share 'Pass Control' is active (`screen_ctrl=active(...)`). "
+    "Supports `op` in ('observe', 'click', 'type', 'key', 'scroll', 'wait_reply_settle')."
+)
+SCREEN_ACT_INPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "op": {
+            "type": "string",
+            "enum": ["observe", "click", "type", "key", "scroll", "wait_reply_settle"],
+            "description": "Operation to perform on the user's controlled shared tab or desktop.",
+        },
+        "ref": {"type": "string", "default": "", "description": "Element ref like 'e3' from observe."},
+        "selector": {"type": "string", "default": "", "description": "CSS selector on controlled tab."},
+        "x": {"type": "integer", "description": "Horizontal coordinate if clicking by position."},
+        "y": {"type": "integer", "description": "Vertical coordinate if clicking by position."},
+        "text": {"type": "string", "default": "", "description": "Text to type (for op='type')."},
+        "submit": {"type": "boolean", "default": False, "description": "Press Enter after typing."},
+        "key": {"type": "string", "default": "", "description": "Key name (Enter, Escape, Tab, Backspace, ArrowDown)."},
+        "delta_y": {"type": "integer", "default": 360, "description": "Vertical scroll pixels (for op='scroll')."},
+        "prev_msg_count": {"type": "integer", "default": 0, "description": "Assistant message count before send (for op='wait_reply_settle')."},
+    },
+    "required": ["op"],
+}
+
+BIOACOUSTIC_LISTEN_DESCRIPTION: str = (
+    "Analyze animal vocalizations, birdsong, pet barks/meows/purrs, or environmental bioacoustics "
+    "using Clover's GPU `NatureLM-audio-HG4` + `AST-AudioSet` + `0B` signal physics (`F0`, `HNR`, call rate, arousal)."
+)
+BIOACOUSTIC_LISTEN_INPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "question": {
+            "type": "string",
+            "default": "",
+            "description": "Question to ask NatureLM-audio about the animal/environmental audio.",
+        },
+        "audio_path": {
+            "type": "string",
+            "default": "",
+            "description": "Optional workspace `.wav` file path (if omitted, uses latest attached or live audio).",
+        },
+    },
+}
 _PEER_ID_RE = re.compile(r"^[a-zA-Z0-9._-]{2,48}$")
 
 
@@ -977,6 +1046,11 @@ class CloverStudioRuntime:
 
         self.ssh_mgr = SSHHostManager(ssh_dir=ssh_dir)
         self.secondary_ssh_mgr = SSHHostManager(ssh_dir=ssh_dir)
+        self._tenant_ssh_lock = threading.Lock()
+        self._tenant_ssh_mgrs: dict[str, tuple[SSHHostManager, float]] = {}
+        self._desktop_owner_lock = threading.Lock()
+        self.desktop_agent_owners: dict[str, tuple[str, bool]] = {}
+        self._gated_public_mode: bool = False
         use_disk_metrics = bool(
             self.host_native or state_root is not None or os.environ.get("CLOVER_STATE_ROOT")
         )
@@ -1025,6 +1099,7 @@ class CloverStudioRuntime:
             self.companion_memory = CompanionMemoryStore(self.state_root / "people")
         self.peer_tokens = PeerTokenRegistry(self.state_root / ".peer_tokens.json")
         self.jobs = JobRegistry()
+        self.screen_leases = ScreenControlLeaseManager(event_publish_cb=self.jobs.publish)
         self.brain = CloverCoordinatorBrain(
             brain_fn=self._dispatch_brain_fn,
             metrics=self.metrics,
@@ -1137,13 +1212,275 @@ class CloverStudioRuntime:
         except Exception:
             pass
 
+    def _compute_blocked_ssh_hosts(self) -> set[str]:
+        """Collect administrator-reserved SSH hosts (`80.15.7.37`, `CLOVER_AUTO_CONNECT_SSH`, etc.) for tenant SSRF blocklist."""
+        blocked: set[str] = {"80.15.7.37"}
+        for env_k in (
+            "CLOVER_AUTO_CONNECT_SSH",
+            "CLOVER_AUTO_SSH_HOST",
+            "CLOVER_AUTO_CONNECT_SECONDARY_SSH",
+            "CLOVER_AUTO_SECONDARY_SSH_HOST",
+        ):
+            val = (os.environ.get(env_k) or "").strip()
+            if val:
+                blocked.add(val)
+                try:
+                    blocked.add(parse_ssh_target_0b(val).host)
+                except Exception:
+                    pass
+        extra_csv = (os.environ.get("CLOVER_BLOCKED_SSH_HOSTS") or "").strip()
+        if extra_csv:
+            for item in extra_csv.split(","):
+                if item.strip():
+                    blocked.add(item.strip())
+        for mgr in (self.ssh_mgr, self.secondary_ssh_mgr):
+            if mgr.target is not None and mgr.target.host:
+                blocked.add(mgr.target.host)
+        return blocked
+
+    @staticmethod
+    def _normalize_tenant_ssh_key(tester_id: str) -> str:
+        safe = re.sub(r"[^A-Za-z0-9_-]+", "_", tester_id or "guest").strip("_")[:32]
+        return safe or "guest"
+
+    def _evict_idle_tenant_ssh_mgrs_locked(self, now_m: float) -> list[tuple[str, SSHHostManager]]:
+        to_close: list[tuple[str, SSHHostManager]] = []
+        stale_keys = [
+            tid for tid, (_m, last_ts) in self._tenant_ssh_mgrs.items()
+            if (now_m - last_ts) > TENANT_SSH_IDLE_TTL_SECONDS
+        ]
+        for k in stale_keys:
+            mgr_old, _ = self._tenant_ssh_mgrs.pop(k)
+            to_close.append((k, mgr_old))
+        return to_close
+
+    def _cleanup_evicted_tenant_mgrs(self, evicted: list[tuple[str, SSHHostManager]]) -> None:
+        tenant_root = (self.state_root / "tenant_ssh").resolve()
+        for ev_key, m_old in evicted:
+            was_connected = bool(m_old.status.get("connected")) or m_old.status.get("phase") == "provisioning"
+            try:
+                m_old.close()
+            except Exception:
+                pass
+            if ev_key.startswith("g_") and not was_connected:
+                try:
+                    g_dir = (tenant_root / ev_key).resolve()
+                    if g_dir.parent == tenant_root and g_dir.is_dir():
+                        shutil.rmtree(g_dir, ignore_errors=True)
+                except Exception:
+                    pass
+
+    def get_existing_tenant_ssh_mgr(self, tester_id: str) -> SSHHostManager | None:
+        if not tester_id or tester_id == "project":
+            return None
+        safe_tid = self._normalize_tenant_ssh_key(tester_id)
+        now_m = time.monotonic()
+        with self._tenant_ssh_lock:
+            to_close = self._evict_idle_tenant_ssh_mgrs_locked(now_m)
+            entry = self._tenant_ssh_mgrs.get(safe_tid)
+            if entry is not None:
+                mgr, _ = entry
+                self._tenant_ssh_mgrs[safe_tid] = (mgr, now_m)
+            else:
+                mgr = None
+        self._cleanup_evicted_tenant_mgrs(to_close)
+        return mgr
+
+    def get_or_create_tenant_ssh_mgr(self, tester_id: str) -> SSHHostManager:
+        safe_tid = self._normalize_tenant_ssh_key(tester_id)
+        blocked_now = self._compute_blocked_ssh_hosts()
+        now_m = time.monotonic()
+        to_close: list[tuple[str, SSHHostManager]] = []
+        with self._tenant_ssh_lock:
+            to_close.extend(self._evict_idle_tenant_ssh_mgrs_locked(now_m))
+            existing = self._tenant_ssh_mgrs.get(safe_tid)
+            if existing is not None:
+                mgr = existing[0]
+                mgr.update_blocked_hosts(blocked_now)
+                self._tenant_ssh_mgrs[safe_tid] = (mgr, now_m)
+            else:
+                if len(self._tenant_ssh_mgrs) >= MAX_TENANT_SSH_MANAGERS:
+                    # Evict oldest disconnected manager first; else oldest LRU
+                    disc_candidates = [
+                        (ts, k)
+                        for k, (m, ts) in self._tenant_ssh_mgrs.items()
+                        if not m.status.get("connected") and m.status.get("phase") != "provisioning"
+                    ]
+                    if disc_candidates:
+                        disc_candidates.sort(key=lambda pair: pair[0])
+                        ev_key = disc_candidates[0][1]
+                    else:
+                        ev_key = min(self._tenant_ssh_mgrs.items(), key=lambda kv: kv[1][1])[0]
+                    ev_mgr, _ = self._tenant_ssh_mgrs.pop(ev_key)
+                    to_close.append((ev_key, ev_mgr))
+                t_dir = (self.state_root / "tenant_ssh" / safe_tid).resolve()
+                mgr = SSHHostManager(
+                    ssh_dir=t_dir,
+                    isolated_tenant_mode=True,
+                    blocked_hosts=blocked_now,
+                )
+                self._tenant_ssh_mgrs[safe_tid] = (mgr, now_m)
+        self._cleanup_evicted_tenant_mgrs(to_close)
+        return mgr
+
+    def get_existing_tenant_ssh_pubkey(self, tester_id: str) -> str:
+        """Read existing tenant Ed25519 / uploaded public key on disk without spawning `ssh-keygen` or creating dirs."""
+        if not tester_id or tester_id == "project":
+            return ""
+        safe_tid = self._normalize_tenant_ssh_key(tester_id)
+        t_dir = (self.state_root / "tenant_ssh" / safe_tid).resolve()
+        if not t_dir.is_dir():
+            return ""
+        for fname in ("uploaded_key.pub", "id_ed25519.pub"):
+            cand = t_dir / fname
+            if cand.is_file():
+                try:
+                    txt = cand.read_text(encoding="utf-8", errors="replace").strip()
+                    if txt:
+                        return txt
+                except OSError:
+                    pass
+        return ""
+
+    def get_or_create_tenant_ssh_pubkey(self, tester_id: str) -> str:
+        return self.get_or_create_tenant_ssh_mgr(tester_id).get_public_key()
+
+    def register_desktop_agent_owner(self, key: str, tester_id: str, is_hosted_unlocked: bool) -> None:
+        raw = str(key or "").strip()
+        if raw.lower().startswith("bearer "):
+            raw = raw[7:].strip()
+        if not raw:
+            return
+        norm_tid = str(tester_id or "project").strip() or "project"
+        entry = (norm_tid, bool(is_hosted_unlocked))
+        with self._desktop_owner_lock:
+            if len(self.desktop_agent_owners) >= 2048:
+                oldest_k = next(iter(self.desktop_agent_owners))
+                self.desktop_agent_owners.pop(oldest_k, None)
+            if raw.startswith("clv_desk_"):
+                self.desktop_agent_owners[raw] = entry
+            else:
+                self.desktop_agent_owners[raw.upper()] = entry
+                code_only = re.sub(r"[^A-Za-z0-9]", "", raw.rsplit(".", 1)[-1]).upper()
+                if code_only:
+                    self.desktop_agent_owners[code_only] = entry
+
+    def resolve_desktop_agent_owner(self, *, desk_auth: str = "", pair_code: str = "") -> tuple[str, bool]:
+        tok = str(desk_auth or "").strip()
+        if tok.lower().startswith("bearer "):
+            tok = tok[7:].strip()
+        with self._desktop_owner_lock:
+            if tok.startswith("clv_desk_"):
+                hit_t = self.desktop_agent_owners.get(tok)
+                if hit_t is not None:
+                    return hit_t
+            raw_p = str(pair_code or "").strip()
+            if raw_p:
+                hit_p = self.desktop_agent_owners.get(raw_p.upper())
+                if hit_p is not None:
+                    return hit_p
+                code_only = re.sub(r"[^A-Za-z0-9]", "", raw_p.rsplit(".", 1)[-1]).upper()
+                if code_only:
+                    hit_c = self.desktop_agent_owners.get(code_only)
+                    if hit_c is not None:
+                        return hit_c
+        if tok.startswith("clv_desk_"):
+            local_owner = self.screen_leases.verify_desktop_agent_token(tok)
+            if local_owner:
+                unlk_l = True if (self.host_native or not self._gated_public_mode) else (not local_owner.startswith("g_"))
+                return (local_owner, unlk_l)
+            rest = tok[len("clv_desk_") :]
+            if "." in rest:
+                cand_tid = re.sub(r"[^A-Za-z0-9_-]+", "", rest.split(".", 1)[0])[:32]
+                if cand_tid:
+                    unlk_e = True if (self.host_native or not self._gated_public_mode) else (not cand_tid.startswith("g_"))
+                    return (cand_tid, unlk_e)
+        raw_p2 = str(pair_code or "").strip()
+        if "." in raw_p2:
+            cand_tid_p = re.sub(r"[^A-Za-z0-9_-]+", "", raw_p2.split(".", 1)[0])[:32]
+            if cand_tid_p:
+                unlk_p = True if (self.host_native or not self._gated_public_mode) else (not cand_tid_p.startswith("g_"))
+                return (cand_tid_p, unlk_p)
+        return ("project", True)
+
+    def probe_tenant_ssh_host(
+        self,
+        tester_id: str,
+        raw_ssh: str,
+        *,
+        key_name: str = "",
+        private_key: str = "",
+    ) -> dict[str, Any]:
+        tmgr = self.get_or_create_tenant_ssh_mgr(tester_id)
+        eff_key = key_name
+        if private_key.strip():
+            eff_key = tmgr.set_ephemeral_private_key(private_key)
+        return tmgr.probe_host(raw_ssh, key_name=eff_key)
+
+    def connect_tenant_ssh_host(
+        self,
+        tester_id: str,
+        raw_ssh: str,
+        *,
+        key_name: str = "",
+        private_key: str = "",
+        event_cb: Callable[[dict[str, Any]], None] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        tmgr = self.get_or_create_tenant_ssh_mgr(tester_id)
+        eff_key = key_name
+        if private_key.strip():
+            eff_key = tmgr.set_ephemeral_private_key(private_key)
+
+        def _forward_ev(ev: dict[str, Any]) -> None:
+            if event_cb is not None:
+                event_cb(ev)
+            else:
+                self.jobs.publish({"_owner_id": tester_id, **ev})
+
+        res = tmgr.provision_and_connect_sync(
+            raw_ssh, key_name=eff_key, event_cb=_forward_ev, cancel_event=cancel_event
+        )
+        if tmgr.local_studio_port <= 0:
+            tmgr.close()
+            raise RuntimeError(
+                "Remote Host Studio daemon (:8795) did not start on target GPU host; check remote Python environment and free disk (>= 25 GiB)."
+            )
+        combined = self.get_combined_host_status()
+        self.jobs.publish({"type": "HOST_STATUS", "status": combined, "_owner_id": tester_id})
+        return {**res, "status": combined, "telemetry": self.metrics.summary()}
+
+    def _is_hosted_unlocked(self) -> bool:
+        """Fail-closed when password gate is active; True only on local dev / `--host-native` without password gate."""
+        if self.host_native or not self._gated_public_mode:
+            return True
+        return bool(_IS_HOSTED_UNLOCKED_CVAR.get())
+
+    def _enforce_guest_execution_guard(self) -> None:
+        if (
+            self._gated_public_mode
+            and not self._is_hosted_unlocked()
+            and self.active_relay_for_tester(_CURRENT_TESTER_CVAR.get()) is None
+        ):
+            raise PermissionError(GUEST_CONNECT_REQUIRED_ERROR)
+
     @property
     def active_relay_config(self) -> tuple[str, str, str] | None:
         """Return `(upstream_url, daemon_token, human_token)` sticky-sharded across all healthy GPU Host nodes!"""
         return self.active_relay_for_tester(_CURRENT_TESTER_CVAR.get())
 
     def active_relay_for_tester(self, tester_id: str = "project") -> tuple[str, str, str] | None:
-        """Sticky-shard testers 50/50 across Primary & Secondary `4× RTX 4090` SSH Hosts with instant health failover!"""
+        """Route custom BYO-GPU tenants exclusively to their isolated `tenant_ssh_mgr`; shard unlocked users across Hosted GPUs!"""
+        tmgr = self.get_existing_tenant_ssh_mgr(tester_id)
+        if tmgr is not None and tmgr.check_tunnel_health() and tmgr.local_studio_port > 0:
+            return (
+                f"http://127.0.0.1:{tmgr.local_studio_port}",
+                tmgr.remote_daemon_token,
+                tmgr.remote_human_token,
+            )
+        # P0 #1: Un-unlocked guests MUST NEVER fall through to Hosted GPUs (`80.15.7.37` / `_relay_upstream_url`)!
+        if not self._is_hosted_unlocked():
+            return None
         with self._relay_lock:
             if self._relay_upstream_url:
                 return (self._relay_upstream_url, self._relay_daemon_token, self._relay_human_token)
@@ -2106,6 +2443,20 @@ class CloverStudioRuntime:
                 },
                 handler=lambda _a: {"ok": False},
             )
+        if "screen_act" in BRAIN_FIRST_CORE_TOOL_NAMES and "screen_act" not in spec_map:
+            spec_map["screen_act"] = ToolSpec(
+                name="screen_act",
+                description=SCREEN_ACT_DESCRIPTION,
+                input_schema=SCREEN_ACT_INPUT_SCHEMA,
+                handler=lambda _a: {"ok": False},
+            )
+        if "bioacoustic_listen" in BRAIN_FIRST_CORE_TOOL_NAMES and "bioacoustic_listen" not in spec_map:
+            spec_map["bioacoustic_listen"] = ToolSpec(
+                name="bioacoustic_listen",
+                description=BIOACOUSTIC_LISTEN_DESCRIPTION,
+                input_schema=BIOACOUSTIC_LISTEN_INPUT_SCHEMA,
+                handler=lambda _a: {"ok": False},
+            )
         built = tuple(
             {"name": s.name, "description": s.description, "input_schema": s.input_schema}
             for s in sorted(spec_map.values(), key=lambda x: x.name)
@@ -2268,7 +2619,13 @@ class CloverStudioRuntime:
         return prof
 
     def _preferred_sense_mgr(self) -> SSHHostManager | None:
-        """Route See/Hear/Speak senses to Secondary GPU Host first for zero stream contention on Primary Brain!"""
+        """Route See/Hear/Speak senses to tenant's isolated host (if connected), else Secondary/Primary Hosted GPU!"""
+        cur_tid = _CURRENT_TESTER_CVAR.get()
+        tmgr = self.get_existing_tenant_ssh_mgr(cur_tid)
+        if tmgr is not None and tmgr.check_tunnel_health():
+            return tmgr
+        if not self._is_hosted_unlocked():
+            return None
         if self.secondary_ssh_mgr.check_tunnel_health():
             return self.secondary_ssh_mgr
         if self.ssh_mgr.check_tunnel_health():
@@ -2325,6 +2682,7 @@ class CloverStudioRuntime:
         self, conversation_id: str, source: str, jpeg_b64: str, facing_mode: str = ""
     ) -> None:
         """Continuous `/ws` live camera/screen ingestion gated by `JEPASemanticFocusTracker` (`0` chat `.jpg` spam!)."""
+        self._enforce_guest_execution_guard()
         conv = self.get_or_create_conversation(conversation_id)
         with self._conv_lock:
             conv.live_visual_state["latest_jpeg_b64"] = jpeg_b64
@@ -2340,9 +2698,11 @@ class CloverStudioRuntime:
             conv.live_visual_busy = True
 
         owner_snap = conv.owner_id
+        unlocked_snap = self._is_hosted_unlocked()
 
         def _worker() -> None:
             _CURRENT_TESTER_CVAR.set(owner_snap)
+            _IS_HOSTED_UNLOCKED_CVAR.set(unlocked_snap)
             try:
                 raw_jpg = base64.b64decode(jpeg_b64)
                 jepa = conv.jepa_tracker.evaluate_frame(raw_jpg)
@@ -2400,7 +2760,8 @@ class CloverStudioRuntime:
             conv.live_audio_gen += 1
 
     def append_live_audio_chunk_async(self, conversation_id: str, pcm16_b64: str, sample_rate: int = 16000) -> None:
-        """Continuous `/ws` audio chunk buffer + incremental `Parakeet` partial live captions."""
+        """Continuous `/ws` audio chunk buffer + incremental live preview captions."""
+        self._enforce_guest_execution_guard()
         sample_rate = max(8000, min(48000, int(sample_rate or 16000)))
         raw_pcm = base64.b64decode(pcm16_b64)
         conv = self.get_or_create_conversation(conversation_id)
@@ -2416,7 +2777,7 @@ class CloverStudioRuntime:
             if (not conv.live_audio_busy) and (cur_len - conv.live_audio_last_asr_bytes >= sample_rate * 2):
                 conv.live_audio_busy = True
                 conv.live_audio_last_asr_bytes = cur_len
-                # Bound partial ASR to a sliding 8-second window so GPU cost stays O(1) (`Opus F5`)!
+                # Bound partial preview to a sliding 8-second window so GPU cost stays O(1) (`Opus F5`)!
                 win_b = sample_rate * 2 * 8
                 snap_pcm = bytes(conv.live_audio_pcm16[-win_b:])
                 snap_gen = conv.live_audio_gen
@@ -2425,13 +2786,16 @@ class CloverStudioRuntime:
             return
 
         owner_asr = conv.owner_id
+        unlocked_asr = self._is_hosted_unlocked()
 
         def _partial_asr() -> None:
             _CURRENT_TESTER_CVAR.set(owner_asr)
+            _IS_HOSTED_UNLOCKED_CVAR.set(unlocked_asr)
             try:
                 wav_b64 = self._pcm16_bytes_to_wav_b64(snap_pcm, sample_rate)
                 rem = self._invoke_sense("hear", {"wav_base64": wav_b64})
-                if rem and rem.get("transcript"):
+                preview_txt = str((rem or {}).get("heard_summary") or (rem or {}).get("transcript") or "").strip()
+                if preview_txt:
                     with self._conv_lock:
                         still_same_gen = (conv.live_audio_gen == snap_gen)
                     if still_same_gen:
@@ -2439,7 +2803,7 @@ class CloverStudioRuntime:
                             {
                                 "type": "LIVE_PARTIAL_ASR",
                                 "conversation_id": conv.conversation_id,
-                                "text": str(rem["transcript"]).strip(),
+                                "text": preview_txt,
                             }
                         )
             except Exception:
@@ -2601,7 +2965,8 @@ class CloverStudioRuntime:
         sample_rate: int = 16000,
         client_context: dict[str, Any] | None = None,
     ) -> str:
-        """Finalize streamed PCM16 via `Parakeet` and immediately run `solve` with streamed `Kokoro` clauses over `/ws`."""
+        """Perceive raw PCM16 via Direct Sound Understanding (`understand_sound_native` -> `solve`) and stream neural voice clauses."""
+        self._enforce_guest_execution_guard()
         conv = self.get_or_create_conversation(conversation_id)
         override_pcm = b""
         if pcm16_b64:
@@ -2647,29 +3012,103 @@ class CloverStudioRuntime:
             has_asr_backend = (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None)
             min_pcm_bytes = max(1600, int(sr * 2 * 0.12))
             transcript = ""
+            bio_live: dict[str, Any] = {}
+            direct_sound_pkt: dict[str, Any] | None = None
+            sound_events: list[str] = []
+            tone_and_emotion = ""
+            wav_b64_saved = ""
             if len(pcm_bytes) >= min_pcm_bytes and has_asr_backend:
                 try:
-                    wav_b64 = self._pcm16_bytes_to_wav_b64(pcm_bytes, sr)
-                    rem = self._invoke_sense("hear", {"wav_base64": wav_b64}) or {}
-                    transcript = str(rem.get("transcript") or "").strip()
+                    wav_b64_saved = self._pcm16_bytes_to_wav_b64(pcm_bytes, sr)
+                    with self._conv_lock:
+                        conv.live_visual_state["last_live_audio_wav_b64"] = wav_b64_saved
+                        last_turns_ctx = [
+                            str(t.get("text") or "")[:120]
+                            for t in conv.turns[-2:]
+                            if isinstance(t, dict) and t.get("text")
+                        ]
+                    ctx_hint_s = " | ".join(last_turns_ctx)
+                    snd_raw: dict[str, Any] | None = None
+                    try:
+                        snd_raw = self._invoke_sense(
+                            "understand_sound_native",
+                            {"wav_base64": wav_b64_saved, "context_hint": ctx_hint_s},
+                        )
+                    except Exception:
+                        snd_raw = None
+
+                    if isinstance(snd_raw, dict) and ("heard_summary" in snd_raw or "sound_events" in snd_raw):
+                        direct_sound_pkt = dict(snd_raw)
+                        transcript = str(
+                            snd_raw.get("heard_summary") or snd_raw.get("transcript") or ""
+                        ).strip()
+                        raw_ev = snd_raw.get("sound_events")
+                        if isinstance(raw_ev, (list, tuple)):
+                            sound_events = [str(x).strip() for x in raw_ev if str(x).strip()]
+                        tone_and_emotion = str(snd_raw.get("tone_and_emotion") or "").strip()
+                        if isinstance(snd_raw.get("bioacoustic"), dict):
+                            bio_live = dict(snd_raw["bioacoustic"])
+                    else:
+                        # Backward-compatible fallback when sense mock/daemon only implements `"hear"`
+                        rem = self._invoke_sense("hear", {"wav_base64": wav_b64_saved}) or {}
+                        transcript = str(rem.get("transcript") or "").strip()
+                        if isinstance(rem.get("bioacoustic"), dict):
+                            bio_live = dict(rem["bioacoustic"])
                 except Exception:
                     transcript = ""
-            if not transcript:
+
+            if not transcript and not sound_events:
                 transcript = fallback_transcript.strip()
-            # Filter out single-syllable room-noise hallucinations (e.g. 'Hmm.', 'Uh.', '.')
-            stripped_alpha = re.sub(r"[^A-Za-z0-9]+", "", transcript).lower()
-            if not stripped_alpha or stripped_alpha in ("hmm", "hm", "uh", "um", "ah", "eh"):
+
+            # Preserve Tamil (`\u0B80-\u0BFF`) & all Indic/Unicode scripts AND expressive direct-sound events (sighs, laughter, humming, animals)!
+            stripped_alpha = re.sub(r"[^\w\u0900-\u0D7F]+", "", transcript, flags=re.UNICODE).lower()
+            meaningful_events = [
+                e for e in sound_events
+                if e.lower() not in ("ambient_noise", "silence", "background_noise", "noise")
+            ]
+            has_expressive_sound = bool(
+                meaningful_events
+                or (
+                    tone_and_emotion
+                    and tone_and_emotion.lower() not in ("neutral", "calm", "none", "silence", "quiet", "unknown")
+                )
+            )
+            if (not stripped_alpha or (stripped_alpha in ("hmm", "hm", "uh", "um", "ah", "eh") and not has_expressive_sound)) and bio_live.get("detected"):
+                taxon_s = str(bio_live.get("taxon") or "Animal")
+                call_s = str(bio_live.get("call_type") or "vocalization")
+                transcript = (
+                    f"[Live Bioacoustic Sound Heard: {taxon_s} — {call_s} "
+                    f"(confidence={bio_live.get('taxon_confidence', 0)}, acoustics={bio_live.get('acoustics', {})}) — "
+                    "call `bioacoustic_listen` to interpret with NatureLM-audio-HG4 and explain clearly to the user!]"
+                )
+                stripped_alpha = "bioacoustic"
+
+            if not has_expressive_sound and (not stripped_alpha or stripped_alpha in ("hmm", "hm", "uh", "um", "ah", "eh")):
                 reason = "no_asr_backend" if (len(pcm_bytes) >= min_pcm_bytes and not has_asr_backend) else "empty_or_filler"
                 emit({"type": "LIVE_EMPTY_UTTERANCE", "conversation_id": conv.conversation_id, "reason": reason})
                 return {"ok": True, "empty_utterance": True, "reason": reason, "result": {"status": "VERIFIED", "final_answer": ""}}
-            emit({"type": "LIVE_USER_TURN", "conversation_id": conv.conversation_id, "text": transcript})
+
+            ui_turn_text = transcript if transcript else f"[Sound: {' / '.join(meaningful_events or [tone_and_emotion or 'vocalization'])}]"
+            emit(
+                {
+                    "type": "LIVE_USER_TURN",
+                    "conversation_id": conv.conversation_id,
+                    "text": ui_turn_text,
+                    **(
+                        {"sound_events": sound_events, "tone_and_emotion": tone_and_emotion}
+                        if (sound_events or tone_and_emotion)
+                        else {}
+                    ),
+                }
+            )
             return self.solve(
-                transcript,
+                ui_turn_text,
                 conversation_id=conv.conversation_id,
                 origin="live_voice",
                 execution_mode=execution_mode,
                 stream_live_tts=True,
                 client_context=client_context,
+                sound_perception=direct_sound_pkt,
                 cancel_event=cancel_ev,
                 event_cb=emit,
             )
@@ -2687,6 +3126,7 @@ class CloverStudioRuntime:
                 "progress_pct": 100,
                 "connected": True,
                 "host_native": True,
+                "hosted_locked": False,
                 "selected_brain_model": os.environ.get("CLOVER_SELECTED_MODEL", "clover-35b-a3b"),
                 "constellation_workers": n_w,
                 "message": f"Host-Native Clover Engine Active ({n_w} GPU Brain Worker(s))",
@@ -2695,11 +3135,56 @@ class CloverStudioRuntime:
                     "cpu_cores": os.cpu_count() or 1,
                 },
             }
+        cur_tid = _CURRENT_TESTER_CVAR.get()
+        if not self._is_hosted_unlocked():
+            tmgr = self.get_existing_tenant_ssh_mgr(cur_tid)
+            snap = (
+                tmgr.get_status_snapshot()
+                if tmgr is not None
+                else {
+                    "phase": "unconfigured",
+                    "step_index": 0,
+                    "steps_total": 4,
+                    "progress_pct": 0,
+                    "substep": "",
+                    "message": "Connect your own SSH GPU host or unlock Hosted GPUs to begin.",
+                    "connected": False,
+                    "logs": [],
+                }
+            )
+            pub_k = self.get_existing_tenant_ssh_pubkey(cur_tid)
+            snap["secondary_host"] = None
+            snap["federated_gpu_hosts"] = int(bool(snap.get("connected")))
+            snap["relay_mode_active"] = bool(
+                tmgr is not None and tmgr.check_tunnel_health() and tmgr.local_studio_port > 0
+            )
+            snap["hosted_locked"] = True
+            snap["guest_ssh_pubkey"] = pub_k
+            snap["ssh_public_key"] = pub_k
+            return snap
+
+        tmgr_u = self.get_existing_tenant_ssh_mgr(cur_tid)
+        if tmgr_u is not None:
+            tsnap = tmgr_u.get_status_snapshot()
+            if tsnap.get("connected") or tsnap.get("phase") == "provisioning":
+                tsnap["secondary_host"] = None
+                tsnap["federated_gpu_hosts"] = int(bool(tsnap.get("connected")))
+                tsnap["relay_mode_active"] = bool(
+                    tmgr_u.check_tunnel_health() and tmgr_u.local_studio_port > 0
+                )
+                tsnap["hosted_locked"] = False
+                tsnap["tenant_isolated"] = True
+                pub_u = self.get_existing_tenant_ssh_pubkey(cur_tid)
+                tsnap["guest_ssh_pubkey"] = pub_u
+                tsnap["ssh_public_key"] = pub_u
+                return tsnap
+
         prim = self.ssh_mgr.get_status_snapshot()
         sec = self.secondary_ssh_mgr.get_status_snapshot()
         prim["secondary_host"] = sec if sec.get("connected") or sec.get("phase") == "provisioning" else None
         prim["federated_gpu_hosts"] = int(bool(prim.get("connected"))) + int(bool(sec.get("connected")))
         prim["relay_mode_active"] = bool(self.active_relay_config is not None)
+        prim["hosted_locked"] = False
         return prim
 
     def close(self) -> None:
@@ -2729,6 +3214,14 @@ class CloverStudioRuntime:
             except Exception:
                 pass
         self._mounted_procs.clear()
+        with self._tenant_ssh_lock:
+            tenant_mgrs = [m for m, _ts in self._tenant_ssh_mgrs.values()]
+            self._tenant_ssh_mgrs.clear()
+        for tm in tenant_mgrs:
+            try:
+                tm.close()
+            except Exception:
+                pass
         self.companion_memory.close()
         self.ssh_mgr.close()
         self.secondary_ssh_mgr.close()
@@ -3166,7 +3659,7 @@ class CloverStudioRuntime:
         ):
             if role == "research" and sp.name not in ("memory_recall", "web_search_live", "web_fetch_live", "workspace_read_file", "workspace_search", "workspace_list_files", "clover_model_search_hf"):
                 continue
-            if sp.name in ("clover_spawn_subagent", "workspace_register_tool", "workspace_github_create_pr"):
+            if sp.name in ("clover_spawn_subagent", "workspace_register_tool", "workspace_github_create_pr", "memory_evolve"):
                 continue
             sub_b.register_tool(sp)
         try:
@@ -3212,10 +3705,13 @@ class CloverStudioRuntime:
         execution_mode: str = "ask",
         stream_live_tts: bool = False,
         client_context: dict[str, Any] | None = None,
+        sound_perception: dict[str, Any] | None = None,
         cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         is_ai_peer = str(origin or "user").strip().lower() == "ai_peer"
+        if not is_ai_peer:
+            self._enforce_guest_execution_guard()
         if is_ai_peer:
             origin = "ai_peer"
             execution_mode = "ask"
@@ -3314,6 +3810,36 @@ class CloverStudioRuntime:
         ctx_blocks: list[str] = []
         if prompt_vault_recs:
             ctx_blocks.append("\n\n".join(r.build_prompt_context() for r in prompt_vault_recs))
+        if isinstance(sound_perception, dict) and not is_ai_peer:
+            prebuilt_env = str(sound_perception.get("coordinator_perception_prompt") or "").strip()
+            if prebuilt_env:
+                sp_block = prebuilt_env
+            else:
+                sp_lines = ["[Direct Sound Perception Envelope]"]
+                sp_heard = str(sound_perception.get("heard_summary") or sound_perception.get("transcript") or clean_goal).strip()
+                if sp_heard:
+                    sp_lines.append(f"- Heard Summary: {sp_heard}")
+                sp_tone = str(sound_perception.get("tone_and_emotion") or "").strip()
+                if sp_tone:
+                    sp_lines.append(f"- Tone & Emotion: {sp_tone}")
+                sp_events = sound_perception.get("sound_events")
+                if isinstance(sp_events, (list, tuple)) and sp_events:
+                    sp_lines.append(f"- Non-Verbal / Acoustic Events: {', '.join(str(x) for x in sp_events)}")
+                sp_lang = str(sound_perception.get("language") or sound_perception.get("detected_language") or "").strip()
+                if sp_lang:
+                    sp_lines.append(f"- Detected Language: {sp_lang}")
+                sp_bio = sound_perception.get("bioacoustic")
+                if isinstance(sp_bio, dict) and sp_bio.get("detected"):
+                    sp_lines.append(f"- Bioacoustic Detection: {json.dumps(sp_bio, ensure_ascii=False)}")
+                sp_direct = str(sound_perception.get("direct_reply") or "").strip()
+                if sp_direct and not bool(sound_perception.get("needs_tools", False)) and not live_cam_active:
+                    sp_lines.append(f"- Direct Acoustic Intuition Draft: {sp_direct}")
+                sp_lines.append(
+                    "(Respond naturally as Clover in spoken conversation — attune warmly to vocal tone, emotion, sighs, laughter, humming, or environmental/animal sounds alongside any spoken words.)"
+                )
+                sp_block = "\n".join(sp_lines)
+            ctx_blocks.append(sp_block)
+            grounding_sources.append(sp_block)
         effective_goal = ("\n\n".join(ctx_blocks) + f"\n\nUser Request: {clean_goal}") if ctx_blocks else clean_goal
 
         multimodal_imgs: list[dict[str, str]] = [
@@ -3408,13 +3934,25 @@ class CloverStudioRuntime:
                     "error": f"Live {preferred_source if preferred_source != 'any' else 'camera/screen'} feed is not currently active in Studio. Ask the user to click {hint_btn}.",
                     "provenance": "sandbox_observation",
                 }
-            default_q = (
-                "Inspect this shared screen carefully: read the visible window titles, headings, code, text, buttons, errors, and layout accurately."
-                if (preferred_source == "screen" or src_now == "screen")
-                else "Describe clearly and naturally what is visible right now (the person, glasses/clothing, expressions/gestures, any object held up, the room, or readable text/UI on screen)."
-            )
+            with self._conv_lock:
+                prev_scene_note = str(conv.live_visual_state.get("description") or "").strip()
+            if preferred_source == "screen" or src_now == "screen":
+                default_q = (
+                    "Inspect this shared screen carefully: read the visible window titles, headings, code, text, buttons, errors, and layout accurately."
+                )
+            else:
+                delta_clause = (
+                    f" Prior view summary: {prev_scene_note[:240]!r} — note clearly what newly came into view or changed without repeating unchanged static background."
+                    if prev_scene_note and not question.strip()
+                    else ""
+                )
+                default_q = (
+                    "See the whole reality of this scene first — the full environment, primary subject (for example the whole tree & canopy, "
+                    "sky & cloud conditions, animal, or person and what they are doing), and how things connect — before noting smaller secondary details."
+                    + delta_clause
+                )
             q_prompt = question.strip() or default_q
-            vlm_res = self._invoke_sense("see_describe", {"image_base64": jpg_now, "prompt": q_prompt, "max_tokens": 160}) or {}
+            vlm_res = self._invoke_sense("see_describe", {"image_base64": jpg_now, "prompt": q_prompt, "max_tokens": 340}) or {}
             desc_now = str(vlm_res.get("description") or "").strip()
             if not desc_now:
                 return {"ok": False, "error": "Vision sense host not connected.", "provenance": "sandbox_observation"}
@@ -3422,10 +3960,12 @@ class CloverStudioRuntime:
                 conv.live_visual_state["description"] = desc_now
                 conv.live_visual_state["desc_ts"] = time.time()
             grounding_sources.append(desc_now)
+            sc_meta = self.screen_leases.get_status(conv.owner_id) if (src_now == "screen" and not is_ai_peer) else {}
             return {
                 "ok": True,
                 "source": src_now,
                 "description": desc_now,
+                **({"screen_control_active": bool(sc_meta.get("active")), "screen_control_target": sc_meta.get("target_label", "")} if sc_meta else {}),
                 "converter_id": vlm_res.get("converter_id", "qwen2.5-vl-3b-instruct"),
                 "provenance": "sandbox_observation",
             }
@@ -3476,6 +4016,73 @@ class CloverStudioRuntime:
             grounds_factual_claims=True,
             executes_commands=False,
             handler=lambda a: _sense_look_camera(str(a.get("question", "")), preferred_source="screen"),
+        )
+
+        def _bioacoustic_listen(args_b: dict[str, Any]) -> dict[str, Any]:
+            if is_ai_peer:
+                return {"ok": False, "error": PEER_TOOL_DENIED_ERROR}
+            wav_b64_in = ""
+            rel_aud = str(args_b.get("audio_path") or "").strip()
+            sb_b = self.get_project_sandbox("project")
+            if rel_aud:
+                p_aud = sb_b.guard.resolve_inside_workspace(rel_aud)
+                if not p_aud.is_file():
+                    return {"ok": False, "error": f"Audio file not found: {rel_aud}", "provenance": "sandbox_observation"}
+                wav_b64_in = base64.b64encode(p_aud.read_bytes()).decode("ascii")
+            else:
+                # Check attached audio files in conversation vault or latest live audio buffer
+                for rec_a in reversed([*turn_attachments, *vault_snapshot]):
+                    if rec_a.kind == "audio" and rec_a.raw_bytes_b64:
+                        wav_b64_in = rec_a.raw_bytes_b64
+                        break
+                if not wav_b64_in:
+                    with self._conv_lock:
+                        wav_b64_in = str(conv.live_visual_state.get("last_live_audio_wav_b64") or "")
+            if not wav_b64_in:
+                return {
+                    "ok": False,
+                    "error": "No live or attached `.wav` audio available yet — ask the user to let the animal vocalize into Live Voice or attach an audio clip.",
+                    "provenance": "sandbox_observation",
+                }
+            q_bio = str(args_b.get("question") or "").strip() or (
+                "Caption the audio, using the common name for any animal species.\n<AudioHere>"
+            )
+            bio_out = self._invoke_sense("bioacoustic_listen", {"wav_base64": wav_b64_in, "question": q_bio}) or {}
+            if not bio_out.get("ok"):
+                return {"ok": False, "error": str(bio_out.get("error") or "Bioacoustic sense host unavailable."), "provenance": "sandbox_observation"}
+            grounding_sources.append(json.dumps(bio_out, ensure_ascii=False))
+            return {**bio_out, "provenance": "sandbox_observation"}
+
+        screen_act_spec = ToolSpec(
+            name="screen_act",
+            description=SCREEN_ACT_DESCRIPTION,
+            input_schema=SCREEN_ACT_INPUT_SCHEMA,
+            tags=("screen", "control", "pass_control", "click", "type", "tab", "desktop"),
+            is_0b_component=False,
+            risk_tier="mutating",
+            grounds_factual_claims=True,
+            executes_commands=False,
+            handler=lambda a: (
+                {"ok": False, "error": PEER_TOOL_DENIED_ERROR}
+                if is_ai_peer
+                else self.screen_leases.execute_agent_action(
+                    conv.owner_id,
+                    str(a.get("op") or ""),
+                    {k: v for k, v in a.items() if k != "op"},
+                )
+            ),
+        )
+
+        bioacoustic_spec = ToolSpec(
+            name="bioacoustic_listen",
+            description=BIOACOUSTIC_LISTEN_DESCRIPTION,
+            input_schema=BIOACOUSTIC_LISTEN_INPUT_SCHEMA,
+            tags=("animal", "bioacoustic", "bird", "dog", "cat", "naturelm", "hear", "sound"),
+            is_0b_component=False,
+            risk_tier="read_only",
+            grounds_factual_claims=True,
+            executes_commands=False,
+            handler=_bioacoustic_listen,
         )
 
         task_id = f"ui-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
@@ -3748,19 +4355,26 @@ class CloverStudioRuntime:
             else None
         )
 
+        if not is_ai_peer:
+            self.screen_leases.reset_turn_budget(conv.owner_id)
         browser_status_turn = (
             "idle"
             if is_ai_peer
             else format_browser_proprioception_status(sandbox.browser_mgr.get_status_meta())
         )
+        screen_ctrl_turn = (
+            "view_only"
+            if is_ai_peer
+            else self.screen_leases.format_proprioception_status(conv.owner_id)
+        )
         self_state = LiveProprioceptionState(
             modality="live_voice" if is_live_voice else "text",
             voice_out=(
-                "kokoro-82m-streaming"
+                "multilingual-tamil-en-streaming"
                 if (is_live_voice and sense_online)
-                else ("kokoro-82m-ready" if sense_online else "browser-tts")
+                else ("multilingual-tamil-en-ready" if sense_online else "browser-tts")
             ),
-            ears_in="neural-asr-live" if (is_live_voice and sense_online) else "mic-ready",
+            ears_in="direct-sound-omni+naturelm-live" if (is_live_voice and sense_online) else "mic-ready",
             eyes_source=eyes_src,
             scene_age_s=max(0, int(fresh_vis_age)) if fresh_scene_ok else None,
             scene_summary=fresh_vis_desc if fresh_scene_ok else "",
@@ -3768,6 +4382,7 @@ class CloverStudioRuntime:
             sense_organs_online=sense_online,
             execution_mode="auto" if is_auto else "ask",
             browser_status=browser_status_turn,
+            screen_control_status=screen_ctrl_turn,
             local_time=local_time_str,
             locale=locale_str,
             location_label=turn_loc_label,
@@ -3811,10 +4426,28 @@ class CloverStudioRuntime:
                 )
             )
         )
+        mem_evolve_cb = (
+            (lambda _ev_args: {"ok": False, "failure_kind": "boundary", "error": PEER_TOOL_DENIED_ERROR})
+            if is_ai_peer
+            else (
+                lambda ev_args, _o=conv.owner_id, _c=comp_id: self.companion_memory.evolve_skill_or_topic(
+                    _o,
+                    _c,
+                    action=str((ev_args or {}).get("action") or "evolve_skill"),
+                    slug=str((ev_args or {}).get("slug") or ""),
+                    description=str((ev_args or {}).get("summary") or (ev_args or {}).get("description") or ""),
+                    body_markdown=str((ev_args or {}).get("body_markdown") or ""),
+                    reason_changed=str((ev_args or {}).get("reason_changed") or ""),
+                    verified_outcome=True,
+                    origin="user",
+                )
+            )
+        )
         paused_entry: tuple[CloverCoordinatorBrain, Callable[[dict[str, Any]], None] | None] | None = None
         reg_tok = _CURRENT_SEARCH_REGION_CVAR.set(turn_search_region)
         loc_tok = _CURRENT_USER_LOCATION_CVAR.set(turn_user_loc_cvar)
         mem_tok = _CURRENT_MEMORY_RECALL_CVAR.set(mem_recall_cb)
+        mem_ev_tok = _CURRENT_MEMORY_EVOLVE_CVAR.set(mem_evolve_cb)
         try:
             if (
                 not is_ai_peer
@@ -3848,7 +4481,7 @@ class CloverStudioRuntime:
                         subagent_runner_cb=sub_cb,
                         model_mount_cb=mount_cb,
                         media_gen_cb=media_cb,
-                        extra_tools=(sense_look_spec, sense_look_screen_spec),
+                        extra_tools=(sense_look_spec, sense_look_screen_spec, screen_act_spec, bioacoustic_spec),
                         brain_first_core_toolbelt=True,
                         self_state=self_state,
                         cancel_event=cancel_event,
@@ -3901,6 +4534,8 @@ class CloverStudioRuntime:
                         solve_brain.register_tool(spec)
                     solve_brain.register_tool(sense_look_spec)
                     solve_brain.register_tool(sense_look_screen_spec)
+                    solve_brain.register_tool(screen_act_spec)
+                    solve_brain.register_tool(bioacoustic_spec)
                 if is_ai_peer:
                     # Keep tool schemas 100% identical (preserving 0.32 ms GPU prefix snapshot!)
                     # while hard-blocking all non-allowlisted handlers for external AI peers.
@@ -3938,6 +4573,7 @@ class CloverStudioRuntime:
                     if paused_entry is None:
                         solve_brain.close()
         finally:
+            _CURRENT_MEMORY_EVOLVE_CVAR.reset(mem_ev_tok)
             _CURRENT_MEMORY_RECALL_CVAR.reset(mem_tok)
             _CURRENT_SEARCH_REGION_CVAR.reset(reg_tok)
             _CURRENT_USER_LOCATION_CVAR.reset(loc_tok)
@@ -4278,6 +4914,57 @@ class CloverStudioRuntime:
                 )
 
         if result.get("status") == "VERIFIED" and conv.owner_id != "_sys_warmup" and not is_ai_peer:
+            # Automatically learn verified cross-dimensional hand-switches (`obstacle` -> alternative tool on later cycle)
+            obs_list = list(result.get("observations") or [])
+            recorded_pairs_this_turn: set[tuple[str, str]] = set()
+            skip_meta_tools = {"clover_todo_list", "clover_todo_upsert", "clover_tool_search"}
+            for i_obs, obs_item in enumerate(obs_list):
+                if not isinstance(obs_item, dict):
+                    continue
+                f_tool = str(obs_item.get("tool") or "").strip()
+                f_out = obs_item.get("output") if isinstance(obs_item.get("output"), dict) else {}
+                f_cyc = int(obs_item.get("cycle") or 0)
+                if (
+                    not f_tool
+                    or f_tool in skip_meta_tools
+                    or not (f_out.get("ok") is False or bool(f_out.get("error")))
+                    or str(f_out.get("failure_kind") or "") != "obstacle"
+                ):
+                    continue
+                f_err_str = str(
+                    f_out.get("error") or f_out.get("stderr") or f_out.get("reason") or f_out.get("summary") or "obstacle"
+                )
+                for later_item in obs_list[i_obs + 1 :]:
+                    if not isinstance(later_item, dict):
+                        continue
+                    r_tool = str(later_item.get("tool") or "").strip()
+                    r_out = later_item.get("output") if isinstance(later_item.get("output"), dict) else {}
+                    r_cyc = int(later_item.get("cycle") or 0)
+                    if (
+                        not r_tool
+                        or r_tool == f_tool
+                        or r_tool in skip_meta_tools
+                        or (f_cyc > 0 and r_cyc > 0 and r_cyc <= f_cyc)
+                    ):
+                        continue
+                    if r_out.get("ok") is not False and not r_out.get("error"):
+                        pair_t = (f_tool, r_tool)
+                        if pair_t not in recorded_pairs_this_turn:
+                            recorded_pairs_this_turn.add(pair_t)
+                            try:
+                                self.companion_memory.record_obstacle_recovery_0b(
+                                    conv.owner_id,
+                                    comp_id,
+                                    failed_tool=f_tool,
+                                    failed_error=f_err_str,
+                                    recovery_tool=r_tool,
+                                    goal_summary=clean_goal,
+                                    verified=True,
+                                )
+                            except Exception:
+                                pass
+                        break
+
             mem_owner = conv.owner_id
             mem_cid = comp_id
             mem_u_txt = clean_goal
@@ -4364,6 +5051,7 @@ class CloverStudioRuntime:
         cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
+        self._enforce_guest_execution_guard()
         if approved and steered_goal.strip():
             raise ValueError("Cannot set approved=True while also supplying a new steered_goal.")
         owner = _CURRENT_TESTER_CVAR.get()
@@ -5218,6 +5906,62 @@ class ScryptPasswordGate:
                 return f"t_{hashlib.sha256(sig_s.encode('ascii')).hexdigest()[:12]}"
         return None
 
+    def mint_guest_token(self, *, now_unix: int | None = None, guest_id: str = "") -> str:
+        """Mint a signed `HttpOnly` guest identity (`g_<16hex>`) that NEVER unlocks Hosted GPUs (`is_hosted_unlocked=False`)."""
+        gid = guest_id if re.fullmatch(r"g_[0-9a-f]{16}", guest_id) else f"g_{secrets.token_hex(8)}"
+        exp = int(time.time() if now_unix is None else now_unix) + self.SESSION_TTL_SECONDS
+        sig = hmac.new(
+            self._cookie_secret, f"clover_guest_v1:{gid}:{exp}".encode("ascii"), hashlib.sha256
+        ).hexdigest()
+        return f"{gid}.{exp}.{sig}"
+
+    def extract_session_identity(self, cookie_header: str) -> tuple[str, bool]:
+        """Return `(tester_id, is_hosted_unlocked)`:
+          - Valid `clover_studio_v2` scrypt-unlocked token -> `(tid_s, True)`
+          - Valid `clover_guest_v1` guest token -> `(g_id, False)`
+          - Missing / invalid / expired -> `("", False)`
+        """
+        unlocked_tid = self.extract_tester_id(cookie_header)
+        if unlocked_tid is not None:
+            return unlocked_tid, True
+        if not cookie_header:
+            return "", False
+        jar = http.cookies.SimpleCookie()
+        raw_val = ""
+        try:
+            jar.load(cookie_header)
+            morsel = jar.get(self.COOKIE_NAME)
+            if morsel is not None:
+                raw_val = morsel.value.strip()
+        except Exception:
+            raw_val = ""
+        if not raw_val and "=" not in cookie_header:
+            raw_val = cookie_header.strip()
+        if not raw_val:
+            return "", False
+        now_i = int(time.time())
+        gid_s, exp_s, sig_s = "", "", ""
+        if raw_val.startswith("clover_guest_v1:"):
+            cparts = raw_val.split(":")
+            if len(cparts) == 4:
+                _, gid_s, exp_s, sig_s = cparts
+        else:
+            dparts = raw_val.split(".")
+            if len(dparts) == 3:
+                gid_s, exp_s, sig_s = dparts
+        if (
+            not re.fullmatch(r"g_[0-9a-f]{16}", gid_s)
+            or not exp_s.isdigit()
+            or int(exp_s) < now_i
+        ):
+            return "", False
+        expected_g = hmac.new(
+            self._cookie_secret, f"clover_guest_v1:{gid_s}:{int(exp_s)}".encode("ascii"), hashlib.sha256
+        ).hexdigest()
+        if hmac.compare_digest(sig_s, expected_g):
+            return gid_s, False
+        return "", False
+
     def has_valid_cookie(self, cookie_header: str) -> bool:
         return self.extract_tester_id(cookie_header) is not None
 
@@ -5334,6 +6078,7 @@ def create_web_studio_server(
     auth_gate: ScryptPasswordGate | None = None,
 ) -> ThreadingHTTPServer:
     effective_gate = auth_gate if auth_gate is not None else ScryptPasswordGate.from_env()
+    runtime._gated_public_mode = bool(effective_gate is not None)
     extra_hosts = effective_gate.allowed_hosts if effective_gate is not None else frozenset()
     ui_template = UI_HTML_PATH.read_text(encoding="utf-8")
     robo_clover_bytes = b""
@@ -5389,6 +6134,15 @@ def create_web_studio_server(
             return
 
         def _send_security_headers(self, custom_csp: str = "") -> None:
+            minted_g = getattr(self, "_minted_guest_cookie_token", "")
+            if minted_g and effective_gate is not None:
+                self._minted_guest_cookie_token = ""
+                sec_flag_g = "; Secure" if self._is_https_request() else ""
+                self.send_header(
+                    "Set-Cookie",
+                    f"{effective_gate.COOKIE_NAME}={minted_g}; Path=/; "
+                    f"Max-Age={effective_gate.SESSION_TTL_SECONDS}; HttpOnly; SameSite=Lax{sec_flag_g}",
+                )
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
@@ -5401,17 +6155,32 @@ def create_web_studio_server(
                 self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
             self.send_header("Content-Security-Policy", custom_csp or default_csp_header)
 
-        def _resolve_tester_id(self) -> str:
+        def _resolve_session_identity(self) -> tuple[str, bool]:
+            cached = getattr(self, "_cached_session_identity", None)
+            if cached is not None:
+                return cached
             if self._has_daemon_bearer():
                 raw_tid = self.headers.get("X-Clover-Tester-Id", "").strip()
-                clean_tid = re.sub(r"[^A-Za-z0-9_-]+", "", raw_tid)[:24]
-                if clean_tid:
-                    return clean_tid
+                clean_tid = re.sub(r"[^A-Za-z0-9_-]+", "", raw_tid)[:24] or "project"
+                res_id = (clean_tid, True)
+                self._cached_session_identity = res_id
+                return res_id
             if effective_gate is not None:
-                gate_tid = effective_gate.extract_tester_id(self.headers.get("Cookie", ""))
-                if gate_tid:
-                    return gate_tid
-            return "project"
+                tid_c, unlocked_c = effective_gate.extract_session_identity(self.headers.get("Cookie", ""))
+                if tid_c:
+                    res_id = (tid_c, unlocked_c)
+                else:
+                    fresh_tok = effective_gate.mint_guest_token()
+                    self._minted_guest_cookie_token = fresh_tok
+                    res_id = (fresh_tok.split(".", 1)[0], False)
+                self._cached_session_identity = res_id
+                return res_id
+            res_id = ("project", True)
+            self._cached_session_identity = res_id
+            return res_id
+
+        def _resolve_tester_id(self) -> str:
+            return self._resolve_session_identity()[0]
 
         def _has_valid_companion_cookie(self) -> bool:
             raw_c = _extract_cookie_value(self.headers.get("Cookie", ""), COMPANION_COOKIE_NAME).lower()
@@ -5643,6 +6412,17 @@ def create_web_studio_server(
                         self._send_json(502, {"ok": False, "error": "Upstream compute host temporarily unreachable"})
                         return
             try:
+                if not is_media_stream and resp_status == 200 and path_and_query.startswith("/api/screen-control"):
+                    try:
+                        sc_obj = json.loads(resp_bytes.decode("utf-8"))
+                        if isinstance(sc_obj, dict):
+                            cur_unlk_sc = runtime._is_hosted_unlocked()
+                            for sc_k in ("pair_code", "session_token", "agent_token"):
+                                sc_v = str(sc_obj.get(sc_k) or "").strip()
+                                if sc_v:
+                                    runtime.register_desktop_agent_owner(sc_v, cur_tid, cur_unlk_sc)
+                    except Exception:
+                        pass
                 if not is_media_stream and effective_gate is None and b"deferred_local_publish" in resp_bytes:
                     try:
                         j_obj = json.loads(resp_bytes.decode("utf-8"))
@@ -5696,9 +6476,10 @@ def create_web_studio_server(
         def do_GET(self) -> None:
             if not self._verify_local_security(require_csrf=False):
                 return
-            req_tid = self._resolve_tester_id()
+            req_tid, is_hosted_unlocked = self._resolve_session_identity()
             req_comp_id = self._resolve_companion_id()
             _CURRENT_TESTER_CVAR.set(req_tid)
+            _IS_HOSTED_UNLOCKED_CVAR.set(is_hosted_unlocked)
             _CURRENT_COMPANION_CVAR.set(req_comp_id)
             parsed_u = urlparse(self.path)
             path = parsed_u.path
@@ -5714,27 +6495,6 @@ def create_web_studio_server(
                 self.wfile.write(robo_clover_bytes)
                 return
 
-            if not self._is_gate_unlocked():
-                if path in ("/", "/index.html", "/try", "/try/", "/studio", "/studio/"):
-                    req_nonce = secrets.token_hex(16)
-                    unlock_bytes = _build_robo_clover_unlock_html(req_nonce, effective_gate.unlock_csrf_nonce) if effective_gate is not None else b""
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/html; charset=utf-8")
-                    self.send_header("Content-Length", str(len(unlock_bytes)))
-                    if not self._has_valid_companion_cookie():
-                        pre_comp_id = self._resolve_companion_id()
-                        sec_flag_pre = "; Secure" if self._is_https_request() else ""
-                        self.send_header(
-                            "Set-Cookie",
-                            f"{COMPANION_COOKIE_NAME}={pre_comp_id}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{sec_flag_pre}",
-                        )
-                    self._send_security_headers(_make_csp_header(req_nonce))
-                    self.end_headers()
-                    self.wfile.write(unlock_bytes)
-                    return
-                self._send_json(401, {"ok": False, "error": "Password authentication required"})
-                return
-
             if path in ("/", "/index.html", "/try", "/try/", "/studio", "/studio/"):
                 req_nonce = secrets.token_hex(16) if effective_gate is not None else runtime.csp_nonce
                 page_bytes = (
@@ -5745,13 +6505,13 @@ def create_web_studio_server(
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(page_bytes)))
+                self._send_security_headers(_make_csp_header(req_nonce))
                 if not self._has_valid_companion_cookie():
                     sec_flag_c = "; Secure" if self._is_https_request() else ""
                     self.send_header(
                         "Set-Cookie",
                         f"{COMPANION_COOKIE_NAME}={req_comp_id}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax{sec_flag_c}",
                     )
-                self._send_security_headers(_make_csp_header(req_nonce))
                 self.end_headers()
                 self.wfile.write(page_bytes)
                 return
@@ -5814,8 +6574,14 @@ def create_web_studio_server(
                     tester_cvar=_CURRENT_TESTER_CVAR,
                     companion_id=req_comp_id,
                     companion_cvar=_CURRENT_COMPANION_CVAR,
+                    is_hosted_unlocked=is_hosted_unlocked,
+                    hosted_unlocked_cvar=_IS_HOSTED_UNLOCKED_CVAR,
                 )
                 return
+
+            if path == "/api/screen-control/agent/poll":
+                if self._handle_desktop_agent_request(path, method="GET", parsed_query=parsed_u.query):
+                    return
 
             if path == "/api/health":
                 if runtime.host_native:
@@ -5829,17 +6595,54 @@ def create_web_studio_server(
                 self._send_json(200, {"ok": True, "host_native": runtime.host_native})
                 return
 
+            if path == "/api/host/tenant-key":
+                pub_gen = runtime.get_or_create_tenant_ssh_pubkey(req_tid)
+                self._send_json(
+                    200,
+                    {"ok": True, "public_key": pub_gen, "ssh_public_key": pub_gen},
+                )
+                return
+
+            # P0 #2 & #4: Un-unlocked guests NEVER touch Hosted GPUs or execute local k3 routes without their own tenant relay!
+            if effective_gate is not None and not is_hosted_unlocked:
+                guest_relay_get = runtime.active_relay_for_tester(req_tid)
+                if guest_relay_get is None:
+                    if path == "/api/admin/telemetry" and not self._has_daemon_bearer():
+                        self._send_json(401, {"ok": False, "error": "Admin bearer authorization required"})
+                        return
+                    if path == "/api/peers":
+                        self._send_json(
+                            403,
+                            {"ok": False, "error": "Connect your SSH GPU host or unlock Hosted GPUs before accessing AI peers."},
+                        )
+                        return
+                    if path not in (
+                        "/api/bootstrap",
+                        "/api/boot",
+                        "/api/host/status",
+                        "/api/host/tenant-key",
+                        "/api/jobs/status",
+                        "/api/screen-control/download/extension.zip",
+                        "/api/screen-control/download/clover_desktop_control.py",
+                    ) and not path.startswith("/assets/"):
+                        self._send_json(409, {"ok": False, "error": GUEST_CONNECT_REQUIRED_ERROR})
+                        return
+
+            has_custom_tenant_relay = bool(
+                runtime.get_existing_tenant_ssh_mgr(req_tid) is not None
+                and runtime.active_relay_for_tester(req_tid) is not None
+            )
             relay_cfg = (
-                runtime.active_relay_for_tester("project")
+                runtime.active_relay_for_tester(req_tid if (not is_hosted_unlocked or has_custom_tenant_relay) else "project")
                 if path == "/api/peers"
-                else runtime.active_relay_config
+                else runtime.active_relay_for_tester(req_tid)
             )
             if relay_cfg is not None and path in RELAY_ALLOWED_GET_PATHS:
                 pq = f"{path}?{parsed_u.query}" if parsed_u.query else path
                 self._relay_to_host("GET", pq, None, relay_cfg)
                 return
 
-            if path == "/api/bootstrap":
+            if path in ("/api/bootstrap", "/api/boot"):
                 companion_mem_boot: dict[str, Any] = {}
                 if relay_cfg is not None:
                     # Fetch conversations + workspace state from Host while attaching local SSH status!
@@ -5871,6 +6674,16 @@ def create_web_studio_server(
                     except Exception:
                         conv_state = runtime.list_conversations()
                         telemetry = runtime.metrics.summary()
+                elif effective_gate is not None and not is_hosted_unlocked:
+                    telemetry = runtime.metrics.summary()
+                    conv_state = {
+                        "active_conversation_id": "",
+                        "conversations": [],
+                        "active_conversation": None,
+                    }
+                    companion_mem_boot = {
+                        "profile": {"name": "", "facts": [], "topics": [], "episodes": [], "skills": []}
+                    }
                 else:
                     telemetry = runtime.metrics.summary()
                     conv_state = runtime.list_conversations()
@@ -6007,6 +6820,43 @@ def create_web_studio_server(
                     s_hash = str((qs.get("hash") or [""])[0]).strip()[:32]
                     self._send_json(200, runtime.get_browser_state(refresh=do_ref, since_hash=s_hash))
                     return
+                if path == "/api/screen-control":
+                    self._send_json(200, runtime.screen_leases.get_status(req_tid))
+                    return
+                if path == "/api/screen-control/download/extension.zip":
+                    import zipfile
+                    ext_dir = Path(__file__).resolve().parents[1] / "integrations" / "clover-browser-bridge"
+                    if not ext_dir.is_dir():
+                        self._send_json(404, {"ok": False, "error": "clover-browser-bridge directory not found"})
+                        return
+                    zbuf = io.BytesIO()
+                    with zipfile.ZipFile(zbuf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                        for fp in sorted(ext_dir.rglob("*")):
+                            if fp.is_file():
+                                zf.write(fp, arcname=f"clover-browser-bridge/{fp.relative_to(ext_dir).as_posix()}")
+                    zbytes = zbuf.getvalue()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Disposition", 'attachment; filename="clover-browser-bridge.zip"')
+                    self.send_header("Content-Length", str(len(zbytes)))
+                    self._send_security_headers()
+                    self.end_headers()
+                    self.wfile.write(zbytes)
+                    return
+                if path == "/api/screen-control/download/clover_desktop_control.py":
+                    desk_py = Path(__file__).resolve().parents[1] / "integrations" / "desktop-control" / "clover_desktop_control.py"
+                    if not desk_py.is_file():
+                        self._send_json(404, {"ok": False, "error": "clover_desktop_control.py not found"})
+                        return
+                    py_bytes = desk_py.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/x-python; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="clover_desktop_control.py"')
+                    self.send_header("Content-Length", str(len(py_bytes)))
+                    self._send_security_headers()
+                    self.end_headers()
+                    self.wfile.write(py_bytes)
+                    return
             except PermissionError as pexc_g:
                 self._send_json(403, {"ok": False, "error": str(pexc_g)})
                 return
@@ -6042,6 +6892,135 @@ def create_web_studio_server(
                 return
             self._send_json(404, {"ok": False, "error": f"Not found: {path}"})
 
+        def _handle_desktop_agent_request(
+            self, path: str, *, method: str = "POST", parsed_query: str = ""
+        ) -> bool:
+            desk_auth = (
+                self.headers.get("X-Clover-Desk-Authorization", "").strip()
+                if self._has_daemon_bearer()
+                else self.headers.get("Authorization", "").strip()
+            )
+            pair_hdr = self.headers.get("X-Clover-Pair-Code", "").strip()
+            has_desk_creds = desk_auth.lower().startswith("bearer clv_desk_") or bool(pair_hdr)
+            is_agent_only_path = path in (
+                "/api/screen-control/agent/pair",
+                "/api/screen-control/agent/poll",
+                "/api/screen-control/agent/heartbeat",
+                "/api/screen-control/heartbeat",
+                "/api/screen-control/agent/result",
+                "/api/screen-control/agent/revoke",
+            )
+            # Browser UI also posts to `/api/screen-control/result` & `/revoke` with CSRF cookie; only intercept those when desktop headers are present!
+            if not (has_desk_creds or is_agent_only_path):
+                return False
+
+            raw_dbody: bytes | None = None
+            dbody: dict[str, Any] = {}
+            if method != "GET":
+                raw_dbody = self._read_raw_checked_body()
+                if raw_dbody is None:
+                    return True
+                try:
+                    parsed_b = json.loads(raw_dbody.decode("utf-8")) if raw_dbody else {}
+                    if isinstance(parsed_b, dict):
+                        dbody = parsed_b
+                except Exception:
+                    dbody = {}
+
+            qs_d = parse_qs(parsed_query) if parsed_query else {}
+            cand_pair = (
+                pair_hdr
+                or str(dbody.get("pair_code") or (qs_d.get("pair_code") or [""])[0] or "").strip()
+            )
+            owner_tid, owner_unlocked = runtime.resolve_desktop_agent_owner(
+                desk_auth=desk_auth, pair_code=cand_pair
+            )
+            _CURRENT_TESTER_CVAR.set(owner_tid)
+            _IS_HOSTED_UNLOCKED_CVAR.set(owner_unlocked)
+
+            relay_desk = runtime.active_relay_for_tester(owner_tid)
+            if relay_desk is not None:
+                pq_desk = f"{path}?{parsed_query}" if (method == "GET" and parsed_query) else path
+                self._relay_to_host(
+                    method,
+                    pq_desk,
+                    raw_dbody if method != "GET" else None,
+                    relay_desk,
+                    is_stream=False,
+                    include_human_token=False,
+                    extra_headers={
+                        "X-Clover-Desk-Authorization": desk_auth,
+                        "X-Clover-Pair-Code": cand_pair or pair_hdr,
+                    },
+                )
+                return True
+
+            if effective_gate is not None and not owner_unlocked:
+                self._send_json(409, {"ok": False, "error": GUEST_CONNECT_REQUIRED_ERROR})
+                return True
+
+            owner_desk = runtime.screen_leases.verify_desktop_agent_token(desk_auth)
+            issued_tok = ""
+            if owner_desk is None and cand_pair:
+                ex = runtime.screen_leases.exchange_desktop_pair_code(
+                    cand_pair,
+                    agent_label=f"Desktop ({dbody.get('platform', 'local')} {dbody.get('screen_width', '')}x{dbody.get('screen_height', '')})".strip(),
+                )
+                if ex.get("ok"):
+                    owner_desk = str(ex["owner_id"])
+                    issued_tok = str(ex["session_token"])
+                    runtime.register_desktop_agent_owner(issued_tok, owner_desk, owner_unlocked)
+            if not owner_desk:
+                self._send_json(401, {"ok": False, "error": "Invalid or expired Desktop Agent token / pair_code."})
+                return True
+            if path == "/api/screen-control/agent/pair":
+                st_pair = runtime.screen_leases.get_status(owner_desk)
+                tok_out = issued_tok or (desk_auth[7:].strip() if desk_auth.lower().startswith("bearer ") else desk_auth)
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "owner_id": owner_desk,
+                        "agent_token": tok_out,
+                        "session_token": tok_out,
+                        "lease_active": st_pair["active"],
+                        "status": st_pair,
+                    },
+                )
+                return True
+            if path in ("/api/screen-control/revoke", "/api/screen-control/agent/revoke"):
+                out_rv = runtime.screen_leases.revoke_lease(
+                    owner_desk, reason=str(dbody.get("reason") or "desktop_physical_esc")
+                )
+                self._send_json(200, {**out_rv, **({"session_token": issued_tok} if issued_tok else {})})
+                return True
+            if path in ("/api/screen-control/result", "/api/screen-control/agent/result"):
+                rid = str(dbody.get("req_id") or dbody.get("job_id") or dbody.get("id") or "")
+                res_inner = dbody.get("result") if isinstance(dbody.get("result"), dict) else {}
+                merged_res = {"ok": bool(dbody.get("ok", True)), **res_inner}
+                if dbody.get("error"):
+                    merged_res["error"] = str(dbody["error"])
+                ack = runtime.screen_leases.submit_rpc_result(owner_desk, rid, merged_res)
+                st_now = runtime.screen_leases.get_status(owner_desk)
+                self._send_json(
+                    200,
+                    {**ack, "lease_active": st_now["active"], **({"session_token": issued_tok} if issued_tok else {})},
+                )
+                return True
+            if path in ("/api/screen-control/heartbeat", "/api/screen-control/agent/heartbeat"):
+                st_hb = runtime.screen_leases.get_status(owner_desk)
+                self._send_json(
+                    200,
+                    {"ok": True, "lease_active": st_hb["active"], **({"session_token": issued_tok} if issued_tok else {})},
+                )
+                return True
+            wait_s = float(dbody.get("wait_s", 8.0) or 8.0)
+            polled = runtime.screen_leases.poll_desktop_command(owner_desk, timeout_sec=min(15.0, wait_s))
+            if issued_tok:
+                polled["session_token"] = issued_tok
+            self._send_json(200, polled)
+            return True
+
         def do_POST(self) -> None:
             parsed_u = urlparse(self.path)
             path = parsed_u.path
@@ -6059,6 +7038,7 @@ def create_web_studio_server(
                 if raw_peer_body is None:
                     return
                 _CURRENT_TESTER_CVAR.set("project")
+                _IS_HOSTED_UNLOCKED_CVAR.set(True)
                 _CURRENT_COMPANION_CVAR.set("")
                 relay_peer_cfg = runtime.active_relay_for_tester("project")
                 if relay_peer_cfg is not None:
@@ -6134,11 +7114,30 @@ def create_web_studio_server(
                     self._send_json(400, {"ok": False, "error": str(exc_pr)[:300]})
                 return
 
+            # External Desktop Control Agent endpoints (`clover_desktop_control.py` using `Bearer clv_desk_...` or `X-Clover-Pair-Code`)
+            if path in (
+                "/api/screen-control/agent/pair",
+                "/api/screen-control/agent/poll",
+                "/api/screen-control/agent/heartbeat",
+                "/api/screen-control/heartbeat",
+                "/api/screen-control/agent/result",
+                "/api/screen-control/result",
+                "/api/screen-control/agent/revoke",
+                "/api/screen-control/revoke",
+            ):
+                if self._handle_desktop_agent_request(path, method="POST", parsed_query=parsed_u.query):
+                    return
+
             if effective_gate is not None and path == "/api/auth/unlock":
                 if not self._verify_local_security(require_csrf=False):
                     return
                 u_tok = self.headers.get("X-Clover-Unlock-Token", "")
-                if not (u_tok and secrets.compare_digest(u_tok, effective_gate.unlock_csrf_nonce)):
+                c_tok = self.headers.get("X-Clover-Token", "")
+                has_valid_unlock_tok = bool(
+                    (u_tok and secrets.compare_digest(u_tok, effective_gate.unlock_csrf_nonce))
+                    or (c_tok and secrets.compare_digest(c_tok, runtime.csrf_token))
+                )
+                if not has_valid_unlock_tok:
                     self._send_json(403, {"ok": False, "error": "Invalid unlock token — refresh page and try again."})
                     return
                 body_u = self._read_json_body()
@@ -6151,13 +7150,9 @@ def create_web_studio_server(
                     code_pw = 429 if "Too many" in err_pw else 401
                     self._send_json(code_pw, {"ok": False, "error": err_pw})
                     return
-                comp_cookie = _extract_cookie_value(self.headers.get("Cookie", ""), COMPANION_COOKIE_NAME).strip().lower()
-                det_tid = (
-                    "t_" + hashlib.sha256(comp_cookie.encode("utf-8")).hexdigest()[:16]
-                    if _COMPANION_ID_HEADER_RE.fullmatch(comp_cookie)
-                    else ""
-                )
-                sess_tok = effective_gate.mint_session_token(tester_id=det_tid)
+                # Always mint a fresh rotated `t_<16hex>` session cookie to prevent pre-auth `g_` session fixation!
+                self._minted_guest_cookie_token = ""
+                sess_tok = effective_gate.mint_session_token()
                 sec_flag = "; Secure" if self._is_https_request() else ""
                 cookie_val = (
                     f"{effective_gate.COOKIE_NAME}={sess_tok}; Path=/; "
@@ -6176,6 +7171,7 @@ def create_web_studio_server(
             if effective_gate is not None and path == "/api/auth/logout":
                 if not self._verify_local_security(require_csrf=True):
                     return
+                self._minted_guest_cookie_token = ""
                 raw_bye = b'{"ok":true}'
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -6186,12 +7182,10 @@ def create_web_studio_server(
                 self.wfile.write(raw_bye)
                 return
 
-            if not self._is_gate_unlocked():
-                self._send_json(401, {"ok": False, "error": "Password authentication required"})
-                return
-            req_tid = self._resolve_tester_id()
+            req_tid, is_hosted_unlocked = self._resolve_session_identity()
             req_comp_id = self._resolve_companion_id()
             _CURRENT_TESTER_CVAR.set(req_tid)
+            _IS_HOSTED_UNLOCKED_CVAR.set(is_hosted_unlocked)
             _CURRENT_COMPANION_CVAR.set(req_comp_id)
 
             needs_human = path in (
@@ -6223,13 +7217,26 @@ def create_web_studio_server(
                 self._send_json(400, {"ok": False, "error": f"Invalid JSON: {exc}"})
                 return
 
-            # On public password-gated deployments, lock SSH host management so visitors use the pre-connected GPU host safely!
-            if effective_gate is not None and not self._has_daemon_bearer():
-                if path in ("/api/host/probe", "/api/host/connect") or (
-                    path == "/api/jobs/start" and str(body.get("kind", "")) in ("host_connect", "host_connect_secondary")
-                ):
-                    self._send_json(403, {"ok": False, "error": "SSH host configuration is managed by the server administrator."})
-                    return
+            # P0 #2 & #4: Strict default-deny firewall for un-unlocked guests without a connected tenant SSH GPU!
+            if effective_gate is not None and not is_hosted_unlocked:
+                guest_relay_post = runtime.active_relay_for_tester(req_tid)
+                if guest_relay_post is None:
+                    if path == "/api/peers":
+                        self._send_json(
+                            403,
+                            {"ok": False, "error": "Connect your SSH GPU host or unlock Hosted GPUs before managing AI peers."},
+                        )
+                        return
+                    allowed_guest_post = path in (
+                        "/api/host/probe",
+                        "/api/host/connect",
+                        "/api/host/tenant-key",
+                        "/api/jobs/cancel",
+                        "/api/events",
+                    ) or (path == "/api/jobs/start" and str(body.get("kind", "")) == "host_connect")
+                    if not allowed_guest_post:
+                        self._send_json(409, {"ok": False, "error": GUEST_CONNECT_REQUIRED_ERROR})
+                        return
 
             if path in ("/api/jobs/start", "/api/solve"):
                 req_exec_m = str(body.get("execution_mode", "ask")).strip().lower()
@@ -6240,11 +7247,17 @@ def create_web_studio_server(
                     if not self._verify_local_security(require_csrf=True, require_human=True):
                         return
 
-            # Pure Byte / Streaming Relay to Host `:8080` Daemon (`Opus F12`: zero laptop compute when connected!)
-            relay_cfg = runtime.active_relay_for_tester(
-                "project" if path == "/api/peers" else req_tid
+            # Pure Byte / Streaming Relay to Host `:8795`/`:8080` Daemon (`Opus F12`: zero k3/laptop compute when connected!)
+            has_custom_tenant_post = bool(
+                runtime.get_existing_tenant_ssh_mgr(req_tid) is not None
+                and runtime.active_relay_for_tester(req_tid) is not None
             )
-            is_local_ssh_mgmt = path in ("/api/host/probe", "/api/host/connect") or (
+            relay_cfg = runtime.active_relay_for_tester(
+                (req_tid if (not is_hosted_unlocked or has_custom_tenant_post) else "project")
+                if path == "/api/peers"
+                else req_tid
+            )
+            is_local_ssh_mgmt = path in ("/api/host/probe", "/api/host/connect", "/api/host/tenant-key") or (
                 path == "/api/jobs/start" and str(body.get("kind", "")) in ("host_connect", "host_connect_secondary")
             )
             if relay_cfg is not None and not is_local_ssh_mgmt and path in RELAY_ALLOWED_POST_PATHS:
@@ -6322,15 +7335,41 @@ def create_web_studio_server(
                     if kind == "host_connect":
                         raw_ssh = str(body.get("ssh", ""))
                         key_name = str(body.get("key_name", ""))
-                        jid = runtime.jobs.start_job(
-                            "host_connect",
-                            lambda _jid, cancel_ev, emit: runtime.connect_ssh_host(
-                                raw_ssh, key_name=key_name, event_cb=emit, cancel_event=cancel_ev
-                            ),
-                            requested_job_id=req_jid,
-                        )
+                        priv_key = str(body.get("private_key", ""))
+                        if effective_gate is not None and not self._has_daemon_bearer():
+                            jid = runtime.jobs.start_job(
+                                "host_connect",
+                                lambda _jid, cancel_ev, emit, _tid=req_tid, _s=raw_ssh, _k=key_name, _pk=priv_key: runtime.connect_tenant_ssh_host(
+                                    _tid,
+                                    _s,
+                                    key_name=_k,
+                                    private_key=_pk,
+                                    event_cb=emit,
+                                    cancel_event=cancel_ev,
+                                ),
+                                requested_job_id=req_jid,
+                            )
+                        else:
+                            if priv_key.strip():
+                                key_name = runtime.ssh_mgr.set_ephemeral_private_key(priv_key)
+                            jid = runtime.jobs.start_job(
+                                "host_connect",
+                                lambda _jid, cancel_ev, emit, _s=raw_ssh, _k=key_name: runtime.connect_ssh_host(
+                                    _s, key_name=_k, event_cb=emit, cancel_event=cancel_ev
+                                ),
+                                requested_job_id=req_jid,
+                            )
                         self._send_json(200, {"ok": True, "job_id": jid})
                     elif kind == "host_connect_secondary":
+                        if effective_gate is not None and not self._has_daemon_bearer():
+                            self._send_json(
+                                403,
+                                {
+                                    "ok": False,
+                                    "error": "Secondary host federation is available in self-hosted mode; connect your primary SSH GPU host above.",
+                                },
+                            )
+                            return
                         raw_ssh = str(body.get("ssh", ""))
                         key_name = str(body.get("key_name", ""))
                         jid = runtime.jobs.start_job(
@@ -6422,6 +7461,54 @@ def create_web_studio_server(
                             400,
                             {"ok": False, "error": f"Unknown peer action: {act_p!r} (expected 'mint' or 'revoke')"},
                         )
+                elif path in (
+                    "/api/screen-control",
+                    "/api/screen-control/pair-code",
+                    "/api/screen-control/result",
+                    "/api/screen-control/revoke",
+                ):
+                    act_sc = (
+                        "pair_code"
+                        if path.endswith("/pair-code")
+                        else (
+                            "result"
+                            if path.endswith("/result")
+                            else ("revoke" if path.endswith("/revoke") else str(body.get("action") or "status").strip().lower())
+                        )
+                    )
+                    if act_sc == "grant":
+                        out_sc = runtime.screen_leases.grant_lease(
+                            req_tid,
+                            preferred_bridge=str(body.get("bridge_kind") or "auto"),
+                            target_label=str(body.get("target_label") or ""),
+                            max_actions_per_turn=int(body.get("max_actions_per_turn", 8) or 8),
+                        )
+                        self._send_json(200, out_sc)
+                    elif act_sc == "revoke":
+                        out_sc = runtime.screen_leases.revoke_lease(
+                            req_tid, reason=str(body.get("reason") or "human_revoked")
+                        )
+                        self._send_json(200, out_sc)
+                    elif act_sc == "pair_code":
+                        minted_sc = runtime.screen_leases.mint_desktop_pair_code(req_tid)
+                        if minted_sc.get("pair_code"):
+                            runtime.register_desktop_agent_owner(
+                                str(minted_sc["pair_code"]), req_tid, is_hosted_unlocked
+                            )
+                        self._send_json(200, minted_sc)
+                    elif act_sc == "extension_status":
+                        out_sc = runtime.screen_leases.register_browser_extension(
+                            req_tid,
+                            connected=bool(body.get("connected", True)),
+                            target_label=str(body.get("target_label") or ""),
+                        )
+                        self._send_json(200, out_sc)
+                    elif act_sc == "result":
+                        rid_sc = str(body.get("req_id") or body.get("job_id") or "")
+                        res_sc = body.get("result") if isinstance(body.get("result"), dict) else body
+                        self._send_json(200, runtime.screen_leases.submit_rpc_result(req_tid, rid_sc, res_sc))
+                    else:
+                        self._send_json(200, runtime.screen_leases.get_status(req_tid))
                 elif path == "/api/conversations/new":
                     out = runtime.create_new_conversation(str(body.get("title", "New Conversation")))
                     self._send_json(200, {"ok": True, "conversation": out, **runtime.list_conversations()})
@@ -6497,15 +7584,42 @@ def create_web_studio_server(
                         bool(body.get("all_domains", False)),
                     )
                     self._send_json(200, out)
+                elif path == "/api/host/tenant-key":
+                    priv_k_in = str(body.get("private_key", ""))
+                    if effective_gate is not None and not self._has_daemon_bearer():
+                        tmgr_k = runtime.get_or_create_tenant_ssh_mgr(req_tid)
+                        kname_out = tmgr_k.set_ephemeral_private_key(priv_k_in) if "private_key" in body else ""
+                        pub_out = tmgr_k.get_public_key()
+                        self._send_json(200, {"ok": True, "key_name": kname_out, "public_key": pub_out, "ssh_public_key": pub_out})
+                    else:
+                        kname_out = runtime.ssh_mgr.set_ephemeral_private_key(priv_k_in) if "private_key" in body else ""
+                        pub_out = runtime.ssh_mgr.get_public_key()
+                        self._send_json(200, {"ok": True, "key_name": kname_out, "public_key": pub_out, "ssh_public_key": pub_out})
                 elif path == "/api/host/probe":
-                    out = runtime.ssh_mgr.probe_host(
-                        str(body.get("ssh", "")), key_name=str(body.get("key_name", ""))
-                    )
+                    raw_ssh_p = str(body.get("ssh", ""))
+                    key_name_p = str(body.get("key_name", ""))
+                    priv_k_p = str(body.get("private_key", ""))
+                    if effective_gate is not None and not self._has_daemon_bearer():
+                        out = runtime.probe_tenant_ssh_host(
+                            req_tid, raw_ssh_p, key_name=key_name_p, private_key=priv_k_p
+                        )
+                    else:
+                        if priv_k_p.strip():
+                            key_name_p = runtime.ssh_mgr.set_ephemeral_private_key(priv_k_p)
+                        out = runtime.ssh_mgr.probe_host(raw_ssh_p, key_name=key_name_p)
                     self._send_json(200, {"ok": True, **out})
                 elif path == "/api/host/connect":
-                    out = runtime.connect_ssh_host(
-                        str(body.get("ssh", "")), key_name=str(body.get("key_name", ""))
-                    )
+                    raw_ssh_c = str(body.get("ssh", ""))
+                    key_name_c = str(body.get("key_name", ""))
+                    priv_k_c = str(body.get("private_key", ""))
+                    if effective_gate is not None and not self._has_daemon_bearer():
+                        out = runtime.connect_tenant_ssh_host(
+                            req_tid, raw_ssh_c, key_name=key_name_c, private_key=priv_k_c
+                        )
+                    else:
+                        if priv_k_c.strip():
+                            key_name_c = runtime.ssh_mgr.set_ephemeral_private_key(priv_k_c)
+                        out = runtime.connect_ssh_host(raw_ssh_c, key_name=key_name_c)
                     self._send_json(200, {"ok": True, **out})
                 elif path == "/api/client-context":
                     cid_ctx = str(body.get("conversation_id", ""))

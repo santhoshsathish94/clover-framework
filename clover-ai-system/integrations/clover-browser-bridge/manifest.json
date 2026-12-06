@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Clover Browser Bridge — Screen Control",
+  "version": "1.0.0",
+  "description": "Human-owned screen control lease for Clover Studio via trusted Chrome DevTools Protocol events and local AGENTS.md safety guards.",
+  "permissions": [
+    "debugger",
+    "tabs",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Clover Browser Bridge — Screen Control"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://api.cloverframework.com/*",
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "studio_bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

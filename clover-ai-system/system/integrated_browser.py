@@ -883,7 +883,7 @@ class IntegratedBrowserManager:
         """Capture a fresh password-masked JPEG + metadata for `sense_look_screen` (`Qwen2.5-VL-3B`) when shared."""
         ok_auth, reason = self.is_agent_authorized()
         if not ok_auth:
-            return {"ok": False, "error": reason, "provenance": "sandbox_observation"}
+            return {"ok": False, "failure_kind": "boundary", "error": reason, "provenance": "sandbox_observation"}
 
         def _do(page: Any) -> dict[str, Any]:
             st = self._capture_state_on_thread(page, mask_passwords=True)
@@ -911,7 +911,7 @@ class IntegratedBrowserManager:
         )
         ok_auth, reason = self.is_agent_authorized(safe_url)
         if not ok_auth:
-            return {"ok": False, "error": reason, "provenance": "sandbox_observation"}
+            return {"ok": False, "failure_kind": "boundary", "error": reason, "provenance": "sandbox_observation"}
 
         def _do(page: Any) -> dict[str, Any]:
             page.goto(safe_url, wait_until="domcontentloaded", timeout=25000)
@@ -934,7 +934,7 @@ class IntegratedBrowserManager:
     def agent_read_page(self, sandbox: Any) -> dict[str, Any]:
         ok_auth, reason = self.is_agent_authorized()
         if not ok_auth:
-            return {"ok": False, "error": reason, "provenance": "sandbox_observation"}
+            return {"ok": False, "failure_kind": "boundary", "error": reason, "provenance": "sandbox_observation"}
 
         def _do(page: Any) -> dict[str, Any]:
             self._capture_state_on_thread(page, mask_passwords=True)
@@ -981,7 +981,7 @@ class IntegratedBrowserManager:
     ) -> dict[str, Any]:
         ok_auth, reason = self.is_agent_authorized()
         if not ok_auth:
-            return {"ok": False, "error": reason, "provenance": "sandbox_observation"}
+            return {"ok": False, "failure_kind": "boundary", "error": reason, "provenance": "sandbox_observation"}
         has_xy = x is not None and y is not None
         if not ref.strip() and not selector.strip() and not has_xy:
             return {"ok": False, "error": "Provide `ref` (e.g. 'e1' from browser_read_page), `selector`, or viewport `x` and `y`."}
@@ -1028,7 +1028,7 @@ class IntegratedBrowserManager:
     def agent_type(self, sandbox: Any, text: str, ref: str = "", selector: str = "", submit: bool = False) -> dict[str, Any]:
         ok_auth, reason = self.is_agent_authorized()
         if not ok_auth:
-            return {"ok": False, "error": reason, "provenance": "sandbox_observation"}
+            return {"ok": False, "failure_kind": "boundary", "error": reason, "provenance": "sandbox_observation"}
         if not ref.strip() and not selector.strip():
             return {"ok": False, "error": "Provide `ref` (e.g. 'e2' from browser_read_page) or `selector`."}
 
