@@ -1782,6 +1782,9 @@ class TestStudioCapabilitiesSuite(unittest.TestCase):
                         {"function": {"name": "python", "arguments": '{"code":"print(open(\'tests/test_core.py\').read())"}'}},
                         {"function": {"name": "workspace_run_command", "arguments": '{"command":"python3 -c \\"print(\'=== /dev/shm Speed Test ===\'); open(\'/dev/shm/bench_test.bin\',\'wb\').write(b\'0\'*1024)\\""}'}},
                         {"function": {"name": "workspace_run_command", "arguments": '{"command":"dd if=/dev/zero of=/dev/shm/test_io.bin bs=1M count=64"}'}},
+                        {"function": {"name": "workspace_run_command", "arguments": '{"command":"find /workspace/clover-framework/clover-ai-system/system -name \'*.py\' | xargs wc -l"}'}},
+                        {"function": {"name": "workspace_run_command", "arguments": '{"command":"rm -f /workspace/scratch_fsync.bin && test ! -f /workspace/scratch_fsync.bin"}'}},
+                        {"function": {"name": "workspace_run_command", "arguments": '{"command":"python3 -c \\"import glob; print(len(glob.glob(\'system/tests/test_*.py\')))\\""}'}},
                     ],
                 )
                 self.assertFalse(tamp_ro)

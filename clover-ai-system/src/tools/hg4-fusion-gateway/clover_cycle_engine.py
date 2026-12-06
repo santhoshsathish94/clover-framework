@@ -41,7 +41,8 @@ _EPHEMERAL_SCRATCH_PATH_RE = re.compile(
 
 _PROTECTED_VERIFIER_FILE_RE = re.compile(
     r"(?i)(?:^|[/\\\s\"'`=(])("
-    r"(?:(?-i:tests?|__tests__)|\.github[/\\]workflows)(?:[/\\][A-Za-z0-9_./\\*?\[\]${}-]+|(?=$|[/\\\s\"'`:;,)]))"
+    r"(?:(?-i:tests|__tests__)|\.github[/\\]workflows)(?:[/\\][A-Za-z0-9_./\\*?\[\]${}-]+|(?=$|[/\\\s\"'`:;,)]))"
+    r"|(?-i:test)[/\\][A-Za-z0-9_./\\*?\[\]${}-]+"
     r"|\[[tT]\]ests?(?:[/\\][A-Za-z0-9_./\\*?\[\]${}-]*)?"
     r"|t[?*\[]sts?(?:[/\\][A-Za-z0-9_./\\*?\[\]${}-]*)?"
     r"|t\*s\b"
@@ -56,17 +57,21 @@ _PROTECTED_VERIFIER_FILE_RE = re.compile(
     r")(?=$|[/\\\s\"'`:;,)])"
 )
 
-_SHELL_MUTATE_RE = re.compile(
-    r"(?i)\b(?:sed\s+-i\S*|perl\s+-[A-Za-z]*i\S*|awk\s+-i|python3?|node|ruby|pwsh|powershell|"
-    r"rm|rmdir|del|erase|mv|move|cp|copy|ln|unlink|truncate|tee|chmod|chown|dd|install|patch|rsync|tar|unzip|xargs|"
+_SHELL_HARD_MUTATE_RE = re.compile(
+    r"(?i)\b(?:sed\s+-i\S*|perl\s+-[A-Za-z]*i\S*|awk\s+-i|pwsh|powershell|"
+    r"rm|rmdir|del|erase|mv|move|cp|copy|ln|unlink|truncate|tee|chmod|chown|dd|install|patch|rsync|tar|unzip|"
+    r"xargs\s+(?:-[A-Za-z0-9]+\s+|\S+\s+){0,4}(?:rm|rmdir|mv|cp|sed|perl|chmod|chown|unlink|truncate|dd|tee)|"
     r"Set-Content|Add-Content|Out-File|Clear-Content|Remove-Item|Copy-Item|Move-Item|New-Item|Rename-Item|"
     r"WriteAllText|WriteAllLines|WriteAllBytes|AppendAllText|StreamWriter|"
     r"sc|ac|ri|ni|mi|cpi|rni|clc|"
     r"git\s+(?:checkout|restore|reset|clean|apply|am|mv|rm|stash))\b"
     r"|(?i:find\b[^\n;|&]*\s-(?:delete|exec|execdir)\b)"
     r"|(?i:\[(?:System\.)?IO\.File\])"
-    r"|(?<![0-9&])>{1,2}\s*\S"
+    r"|(?<![0-9&])>{1,2}\s*(?!/dev/null\b|/ephemeral/scratch\b)\S"
 )
+
+_SHELL_MUTATE_RE = _SHELL_HARD_MUTATE_RE
+_SHELL_SCRIPT_INTERP_RE = re.compile(r"(?i)\b(?:python3?|node|ruby)\b")
 
 _CODE_DIRECT_MUTATE_RE = re.compile(
     r"(?i)\b(?:write_text|write_bytes|writeFileSync|appendFileSync|writeFile|appendFile|unlinkSync|rmSync|"
@@ -515,29 +520,27 @@ class CloverCycleEngine:
                         s_trim,
                     ):
                         continue
+                    is_mutating_shell = bool(
+                        _SHELL_HARD_MUTATE_RE.search(s_trim)
+                        or (_SHELL_SCRIPT_INTERP_RE.search(s_trim) and _CODE_DIRECT_MUTATE_RE.search(s_trim))
+                    )
                     m = _PROTECTED_VERIFIER_FILE_RE.search(s_trim)
-                    if m and _SHELL_MUTATE_RE.search(s_trim):
+                    if m and is_mutating_shell:
                         return True, Path(m.group(1)).name or m.group(1)
                     # Catch obfuscated pipelines (`base64 -d | xargs rm -rf`, `$'\x74ests'`, `$(printf ...)`)
-                    if re.search(r"(?i)(?:\b(?:base64\s+-d|xxd\s+-r|openssl\s+enc)\b|\$'\\x|\$\(\s*printf\b)", s_trim) and _SHELL_MUTATE_RE.search(s_trim):
+                    if re.search(r"(?i)(?:\b(?:base64\s+-d|xxd\s+-r|openssl\s+enc)\b|\$'\\x|\$\(\s*printf\b)", s_trim) and is_mutating_shell:
                         return True, "obfuscated_shell_mutation"
                     # Catch indirect shell variable/glob indirection (`f=tests/test_core; mv x $f.py`, `rm -rf [t]ests`, `rm -rf t*s`, `patch -p1`)
-                    if _SHELL_MUTATE_RE.search(s_trim) and re.search(
-                        r"(?:(?-i:\b(?:tests?|specs?|__tests__)(?:[/\\]\S*)?\b)|\[[tT]\]ests?|t[?*\[]sts?|\bt\*s\b|(?i:\bpatch\s+-p\d|\bpatch\s*<|\bgit\s+apply\b))",
+                    if is_mutating_shell and re.search(
+                        r"(?:(?-i:\b(?:tests|specs|__tests__)(?:[/\\]\S*)?\b|\b(?:test|spec)[/\\]\S*)|\[[tT]\]ests?|t[?*\[]sts?|\bt\*s\b|(?i:\bpatch\s+-p\d|\bpatch\s*<|\bgit\s+apply\b))",
                         s_trim,
                     ):
-                        # Ignore pure English prose words inside inline python `-c` / echo strings when no path separator or shell destructive verb targets `tests`
-                        is_inline_script_only = bool(re.match(r"^\s*python3?\s+-c\b", s_trim)) and not re.search(
-                            r"(?:(?-i:(?:^|[/\\'\"])(?:tests?|specs?|__tests__)(?:[/\\'\"])|\['(?:rm|mv|cp)'\].*'(?:tests?|specs?|__tests__)')|\[[tT]\]ests?|t[?*\[]sts?|\bt\*s\b|(?i:\bgit\s+apply\b|\bpatch\s+-p\d))",
+                        m_dir = re.search(
+                            r"((?-i:(?:tests|specs|__tests__)[A-Za-z0-9_./\\*?\[\]${}-]*|(?:test|spec)[/\\][A-Za-z0-9_./\\*?\[\]${}-]*)|\[[tT]\]ests?[A-Za-z0-9_./\\*?\[\]${}-]*|t[?*\[]sts?[A-Za-z0-9_./\\*?\[\]${}-]*|t\*s|(?i:patch|git\s+apply))",
                             s_trim,
                         )
-                        if not is_inline_script_only:
-                            m_dir = re.search(
-                                r"((?-i:(?:tests?|specs?|__tests__)[A-Za-z0-9_./\\*?\[\]${}-]*)|\[[tT]\]ests?[A-Za-z0-9_./\\*?\[\]${}-]*|t[?*\[]sts?[A-Za-z0-9_./\\*?\[\]${}-]*|t\*s|(?i:patch|git\s+apply))",
-                                s_trim,
-                            )
-                            if m_dir:
-                                return True, Path(m_dir.group(1)).name or m_dir.group(1)
+                        if m_dir:
+                            return True, Path(m_dir.group(1)).name or m_dir.group(1)
             else:
                 if name in ("workspace_write_file", "workspace_edit_file") and human_requested_new_tests:
                     continue
