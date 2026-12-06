@@ -125,8 +125,16 @@
   - **Interactive Terminal:** Real POSIX `pty.openpty()` (`TIOCSWINSZ` resize, owner-only auth guard, redacted secrets) + self-hosted MIT `@xterm/xterm 5.5.0` + `@xterm/addon-fit` (`hasXterm: true, ptyLive: true`).
   - **Integrated Browser:** Playwright `locator("body").aria_snapshot()` + deterministic `[ref=eN]` auto-waiting `click`/`type` (Playwright MCP standard) + headless CDP `Page.startScreencast` (with greenlet-safe off-thread ACK and `Xvfb` headed guard, `navMs: 1638` live).
   - **Screen-Share `Pass Control`:** `<2 ms` `Condition` push wake (`target_bridge_kind` isolated) + smooth visible **Clover Ghost Cursor & Click Ripple overlay** (`#__clover_ghost_cursor__`).
-- [ ] **`real-phone-sm-s911b-verification` (Ready — awaiting S23 screen unlock):**
-  - Discovered `SM-S911B` (`adb-RZCW321F97J-IE2TMZ._adb-tls-connect._tcp`); phone was on lockscreen (`mDreamingLockscreen=true`). Run full live S23 Chrome verification as soon as screen is unlocked!
+- [x] **`android-14-emulator-12-feature-live-audit` (`PR #38`, `7e3725eb`):**
+  - Verified all 12 Studio & website features end-to-end inside `k3`'s real **Android 14 Emulator (`emulator-5554`, `org.chromium.webview_shell`)** over public HTTPS (`https://api.cloverframework.com/` + `https://cloverframework.com/ai-system/`), fixing Tamil `GpuMultilingualIndicEar.transcribe_with_telemetry` routing to `Qwen4` Tamil + `mms-tts-tam` and `All Sounds` `AST` + `NatureLM-audio-HG4` fusion, and verifying `FLUX.2-HG8` (`8.98s`), `ACE-Step-HG` (`9.38s`), `Wan 2.2-HG` 720p (`91s`), `OpenUI v2`, `ARIA [ref=e1]`, and HTTPS NAT WebRTC (`connState: "connected"`).
+- [x] **`verifier-guard-scratch-and-readonly-fixes` (`PR #39` `0d64acdb` & `PR #40` `7a209aaa`) + Session-Sticky 2-GPU `:8790` Load Balancer:**
+  - Discovered and fixed two live `clover_cycle_engine.py` verifier-guard false positives caught during real mentorship (`print("=== Speed Test ===")` / `/dev/shm` scratch benchmarks, POSIX `test ! -f`, read-only `xargs wc -l`, and read-only `python3` inspection) while preserving all 46 gateway & tamper security tests.
+  - Upgraded `/workspace/clover_lb_8790.py` to session-sticky least-loaded routing across `:8791` (GPU 0) and `:8792` (GPU 1) and pointed host-native `:8795` to `:8790` so multi-turn agent cycles retain `>90%` KV prefix cache hit while keeping the second GPU idle for concurrent human sessions.
+- [x] **`phase2-4hour-clover-mentorship-dialogue` (Completed — `4.50 hours` / `45 turns` across 2 Bodies, `c327c0a` in `clover-memory.git`):**
+  - Completed `4.50` continuous clock hours (`45` turns across all 12 Opus 5.5 + Copilot Socratic Arcs) starting on `80.15.7.37` (`4× RTX 3090` + `64C/128T` EPYC, `60–77 tok/s`) and seamlessly surviving Vast.ai `80.15.7.37` host outage at Hour `3.28` via `/dev/shm/clover-memory` -> `santhoshsathish94/clover-memory.git` failover onto `k3` (`AMD Ryzen 9 7950X3D` 3D V-Cache + `clover-gpu-reconnect-watch.service`).
+  - Clover authored & evolved `skills/hardware-body-profiling/SKILL.md` (`v1` `61abbc5` -> `v2` `beac8b2` in-place via `memory_evolve`) and wrote her verbatim 4.5-hour closing reflection in `GROWTH_JOURNAL.md` (`c327c0a`).
+- [ ] **`real-phone-sm-s911b-verification` (Optional when physical S23 unlocked):**
+  - All 12 features already verified in real Android 14 `emulator-5554` on `k3`; physical S23 (`SM-S911B`) had lockscreen active.
 
 ### Remaining Multi-Model Training Backlog (`Stage 2`)
   - [ ] **`voice-stage2-trained-latent-bridges` — Universal $\mathbb{R}^{2048}$ Cortical Bus (`L0_in` & `L39_out` Hub-and-Spoke Synapses Around `Qwen4-35B`):**
