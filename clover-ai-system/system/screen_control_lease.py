@@ -12,8 +12,8 @@ lease protocol governed by `AGENTS.md` (`Human owns Direction; local bridge enfo
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
-import queue
 import re
 import secrets
 import threading
@@ -81,11 +81,13 @@ class ScreenControlLeaseManager:
 
     def __init__(self, event_publish_cb: Callable[[dict[str, Any]], None] | None = None) -> None:
         self._lock = threading.Lock()
+        self._cmd_cond = threading.Condition(self._lock)
         self._publish_cb = event_publish_cb
         self._by_owner: dict[str, ControlLeaseState] = {}
         self._pair_codes: dict[str, tuple[str, float]] = {}  # code -> (owner_id, exp_ts)
         self._agent_tokens: dict[str, str] = {}  # bearer_token -> owner_id
-        self._agent_cmd_queues: dict[str, queue.Queue[dict[str, Any]]] = {}
+        self._owner_cmd_deques: dict[str, deque[dict[str, Any]]] = {}
+        self._revoke_seq: dict[str, int] = {}
         self._pending_rpcs: dict[str, tuple[threading.Event, dict[str, Any]]] = {}
 
     def _state_unlocked(self, owner_id: str) -> ControlLeaseState:
@@ -218,7 +220,7 @@ class ScreenControlLeaseManager:
             safe_owner = re.sub(r"[^A-Za-z0-9_-]+", "", str(owner_id or "project"))[:32] or "project"
             agent_tok = f"clv_desk_{safe_owner}.{secrets.token_hex(20)}"
             self._agent_tokens[agent_tok] = owner_id
-            self._agent_cmd_queues.setdefault(owner_id, queue.Queue())
+            self._owner_cmd_deques.setdefault(owner_id, deque(maxlen=32))
             st = self._state_unlocked(owner_id)
             st.desktop_agent_connected = True
             st.desktop_agent_label = _safe_origin_or_label(agent_label or "Local Desktop")
@@ -250,17 +252,125 @@ class ScreenControlLeaseManager:
                 st.last_heartbeat_ts = time.time()
             return owner_id
 
+    def enqueue_action(
+        self,
+        owner_id: str,
+        op: str | dict[str, Any],
+        args: dict[str, Any] | None = None,
+        *,
+        req_id: str = "",
+        lease_id: str = "",
+        bridge_kind: str = "",
+    ) -> dict[str, Any]:
+        """Enqueue a screen-control command and wake all `wait_for_command` waiters in < 2 ms via `Condition.notify_all()`."""
+        owner_key = str(owner_id or "project").strip() or "project"
+        if isinstance(op, dict):
+            raw_pkt = dict(op)
+            eff_op = str(raw_pkt.get("op") or "observe").strip().lower()
+            eff_args = dict(raw_pkt.get("args") or {}) if isinstance(raw_pkt.get("args"), dict) else {}
+            eff_req_id = str(raw_pkt.get("req_id") or req_id or f"sc_{secrets.token_hex(6)}")
+            eff_lease_id = str(raw_pkt.get("lease_id") or lease_id or "")
+            eff_bridge = str(raw_pkt.get("bridge_kind") or bridge_kind or "")
+        else:
+            eff_op = str(op or "observe").strip().lower()
+            eff_args = dict(args or {})
+            eff_req_id = str(req_id or f"sc_{secrets.token_hex(6)}")
+            eff_lease_id = str(lease_id or "")
+            eff_bridge = str(bridge_kind or "")
+
+        with self._cmd_cond:
+            st = self._state_unlocked(owner_key)
+            cmd_packet: dict[str, Any] = {
+                "type": "SCREEN_CONTROL_CMD",
+                "_owner_id": owner_key,
+                "req_id": eff_req_id,
+                "lease_id": eff_lease_id or st.lease_id,
+                "bridge_kind": eff_bridge or st.bridge_kind,
+                "op": eff_op,
+                "args": eff_args,
+            }
+            dq = self._owner_cmd_deques.setdefault(owner_key, deque(maxlen=64))
+            dq.append(cmd_packet)
+            self._cmd_cond.notify_all()
+
+        if self._publish_cb is not None:
+            try:
+                self._publish_cb(cmd_packet)
+            except Exception:
+                pass
+        return cmd_packet
+
+    def wait_for_command(
+        self,
+        owner_id: str = "project",
+        timeout: float = 20.0,
+        *,
+        target_bridge_kind: str | None = None,
+    ) -> dict[str, Any]:
+        """Block on `threading.Condition` until a matching `enqueue_action` or `revoke_lease` fires (< 2 ms wake latency)."""
+        owner_key = str(owner_id or "project").strip() or "project"
+        eff_timeout = max(0.01, min(60.0, float(timeout)))
+        deadline = time.monotonic() + eff_timeout
+        want_bridge = str(target_bridge_kind or "").strip().lower() or None
+
+        with self._cmd_cond:
+            st = self._state_unlocked(owner_key)
+            dq = self._owner_cmd_deques.setdefault(owner_key, deque(maxlen=64))
+            start_rev_seq = self._revoke_seq.get(owner_key, 0)
+            was_active = bool(st.active)
+
+            while True:
+                if dq:
+                    matched_cmd: dict[str, Any] | None = None
+                    if want_bridge is None:
+                        matched_cmd = dq.popleft()
+                    else:
+                        for idx, item in enumerate(dq):
+                            item_bridge = str(item.get("bridge_kind") or "").strip().lower()
+                            if item_bridge == want_bridge:
+                                del dq[idx]
+                                matched_cmd = item
+                                break
+                    if matched_cmd is not None:
+                        st = self._state_unlocked(owner_key)
+                        return {
+                            "ok": True,
+                            "command": matched_cmd,
+                            "lease_active": bool(st.active),
+                            "revoked": False,
+                            "revoked_reason": st.revoked_reason,
+                        }
+                st = self._state_unlocked(owner_key)
+                if self._revoke_seq.get(owner_key, 0) != start_rev_seq or (was_active and not st.active):
+                    return {
+                        "ok": True,
+                        "command": None,
+                        "lease_active": False,
+                        "revoked": True,
+                        "revoked_reason": st.revoked_reason,
+                    }
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return {
+                        "ok": True,
+                        "command": None,
+                        "lease_active": bool(st.active),
+                        "revoked": False,
+                        "revoked_reason": st.revoked_reason,
+                    }
+                self._cmd_cond.wait(timeout=remaining)
+
     def poll_desktop_command(self, owner_id: str, *, timeout_sec: float = 15.0) -> dict[str, Any]:
+        owner_key = str(owner_id or "project").strip() or "project"
         with self._lock:
-            st = self._state_unlocked(owner_id)
+            st = self._state_unlocked(owner_key)
             st.desktop_agent_connected = True
             st.last_heartbeat_ts = time.time()
-            q = self._agent_cmd_queues.setdefault(owner_id, queue.Queue())
-        try:
-            cmd = q.get(timeout=max(0.5, min(25.0, float(timeout_sec))))
-            return {"ok": True, "command": cmd, "lease_active": self.get_status(owner_id)["active"]}
-        except queue.Empty:
-            return {"ok": True, "command": None, "lease_active": self.get_status(owner_id)["active"]}
+        return self.wait_for_command(
+            owner_key,
+            timeout=max(0.01, min(25.0, float(timeout_sec))),
+            target_bridge_kind="desktop_agent",
+        )
 
     def grant_lease(
         self,
@@ -305,35 +415,50 @@ class ScreenControlLeaseManager:
         return out
 
     def revoke_lease(self, owner_id: str, *, reason: str = "human_revoked") -> dict[str, Any]:
-        with self._lock:
-            st = self._state_unlocked(owner_id)
+        owner_key = str(owner_id or "project").strip() or "project"
+        with self._cmd_cond:
+            st = self._state_unlocked(owner_key)
             was_active = st.active
             st.active = False
             st.revoked_reason = str(reason or "human_revoked")[:64]
             if was_active:
                 self._record_audit_unlocked(st, "human", "revoke_lease", st.revoked_reason)
-            # Wake any in-flight RPC immediately so Clover yields in <20 ms!
+            dq = self._owner_cmd_deques.get(owner_key)
+            if dq is not None:
+                dq.clear()
+            self._revoke_seq[owner_key] = self._revoke_seq.get(owner_key, 0) + 1
+            # Wake any in-flight RPC and any wait_for_command waiter immediately (< 2 ms)!
             for _rid, (ev, box) in list(self._pending_rpcs.items()):
-                if box.get("owner_id") == owner_id and not ev.is_set():
+                if box.get("owner_id") == owner_key and not ev.is_set():
                     box["result"] = {
                         "ok": False,
                         "failure_kind": "boundary",
                         "error": f"Human took back screen control ({st.revoked_reason}). Yield immediately and ask before acting again.",
                     }
                     ev.set()
+            self._cmd_cond.notify_all()
             out = self._serialize_unlocked(st)
-        self._emit_status(owner_id, out)
+        self._emit_status(owner_key, out)
         return out
 
     def submit_rpc_result(self, owner_id: str, req_id: str, result: dict[str, Any]) -> dict[str, Any]:
         clean_id = str(req_id or "").strip()
+        owner_key = str(owner_id or "project").strip() or "project"
         with self._lock:
             entry = self._pending_rpcs.get(clean_id)
             if entry is None:
                 return {"ok": False, "error": "Unknown or expired screen-control request ID"}
             ev, box = entry
-            if box.get("owner_id") != owner_id:
+            if box.get("owner_id") != owner_key:
                 return {"ok": False, "error": "Owner mismatch on screen-control result"}
+            dq = self._owner_cmd_deques.get(owner_key)
+            if dq:
+                for item in list(dq):
+                    if item.get("req_id") == clean_id:
+                        try:
+                            dq.remove(item)
+                        except ValueError:
+                            pass
             box["result"] = dict(result or {})
             ev.set()
         return {"ok": True}
@@ -371,8 +496,9 @@ class ScreenControlLeaseManager:
                     "provenance": "sandbox_observation",
                 }
 
+        owner_key = str(owner_id or "project").strip() or "project"
         with self._lock:
-            st = self._state_unlocked(owner_id)
+            st = self._state_unlocked(owner_key)
             if not st.active:
                 hint = (
                     "Ask the user to click 'Pass Control' next to 'Stop Sharing' in the Live Screen panel "
@@ -401,26 +527,19 @@ class ScreenControlLeaseManager:
             bridge_kind = st.bridge_kind
             target_lbl = st.target_label
             ev = threading.Event()
-            box: dict[str, Any] = {"owner_id": owner_id, "result": None}
+            box: dict[str, Any] = {"owner_id": owner_key, "result": None}
             self._pending_rpcs[req_id] = (ev, box)
             self._record_audit_unlocked(st, "agent", f"screen_{clean_op}", str(payload)[:140])
 
-        cmd_packet = {
-            "type": "SCREEN_CONTROL_CMD",
-            "_owner_id": owner_id,
-            "req_id": req_id,
-            "lease_id": lease_id,
-            "bridge_kind": bridge_kind,
-            "op": clean_op,
-            "args": payload,
-        }
         try:
-            if bridge_kind == "desktop_agent":
-                with self._lock:
-                    q = self._agent_cmd_queues.setdefault(owner_id, queue.Queue())
-                q.put(cmd_packet)
-            if self._publish_cb is not None:
-                self._publish_cb(cmd_packet)
+            self.enqueue_action(
+                owner_key,
+                clean_op,
+                payload,
+                req_id=req_id,
+                lease_id=lease_id,
+                bridge_kind=bridge_kind,
+            )
 
             eff_timeout = max(3.0, min(40.0, float(timeout_sec)))
             if clean_op == "wait_reply_settle":
@@ -453,3 +572,11 @@ class ScreenControlLeaseManager:
         finally:
             with self._lock:
                 self._pending_rpcs.pop(req_id, None)
+                dq = self._owner_cmd_deques.get(owner_key)
+                if dq:
+                    for item in list(dq):
+                        if item.get("req_id") == req_id:
+                            try:
+                                dq.remove(item)
+                            except ValueError:
+                                pass

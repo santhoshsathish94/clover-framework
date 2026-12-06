@@ -139,6 +139,7 @@ def serve_host_websocket_session(
     is_hosted_unlocked: bool | None = None,
     hosted_unlocked_cvar: Any = None,
     session_valid_fn: Callable[[], bool] | None = None,
+    allow_pty: bool | None = None,
 ) -> None:
     """Upgrade `client_sock` to RFC 6455 WebSocket and run full-duplex event push + command dispatch."""
     eff_hosted_unlocked = (
@@ -146,6 +147,16 @@ def serve_host_websocket_session(
         if is_hosted_unlocked is None
         else bool(is_hosted_unlocked)
     )
+    eff_allow_pty = (
+        (
+            not bool(getattr(runtime, "_gated_public_mode", False))
+            and not bool(getattr(runtime, "_selfhost_tunnel_mode", False))
+        )
+        if allow_pty is None
+        else bool(allow_pty)
+    )
+    if not bool(getattr(runtime, "host_native", False)) and bool(getattr(runtime, "_gated_public_mode", False)):
+        eff_allow_pty = False
     if tester_cvar is not None:
         tester_cvar.set(tester_id)
     if companion_cvar is not None:
@@ -232,6 +243,14 @@ def serve_host_websocket_session(
 
     pusher = threading.Thread(target=_event_pusher, name="clover-ws-pusher", daemon=True)
     pusher.start()
+    pty_unsubs: dict[str, Callable[[], None]] = {}
+
+    def _scope_pty_session_id(raw_sid: str) -> tuple[str, str]:
+        clean_raw = str(raw_sid or "main").strip()[:96] or "main"
+        owner_prefix = f"{tester_id}:"
+        if clean_raw.startswith(owner_prefix):
+            return clean_raw[len(owner_prefix) :] or "main", clean_raw
+        return clean_raw, f"{owner_prefix}{clean_raw}"
 
     try:
         while not stop_ev.is_set():
@@ -412,10 +431,184 @@ def serve_host_websocket_session(
                         )
                         continue
                     ws_send_json(client_sock, send_lock, {"type": "WS_ACK", "req_id": req_id, "ok": True, "job_id": jid}, dumps_fn)
+            elif op in ("pty_open", "pty_input", "pty_resize", "pty_close"):
+                if not eff_allow_pty:
+                    ws_send_json(
+                        client_sock,
+                        send_lock,
+                        {
+                            "type": "error",
+                            "req_id": req_id,
+                            "ok": False,
+                            "error": "Interactive terminal requires Group Owner authorization.",
+                            "code": 403,
+                        },
+                        dumps_fn,
+                    )
+                    continue
+                if not has_human_auth:
+                    ws_send_json(
+                        client_sock,
+                        send_lock,
+                        {"type": "WS_ACK", "req_id": req_id, "ok": False, "error": "Human auth required for interactive PTY", "code": 403},
+                        dumps_fn,
+                    )
+                    continue
+                if hasattr(runtime, "_enforce_guest_execution_guard"):
+                    try:
+                        runtime._enforce_guest_execution_guard()
+                    except PermissionError as exc_pty_g:
+                        ws_send_json(
+                            client_sock,
+                            send_lock,
+                            {"type": "error", "req_id": req_id, "ok": False, "error": str(exc_pty_g), "code": 409},
+                            dumps_fn,
+                        )
+                        continue
+                pty_mgr = getattr(runtime, "pty_mgr", None)
+                if pty_mgr is None:
+                    ws_send_json(
+                        client_sock,
+                        send_lock,
+                        {"type": "WS_ACK", "req_id": req_id, "ok": False, "error": "Interactive PTY unavailable"},
+                        dumps_fn,
+                    )
+                    continue
+                client_sid, eff_sid = _scope_pty_session_id(str(cmd.get("session_id") or cmd.get("conversation_id") or "main"))
+                try:
+                    if op == "pty_open":
+                        cols_p = int(cmd.get("cols") or 100)
+                        rows_p = int(cmd.get("rows") or 28)
+                        cwd_rel = str(cmd.get("cwd") or "").strip().strip("/")
+                        sb_pty = runtime.get_project_sandbox(tester_id) if hasattr(runtime, "get_project_sandbox") else None
+                        if sb_pty is not None:
+                            target_cwd = sb_pty.guard.resolve_inside_workspace(cwd_rel or ".")
+                            target_cwd.mkdir(parents=True, exist_ok=True)
+                        else:
+                            target_cwd = None
+                        sess_pty = pty_mgr.open_or_attach(
+                            eff_sid,
+                            cwd=target_cwd,
+                            cols=cols_p,
+                            rows=rows_p,
+                            owner_id=tester_id,
+                        )
+                        prev_unsub = pty_unsubs.pop(eff_sid, None)
+                        if prev_unsub is not None:
+                            try:
+                                prev_unsub()
+                            except Exception:
+                                pass
+
+                        def _forward_pty_out(chunk_txt: str, _csid: str = client_sid) -> None:
+                            if stop_ev.is_set() or not chunk_txt:
+                                return
+                            try:
+                                ws_send_json(
+                                    client_sock,
+                                    send_lock,
+                                    {"type": "PTY_OUTPUT", "session_id": _csid, "data": chunk_txt},
+                                    dumps_fn,
+                                )
+                            except OSError:
+                                stop_ev.set()
+
+                        pty_unsubs[eff_sid] = sess_pty.add_output_listener(_forward_pty_out)
+                        scrollback_txt = sess_pty.get_scrollback()
+                        ws_send_json(
+                            client_sock,
+                            send_lock,
+                            {
+                                "type": "WS_ACK",
+                                "req_id": req_id,
+                                "ok": True,
+                                "session_id": client_sid,
+                                "cols": sess_pty.cols,
+                                "rows": sess_pty.rows,
+                            },
+                            dumps_fn,
+                        )
+                        if scrollback_txt:
+                            ws_send_json(
+                                client_sock,
+                                send_lock,
+                                {
+                                    "type": "PTY_OUTPUT",
+                                    "session_id": client_sid,
+                                    "data": scrollback_txt,
+                                    "scrollback": True,
+                                },
+                                dumps_fn,
+                            )
+                    elif op == "pty_input":
+                        inp_data = cmd.get("data", "")
+                        if inp_data:
+                            pty_mgr.write_input(eff_sid, str(inp_data))
+                        if req_id:
+                            ws_send_json(
+                                client_sock,
+                                send_lock,
+                                {"type": "WS_ACK", "req_id": req_id, "ok": True, "session_id": client_sid},
+                                dumps_fn,
+                            )
+                    elif op == "pty_resize":
+                        rsz_out = pty_mgr.resize(
+                            eff_sid,
+                            int(cmd.get("cols") or 100),
+                            int(cmd.get("rows") or 28),
+                        )
+                        if req_id:
+                            ws_send_json(
+                                client_sock,
+                                send_lock,
+                                {
+                                    "type": "WS_ACK",
+                                    "req_id": req_id,
+                                    "ok": True,
+                                    "session_id": client_sid,
+                                    "cols": rsz_out["cols"],
+                                    "rows": rsz_out["rows"],
+                                },
+                                dumps_fn,
+                            )
+                    elif op == "pty_close":
+                        old_u = pty_unsubs.pop(eff_sid, None)
+                        if old_u is not None:
+                            try:
+                                old_u()
+                            except Exception:
+                                pass
+                        closed_ok = pty_mgr.close_session(eff_sid)
+                        ws_send_json(
+                            client_sock,
+                            send_lock,
+                            {"type": "WS_ACK", "req_id": req_id, "ok": True, "closed": closed_ok, "session_id": client_sid},
+                            dumps_fn,
+                        )
+                except PermissionError as pexc_pty:
+                    ws_send_json(
+                        client_sock,
+                        send_lock,
+                        {"type": "WS_ACK", "req_id": req_id, "ok": False, "error": str(pexc_pty)[:240], "code": 403},
+                        dumps_fn,
+                    )
+                except Exception as exc_pty:
+                    ws_send_json(
+                        client_sock,
+                        send_lock,
+                        {"type": "WS_ACK", "req_id": req_id, "ok": False, "error": str(exc_pty)[:240]},
+                        dumps_fn,
+                    )
     except (EOFError, OSError, ValueError):
         pass
     finally:
         stop_ev.set()
+        for unsub_fn in list(pty_unsubs.values()):
+            try:
+                unsub_fn()
+            except Exception:
+                pass
+        pty_unsubs.clear()
         try:
             client_sock.close()
         except OSError:
@@ -432,6 +625,7 @@ def splice_websocket_to_upstream(
     tester_id: str = "project",
     companion_id: str = "",
     session_valid_fn: Callable[[], bool] | None = None,
+    allow_pty: bool = False,
 ) -> None:
     """Zero-copy raw TCP WebSocket splice across SSH tunnel (`Browser <-> Relay <-> SSH <-> Host :8795/ws`)."""
     upstream_base, d_tok, h_tok = relay_cfg
@@ -460,6 +654,8 @@ def splice_websocket_to_upstream(
         lines.append(f"X-Clover-Companion-Id: {companion_id}")
     if include_human_token and h_tok:
         lines.append(f"X-Clover-Human-Token: {h_tok}")
+    if allow_pty:
+        lines.append("X-Clover-Pty-Owner: 1")
     up_sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("ascii"))
 
     # Read upstream HTTP 101 response header + any early WebSocket frames that arrived in the same packet!

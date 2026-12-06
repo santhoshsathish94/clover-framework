@@ -22,18 +22,21 @@ Architecture:
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 from pathlib import Path
 import re
 import sys
+import threading
 import time
-from typing import Any
+from typing import Any, Callable, Iterable, Iterator
 
 import numpy as np
 
-from .multilingual_indic_voice import apply_companion_name_lexicon_0b, has_tamil_script_0b
+from .multilingual_indic_voice import apply_companion_name_lexicon_0b, has_tamil_script_0b, resample_linear_1d
 from .sense_bioacoustic import classify_bioacoustic_events, extract_bioacoustic_physics_0b
+from .sense_hear_speak import write_wav_pcm16_0b
 
 _LATIN_WORD_RE = re.compile(r"[A-Za-z]{2,}")
 _THINK_BLOCK_RE = re.compile(r"^\s*<think>[\s\S]*?</think>\s*", re.IGNORECASE)
@@ -256,13 +259,38 @@ def _extract_leading_json_and_tail_0b(raw_output: str) -> tuple[dict[str, Any] |
     return None, txt
 
 
+_CHAT_TURN_LEAK_STOP_MARKERS: tuple[str, ...] = (
+    "<|im_end|>",
+    "<|endoftext|>",
+    "<|im_start|>",
+    "\nHuman:",
+    "Human:",
+    "\nUser:",
+    "<tool_call>",
+)
+
+
+def _strip_chat_turn_leakage_0b(text: str) -> str:
+    s = str(text or "")
+    if not s:
+        return ""
+    cut = -1
+    for m in _CHAT_TURN_LEAK_STOP_MARKERS:
+        pos = s.find(m)
+        if pos != -1 and (cut == -1 or pos < cut):
+            cut = pos
+    if cut != -1:
+        s = s[:cut]
+    return s.strip()
+
+
 def parse_omni_sound_response_0b(
     raw_model_output: str,
     *,
     companion_names: tuple[str, ...] = ("Santhosh", "Kolathur", "Chennai", "Clover"),
 ) -> dict[str, Any]:
     """Deterministically parse Omni JSON sound header + direct reply (with graceful plain-text fallback)."""
-    raw_str = str(raw_model_output or "").strip()
+    raw_str = _strip_chat_turn_leakage_0b(raw_model_output)
     if not raw_str:
         return {
             "heard_summary": "",
@@ -448,6 +476,7 @@ class DirectSoundSenseOrgan:
         omni_engine: Any | None = None,
         naturelm_engine: Any | None = None,
         ast_classifier: Any | None = None,
+        voice_organ: Any | None = None,
         enable_ast_classifier: bool = True,
     ) -> None:
         self.device_str, self.dev_idx = _parse_cuda_device_index(device)
@@ -464,6 +493,7 @@ class DirectSoundSenseOrgan:
         self._omni_engine = omni_engine
         self._naturelm_engine = naturelm_engine
         self._ast_classifier = ast_classifier
+        self._voice_organ = voice_organ
         self._ast_load_attempted = ast_classifier is not None or not enable_ast_classifier
         self._naturelm_load_attempted = naturelm_engine is not None
 
@@ -790,6 +820,325 @@ class DirectSoundSenseOrgan:
             "speech_from_internal_states": False,
         }
 
+    def stream_direct_sound_clauses(
+        self,
+        pcm: np.ndarray,
+        sample_rate: int = 16000,
+        *,
+        context_hint: str = "",
+        extra_hotwords: list[str] | tuple[str, ...] = (),
+        hear_mode: str = "my_voice",
+        voice_organ: Any | None = None,
+        style_hint: str = "",
+        min_clause_chars: int = 10,
+        max_clause_chars: int = 60,
+        max_new_tokens: int = 160,
+        cancel_event: threading.Event | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        """Sub-`400 ms` clause-streamed Direct Sound perception + immediate TTS (`Thinker-HG4` ONLY, `0` `Token2WavDiT`).
+
+        Streams `Thinker-HG4` tokens over the raw `16 kHz` waveform (`zero_asr=True`), splits at the first
+        natural short clause boundary (`>= 24` chars ending in `, . ! ? ; : — \\n`, or `>= 60` chars),
+        synthesizes each clause immediately via warm `MultilingualIndicVoiceRouter` (`Kokoro-82M` `~70 ms`
+        English / `mms-tts-tam` `~90 ms` Tamil `தமிழ்`), and yields `audio_clause` events on the fly!
+        """
+        t0 = time.perf_counter()
+        hm_norm = str(hear_mode or "my_voice").strip().lower().replace("-", "_").replace(" ", "_")
+        allow_world_animals = hm_norm in ("all_sounds", "allsounds", "world_audio", "worldaudio", "world", "all", "omni")
+
+        _ensure_media_models_on_sys_path()
+        from convert_omni_audio_hg4 import (  # type: ignore[import-not-found]
+            StreamingClauseSplitter,
+            detect_voice_tool_intent_0b,
+            resample_audio_16k_mono,
+        )
+
+        sig_16k = resample_audio_16k_mono(pcm, sample_rate=int(sample_rate or 16000))
+        acoustics = extract_bioacoustic_physics_0b(sig_16k, 16000)
+
+        merged_names = tuple(
+            dict.fromkeys(str(n).strip() for n in (*self.companion_names, *(extra_hotwords or ())) if str(n).strip())
+        )
+        vocab_hint = f"Companion vocabulary: {', '.join(merged_names)}." if merged_names else ""
+        full_hint = f"{context_hint.strip()} {vocab_hint}".strip()
+
+        eff_voice = voice_organ if voice_organ is not None else self._voice_organ
+
+        def _synth_cb(clause_text: str, _lang: str) -> tuple[str, int, str]:
+            if eff_voice is None:
+                return "", 0, ""
+            wav_b64, sr_out, eng_id, _aud = synthesize_voice_clause_fast(
+                clause_text,
+                eff_voice,
+                style_hint=style_hint,
+            )
+            return wav_b64, sr_out, eng_id
+
+        omni_eng = self._get_omni_engine()
+        done_pkt: dict[str, Any] | None = None
+
+        if hasattr(omni_eng, "stream_direct_sound_clauses"):
+            for evt in omni_eng.stream_direct_sound_clauses(
+                sig_16k,
+                sample_rate=16000,
+                context_hint=full_hint,
+                max_new_tokens=max_new_tokens,
+                min_clause_chars=min_clause_chars,
+                max_clause_chars=max_clause_chars,
+                clause_synthesizer=_synth_cb if eff_voice is not None else None,
+                companion_names=merged_names,
+                cancel_event=cancel_event,
+            ):
+                if evt.get("event") == "done":
+                    done_pkt = dict(evt)
+                else:
+                    yield evt
+        else:
+            # Fallback if a lightweight stub in unit tests only implements `understand_raw_audio`
+            u_res = self.understand_raw_audio(
+                sig_16k,
+                sample_rate=16000,
+                context_hint=context_hint,
+                extra_hotwords=extra_hotwords,
+                hear_mode=hear_mode,
+                generate_speech=False,
+            )
+            splitter = StreamingClauseSplitter(min_clause_chars=min_clause_chars, max_clause_chars=max_clause_chars)
+            raw_clauses = splitter.push(str(u_res.get("direct_reply") or "")) + splitter.flush()
+            first_ttfa: float | None = None
+            for idx, cl_txt in enumerate(raw_clauses):
+                if cancel_event is not None and cancel_event.is_set():
+                    break
+                wav_b64, sr_out, eng_id = _synth_cb(cl_txt, "ta" if has_tamil_script_0b(cl_txt) else "en")
+                now_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+                if first_ttfa is None:
+                    first_ttfa = now_ms
+                yield {
+                    "event": "audio_clause",
+                    "index": idx,
+                    "text": cl_txt,
+                    "language": "ta" if has_tamil_script_0b(cl_txt) else "en",
+                    "wav_base64": wav_b64,
+                    "sample_rate": sr_out,
+                    "voice_engine": eng_id,
+                    "ttfa_ms": first_ttfa,
+                    "elapsed_ms": now_ms,
+                    "needs_tools": bool(u_res.get("needs_tools")),
+                    "zero_asr": True,
+                }
+            done_pkt = {
+                "event": "done",
+                **u_res,
+                "clauses_emitted": len(raw_clauses),
+                "ttfa_ms": first_ttfa if first_ttfa is not None else round((time.perf_counter() - t0) * 1000.0, 1),
+            }
+
+        if done_pkt is None:
+            done_pkt = {"event": "done", "ok": True, "zero_asr": True}
+
+        reply_text = str(done_pkt.get("direct_reply") or done_pkt.get("reply_text") or "").strip()
+        heard_summary = str(done_pkt.get("heard_summary") or "").strip()
+        needs_tools = bool(done_pkt.get("needs_tools")) or detect_voice_tool_intent_0b(
+            reply_text,
+            heard_summary,
+            context_hint,
+        )
+
+        explicit_animal_ask = any(
+            kw in f"{context_hint} {heard_summary} {reply_text}".lower()
+            for kw in ("animal", "bird", "dog", "cat", "bark", "chirp", "meow", "crow", "species", "bioacoustic", "naturelm")
+        )
+        enable_naturelm = allow_world_animals or explicit_animal_ask
+        bio_res: dict[str, Any] = {"detected": False, "acoustics": acoustics}
+        sound_events = list(done_pkt.get("sound_events") or ["speech"])
+        naturelm_triggered = False
+        naturelm_interpretation = ""
+
+        if enable_naturelm and (cancel_event is None or not cancel_event.is_set()):
+            ast_clf = self._get_ast_classifier()
+            if ast_clf is not None:
+                bio_res = classify_bioacoustic_events(
+                    sig_16k,
+                    16000,
+                    ast_classifier=ast_clf,
+                    min_animal_score=self.animal_ast_threshold,
+                )
+                acoustics = bio_res.get("acoustics") or acoustics
+            ast_conf = float(bio_res.get("taxon_confidence") or 0.0)
+            ast_animal_hit = bool(bio_res.get("detected")) and ast_conf >= self.animal_ast_threshold
+            if ast_animal_hit and "animal" not in sound_events:
+                sound_events.append("animal")
+            if ("animal" in sound_events) or ast_animal_hit:
+                nlm_eng = self._get_naturelm_engine()
+                if nlm_eng is not None:
+                    try:
+                        nlm_res = nlm_eng.analyze_animal_audio(
+                            sig_16k,
+                            16000,
+                            query="What species, vocalization type, and behavioral context are in the audio? <AudioHere>",
+                            max_new_tokens=96,
+                        )
+                        naturelm_interpretation = str(nlm_res.get("naturelm_interpretation") or "").strip()
+                        if naturelm_interpretation:
+                            bio_res["naturelm_interpretation"] = naturelm_interpretation
+                            naturelm_triggered = True
+                    except Exception as exc:
+                        bio_res["naturelm_error"] = str(exc)[:180]
+        elif not enable_naturelm and "animal" in sound_events and len(sound_events) > 1:
+            sound_events = [ev for ev in sound_events if ev != "animal"]
+
+        done_pkt.update(
+            {
+                "event": "done",
+                "ok": True,
+                "zero_asr": True,
+                "hear_mode": "all_sounds" if allow_world_animals else "my_voice",
+                "needs_tools": needs_tools,
+                "sound_events": sound_events,
+                "acoustics": acoustics,
+                "bioacoustic": bio_res,
+                "naturelm_triggered": naturelm_triggered,
+                "naturelm_interpretation": naturelm_interpretation,
+                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+            }
+        )
+        done_pkt["coordinator_perception_prompt"] = build_coordinator_sound_perception_prompt_0b(
+            done_pkt,
+            bio_res,
+        )
+        yield done_pkt
+
     understand = understand_raw_audio
     perceive_sound = understand_raw_audio
     understand_sound = understand_raw_audio
+    understand_sound_stream = stream_direct_sound_clauses
+
+
+def synthesize_voice_clause_fast(
+    clause_text: str,
+    voice_organ: Any,
+    *,
+    style_hint: str = "",
+) -> tuple[str, int, str, np.ndarray]:
+    """Synthesize one short spoken clause immediately (`Kokoro-82M` `~70 ms` English / `mms-tts-tam` `~90 ms` Tamil).
+
+    Prefers warm local GPU `mms_ta_model` (`facebook/mms-tts-tam`) for Tamil script `[\\u0B80-\\u0BFF]`
+    so realtime streaming never blocks on external network TTS round-trips.
+    """
+    txt = str(clause_text or "").strip()
+    if not txt or voice_organ is None:
+        empty = np.zeros(0, dtype=np.float32)
+        return "", 0, "", empty
+
+    if callable(voice_organ) and not hasattr(voice_organ, "synthesize_clauses"):
+        res_cb = voice_organ(txt)
+        if isinstance(res_cb, dict):
+            aud = np.asarray(res_cb.get("audio", ()), dtype=np.float32).reshape(-1)
+            sr = int(res_cb.get("sample_rate") or 24000)
+            cid = str(res_cb.get("converter_id") or "custom-voice")
+            wb64 = str(res_cb.get("wav_base64") or "")
+            if not wb64 and aud.size > 0:
+                wb64 = base64.b64encode(write_wav_pcm16_0b(aud, sample_rate=sr)).decode("ascii")
+            return wb64, sr, cid, aud
+
+    # Fast local GPU path for pure Tamil clauses when `mms-tts-tam` VitsModel is warm on GPU
+    mms_mod = getattr(voice_organ, "mms_ta_model", None)
+    mms_tok = getattr(voice_organ, "mms_ta_tokenizer", None)
+    prefer_local_mms = os.environ.get("CLOVER_REALTIME_ALLOW_EDGE_TTS", "0") != "1"
+    if (
+        prefer_local_mms
+        and has_tamil_script_0b(txt)
+        and not _LATIN_WORD_RE.search(txt)
+        and mms_mod is not None
+        and mms_tok is not None
+    ):
+        try:
+            import torch
+
+            dev = getattr(voice_organ, "device", "cpu")
+            target_sr = int(getattr(voice_organ, "target_sr", 24000) or 24000)
+            inputs = mms_tok(txt, return_tensors="pt").to(dev)
+            with torch.inference_mode():
+                wav = mms_mod(**inputs).waveform
+            arr = wav.squeeze().cpu().to(torch.float32).numpy().reshape(-1)
+            src_sr = int(getattr(mms_mod.config, "sampling_rate", 16000) or 16000)
+            aud_24k = resample_linear_1d(arr, src_sr, target_sr)
+            pk = float(np.max(np.abs(aud_24k))) if aud_24k.size else 0.0
+            if pk > 1e-4:
+                aud_24k = (aud_24k / pk) * 0.85
+            wav_b = write_wav_pcm16_0b(aud_24k, sample_rate=target_sr)
+            return base64.b64encode(wav_b).decode("ascii"), target_sr, "mms-tts-tam", aud_24k
+        except Exception:
+            pass
+
+    try:
+        out = voice_organ.synthesize_clauses(txt, style_hint=style_hint)
+    except TypeError:
+        out = voice_organ.synthesize_clauses(txt)
+    aud_arr = np.asarray(out.get("audio", ()), dtype=np.float32).reshape(-1)
+    sr_out = int(out.get("sample_rate") or 24000)
+    conv_id = str(out.get("converter_id") or "multilingual-indic-voice")
+    wav_bytes = write_wav_pcm16_0b(aud_arr, sample_rate=sr_out)
+    return base64.b64encode(wav_bytes).decode("ascii"), sr_out, conv_id, aud_arr
+
+
+def stream_text_clauses_to_voice(
+    text_chunks: Iterable[str],
+    voice_organ: Any,
+    *,
+    min_clause_chars: int = 10,
+    max_clause_chars: int = 60,
+    style_hint: str = "",
+    companion_names: tuple[str, ...] = ("Santhosh", "Kolathur", "Chennai", "Clover"),
+    cancel_event: threading.Event | None = None,
+    webrtc_session: Any | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Stream arbitrary LLM text tokens (e.g. `Qwen4-35B` tool-turn reply) clause-by-clause into voice & WebRTC."""
+    _ensure_media_models_on_sys_path()
+    from convert_omni_audio_hg4 import StreamingClauseSplitter  # type: ignore[import-not-found]
+
+    t0 = time.perf_counter()
+    splitter = StreamingClauseSplitter(min_clause_chars=min_clause_chars, max_clause_chars=max_clause_chars)
+    names_tuple = tuple(companion_names or ())
+    idx = 0
+    first_ttfa_ms: float | None = None
+
+    def _handle_clause(raw_cl: str) -> dict[str, Any]:
+        nonlocal idx, first_ttfa_ms
+        clean_cl = apply_companion_name_lexicon_0b(raw_cl, names_tuple)
+        wav_b64, sr_out, conv_id, aud_arr = synthesize_voice_clause_fast(
+            clean_cl,
+            voice_organ,
+            style_hint=style_hint,
+        )
+        if webrtc_session is not None and aud_arr.size > 0:
+            webrtc_session.push_pcm_chunk(aud_arr, sample_rate=sr_out, flush=True)
+        now_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        if first_ttfa_ms is None:
+            first_ttfa_ms = now_ms
+        cur_i = idx
+        idx += 1
+        return {
+            "event": "audio_clause",
+            "index": cur_i,
+            "text": clean_cl,
+            "language": "ta" if has_tamil_script_0b(clean_cl) else "en",
+            "wav_base64": wav_b64,
+            "sample_rate": sr_out,
+            "voice_engine": conv_id,
+            "ttfa_ms": first_ttfa_ms,
+            "elapsed_ms": now_ms,
+        }
+
+    for tok in text_chunks:
+        if cancel_event is not None and cancel_event.is_set():
+            break
+        for cl in splitter.push(str(tok or "")):
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            yield _handle_clause(cl)
+
+    if cancel_event is None or not cancel_event.is_set():
+        for cl in splitter.flush():
+            yield _handle_clause(cl)
+

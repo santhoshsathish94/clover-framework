@@ -3571,26 +3571,30 @@ def build_workspace_tool_specs(
         ToolSpec(
             name="browser_read_page",
             description=(
-                "Read visible interactive element refs (`e1`, `f1:e1`, ...) and visible page text across frames "
-                "from Clover's shared Integrated Playwright Browser."
+                "Read Playwright ARIA snapshot (`aria_snapshot` with `[ref=eN]`), visible interactive element refs "
+                "(`e1`, `f1:e1`, ...), and visible page text across frames from Clover's shared Integrated Playwright Browser."
             ),
             input_schema={"type": "object", "properties": {}},
-            tags=("browser", "playwright", "read", "dom", "elements", "snapshot", "see"),
+            tags=("browser", "playwright", "read", "dom", "elements", "snapshot", "aria", "see"),
             is_0b_component=False,
             risk_tier="read_only",
             grounds_factual_claims=True,
-            handler=lambda _a: sandbox.browser_mgr.agent_read_page(sandbox),
+            handler=lambda _a: sandbox.browser_mgr.read_page(sandbox),
         ),
         ToolSpec(
             name="browser_click",
             description=(
-                "Click an element (`ref` like 'e1' or 'f1:e1' from browser_read_page, CSS `selector`, or viewport `x`/`y` coordinates) "
+                "Click an element (`ref` like 'e4' or 'f1:e1' from browser_read_page ARIA snapshot, CSS `selector`, or viewport `x`/`y` coordinates) "
                 "in Clover's shared Integrated Playwright Browser."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
-                    "ref": {"type": "string", "default": ""},
+                    "ref": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Element ref from browser_read_page ARIA snapshot (e.g. 'e4'). Preferred over x/y coordinates.",
+                    },
                     "selector": {"type": "string", "default": ""},
                     "x": {"type": "integer"},
                     "y": {"type": "integer"},
@@ -3600,27 +3604,33 @@ def build_workspace_tool_specs(
             is_0b_component=False,
             risk_tier=write_tier,
             grounds_factual_claims=False,
-            handler=lambda a: sandbox.browser_mgr.agent_click(
+            handler=lambda a: sandbox.browser_mgr.click(
                 sandbox,
-                str(a.get("ref", "")),
-                str(a.get("selector", "")),
-                int(a["x"]) if a.get("x") is not None else None,
-                int(a["y"]) if a.get("y") is not None else None,
+                ref=str(a.get("ref", "")),
+                selector=str(a.get("selector", "")),
+                x=int(a["x"]) if a.get("x") is not None else None,
+                y=int(a["y"]) if a.get("y") is not None else None,
             ),
         ),
         ToolSpec(
             name="browser_type",
             description=(
-                "Type text into a non-password input (`ref` like 'e2' or CSS `selector`) in the shared Integrated Playwright Browser "
-                "(password/OTP fields are protected for direct human entry)."
+                "Type text into a non-password input (`ref` like 'e2' from browser_read_page ARIA snapshot or CSS `selector`) "
+                "in the shared Integrated Playwright Browser (password/OTP fields are protected for direct human entry)."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
                     "text": {"type": "string"},
-                    "ref": {"type": "string", "default": ""},
+                    "ref": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Element ref from browser_read_page ARIA snapshot (e.g. 'e4'). Preferred over x/y coordinates.",
+                    },
                     "selector": {"type": "string", "default": ""},
                     "submit": {"type": "boolean", "default": False},
+                    "x": {"type": "integer"},
+                    "y": {"type": "integer"},
                 },
                 "required": ["text"],
             },
@@ -3628,12 +3638,14 @@ def build_workspace_tool_specs(
             is_0b_component=False,
             risk_tier=write_tier,
             grounds_factual_claims=False,
-            handler=lambda a: sandbox.browser_mgr.agent_type(
+            handler=lambda a: sandbox.browser_mgr.type_text(
                 sandbox,
                 str(a["text"]),
-                str(a.get("ref", "")),
-                str(a.get("selector", "")),
-                bool(a.get("submit", False)),
+                ref=str(a.get("ref", "")),
+                selector=str(a.get("selector", "")),
+                submit=bool(a.get("submit", False)),
+                x=int(a["x"]) if a.get("x") is not None else None,
+                y=int(a["y"]) if a.get("y") is not None else None,
             ),
         ),
         ToolSpec(

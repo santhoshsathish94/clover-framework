@@ -30,7 +30,7 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 import urllib.request
 
 _VALID_USER_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$")
@@ -1808,6 +1808,48 @@ class SSHHostManager:
         err = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()[-350:]
         raise RuntimeError(f"Remote {sense_op} execution failed: {err}")
 
+    def invoke_remote_sense_stream(
+        self,
+        sense_op: str,
+        payload: dict[str, Any],
+        *,
+        timeout: float = 90.0,
+    ) -> Iterator[dict[str, Any]]:
+        """Stream NDJSON events (`audio_clause`, `perception`, `done`) from `/sense/stream` on `:8794`."""
+        self.check_tunnel_health()
+        with self._lock:
+            if not self.status.get("connected") or not self._connected_ssh_argv:
+                raise RuntimeError("No SSH host connected yet; complete Setup first.")
+            sense_port = self.local_sense_port
+            sense_key = self._remote_sense_key
+
+        if sense_port <= 0:
+            res = self.invoke_remote_sense(sense_op, payload)
+            for cl in res.get("clauses", ()):
+                if isinstance(cl, dict):
+                    yield cl
+            yield {"event": "done", **res}
+            return
+
+        req_json = json.dumps({"op": sense_op, "stream": True, "payload": payload}).encode("utf-8")
+        hdrs = {
+            "Content-Type": "application/json",
+            "Accept": "application/x-ndjson",
+        }
+        if sense_key:
+            hdrs["X-Clover-Sense-Key"] = sense_key
+        http_req = urllib.request.Request(
+            f"http://127.0.0.1:{sense_port}/sense/stream",
+            data=req_json,
+            headers=hdrs,
+            method="POST",
+        )
+        with urllib.request.urlopen(http_req, timeout=timeout) as resp:
+            for raw_line in resp:
+                line = raw_line.decode("utf-8", errors="replace").strip()
+                if line:
+                    yield json.loads(line)
+
 
 _REMOTE_SENSE_DAEMON_PY = r"""
 import base64, io, json, os, secrets, shutil, subprocess, sys, tempfile, threading, time
@@ -1860,7 +1902,111 @@ def _run_with_lease(model_key, req_mb, fn):
     finally:
         LEASE_MGR.release(tok_mb)
 
+def _ensure_voice_unlocked():
+    if "voice" not in CACHE:
+        from system.live_converters import load_live_kokoro_voice_converter
+        k_voice = load_live_kokoro_voice_converter(os.path.join(MDIR, "kokoro-82m"))
+        try:
+            import torch
+            from system.multilingual_indic_voice import MultilingualIndicVoiceRouter
+            aud_dev = "cuda:1" if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else ("cuda:0" if torch.cuda.is_available() else "cpu")
+            CACHE["voice"] = MultilingualIndicVoiceRouter(kokoro_voice=k_voice, enable_indic_parler=False, device=aud_dev)
+        except Exception:
+            CACHE["voice"] = k_voice
+    return CACHE.get("voice")
+
+def _ensure_direct_sound_unlocked(speaker="Chelsie"):
+    if "direct_sound" not in CACHE:
+        try:
+            import torch
+            from system.direct_sound_organ import DirectSoundSenseOrgan
+            omni_dev = "cuda:1" if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else ("cuda:0" if torch.cuda.is_available() else "cpu")
+            omni_dir = os.path.join(MDIR, "qwen2.5-omni-thinker-hg4")
+            nlm_dir_ds = os.path.join(MDIR, "naturelm-audio-hg4")
+            CACHE["direct_sound"] = DirectSoundSenseOrgan(
+                device=omni_dev,
+                omni_model_dir=omni_dir,
+                use_hg4=False,
+                enable_talker=False,
+                speaker=speaker,
+                naturelm_model_dir=nlm_dir_ds,
+                naturelm_engine=CACHE.get("naturelm_hg4"),
+                ast_classifier=getattr(CACHE.get("gpu_ear"), "ast_pipe", None),
+                voice_organ=CACHE.get("voice"),
+            )
+        except Exception:
+            CACHE["direct_sound"] = None
+    return CACHE.get("direct_sound")
+
+def _stream_op(op, payload, cancel_ev=None):
+    if op == "understand_sound_stream":
+        with GPU_LOCK:
+            from system.sense_hear_speak import read_wav_pcm_0b
+            wav_raw = base64.b64decode(payload["wav_base64"])
+            pcm, sr = read_wav_pcm_0b(wav_raw)
+            hotwords = list(payload.get("hotwords") or ())
+            ctx_hint = str(payload.get("context_hint", ""))
+            hear_mode = str(payload.get("hear_mode") or "my_voice").strip().lower()
+            style_hint = str(payload.get("style", ""))
+            min_cl = int(payload.get("min_clause_chars") or 10)
+            max_cl = int(payload.get("max_clause_chars") or 60)
+            max_tok = int(payload.get("max_new_tokens") or 160)
+            voice_eng = _ensure_voice_unlocked()
+            ds_organ = _ensure_direct_sound_unlocked(str(payload.get("speaker") or "Chelsie"))
+            if ds_organ is not None and hasattr(ds_organ, "stream_direct_sound_clauses"):
+                for evt in ds_organ.stream_direct_sound_clauses(
+                    pcm,
+                    sr,
+                    context_hint=ctx_hint,
+                    extra_hotwords=hotwords,
+                    hear_mode=hear_mode,
+                    voice_organ=voice_eng,
+                    style_hint=style_hint,
+                    min_clause_chars=min_cl,
+                    max_clause_chars=max_cl,
+                    max_new_tokens=max_tok,
+                    cancel_event=cancel_ev,
+                ):
+                    yield evt
+                return
+            # Fallback if Omni weights are still initializing
+            fallback_res = _run_op("understand_sound_native", payload)
+            yield {"event": "done", **fallback_res}
+            return
+
+    if op == "speak_clauses_stream":
+        with GPU_LOCK:
+            from system.direct_sound_organ import stream_text_clauses_to_voice
+            voice_eng = _ensure_voice_unlocked()
+            raw_text = str(payload.get("text") or "")
+            for evt in stream_text_clauses_to_voice(
+                [raw_text],
+                voice_eng,
+                min_clause_chars=int(payload.get("min_clause_chars") or 10),
+                max_clause_chars=int(payload.get("max_clause_chars") or 60),
+                style_hint=str(payload.get("style", "")),
+                cancel_event=cancel_ev,
+            ):
+                yield evt
+            yield {"event": "done", "ok": True}
+            return
+
+    res_single = _run_op(op, payload)
+    yield {"event": "done", **res_single}
+
 def _run_op(op, payload):
+    if op == "understand_sound_stream":
+        clauses = []
+        done_pkt = {"ok": True}
+        for evt in _stream_op("understand_sound_stream", payload):
+            if evt.get("event") == "audio_clause":
+                clauses.append(evt)
+            elif evt.get("event") == "done":
+                done_pkt = dict(evt)
+        done_pkt["clauses"] = clauses
+        done_pkt.setdefault("ok", True)
+        return done_pkt
+
     if op == "speak":
         from system.sense_hear_speak import write_wav_pcm16_0b
         from system.v4_frontier_specialists import route_voice_or_singing_0b
@@ -1941,7 +2087,8 @@ def _run_op(op, payload):
                     CACHE["direct_sound"] = DirectSoundSenseOrgan(
                         device=omni_dev,
                         omni_model_dir=omni_dir,
-                        enable_talker=True,
+                        use_hg4=False,
+                        enable_talker=False,
                         speaker=speaker,
                         naturelm_model_dir=nlm_dir_ds,
                         naturelm_engine=CACHE.get("naturelm_hg4"),
@@ -2354,6 +2501,34 @@ class _H(BaseHTTPRequestHandler):
             return
         n = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(n).decode("utf-8"))
+        want_stream = (
+            self.path.startswith("/sense/stream")
+            or bool(body.get("stream"))
+            or ("application/x-ndjson" in self.headers.get("Accept", ""))
+        )
+        if want_stream:
+            cancel_ev = threading.Event()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+            try:
+                for evt in _stream_op(body["op"], body.get("payload", {}), cancel_ev=cancel_ev):
+                    line_b = (json.dumps(evt, ensure_ascii=False) + "\n").encode("utf-8")
+                    self.wfile.write(line_b)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                cancel_ev.set()
+            except Exception as exc:
+                cancel_ev.set()
+                try:
+                    err_b = (json.dumps({"event": "error", "ok": False, "error": str(exc)}) + "\n").encode("utf-8")
+                    self.wfile.write(err_b)
+                    self.wfile.flush()
+                except Exception:
+                    pass
+            return
         try:
             res = _run_op(body["op"], body.get("payload", {}))
             raw = json.dumps(res).encode("utf-8")
@@ -2462,10 +2637,12 @@ def _prewarm_specialists():
                     CACHE["direct_sound"] = DirectSoundSenseOrgan(
                         device=omni_dev,
                         omni_model_dir=os.path.join(MDIR, "qwen2.5-omni-thinker-hg4"),
-                        enable_talker=True,
+                        use_hg4=False,
+                        enable_talker=False,
                         naturelm_model_dir=os.path.join(MDIR, "naturelm-audio-hg4"),
                         naturelm_engine=CACHE.get("naturelm_hg4"),
                         ast_classifier=getattr(CACHE.get("gpu_ear"), "ast_pipe", None),
+                        voice_organ=CACHE.get("voice"),
                     )
                 except Exception:
                     CACHE["direct_sound"] = None

@@ -21,9 +21,147 @@
   let keepalivePort = null;
   let keepaliveTimer = null;
   let popupLeaseHeartbeatTimer = null;
+  let ghostHighlightTimer = null;
   let leaseActive = false;
   let activeLeaseOrigin = null;
   let activeLeaseId = null;
+
+  function removeGhostCursorOverlay() {
+    if (ghostHighlightTimer !== null) {
+      clearTimeout(ghostHighlightTimer);
+      ghostHighlightTimer = null;
+    }
+    for (const id of [
+      "__clover_ghost_cursor__",
+      "__clover_ghost_highlight__",
+      "__clover_ghost_style__",
+    ]) {
+      const node = document.getElementById(id);
+      if (node && node.parentNode) {
+        node.parentNode.removeChild(node);
+      }
+    }
+    document.querySelectorAll(".__clover_ghost_ripple__").forEach((el) => {
+      if (el && el.parentNode) {
+        el.parentNode.removeChild(el);
+      }
+    });
+  }
+
+  function renderGhostCursorOverlay(opts) {
+    if (!opts || typeof opts !== "object") {
+      return;
+    }
+    const root = document.documentElement || document.body;
+    if (!root) {
+      return;
+    }
+    if (!document.getElementById("__clover_ghost_style__")) {
+      const st = document.createElement("style");
+      st.id = "__clover_ghost_style__";
+      st.setAttribute("data-clover-ghost-ui", "true");
+      st.textContent = [
+        "#__clover_ghost_cursor__ {",
+        "  position: fixed; top: 0; left: 0; pointer-events: none; z-index: 2147483647;",
+        "  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;",
+        "  will-change: transform; display: flex; align-items: flex-start; gap: 4px;",
+        "}",
+        "#__clover_ghost_cursor__ .__clover_ghost_pill__ {",
+        "  margin-top: 14px; margin-left: -2px;",
+        "  background: linear-gradient(135deg, #10b981, #059669);",
+        "  color: #ffffff; font: 600 11px/16px system-ui, -apple-system, Segoe UI, sans-serif;",
+        "  padding: 2px 8px; border-radius: 999px; white-space: nowrap;",
+        "  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.28);",
+        "}",
+        "#__clover_ghost_highlight__ {",
+        "  position: fixed; top: 0; left: 0; width: 0; height: 0; opacity: 0;",
+        "  pointer-events: none; z-index: 2147483646;",
+        "  border: 2px solid rgba(16, 185, 129, 0.92);",
+        "  background: rgba(16, 185, 129, 0.08); border-radius: 6px;",
+        "  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);",
+        "  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), width 140ms cubic-bezier(0.22, 1, 0.36, 1), height 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;",
+        "}",
+        "@keyframes __clover_ripple_expand__ {",
+        "  0% { transform: translate(-50%, -50%) scale(0.25); opacity: 0.95; }",
+        "  100% { transform: translate(-50%, -50%) scale(1.75); opacity: 0; }",
+        "}",
+        ".__clover_ghost_ripple__ {",
+        "  position: fixed; pointer-events: none; z-index: 2147483646;",
+        "  width: 34px; height: 34px; border-radius: 50%;",
+        "  border: 2.5px solid #10b981; background: rgba(16, 185, 129, 0.2);",
+        "  animation: __clover_ripple_expand__ 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;",
+        "}",
+      ].join("\n");
+      root.appendChild(st);
+    }
+
+    let hl = document.getElementById("__clover_ghost_highlight__");
+    if (!hl) {
+      hl = document.createElement("div");
+      hl.id = "__clover_ghost_highlight__";
+      hl.setAttribute("data-clover-ghost-ui", "true");
+      root.appendChild(hl);
+    }
+
+    let cur = document.getElementById("__clover_ghost_cursor__");
+    if (!cur) {
+      cur = document.createElement("div");
+      cur.id = "__clover_ghost_cursor__";
+      cur.setAttribute("data-clover-ghost-ui", "true");
+      cur.style.transform = "translate3d(24px, 24px, 0)";
+      cur.innerHTML = [
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="filter: drop-shadow(0 2px 5px rgba(0,0,0,0.35));">',
+        '  <path d="M4 3L11.2 20.2L13.9 13.9L20.2 11.2L4 3Z" fill="#10b981" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>',
+        "</svg>",
+        '<span class="__clover_ghost_pill__">Clover</span>',
+      ].join("");
+      root.appendChild(cur);
+    }
+
+    const px = Math.max(0, Math.round(Number(opts.x) || 24));
+    const py = Math.max(0, Math.round(Number(opts.y) || 24));
+    cur.style.opacity = "1";
+    cur.style.transform = `translate3d(${px}px, ${py}px, 0)`;
+    const pill = cur.querySelector(".__clover_ghost_pill__");
+    if (pill) {
+      pill.textContent = opts.badge ? String(opts.badge) : "Clover";
+    }
+
+    if (opts.rect && opts.rect.width > 1 && opts.rect.height > 1) {
+      const pad = 3;
+      const rx = Math.round(Number(opts.rect.left) - pad);
+      const ry = Math.round(Number(opts.rect.top) - pad);
+      const rw = Math.round(Number(opts.rect.width) + pad * 2);
+      const rh = Math.round(Number(opts.rect.height) + pad * 2);
+      hl.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
+      hl.style.width = `${rw}px`;
+      hl.style.height = `${rh}px`;
+      hl.style.opacity = "1";
+      if (ghostHighlightTimer !== null) {
+        clearTimeout(ghostHighlightTimer);
+      }
+      ghostHighlightTimer = setTimeout(() => {
+        const curHl = document.getElementById("__clover_ghost_highlight__");
+        if (curHl) {
+          curHl.style.opacity = "0";
+        }
+      }, 1200);
+    }
+
+    if (opts.ripple) {
+      const ring = document.createElement("div");
+      ring.className = "__clover_ghost_ripple__";
+      ring.setAttribute("data-clover-ghost-ui", "true");
+      ring.style.left = `${px}px`;
+      ring.style.top = `${py}px`;
+      root.appendChild(ring);
+      setTimeout(() => {
+        if (ring.parentNode) {
+          ring.parentNode.removeChild(ring);
+        }
+      }, 460);
+    }
+  }
 
   function postToStudio(payload) {
     window.postMessage(
@@ -156,6 +294,7 @@
         stopPopupLeaseHeartbeat();
       }
     } else {
+      removeGhostCursorOverlay();
       closeKeepalivePort();
     }
   }
@@ -171,11 +310,16 @@
     }
   });
 
-  // Physical Escape pressed on Clover Studio tab immediately revokes active lease.
+  // Physical Escape pressed on Clover Studio tab immediately removes ghost cursor & revokes active lease.
   window.addEventListener(
     "keydown",
     (ev) => {
-      if (leaseActive && ev.isTrusted && ev.key === "Escape") {
+      if (!ev || !ev.isTrusted || ev.key !== "Escape") {
+        return;
+      }
+      const hadGhostDom = Boolean(document.getElementById("__clover_ghost_cursor__"));
+      removeGhostCursorOverlay();
+      if (leaseActive || hadGhostDom) {
         chrome.runtime.sendMessage(
           {
             type: "CLOVER_EXT_REQ",
@@ -226,6 +370,21 @@
           postToStudio(Object.assign({ type: "BRIDGE_STATUS" }, statusRes));
         }
       );
+      return;
+    }
+
+    if (data.type === "CLOVER_GHOST_CURSOR") {
+      if (data.action === "remove") {
+        removeGhostCursorOverlay();
+      } else {
+        renderGhostCursorOverlay({
+          x: data.x,
+          y: data.y,
+          rect: data.rect || null,
+          ripple: Boolean(data.ripple || data.action === "click" || data.action === "type"),
+          badge: data.badge || (data.action === "type" ? "Clover · typing" : "Clover"),
+        });
+      }
       return;
     }
 

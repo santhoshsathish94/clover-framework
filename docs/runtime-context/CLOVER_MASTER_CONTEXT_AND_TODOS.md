@@ -116,6 +116,18 @@
 - [x] **`rewrite-ai-system-brain-site`:**
   - Rewrote `site/ai-system/index.html` (`https://cloverframework.com/ai-system/`) around an interactive 7-organ Human Brain, Senses, Hands & Body map + 4 live neural pathway flows + 3-step Group GPU connection & sharing guide (`check-site.py`: `0` errors).
 
+### Verified & Shipped in v4.12 (`PR #37` — WebRTC + `Silero VAD v5` + `Smart-Turn v3.2` + `521 ms` Streaming Voice, `@xterm/xterm` POSIX `PTY`, Playwright MCP ARIA Refs & Ghost Cursor)
+- [x] **`webrtc-smart-turn-streaming-voice` (`9,245.9 ms -> 521.8 ms` TTFA, `17.7×` faster!):**
+  - Adopted OpenAI's published WebRTC Realtime architecture (`aiortc` MIT `RTCPeerConnection`, `48 kHz` Opus audio track + video keyframe track + `clover-events` DataChannel + mobile `navigator.wakeLock`, verified live `connState: "connected", iceState: "connected", dcOpened: true, remoteTrack: true`).
+  - Replaced homebrew `720/1150ms` silence timers with **`Silero VAD v5` (`silero_vad.onnx`, MIT) + `pipecat-ai/smart-turn v3.2` (`smart-turn-v3.2-cpu.onnx`, BSD-2)** on raw `16 kHz` waveform + `<20 ms` atomic `barge_in()`.
+  - Fixed two huge latency traps discovered live on `80.15.7.37`: (1) switched `Kokoro-82M` to `onnxruntime-gpu` `CUDAExecutionProvider` (`2,991 ms -> 229 ms`), and (2) bounded `WhisperFeatureExtractor.chunk_length` dynamically instead of `300s` (`4.8M` zero-padded samples) + `TextIteratorStreamer` fast Clause-0 flush (`min_clause_chars=10`) -> **`521.8 ms` first-audio TTFA (`702.9 ms` full 3-clause turn)**.
+- [x] **`browser-cdp-screencast-aria-pty-ghost`:**
+  - **Interactive Terminal:** Real POSIX `pty.openpty()` (`TIOCSWINSZ` resize, owner-only auth guard, redacted secrets) + self-hosted MIT `@xterm/xterm 5.5.0` + `@xterm/addon-fit` (`hasXterm: true, ptyLive: true`).
+  - **Integrated Browser:** Playwright `locator("body").aria_snapshot()` + deterministic `[ref=eN]` auto-waiting `click`/`type` (Playwright MCP standard) + headless CDP `Page.startScreencast` (with greenlet-safe off-thread ACK and `Xvfb` headed guard, `navMs: 1638` live).
+  - **Screen-Share `Pass Control`:** `<2 ms` `Condition` push wake (`target_bridge_kind` isolated) + smooth visible **Clover Ghost Cursor & Click Ripple overlay** (`#__clover_ghost_cursor__`).
+- [ ] **`real-phone-sm-s911b-verification` (Ready — awaiting S23 screen unlock):**
+  - Discovered `SM-S911B` (`adb-RZCW321F97J-IE2TMZ._adb-tls-connect._tcp`); phone was on lockscreen (`mDreamingLockscreen=true`). Run full live S23 Chrome verification as soon as screen is unlocked!
+
 ### Remaining Multi-Model Training Backlog (`Stage 2`)
   - [ ] **`voice-stage2-trained-latent-bridges` — Universal $\mathbb{R}^{2048}$ Cortical Bus (`L0_in` & `L39_out` Hub-and-Spoke Synapses Around `Qwen4-35B`):**
     - **Core Principle (User Law):** In a real brain, every sensory and motor area communicates with executive cortex through continuous internal neural states — NOT by serializing thoughts into English text paragraphs and running TTS.
