@@ -856,11 +856,49 @@ class DirectSoundSenseOrgan:
         sig_16k = resample_audio_16k_mono(pcm, sample_rate=int(sample_rate or 16000))
         acoustics = extract_bioacoustic_physics_0b(sig_16k, 16000)
 
+        bio_hint = ""
+        if allow_world_animals:
+            ast_clf = self._get_ast_classifier()
+            bio_res_s: dict[str, Any] = {"detected": False}
+            if ast_clf is not None:
+                try:
+                    bio_res_s = classify_bioacoustic_events(
+                        sig_16k,
+                        16000,
+                        ast_classifier=ast_clf,
+                        min_animal_score=self.animal_ast_threshold,
+                    )
+                except Exception:
+                    bio_res_s = {"detected": False}
+            f0_now = float(acoustics.get("f0_hz") or 0.0)
+            is_animal_or_non_speech = bool(bio_res_s.get("detected")) or f0_now >= 480.0
+            if is_animal_or_non_speech:
+                nlm_cap_s = ""
+                nlm_eng_s = self._get_naturelm_engine()
+                if nlm_eng_s is not None:
+                    try:
+                        nlm_r = nlm_eng_s.analyze_animal_audio(
+                            sig_16k,
+                            16000,
+                            query="What species, vocalization type, and behavioral context are in the audio? <AudioHere>",
+                            max_new_tokens=72,
+                        )
+                        nlm_cap_s = str(nlm_r.get("naturelm_interpretation") or "").strip()
+                    except Exception:
+                        nlm_cap_s = ""
+                taxon_s = str(bio_res_s.get("primary_taxon") or ("high-frequency avian/bioacoustic call" if f0_now >= 480.0 else "ambient sound"))
+                bio_hint = (
+                    f"[World/Bioacoustic Sound Heard: classification={taxon_s}; "
+                    f"NatureLM={nlm_cap_s or 'rapid tonal vocalization'}; "
+                    f"F0={f0_now:.0f} Hz, cadence={float(acoustics.get('calls_per_sec') or 0.0):.1f}/s, "
+                    f"arousal={acoustics.get('arousal', 'moderate')}. Describe what this animal or sound is expressing!]"
+                )
+
         merged_names = tuple(
             dict.fromkeys(str(n).strip() for n in (*self.companion_names, *(extra_hotwords or ())) if str(n).strip())
         )
         vocab_hint = f"Companion vocabulary: {', '.join(merged_names)}." if merged_names else ""
-        full_hint = f"{context_hint.strip()} {vocab_hint}".strip()
+        full_hint = " ".join(p for p in (context_hint.strip(), bio_hint, vocab_hint) if p).strip()
 
         eff_voice = voice_organ if voice_organ is not None else self._voice_organ
 
