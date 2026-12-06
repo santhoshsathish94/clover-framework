@@ -746,6 +746,31 @@ class Qwen4_35bEngine(_FeedEngine):
         lib.qwen4_hg4_cache_feed_argmax.argtypes = [_c_int_p, ctypes.c_int, _c_int_p]
         lib.qwen4_hg4_cache_feed_argmax.restype = ctypes.c_int
         self._has_argmax = True
+        self._has_feed_sample = False
+        if hasattr(lib, "qwen4_hg4_cache_feed_sample"):
+            lib.qwen4_hg4_cache_feed_sample.argtypes = [
+                _c_int_p, ctypes.c_int, ctypes.c_float, ctypes.c_float, ctypes.c_uint64, _c_int_p
+            ]
+            lib.qwen4_hg4_cache_feed_sample.restype = ctypes.c_int
+            self._has_feed_sample = True
+        self._has_mtp_fn = False
+        if hasattr(lib, "qwen4_hg4_has_mtp"):
+            lib.qwen4_hg4_has_mtp.argtypes = []
+            lib.qwen4_hg4_has_mtp.restype = ctypes.c_int
+            self._has_mtp_fn = True
+        self._has_decode_mtp = False
+        if hasattr(lib, "qwen4_hg4_decode_step_mtp"):
+            lib.qwen4_hg4_decode_step_mtp.argtypes = [
+                ctypes.c_int, ctypes.c_float, ctypes.c_float, ctypes.c_uint64,
+                _c_int_p, _c_int_p, _c_int_p,
+            ]
+            lib.qwen4_hg4_decode_step_mtp.restype = ctypes.c_int
+            self._has_decode_mtp = True
+        self._has_rollback_mtp = False
+        if hasattr(lib, "qwen4_hg4_rollback_mtp_bonus"):
+            lib.qwen4_hg4_rollback_mtp_bonus.argtypes = []
+            lib.qwen4_hg4_rollback_mtp_bonus.restype = ctypes.c_int
+            self._has_rollback_mtp = True
         self._has_prefix_snap = False
         if hasattr(lib, "qwen4_hg4_save_prefix") and hasattr(lib, "qwen4_hg4_restore_prefix"):
             lib.qwen4_hg4_save_prefix.argtypes = []
@@ -796,6 +821,56 @@ class Qwen4_35bEngine(_FeedEngine):
         if rc < 0:
             raise RuntimeError(f"qwen4_hg4_cache_feed_argmax rc={rc}")
         return int(best.value)
+
+    def feed_sample(self, ids: list[int], temperature: float, top_p: float, seed: int = 0) -> int:
+        if temperature <= 1e-5 or top_p <= 0.0:
+            return self.feed_argmax(ids)
+        if self._has_feed_sample:
+            arr = (ctypes.c_int * len(ids))(*ids)
+            chosen = ctypes.c_int(0)
+            rc = self.lib.qwen4_hg4_cache_feed_sample(
+                arr, len(ids), ctypes.c_float(float(temperature)), ctypes.c_float(float(top_p)),
+                ctypes.c_uint64(int(seed) & 0xFFFFFFFFFFFFFFFF), ctypes.byref(chosen),
+            )
+            if rc < 0:
+                raise RuntimeError(f"qwen4_hg4_cache_feed_sample rc={rc}")
+            return int(chosen.value)
+        logits = self.feed(ids)
+        return _sample(logits, temperature, top_p, np.random.default_rng(int(seed) & 0xFFFFFFFFFFFFFFFF))
+
+    def has_mtp(self) -> bool:
+        mtp_env = (os.environ.get("CLOVER_QWEN4_MTP") or "1").strip().lower()
+        if mtp_env in ("0", "off", "false", "no", "none"):
+            return False
+        return bool(self._has_mtp_fn and self._has_decode_mtp and self.lib.qwen4_hg4_has_mtp())
+
+    def decode_step_mtp(
+        self, cur_tok: int, temperature: float = 0.0, top_p: float = 1.0, seed: int = 0
+    ) -> list[int]:
+        if self._has_decode_mtp and self.has_mtp():
+            t0 = ctypes.c_int(0)
+            t1 = ctypes.c_int(-1)
+            n_out = ctypes.c_int(0)
+            rc = self.lib.qwen4_hg4_decode_step_mtp(
+                int(cur_tok),
+                ctypes.c_float(float(temperature)),
+                ctypes.c_float(float(top_p)),
+                ctypes.c_uint64(int(seed) & 0xFFFFFFFFFFFFFFFF),
+                ctypes.byref(t0),
+                ctypes.byref(t1),
+                ctypes.byref(n_out),
+            )
+            if rc < 0:
+                raise RuntimeError(f"qwen4_hg4_decode_step_mtp rc={rc}")
+            if int(n_out.value) >= 2:
+                return [int(t0.value), int(t1.value)]
+            return [int(t0.value)]
+        return [self.feed_sample([int(cur_tok)], temperature, top_p, seed)]
+
+    def rollback_mtp_bonus(self) -> int:
+        if not self._has_rollback_mtp:
+            return 0
+        return int(self.lib.qwen4_hg4_rollback_mtp_bonus())
 
 
 class Clover35bEngine(_FeedEngine):
@@ -1014,21 +1089,55 @@ class MockEngine(EngineAdapter):
 # --------------------------------------------------------------------------------------------------------------------
 
 def _sample(logits: np.ndarray, temperature: float, top_p: float, rng: np.random.Generator) -> int:
-    if temperature <= 0.0:
+    if temperature <= 1e-5 or top_p <= 0.0:
         return int(np.argmax(logits))
-    lg = logits.astype(np.float64) / max(temperature, 1e-4)
-    lg -= np.max(lg)
-    p = np.exp(lg)
+    n = int(logits.shape[0])
+    # Exact 2-stage SIMD block-max + `np.argpartition` Top-64/256 selector (<0.15 ms on 248,320 float32s vs 15 ms argsort)
+    if n > 2048:
+        k = 64
+        bsz = 128
+        n_full = (n // bsz) * bsz
+        grid = logits[:n_full].reshape(-1, bsz)
+        bmax = grid.max(axis=1)
+        kb = min(k, bmax.shape[0])
+        top_b = np.argpartition(bmax, -kb)[-kb:]
+        cand_flat = grid[top_b].ravel()
+        if n > n_full:
+            cand_flat = np.concatenate((cand_flat, logits[n_full:]))
+        sub = np.argpartition(cand_flat, -k)[-k:]
+        vals = cand_flat[sub]
+        body_sz = kb * bsz
+        if n > n_full:
+            safe_blk = np.minimum(sub // bsz, kb - 1)
+            orig_idx = np.where(sub >= body_sz, n_full + (sub - body_sz), top_b[safe_blk] * bsz + (sub % bsz))
+        else:
+            orig_idx = top_b[sub // bsz] * bsz + (sub % bsz)
+    else:
+        kk = min(256, n)
+        if kk < n:
+            orig_idx = np.argpartition(logits, -kk)[-kk:]
+            vals = logits[orig_idx]
+        else:
+            orig_idx = np.arange(n)
+            vals = logits
+    order = np.argsort(-vals)
+    vals_f = vals[order].astype(np.float64)
+    orig_idx = orig_idx[order]
+    vals_f = (vals_f - vals_f[0]) / max(float(temperature), 1e-5)
+    p = np.exp(vals_f)
     p /= p.sum()
     if 0.0 < top_p < 1.0:
-        order = np.argsort(-p)
-        cum = np.cumsum(p[order])
-        keep = order[: int(np.searchsorted(cum, top_p) + 1)]
-        mask = np.zeros_like(p, dtype=bool)
-        mask[keep] = True
-        p = np.where(mask, p, 0.0)
-        p /= p.sum()
-    return int(rng.choice(len(p), p=p))
+        cum = np.cumsum(p)
+        cut = int(np.searchsorted(cum, top_p, side="left")) + 1
+        if cut < p.shape[0]:
+            p = p[:cut]
+            orig_idx = orig_idx[:cut]
+            p /= p.sum()
+    u = float(rng.random())
+    pick = int(np.searchsorted(np.cumsum(p), u, side="right"))
+    if pick >= orig_idx.shape[0]:
+        pick = orig_idx.shape[0] - 1
+    return int(orig_idx[pick])
 
 
 class BackendBase:
@@ -1320,21 +1429,115 @@ class StatefulBackend(BackendBase):
         self._last_logits = None
         return tok0, lcp, len(suffix)
 
+    def _prefill_sample(
+        self, ids: list[int], temperature: float, top_p: float, seed: int,
+        sys_prefix_ids: list[int] | None = None,
+    ) -> tuple[int, int, int]:
+        if self._sys_prefix_only_mode():
+            sys_p = sys_prefix_ids or []
+            sys_len = len(sys_p) if (0 < len(sys_p) < len(ids) and ids[:len(sys_p)] == sys_p) else 0
+            if getattr(self.engine, "supports_prefix_snapshot", False):
+                if sys_len > 0:
+                    if self._saved_sys_prefix_ids == sys_p and self.engine.restore_prefix(sys_len) == sys_len:  # type: ignore[attr-defined]
+                        suffix = ids[sys_len:]
+                        tok0 = int(self.engine.feed_sample(suffix, temperature, top_p, seed))  # type: ignore[attr-defined]
+                        self.last_cached_ids = []
+                        self._last_logits = None
+                        return tok0, sys_len, len(suffix)
+                    self.engine.reset()
+                    if hasattr(self.engine, "feed_state_only"):
+                        self.engine.feed_state_only(sys_p)  # type: ignore[attr-defined]
+                    else:
+                        self.engine.feed(sys_p)
+                    if self.engine.save_prefix() == sys_len:  # type: ignore[attr-defined]
+                        self._saved_sys_prefix_ids = list(sys_p)
+                    suffix = ids[sys_len:]
+                    tok0 = int(self.engine.feed_sample(suffix, temperature, top_p, seed))  # type: ignore[attr-defined]
+                    self.last_cached_ids = []
+                    self._last_logits = None
+                    return tok0, 0, len(ids)
+                self.engine.reset()
+                tok0 = int(self.engine.feed_sample(ids, temperature, top_p, seed))  # type: ignore[attr-defined]
+                self.last_cached_ids = []
+                self._last_logits = None
+                return tok0, 0, len(ids)
+            if self.engine.supports_truncate and sys_len > 0:
+                if self.last_cached_ids == sys_p:
+                    self.engine.truncate(sys_len)
+                    tok0 = int(self.engine.feed_sample(ids[sys_len:], temperature, top_p, seed))  # type: ignore[attr-defined]
+                    return tok0, sys_len, len(ids) - sys_len
+                self.engine.reset()
+                self.engine.feed(sys_p)
+                self.last_cached_ids = list(sys_p)
+                tok0 = int(self.engine.feed_sample(ids[sys_len:], temperature, top_p, seed))  # type: ignore[attr-defined]
+                return tok0, 0, len(ids)
+            self.engine.reset()
+            self.last_cached_ids = []
+            self._last_logits = None
+            return int(self.engine.feed_sample(ids, temperature, top_p, seed)), 0, len(ids)  # type: ignore[attr-defined]
+
+        cached = self.last_cached_ids
+        if cached and cached == ids and self._last_logits is not None:
+            return _sample(self._last_logits, temperature, top_p, np.random.default_rng(seed)), len(ids), 0
+        lcp = 0
+        lim = min(len(cached), len(ids) - 1)
+        while lcp < lim and cached[lcp] == ids[lcp]:
+            lcp += 1
+        if self.engine.supports_truncate:
+            if lcp < len(cached):
+                self.engine.truncate(lcp)
+                del cached[lcp:]
+        elif lcp < len(cached) or not cached:
+            self.engine.reset()
+            cached.clear()
+            lcp = 0
+        suffix = ids[lcp:]
+        tok0 = int(self.engine.feed_sample(suffix, temperature, top_p, seed))  # type: ignore[attr-defined]
+        cached.extend(suffix)
+        self._last_logits = None
+        return tok0, lcp, len(suffix)
+
+    @staticmethod
+    def _needs_host_logits(params: GenParams) -> bool:
+        return bool(
+            getattr(params, "logit_processor", None) is not None
+            or getattr(params, "logit_bias", None)
+            or float(getattr(params, "repetition_penalty", 1.0) or 1.0) != 1.0
+            or float(getattr(params, "frequency_penalty", 0.0) or 0.0) != 0.0
+            or float(getattr(params, "presence_penalty", 0.0) or 0.0) != 0.0
+        )
+
     def stream(self, messages, tools, tool_choice, params: GenParams) -> Iterator[tuple[str, Any]]:
         with self._lock:
             ids = self._fit_context(messages, tools, tool_choice, params.max_tokens)
             sys_only = self._sys_prefix_only_mode()
             sys_prefix_ids = self.build_sys_prefix_ids(messages, tools, tool_choice) if sys_only else None
             max_new = max(1, min(int(params.max_tokens), self.engine.max_seq - len(ids) - 1))
-            use_fast_argmax = (params.temperature <= 0.0 and hasattr(self.engine, "feed_argmax"))
+            needs_host = self._needs_host_logits(params)
+            is_greedy = (params.temperature <= 1e-5 or params.top_p <= 0.0)
+            use_fast_argmax = (not needs_host and is_greedy and hasattr(self.engine, "feed_argmax"))
+            use_gpu_sample = (not needs_host and not is_greedy and hasattr(self.engine, "feed_sample"))
+            base_seed = int(params.seed) if params.seed else (time.time_ns() & 0x7FFFFFFFFFFFFFFF)
+            mtp_max_temp = float(os.environ.get("CLOVER_QWEN4_MTP_MAX_TEMP", "0.75"))
+            use_mtp_decode = bool(
+                (use_fast_argmax or (use_gpu_sample and params.temperature <= mtp_max_temp))
+                and hasattr(self.engine, "has_mtp")
+                and self.engine.has_mtp()  # type: ignore[attr-defined]
+                and hasattr(self.engine, "decode_step_mtp")
+            )
             t0 = time.perf_counter()
+            pending_toks: collections.deque[int] = collections.deque()
             try:
                 if use_fast_argmax:
-                    next_greedy_tok, lcp, n_fed = self._prefill_greedy(ids, sys_prefix_ids)
+                    tok0, lcp, n_fed = self._prefill_greedy(ids, sys_prefix_ids)
+                    pending_toks.append(tok0)
+                    logits = None
+                elif use_gpu_sample:
+                    tok0, lcp, n_fed = self._prefill_sample(ids, params.temperature, params.top_p, base_seed, sys_prefix_ids)
+                    pending_toks.append(tok0)
                     logits = None
                 else:
                     logits, lcp, n_fed = self._prefill(ids, sys_prefix_ids)
-                    next_greedy_tok = -1
             except Exception:
                 self.last_cached_ids = []
                 self._last_logits = None
@@ -1353,10 +1556,20 @@ class StatefulBackend(BackendBase):
             emitted = 0
             finish = "length"
             splice_ok = True
+            mtp_drafted = 0
+            mtp_accepted = 0
             t1 = time.perf_counter()
-            for step in range(max_new):
-                tok = next_greedy_tok if use_fast_argmax else _sample(logits, params.temperature, params.top_p, rng)  # type: ignore[arg-type]
+            while len(gen) < max_new:
+                if use_fast_argmax or use_gpu_sample:
+                    tok = pending_toks.popleft()
+                else:
+                    tok = _sample(logits, params.temperature, params.top_p, rng)  # type: ignore[arg-type]
                 if tok in self.eos_ids:
+                    if pending_toks and hasattr(self.engine, "rollback_mtp_bonus"):
+                        self.engine.rollback_mtp_bonus()  # type: ignore[attr-defined]
+                        if not sys_only and self.last_cached_ids:
+                            self.last_cached_ids.pop()
+                        pending_toks.clear()
                     finish = "stop"
                     break
                 gen.append(tok)
@@ -1372,6 +1585,11 @@ class StatefulBackend(BackendBase):
                     if k >= 0 and (cut < 0 or k < cut):
                         cut = k
                 if cut >= 0:
+                    if pending_toks and hasattr(self.engine, "rollback_mtp_bonus"):
+                        self.engine.rollback_mtp_bonus()  # type: ignore[attr-defined]
+                        if not sys_only and self.last_cached_ids:
+                            self.last_cached_ids.pop()
+                        pending_toks.clear()
                     if cut > emitted:
                         yield "delta", text[emitted:cut]
                     text = text[:cut]
@@ -1385,17 +1603,47 @@ class StatefulBackend(BackendBase):
                 if safe > emitted:
                     yield "delta", text[emitted:safe]
                     emitted = safe
-                if step + 1 < max_new:
-                    if use_fast_argmax:
-                        next_greedy_tok = int(self.engine.feed_argmax([tok]))  # type: ignore[attr-defined]
+                if len(gen) >= max_new:
+                    if pending_toks and hasattr(self.engine, "rollback_mtp_bonus"):
+                        self.engine.rollback_mtp_bonus()  # type: ignore[attr-defined]
+                        if not sys_only and self.last_cached_ids:
+                            self.last_cached_ids.pop()
+                        pending_toks.clear()
+                    break
+                if pending_toks:
+                    # Bonus token from an accepted 2-token MTP step is already verified & ready!
+                    continue
+                step_seed = (base_seed + len(gen)) & 0xFFFFFFFFFFFFFFFF
+                if use_mtp_decode and (max_new - len(gen)) >= 2:
+                    step_temp = 0.0 if use_fast_argmax else params.temperature
+                    step_out = list(self.engine.decode_step_mtp(tok, step_temp, params.top_p, step_seed))  # type: ignore[attr-defined]
+                    mtp_drafted += 1
+                    if len(step_out) >= 2:
+                        mtp_accepted += 1
                         if not sys_only:
-                            self.last_cached_ids.append(tok)
-                        self._last_logits = None
+                            self.last_cached_ids.extend([tok, step_out[0]])
                     else:
-                        logits = self.engine.feed([tok])
                         if not sys_only:
                             self.last_cached_ids.append(tok)
-                        self._last_logits = logits
+                    self._last_logits = None
+                    pending_toks.extend(step_out)
+                elif use_fast_argmax:
+                    nxt_tok = int(self.engine.feed_argmax([tok]))  # type: ignore[attr-defined]
+                    if not sys_only:
+                        self.last_cached_ids.append(tok)
+                    self._last_logits = None
+                    pending_toks.append(nxt_tok)
+                elif use_gpu_sample:
+                    nxt_tok = int(self.engine.feed_sample([tok], params.temperature, params.top_p, step_seed))  # type: ignore[attr-defined]
+                    if not sys_only:
+                        self.last_cached_ids.append(tok)
+                    self._last_logits = None
+                    pending_toks.append(nxt_tok)
+                else:
+                    logits = self.engine.feed([tok])
+                    if not sys_only:
+                        self.last_cached_ids.append(tok)
+                    self._last_logits = logits
             if sys_only and self.engine.supports_truncate and sys_prefix_ids:
                 if self.last_cached_ids == sys_prefix_ids and len(sys_prefix_ids) < len(ids):
                     self.engine.truncate(len(sys_prefix_ids))
@@ -1408,6 +1656,9 @@ class StatefulBackend(BackendBase):
             res.completion_tokens = len(gen)
             res.decode_ms = (time.perf_counter() - t1) * 1000.0
             res.gen_ids = [] if sys_only else (list(gen) if splice_ok else [])
+            if mtp_drafted > 0:
+                res.extra["mtp_drafted"] = mtp_drafted
+                res.extra["mtp_accepted"] = mtp_accepted
             self._account(res)
             yield "done", res
 

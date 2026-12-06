@@ -439,6 +439,8 @@ class DirectSoundSenseOrgan:
         omni_model_dir: str | Path = "/workspace/models/qwen2.5-omni-thinker-hg4",
         omni_repo_id: str = "Qwen/Qwen2.5-Omni-3B",
         use_hg4: bool = True,
+        enable_talker: bool = True,
+        speaker: str = "Chelsie",
         naturelm_model_dir: str | Path = "/workspace/models/naturelm-audio-hg4",
         ast_model_id: str = "MIT/ast-finetuned-audioset-10-10-0.4593",
         animal_ast_threshold: float = 0.20,
@@ -452,6 +454,8 @@ class DirectSoundSenseOrgan:
         self.omni_model_dir = Path(omni_model_dir)
         self.omni_repo_id = str(omni_repo_id)
         self.use_hg4 = bool(use_hg4)
+        self.enable_talker = bool(enable_talker)
+        self.speaker = str(speaker or "Chelsie")
         self.naturelm_model_dir = Path(naturelm_model_dir)
         self.ast_model_id = str(ast_model_id)
         self.animal_ast_threshold = float(animal_ast_threshold)
@@ -473,6 +477,8 @@ class DirectSoundSenseOrgan:
                 repo_id=self.omni_repo_id,
                 dev=self.dev_idx,
                 use_hg4=self.use_hg4,
+                enable_talker=self.enable_talker,
+                speaker=self.speaker,
             )
         return self._omni_engine
 
@@ -519,13 +525,19 @@ class DirectSoundSenseOrgan:
         direct_reply_mode: bool = True,
         extra_hotwords: list[str] | tuple[str, ...] = (),
         hear_mode: str = "all_sounds",
+        generate_speech: bool = True,
+        speaker: str = "",
     ) -> dict[str, Any]:
-        """Perceive raw audio directly (ZERO ASR) + `0B` bioacoustic physics + automatic `NatureLM-HG4` fusion."""
+        """Perceive raw audio directly (ZERO ASR) + internal-state speech (`Talker -> Token2Wav`) + `0B` bioacoustics."""
         t0 = time.perf_counter()
+        eff_speaker = str(speaker or self.speaker or "Chelsie")
         hm_norm = str(hear_mode or "all_sounds").strip().lower().replace("-", "_").replace(" ", "_")
         allow_world_animals = hm_norm in ("all_sounds", "allsounds", "world_audio", "worldaudio", "world", "all", "omni")
         _ensure_media_models_on_sys_path()
-        from convert_omni_audio_hg4 import resample_audio_16k_mono  # type: ignore[import-not-found]
+        from convert_omni_audio_hg4 import (  # type: ignore[import-not-found]
+            detect_voice_tool_intent_0b,
+            resample_audio_16k_mono,
+        )
 
         sig_16k = resample_audio_16k_mono(pcm, sample_rate=int(sample_rate or 16000))
         acoustics = extract_bioacoustic_physics_0b(sig_16k, 16000)
@@ -549,39 +561,94 @@ class DirectSoundSenseOrgan:
         full_hint = f"{context_hint.strip()} {vocab_hint}".strip()
 
         omni_eng = self._get_omni_engine()
-        omni_out = omni_eng.understand_raw_audio(
-            sig_16k,
-            sample_rate=16000,
-            context_hint=full_hint,
-            direct_reply_mode=direct_reply_mode,
-        )
+        if generate_speech and hasattr(omni_eng, "perceive_and_speak_from_states"):
+            omni_out = omni_eng.perceive_and_speak_from_states(
+                sig_16k,
+                context_hint=full_hint,
+                generate_speech=True,
+                speaker=eff_speaker,
+                sample_rate=16000,
+                direct_reply_mode=direct_reply_mode,
+            )
+        else:
+            try:
+                omni_out = omni_eng.understand_raw_audio(
+                    sig_16k,
+                    sample_rate=16000,
+                    context_hint=full_hint,
+                    direct_reply_mode=direct_reply_mode,
+                    generate_speech=bool(generate_speech),
+                    speaker=eff_speaker,
+                )
+            except TypeError:
+                omni_out = omni_eng.understand_raw_audio(
+                    sig_16k,
+                    sample_rate=16000,
+                    context_hint=full_hint,
+                    direct_reply_mode=direct_reply_mode,
+                )
 
         # Normalize either raw string output or structured dict via `parse_omni_sound_response_0b`
+        spoken_wav_b64 = ""
+        spoken_sr = 0
+        speech_from_states = False
+        speech_mode = "text_only"
+        voice_engine = ""
+        omni_needs_tools = False
         if isinstance(omni_out, str):
             parsed = parse_omni_sound_response_0b(omni_out, companion_names=merged_names)
             converter_id = "qwen2.5-omni-thinker-hg4-16r"
-        elif isinstance(omni_out, dict) and "raw_model_output" in omni_out:
-            parsed = parse_omni_sound_response_0b(str(omni_out["raw_model_output"]), companion_names=merged_names)
+        elif isinstance(omni_out, dict):
+            spoken_wav_b64 = str(omni_out.get("spoken_wav_base64") or "")
+            spoken_sr = int(omni_out.get("spoken_sample_rate") or (24000 if spoken_wav_b64 else 0))
+            speech_from_states = bool(omni_out.get("speech_from_internal_states", False) and spoken_wav_b64)
+            speech_mode = str(
+                omni_out.get("speech_mode")
+                or ("omni_talker_internal_states" if speech_from_states else "text_only")
+            )
+            voice_engine = str(
+                omni_out.get("voice_engine")
+                or ("qwen2.5-omni-talker-internal-states" if speech_from_states else "")
+            )
+            omni_needs_tools = bool(
+                omni_out.get("needs_tools") or omni_out.get("needs_workspace_or_web_tools")
+            )
+            if "raw_model_output" in omni_out:
+                parsed = parse_omni_sound_response_0b(str(omni_out["raw_model_output"]), companion_names=merged_names)
+            else:
+                synth_hdr = json.dumps(
+                    {
+                        "heard_summary": omni_out.get("heard_summary", ""),
+                        "tone_and_emotion": omni_out.get("tone_and_emotion", "calm"),
+                        "sound_events": omni_out.get("sound_events", ["speech"]),
+                        "language": omni_out.get("language", "en"),
+                        "needs_workspace_or_web_tools": omni_needs_tools,
+                    },
+                    ensure_ascii=False,
+                )
+                synth_raw = f"{synth_hdr}\n{omni_out.get('direct_reply') or omni_out.get('reply_text') or ''}".strip()
+                parsed = parse_omni_sound_response_0b(synth_raw, companion_names=merged_names)
             converter_id = str(omni_out.get("converter_id") or "qwen2.5-omni-thinker-hg4-16r")
         else:
-            synth_hdr = json.dumps(
-                {
-                    "heard_summary": omni_out.get("heard_summary", ""),
-                    "tone_and_emotion": omni_out.get("tone_and_emotion", "calm"),
-                    "sound_events": omni_out.get("sound_events", ["speech"]),
-                    "language": omni_out.get("language", "en"),
-                    "needs_workspace_or_web_tools": bool(
-                        omni_out.get("needs_tools") or omni_out.get("needs_workspace_or_web_tools")
-                    ),
-                },
-                ensure_ascii=False,
-            )
-            synth_raw = f"{synth_hdr}\n{omni_out.get('direct_reply', '')}".strip()
-            parsed = parse_omni_sound_response_0b(synth_raw, companion_names=merged_names)
-            converter_id = str(omni_out.get("converter_id") or "qwen2.5-omni-thinker-hg4-16r")
+            parsed = parse_omni_sound_response_0b(str(omni_out or ""), companion_names=merged_names)
+            converter_id = "qwen2.5-omni-thinker-hg4-16r"
+
+        reply_text = str(parsed["direct_reply"] or "").strip()
+        if has_tamil_script_0b(reply_text):
+            spoken_wav_b64 = ""
+            spoken_sr = 0
+            speech_from_states = False
+            speech_mode = "mms_tts_tam_required"
+            voice_engine = "mms-tts-tam"
+
+        needs_tools = (
+            bool(parsed["needs_tools"])
+            or omni_needs_tools
+            or detect_voice_tool_intent_0b(reply_text, str(parsed["heard_summary"] or ""))
+        )
 
         explicit_animal_ask = any(
-            kw in f"{context_hint} {parsed['heard_summary']}".lower()
+            kw in f"{context_hint} {parsed['heard_summary']} {reply_text}".lower()
             for kw in ("animal", "bird", "dog", "cat", "bark", "chirp", "meow", "crow", "species", "bioacoustic", "naturelm")
         )
         enable_naturelm = allow_world_animals or explicit_animal_ask
@@ -619,12 +686,18 @@ class DirectSoundSenseOrgan:
             "zero_asr": True,
             "hear_mode": "all_sounds" if allow_world_animals else "my_voice",
             "converter_id": converter_id,
-            "direct_reply": parsed["direct_reply"],
+            "direct_reply": reply_text,
+            "reply_text": reply_text,
             "heard_summary": parsed["heard_summary"],
             "tone_and_emotion": parsed["tone_and_emotion"],
             "sound_events": sound_events,
             "language": parsed["language"],
-            "needs_tools": bool(parsed["needs_tools"]),
+            "needs_tools": needs_tools,
+            "spoken_wav_base64": spoken_wav_b64,
+            "spoken_sample_rate": spoken_sr,
+            "speech_from_internal_states": speech_from_states,
+            "speech_mode": speech_mode,
+            "voice_engine": voice_engine,
             "acoustics": acoustics,
             "bioacoustic": bio_res if enable_naturelm else {"detected": False, "acoustics": acoustics},
             "naturelm_triggered": naturelm_triggered,
@@ -636,6 +709,86 @@ class DirectSoundSenseOrgan:
         )
         sound_pkt["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 1)
         return sound_pkt
+
+    def perceive_and_speak_from_states(
+        self,
+        pcm_16k: np.ndarray,
+        context_hint: str = "",
+        generate_speech: bool = True,
+        speaker: str = "Chelsie",
+        *,
+        sample_rate: int = 16000,
+        hear_mode: str = "all_sounds",
+        extra_hotwords: list[str] | tuple[str, ...] = (),
+    ) -> dict[str, Any]:
+        """Perceive raw audio and generate 24 kHz speech directly from `Thinker` internal states `h_t`."""
+        return self.understand_raw_audio(
+            pcm_16k,
+            sample_rate=sample_rate,
+            context_hint=context_hint,
+            extra_hotwords=extra_hotwords,
+            hear_mode=hear_mode,
+            generate_speech=generate_speech,
+            speaker=speaker,
+        )
+
+    def speak_from_hidden_or_context(
+        self,
+        text_to_speak: str,
+        audio_context_16k: np.ndarray | None = None,
+        *,
+        speaker: str = "Chelsie",
+        tamil_voice_router: Any | None = None,
+    ) -> dict[str, Any]:
+        """Vocalize `text_to_speak` conditioned on `audio_context_16k` via `Omni Talker`,
+        deferring Tamil script `[\\u0B80-\\u0BFF]` to `mms-tts-tam`.
+        """
+        clean_txt = str(text_to_speak or "").strip()
+        if has_tamil_script_0b(clean_txt):
+            if tamil_voice_router is not None and hasattr(tamil_voice_router, "synthesize_clauses"):
+                from .sense_hear_speak import write_wav_pcm16_0b
+                import base64
+
+                out = tamil_voice_router.synthesize_clauses(clean_txt)
+                sr_ta = int(out.get("sample_rate") or 16000)
+                wav_b = write_wav_pcm16_0b(out["audio"], sample_rate=sr_ta)
+                return {
+                    "ok": True,
+                    "defer_to_tamil_tts": True,
+                    "language": "ta",
+                    "voice_engine": str(out.get("converter_id") or "mms-tts-tam"),
+                    "spoken_wav_base64": base64.b64encode(wav_b).decode("ascii"),
+                    "spoken_sample_rate": sr_ta,
+                    "speech_from_internal_states": False,
+                    "speech_mode": "mms_tts_tam",
+                    "reply_text": clean_txt,
+                }
+            return {
+                "ok": False,
+                "defer_to_tamil_tts": True,
+                "reason": "tamil_script_requires_mms_tts_tam",
+                "language": "ta",
+                "voice_engine": "mms-tts-tam",
+                "spoken_wav_base64": "",
+                "spoken_sample_rate": 0,
+                "speech_from_internal_states": False,
+            }
+
+        omni_eng = self._get_omni_engine()
+        if hasattr(omni_eng, "speak_from_hidden_or_context"):
+            return omni_eng.speak_from_hidden_or_context(
+                clean_txt,
+                audio_context_16k=audio_context_16k,
+                speaker=speaker or self.speaker,
+            )
+        return {
+            "ok": False,
+            "defer_to_tamil_tts": False,
+            "reason": "speak_from_hidden_or_context_unavailable",
+            "spoken_wav_base64": "",
+            "spoken_sample_rate": 0,
+            "speech_from_internal_states": False,
+        }
 
     understand = understand_raw_audio
     perceive_sound = understand_raw_audio

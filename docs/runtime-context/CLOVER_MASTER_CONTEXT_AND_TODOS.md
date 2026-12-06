@@ -89,3 +89,43 @@
   - Claude & `CLI-Anything` compatible `skills/<slug>/SKILL.md` tier (`8`-rule promotion gate + `2`-failure quarantine + `memory_recall`).
   - Upgraded `integrated_browser.py` to two-tier SSRF routing (allowing `data:`, `blob:`, `about:blank`, `about:srcdoc` on subresources with single-flight TTL DNS caching while blocking `file:`, `javascript:`, loopback/RFC1918/metadata/NAT64/mapped-IPv6), real headed Chromium on private `-displayfd -nolisten tcp` `Xvfb` (`ignore_default_args=["--enable-automation"]`, `--disable-blink-features=AutomationControlled`), multi-frame masked DOM snapshots, adaptive live viewport refresh, promoted `browser_navigate` / `browser_read_page` / `browser_click` / `browser_type` into the 28-tool `BRAIN_FIRST_CORE_TOOL_NAMES`, added origin-only `browser=...` to `LiveProprioceptionState`, and wired 4-branch `sense_look_screen` visual inspection (`Qwen2.5-VL-3B`) over the shared Integrated Browser.
 
+### Verified & Shipped in v4.7–v4.10 (`PR #32`, `PR #33`, `PR #34`, `PR #35`)
+- [x] **PR #32 (`c3c44d74`):** Multi-filename human test-Direction & compound `python3 app.py && pytest` recognition in `clover_cycle_engine.py`, plus Clover's verbatim self-authored `GROWTH_JOURNAL.md` (`ff1c368` in `santhoshsathish94/clover-memory`).
+- [x] **PR #33 (`5c285efa`):** Default autonomous Integrated Browser (`shared_with_agent=True`, `all_domains=True`), auto-opening `#panel-browser` on `TOOL_CALL_DONE`, and persistent `#browser-kbd-proxy` + `updateBrowserFrameInPlace` textbox typing fix.
+- [x] **PR #34 (`ee865eea`):**
+  - 3-Tier Screen-Share `Pass Control` (`ScreenControlLeaseManager`, MV3 `clover-browser-bridge` extension, zero-dep `clover_desktop_control.py` with owner-routed tokens, `screen_act` Core Tool).
+  - `NatureLM-audio-HG4` (`8B` + `128` folded LoRAs packed `16.1 -> 5.31 GiB` on GPU 3) + `Qwen2.5-Omni-3B-Thinker-HG4` (`3.87 GiB` on GPU 2) + `mms-tts-tam` Tamil/Tanglish TTS + `qwen4_hg4_cache_feed_mixed_embeds` C hooks + `latent_audio_projector.py` scaffold.
+  - `1080px` Reality-First Vision (`16×16` tile-diff saccadic gate, `0` static FPS spam) + Goal-First Cross-Dimensional Motor Equivalence (`obstacle` vs `boundary`) + `v1 -> v2` living `SKILL.md` evolution (`memory_evolve`).
+- [x] **PR #35 (`9134bd6a`):**
+  - **`cloverd` (`src/cloverd/`):** `43 KB` Zero-Python C11 + inline `sm_86` `PTX` + `AVX2/512` daemon with `64 KB` `cudaHostAllocMapped` zero-copy ring and `CLTS/1` binary wire (`4.20 B/tok`, `168,190 tok/s` wire ceiling on `80.15.7.37`).
+  - **4-Part GPU-Server Body Self-Awareness (`system/body_awareness.py`):** Continuous `2.0s` `/dev/shm/clover-body/state.json` sampler (`available | running | required | changes`) + `body_inspect` Core Tool + ~47-token user-turn pulse (`0%` `messages[0]` KV cache miss) across `128` EPYC threads, `238 GiB` free RAM, `100 GiB` `/dev/shm`, and `4× RTX 3090`.
+  - **RAM-Resident Long-Term Memory (`/dev/shm/clover-memory`):** Sub-`0.1 ms` RAM recall & skill evolution backed by unfiltered NVMe crash-journaling, `2s` debounced Git sync, and `SIGTERM` preemption flush.
+  - **2-Mode Live Hearing (`system/speaker_voice_lock.py`):** Pure-word `[ My Voice | All Sounds ]` + `Reset Voice` toggle (`~4.1 ms` foreground vocal gate + language-independent English/Tamil/whisper speaker voiceprint lock vs unfiltered `NatureLM-HG4` + `Omni-HG4` world/animal audio).
+
+---
+
+## 5. Active Work In Progress (`feat/group-rooms-and-qwen4-gpu-mtp-speed`) & Next Mandatory Tracks
+
+### Verified & Shipped in v4.11 (`PR #36` — `105 tok/s` Lossless Qwen4 `2B` `MTP` + GPU Top-P, Unified Group Server Rooms, Stage 1 `Omni Talker` Internal-State Speech & Human-Brain `ai-system` Site)
+- [x] **`qwen4-gpu-sampling-and-mtp`:**
+  - Fixed the `2×` `temperature > 0` slowdown (`33.28 -> 62.83 tok/s`) via 2-stage CUDA-Graph-invariant On-GPU Top-64+Top-P sampling (`hg_cuda_accel.cu`), and wired lossless `Qwen4` `2B` `MTP` (`mtp_layer_00.hg4` + `mtp_experts_00.hg4`, `8 µs` D2D post-`t=0` rollback) reaching **`104.96 tok/s` bit-exact** on `RTX 3090` (`75.04 tok/s` even on 5-token greetings!).
+- [x] **`group-server-rooms-invites` + HTTP/1.1 Keep-Alive Isolation Fix:**
+  - Built `GroupRoomRegistry` (`system/group_rooms.py`): every GPU server is an isolated Group Room (`grp_...`) with `/g/<group_id>#<cap_secret>` 1-tap phone invite links, 8-char join codes, per-member names & separate `My Voice` voiceprints, atomic invite rotation on `revoke_member`, `Cache-Control: no-store` + `/api/csrf` recovery, `start_host.sh --tunnel=cloudflared`, and `parse_request()` per-request state reset on HTTP/1.1 keep-alive sockets.
+- [x] **`voice-stage1-omni-talker-states` & `thalamic_bus.py`:**
+  - Removed the 1s `_partial_asr` (`LIVE_PARTIAL_ASR`) Whisper transcription loop in `append_live_audio_chunk_async`, mounted `Qwen2_5OmniForConditionalGeneration` (`Thinker-HG4 -> h_t -> Talker -> Token2Wav`, `6.02 GiB` on GPU 3) generating `24 kHz` speech directly from internal hidden states `h_t` (`speech_from_internal_states: true`), and landed `system/thalamic_bus.py` (`ThalamicStatePacket`, Procrustes/Ridge calibrator, and 6-point `Gate L`).
+- [x] **`rewrite-ai-system-brain-site`:**
+  - Rewrote `site/ai-system/index.html` (`https://cloverframework.com/ai-system/`) around an interactive 7-organ Human Brain, Senses, Hands & Body map + 4 live neural pathway flows + 3-step Group GPU connection & sharing guide (`check-site.py`: `0` errors).
+
+### Remaining Multi-Model Training Backlog (`Stage 2`)
+  - [ ] **`voice-stage2-trained-latent-bridges` — Universal $\mathbb{R}^{2048}$ Cortical Bus (`L0_in` & `L39_out` Hub-and-Spoke Synapses Around `Qwen4-35B`):**
+    - **Core Principle (User Law):** In a real brain, every sensory and motor area communicates with executive cortex through continuous internal neural states — NOT by serializing thoughts into English text paragraphs and running TTS.
+    - **Hub-and-Spoke Topology (`O(N)` Synapses instead of `O(N^2)`):** `Qwen4-35B-A3B` exposes two distinct $\mathbb{R}^{2048}$ internal-state ports in C11 (`qwen4_35b_hg4_engine.c` + `cloverd` `OP_EMBED_SOFT`):
+      1. **`L0_in` ($\mathbb{R}^{T_z \times 2048}$, `embed_tokens` space via `qwen4_hg4_cache_feed_mixed_embeds`):** Every sensory organ (`Omni-3B` Audio Encoder/Thinker `25 Hz -> 8.3 Hz`, `NatureLM-audio` `4096 -> 2048`, `Vision` native/VL merger) projects into `<|m_bos|> Z <|m_eos|>` RMS-matched to `Qwen4`'s `embed_tokens` rows.
+      2. **`L39_out` ($\mathbb{R}^{T \times 2048}$, final RMSNormed `out_hidden` from `qwen4_hg4_cache_feed`):** Output organs (`Omni Talker -> Token2Wav` speech synthesis) read `Qwen4`'s `L39_out` trajectory through a lightweight `L39_out -> Talker` residual MLP so **`Qwen4` itself speaks from its own internal hidden states**.
+    - **Key `HG4` Memory Breakthrough for Training on `24 GB` RTX 3090s:**
+      - **Outbound `Qwen4 L39_out -> Omni Talker` Synapse** requires **zero backprop through `Qwen4`** (C11 `qwen4_hg4_cache_feed` emits `out_hidden` directly into `/dev/shm`, and the `~15M` bridge trains on GPU 3's `9.4 GiB` free VRAM against `Omni Talker` codec-token cross-entropy + `Thinker h_t` alignment while Studio stays live!).
+      - **Inbound `Sensory -> Qwen4 L0_in` Synapses** warm-start via aligned Ridge/Procrustes + cosine/Huber in `/dev/shm`, then run teacher-KL distillation through **frozen `uint8` `HG4` weights** (`17.7 GiB` on 1× `24 GB` RTX 3090 — `F.linear(x, dequant_hg4(w))` computes exact $\partial \mathcal{L}/\partial Z$ without needing `70 GiB` BF16!).
+      - **Mandatory Promotion `Gate L`:** (1) RMS within `±10%` of `embed_tokens`, (2) held-out soft-vs-text KL `<= 0.3` nats/tok, (3) QA/understanding parity within `5%` of text, (4) emotion + Tamil/English linear probe pass on `L39_out`, (5) zeroing-$Z$ ablation proves causal usage, (6) prosody MOS > flat TTS.
+
+
+

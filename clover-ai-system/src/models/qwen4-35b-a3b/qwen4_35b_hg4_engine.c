@@ -269,6 +269,22 @@ typedef struct {
     q4_experts_t  ex;
 } q4_layer_t;
 
+typedef struct {
+    int           loaded;
+    int           gpu_active;
+    q4_mmap_t     layer_mf;
+    const float  *pre_fce; /* [2048] */
+    const float  *pre_fch; /* [8192] */
+    q4_mat_t      fce, fch;
+    q4_hc_t       attn_hc, mlp_hc, final_hc;
+    const float  *qn, *kn, *idx_qn, *idx_kn;
+    q4_mat_t      q, k, v, o, idx_qk;
+    q4_moe_tail_t moe;
+    q4_experts_t  ex;
+    int64_t       last_t0_ple_hist[2];
+    int           has_bonus_pending;
+} q4_mtp_t;
+
 static struct {
     int        ready;
     char       loaded_dir[1024];
@@ -287,6 +303,7 @@ static struct {
     q4_mat_t   emb_mat, lm_mat;
     q4_ple_t   ple;
     q4_layer_t layers[Q4_MAX_LAYERS];
+    q4_mtp_t   mtp;
     void      *gpu_ctx;
 } g_q4;
 
@@ -1062,12 +1079,163 @@ static void try_init_q4_gpu_mode(void) {
     }
 }
 
+static int q4_mtp_env_enabled(void) {
+    const char *env = getenv("CLOVER_QWEN4_MTP");
+    if (!env || !env[0]) return 1;
+    if (strcmp(env, "0") == 0 || strcmp(env, "off") == 0 || strcmp(env, "OFF") == 0 ||
+        strcmp(env, "false") == 0 || strcmp(env, "FALSE") == 0 ||
+        strcmp(env, "no") == 0 || strcmp(env, "none") == 0) {
+        return 0;
+    }
+    return 1;
+}
+
+static void close_q4_mtp(void) {
+    q4_mmap_close(&g_q4.mtp.layer_mf);
+    q4_mmap_close(&g_q4.mtp.ex.mf);
+    memset(&g_q4.mtp, 0, sizeof(g_q4.mtp));
+}
+
+static void try_init_q4_mtp(const char *hg4_dir) {
+    memset(&g_q4.mtp, 0, sizeof(g_q4.mtp));
+    if (!g_q4.gpu_ctx || !q4_mtp_env_enabled()) return;
+
+    char path_l[1024], path_e[1024];
+    snprintf(path_l, sizeof(path_l), "%s/mtp_layer_00.hg4", hg4_dir);
+    snprintf(path_e, sizeof(path_e), "%s/mtp_experts_00.hg4", hg4_dir);
+    if (q4_mmap_open(path_l, &g_q4.mtp.layer_mf) != 0) return;
+    if (open_q4_experts(path_e, &g_q4.mtp.ex) != 0) {
+        close_q4_mtp();
+        return;
+    }
+
+    const uint8_t *mp = (const uint8_t *)g_q4.mtp.layer_mf.ptr;
+    size_t msz = g_q4.mtp.layer_mf.size;
+    if (msz < 8 + (Q4_D + Q4_HC_D) * 4 + 20 || memcmp(mp, "Q4MT", 4) != 0) {
+        close_q4_mtp();
+        return;
+    }
+    uint32_t ver = 0;
+    memcpy(&ver, mp + 4, 4);
+    if (ver != 1u) {
+        close_q4_mtp();
+        return;
+    }
+
+    size_t off = 8;
+    g_q4.mtp.pre_fce = (const float *)(mp + off); off += (size_t)Q4_D * 4;
+    g_q4.mtp.pre_fch = (const float *)(mp + off); off += (size_t)Q4_HC_D * 4;
+    uint32_t l5[5];
+    memcpy(l5, mp + off, 20); off += 20;
+    if (off + (size_t)l5[0] + l5[1] + l5[2] + l5[3] + l5[4] + (256 * 2 + 128 * 2) * 4 + 24 > msz) {
+        close_q4_mtp();
+        return;
+    }
+    parse_q4_mat(mp + off, &g_q4.mtp.fce);         off += l5[0];
+    parse_q4_mat(mp + off, &g_q4.mtp.fch);         off += l5[1];
+    parse_q4_hc(mp + off, 1, &g_q4.mtp.attn_hc);   off += l5[2];
+    parse_q4_hc(mp + off, 1, &g_q4.mtp.mlp_hc);    off += l5[3];
+    parse_q4_hc(mp + off, 0, &g_q4.mtp.final_hc);  off += l5[4];
+
+    g_q4.mtp.qn     = (const float *)(mp + off); off += 256 * 4;
+    g_q4.mtp.kn     = (const float *)(mp + off); off += 256 * 4;
+    g_q4.mtp.idx_qn = (const float *)(mp + off); off += 128 * 4;
+    g_q4.mtp.idx_kn = (const float *)(mp + off); off += 128 * 4;
+    uint32_t l6[6];
+    memcpy(l6, mp + off, 24); off += 24;
+    if (off + (size_t)l6[0] + l6[1] + l6[2] + l6[3] + l6[4] + l6[5] > msz) {
+        close_q4_mtp();
+        return;
+    }
+    parse_q4_mat(mp + off, &g_q4.mtp.q);      off += l6[0];
+    parse_q4_mat(mp + off, &g_q4.mtp.k);      off += l6[1];
+    parse_q4_mat(mp + off, &g_q4.mtp.v);      off += l6[2];
+    parse_q4_mat(mp + off, &g_q4.mtp.o);      off += l6[3];
+    parse_q4_mat(mp + off, &g_q4.mtp.idx_qk); off += l6[4];
+    parse_q4_moe_tail(mp + off, &g_q4.mtp.moe);
+    g_q4.mtp.loaded = 1;
+
+    hg_mtp_desc_t mdesc;
+    memset(&mdesc, 0, sizeof(mdesc));
+    mdesc.pre_fc_norm_emb = g_q4.mtp.pre_fce;
+    mdesc.pre_fc_norm_hid = g_q4.mtp.pre_fch;
+    mdesc.fc_emb          = q4_to_hg_mat(&g_q4.mtp.fce);
+    mdesc.fc_hid          = q4_to_hg_mat(&g_q4.mtp.fch);
+    mdesc.final_hc_norm   = g_q4.mtp.final_hc.hc_norm;
+    mdesc.final_hc_dn     = q4_to_hg_mat(&g_q4.mtp.final_hc.dn);
+    mdesc.final_hc_up     = q4_to_hg_mat(&g_q4.mtp.final_hc.up);
+
+    hg_layer_desc_t *DL = &mdesc.layer;
+    DL->seq_kind           = HG_SEQ_GQA;
+    DL->ffn_kind           = HG_FFN_MOE;
+    DL->attn_hc_norm       = g_q4.mtp.attn_hc.hc_norm;
+    DL->attn_hc_inj        = g_q4.mtp.attn_hc.inj_w;
+    DL->attn_hc_dn         = q4_to_hg_mat(&g_q4.mtp.attn_hc.dn);
+    DL->attn_hc_up         = q4_to_hg_mat(&g_q4.mtp.attn_hc.up);
+    DL->mlp_hc_norm        = g_q4.mtp.mlp_hc.hc_norm;
+    DL->mlp_hc_inj         = g_q4.mtp.mlp_hc.inj_w;
+    DL->mlp_hc_dn          = q4_to_hg_mat(&g_q4.mtp.mlp_hc.dn);
+    DL->mlp_hc_up          = q4_to_hg_mat(&g_q4.mtp.mlp_hc.up);
+    DL->n_heads            = 16u;
+    DL->n_kv_heads         = 2u;
+    DL->head_dim           = 256u;
+    DL->rot_dim            = 64u;
+    DL->has_attn_gate      = 1;
+    DL->attn_scale         = 1.0f / 16.0f;
+    DL->qn                 = g_q4.mtp.qn;
+    DL->kn                 = g_q4.mtp.kn;
+    DL->q                  = q4_to_hg_mat(&g_q4.mtp.q);
+    DL->k                  = q4_to_hg_mat(&g_q4.mtp.k);
+    DL->v                  = q4_to_hg_mat(&g_q4.mtp.v);
+    DL->o                  = q4_to_hg_mat(&g_q4.mtp.o);
+    DL->has_qsa_indexer    = 1;
+    DL->qsa_n_heads        = 4u;
+    DL->qsa_head_dim       = 128u;
+    DL->qsa_budget         = g_q4.qsa_budget;
+    DL->qsa_compress_ratio = g_q4.qsa_comp_ratio;
+    DL->qsa_qn             = g_q4.mtp.idx_qn;
+    DL->qsa_kn             = g_q4.mtp.idx_kn;
+    DL->qsa_qk_proj        = q4_to_hg_mat(&g_q4.mtp.idx_qk);
+    DL->n_experts_routed   = g_q4.mtp.moe.k_cached;
+    DL->n_experts_stored   = g_q4.mtp.ex.k_exp;
+    DL->top_k              = Q4_TOP_K;
+    DL->moe_in_dim         = Q4_D;
+    DL->moe_ffn_dim        = Q4_MOE_INT;
+    DL->shared_ffn_dim     = Q4_MOE_INT;
+    DL->exp_stride         = g_q4.mtp.ex.exp_stride;
+    DL->up_tiles_off       = 32768u;
+    DL->dn_blob_off        = 1081344u;
+    DL->router_mode        = 0;
+    DL->up_act_mode        = 1;
+    DL->sh_act_mode        = 1;
+    DL->bf16_round         = 0;
+    DL->has_latent_proj    = 0;
+    DL->routed_scale       = 1.0f;
+    DL->gate_w             = g_q4.mtp.moe.gate_w;
+    DL->sh_g               = g_q4.mtp.moe.sh_g;
+    DL->pre_diag_up        = g_q4.mtp.ex.pre_diag_up;
+    DL->exp_base           = g_q4.mtp.ex.exp_base;
+    DL->sh_up              = q4_to_hg_mat(&g_q4.mtp.moe.sh_w13);
+    DL->sh_dn              = q4_to_hg_mat(&g_q4.mtp.moe.sh_dn);
+
+    if (hg_cuda_dispatch_engine_init_mtp(g_q4.gpu_ctx, &mdesc, (size_t)800 << 20)) {
+        g_q4.mtp.gpu_active = 1;
+    } else {
+        close_q4_mtp();
+    }
+}
+
 Q4_API int qwen4_hg4_is_gpu_resident(void) {
     return g_q4.gpu_ctx != NULL ? 1 : 0;
 }
 
+Q4_API int qwen4_hg4_has_mtp(void) {
+    return (g_q4.ready && g_q4.gpu_ctx != NULL && g_q4.mtp.gpu_active && q4_mtp_env_enabled()) ? 1 : 0;
+}
+
 Q4_API void qwen4_hg4_cache_reset(void) {
     g_q4.cache_len = 0;
+    g_q4.mtp.has_bonus_pending = 0;
     for (int s = 0; s < Q4_MAX_SLOTS; s++) {
         g_q4.ple.slot_hist[s][0] = g_q4.eos_token_id;
         g_q4.ple.slot_hist[s][1] = g_q4.eos_token_id;
@@ -1096,6 +1264,7 @@ Q4_API int qwen4_hg4_restore_prefix(int prefix_len) {
     if (!g_q4.ready || prefix_len <= 0 || g_q4.snap_len != prefix_len || !g_q4.gpu_ctx) return 0;
     if (!hg_cuda_dispatch_engine_restore_prefix(g_q4.gpu_ctx, prefix_len)) return 0;
     g_q4.cache_len = prefix_len;
+    g_q4.mtp.has_bonus_pending = 0;
     g_q4.ple.slot_hist[0][0] = g_q4.snap_ple_hist[0];
     g_q4.ple.slot_hist[0][1] = g_q4.snap_ple_hist[1];
     return prefix_len;
@@ -1223,7 +1392,9 @@ Q4_API int qwen4_hg4_init(const char *hg4_dir) {
     }
 
     try_init_q4_gpu_mode();
-    if (!g_q4.gpu_ctx) {
+    if (g_q4.gpu_ctx) {
+        try_init_q4_mtp(hg4_dir);
+    } else {
         int cpu_seq = g_q4.max_seq > 32768 ? 32768 : g_q4.max_seq;
         for (int l = 0; l < g_q4.n_layers; l++) {
             if (g_q4.layers[l].kind == 1) {
@@ -1393,6 +1564,171 @@ Q4_API int qwen4_hg4_cache_feed_argmax(const int *token_ids, int n_tokens, int *
     return g_q4.cache_len;
 }
 
+static int q4_cpu_sample_top64_top_p(
+    const float *lg, int V, float temperature, float top_p, uint64_t seed
+) {
+    if (temperature <= 1e-5f || top_p <= 0.0f) {
+        int best_id = 0;
+        float best_v = lg[0];
+        for (int v = 1; v < V; v++) {
+            if (lg[v] > best_v) { best_v = lg[v]; best_id = v; }
+        }
+        return best_id;
+    }
+
+    enum { K_TOP = 64 };
+    float top_v[K_TOP];
+    int   top_i[K_TOP];
+    for (int k = 0; k < K_TOP; k++) { top_v[k] = -1e38f; top_i[k] = 0; }
+
+    float floor_v = -1e38f;
+    for (int v = 0; v < V; v++) {
+        float val = lg[v];
+        if (val > floor_v) {
+            int pos = K_TOP - 1;
+            while (pos > 0 && val > top_v[pos - 1]) {
+                top_v[pos] = top_v[pos - 1];
+                top_i[pos] = top_i[pos - 1];
+                pos--;
+            }
+            top_v[pos] = val;
+            top_i[pos] = v;
+            floor_v = top_v[K_TOP - 1];
+        }
+    }
+
+    int n_valid = (V < K_TOP) ? V : K_TOP;
+    float inv_t = 1.0f / temperature;
+    float max_v = top_v[0];
+    float probs[K_TOP];
+    float sum_p = 0.0f;
+    for (int k = 0; k < n_valid; k++) {
+        float p = expf((top_v[k] - max_v) * inv_t);
+        probs[k] = p;
+        sum_p += p;
+    }
+    float inv_sum = 1.0f / (sum_p > 1e-20f ? sum_p : 1.0f);
+    float cum = 0.0f;
+    int cutoff = n_valid;
+    for (int k = 0; k < n_valid; k++) {
+        probs[k] *= inv_sum;
+        cum += probs[k];
+        if (top_p < 1.0f && cum >= top_p) {
+            cutoff = k + 1;
+            break;
+        }
+    }
+
+    uint64_t z = seed + 0x9E3779B97F4A7C15ULL;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    z = z ^ (z >> 31);
+    float u_rand = (float)((z >> 40) & 0xFFFFFFULL) * (1.0f / 16777216.0f);
+    float thresh = u_rand * cum;
+    float acc = 0.0f;
+    for (int k = 0; k < cutoff; k++) {
+        acc += probs[k];
+        if (thresh <= acc) return top_i[k];
+    }
+    return top_i[cutoff - 1];
+}
+
+Q4_API int qwen4_hg4_cache_feed_sample(
+    const int *token_ids, int n_tokens, float temperature, float top_p, uint64_t seed, int *out_token
+) {
+    if (!g_q4.ready || !token_ids || n_tokens <= 0 || !out_token) return -1;
+    if (g_q4.cache_len + n_tokens > g_q4.max_seq) return -1;
+    g_q4.mtp.has_bonus_pending = 0;
+
+    if (temperature <= 1e-5f || top_p <= 0.0f) {
+        return qwen4_hg4_cache_feed_argmax(token_ids, n_tokens, out_token);
+    }
+
+    if (g_q4.gpu_ctx != NULL &&
+        hg_cuda_dispatch_engine_set_sample_params(g_q4.gpu_ctx, temperature, top_p, seed)) {
+        int rc = qwen4_hg4_cache_feed_argmax(token_ids, n_tokens, out_token);
+        if (rc < 0) {
+            (void)hg_cuda_dispatch_engine_set_sample_params(g_q4.gpu_ctx, 0.0f, 1.0f, 0ULL);
+        }
+        return rc;
+    }
+
+    float *lg = (float *)malloc((size_t)Q4_VOCAB * sizeof(float));
+    if (!lg) return -2;
+    if (qwen4_hg4_cache_feed(token_ids, n_tokens, NULL, lg) < 0) {
+        free(lg);
+        return -2;
+    }
+    *out_token = q4_cpu_sample_top64_top_p(lg, Q4_VOCAB, temperature, top_p, seed);
+    free(lg);
+    return g_q4.cache_len;
+}
+
+Q4_API int qwen4_hg4_decode_step_mtp(
+    int cur_tok, float temperature, float top_p, uint64_t seed,
+    int *out_tok0, int *out_tok1, int *out_n_tokens
+) {
+    if (!g_q4.ready || !out_tok0 || !out_n_tokens) return -1;
+    if (g_q4.cache_len + 1 > g_q4.max_seq) return -1;
+    g_q4.mtp.has_bonus_pending = 0;
+
+    if (qwen4_hg4_has_mtp() && g_q4.cache_len > 0 && g_q4.cache_len + 2 <= g_q4.max_seq) {
+        int64_t eos = (int64_t)g_q4.eos_token_id;
+        int64_t prev1 = g_q4.ple.slot_hist[0][1];
+        int64_t cur   = (int64_t)cur_tok;
+        int64_t hist_after_t0[2];
+        if (cur == eos) {
+            hist_after_t0[0] = eos;
+            hist_after_t0[1] = eos;
+        } else {
+            hist_after_t0[0] = (prev1 == eos) ? eos : prev1;
+            hist_after_t0[1] = cur;
+        }
+
+        int t0 = 0, t1 = -1, n_acc = 0;
+        if (hg_cuda_dispatch_engine_step_mtp_verify(
+                g_q4.gpu_ctx, cur_tok, g_q4.cache_len, g_q4.max_seq,
+                temperature, top_p, seed, &t0, &t1, &n_acc)) {
+            if (n_acc == 2) {
+                g_q4.mtp.last_t0_ple_hist[0] = hist_after_t0[0];
+                g_q4.mtp.last_t0_ple_hist[1] = hist_after_t0[1];
+                g_q4.mtp.has_bonus_pending   = 1;
+                g_q4.cache_len += 2;
+                *out_tok0     = t0;
+                if (out_tok1) *out_tok1 = t1;
+                *out_n_tokens = 2;
+                return g_q4.cache_len;
+            }
+            g_q4.ple.slot_hist[0][0] = hist_after_t0[0];
+            g_q4.ple.slot_hist[0][1] = hist_after_t0[1];
+            g_q4.cache_len += 1;
+            *out_tok0     = t0;
+            if (out_tok1) *out_tok1 = -1;
+            *out_n_tokens = 1;
+            return g_q4.cache_len;
+        }
+    }
+
+    int single_tok = 0;
+    int rc = qwen4_hg4_cache_feed_sample(&cur_tok, 1, temperature, top_p, seed, &single_tok);
+    if (rc < 0) return rc;
+    *out_tok0     = single_tok;
+    if (out_tok1) *out_tok1 = -1;
+    *out_n_tokens = 1;
+    return rc;
+}
+
+Q4_API int qwen4_hg4_rollback_mtp_bonus(void) {
+    if (!g_q4.ready || !g_q4.gpu_ctx || !g_q4.mtp.gpu_active || !g_q4.mtp.has_bonus_pending) return 0;
+    if (g_q4.cache_len < 2) return 0;
+    if (!hg_cuda_dispatch_engine_rollback_mtp_bonus(g_q4.gpu_ctx)) return 0;
+    g_q4.ple.slot_hist[0][0]   = g_q4.mtp.last_t0_ple_hist[0];
+    g_q4.ple.slot_hist[0][1]   = g_q4.mtp.last_t0_ple_hist[1];
+    g_q4.cache_len            -= 1;
+    g_q4.mtp.has_bonus_pending = 0;
+    return g_q4.cache_len;
+}
+
 Q4_API int qwen4_hg4_generate(
     const int *prompt_ids, int prompt_len, int max_new_tokens, int eos_id,
     int *out_gen_ids, double *out_prefill_ms, double *out_decode_ms
@@ -1406,10 +1742,26 @@ Q4_API int qwen4_hg4_generate(
 
     double td0 = omp_get_wtime();
     int gen_n = 0;
-    for (int step = 0; step < max_new_tokens; step++) {
+    int use_mtp = qwen4_hg4_has_mtp();
+    while (gen_n < max_new_tokens) {
         out_gen_ids[gen_n++] = best;
-        if (best == eos_id || step + 1 >= max_new_tokens) break;
-        if (qwen4_hg4_cache_feed_argmax(&best, 1, &best) < 0) break;
+        if (best == eos_id || gen_n >= max_new_tokens) break;
+        if (use_mtp && (max_new_tokens - gen_n) >= 2 && g_q4.cache_len + 2 <= g_q4.max_seq) {
+            int t0_out = 0, t1_out = -1, n_acc = 0;
+            if (qwen4_hg4_decode_step_mtp(best, 0.0f, 1.0f, 0ULL, &t0_out, &t1_out, &n_acc) < 0) break;
+            if (n_acc == 2) {
+                out_gen_ids[gen_n++] = t0_out;
+                if (t0_out == eos_id || gen_n >= max_new_tokens) {
+                    (void)qwen4_hg4_rollback_mtp_bonus();
+                    break;
+                }
+                best = t1_out;
+            } else {
+                best = t0_out;
+            }
+        } else {
+            if (qwen4_hg4_cache_feed_argmax(&best, 1, &best) < 0) break;
+        }
     }
     *out_decode_ms = (omp_get_wtime() - td0) * 1000.0;
     return gen_n;

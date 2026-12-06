@@ -1346,11 +1346,29 @@
   }
   .modal-card {
     background: var(--surface); border-radius: 16px; border: 1px solid var(--line);
-    max-width: 960px; width: 100%; max-height: 90dvh; overflow-y: auto; padding: 22px;
-    display: flex; flex-direction: column; gap: 16px;
+    max-width: 960px; width: 100%; max-height: 90dvh; overflow-y: auto; overflow-x: hidden; padding: 22px;
+    display: flex; flex-direction: column; gap: 16px; min-width: 0;
   }
-  .setup-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; }
+  .setup-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; min-width: 0; }
+  .setup-grid > * { min-width: 0; }
+  .group-onboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; }
+  .group-onboard-grid > * { min-width: 0; }
+  .group-member-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); min-width: 0; flex-wrap: wrap;
+  }
+  .group-share-code {
+    font-family: var(--mono, monospace); font-size: 18px; font-weight: 700;
+    letter-spacing: 0.14em; padding: 6px 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--surface); display: inline-block;
+  }
   @media (max-width: 820px) { .setup-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 680px) {
+    .modal-backdrop { padding: 10px; }
+    .modal-card { padding: 15px; }
+    .group-onboard-grid { grid-template-columns: 1fr; }
+  }
   .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
   .field label { font-size: 12px; font-weight: 700; }
   .field input, .field select {
@@ -1767,20 +1785,115 @@
   </div>
 </div>
 
+<!-- 1-STEP CAPABILITY INVITE JOIN MODAL (/g/<group_id>#<cap_secret>) -->
+<div id="group-invite-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="group-invite-title">
+  <div class="modal-card" style="max-width:410px;">
+    <div style="display:flex;flex-direction:column;gap:4px;">
+      <h2 id="group-invite-title" style="font-size:20px;">Join Group Server</h2>
+      <p style="font-size:13px;color:var(--muted);line-height:1.45;">Enter your name to join this shared GPU group room. Your voiceprint and memory stay personal to you.</p>
+    </div>
+    <form id="group-invite-form" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="field" style="margin-bottom:0;">
+        <label for="inp-invite-member-name">Your Name</label>
+        <input id="inp-invite-member-name" type="text" maxlength="48" placeholder="Your Name" autocomplete="name" required>
+      </div>
+      <button id="btn-invite-join-now" class="btn btn--primary" type="submit">Join Group Server</button>
+      <div id="invite-join-err" role="alert" style="font-size:12.2px;color:#b91c1c;min-height:16px;word-break:break-word;"></div>
+    </form>
+  </div>
+</div>
+
 <!-- HOST SETUP & TELEMETRY MODAL -->
 <div id="host-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="modal-card" style="max-width:1060px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
-      <div>
-        <h2 style="font-size:21px;">Choose How to Run Clover AI System</h2>
-        <p id="host-modal-subtitle" style="font-size:13px;color:var(--muted);">Connect your own 24 GB+ GPU over SSH for all 5 senses, self-host directly in 1 command, or unlock our warm Hosted 4× GPU Cluster.</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+      <div style="min-width:0;flex:1 1 220px;">
+        <h2 style="font-size:21px;">Group Server &amp; Compute Host</h2>
+        <p id="host-modal-subtitle" style="font-size:13px;color:var(--muted);">Create an isolated GPU Group Room, share a 1-tap Invite Link with friends, or join an existing Group Server.</p>
       </div>
-      <button id="btn-close-modal" class="btn btn--sm" type="button">Continue to Studio ✕</button>
+      <button id="btn-close-modal" class="btn btn--sm" type="button">Continue to Studio</button>
     </div>
 
     <div class="setup-grid">
-      <section style="display:flex;flex-direction:column;gap:10px;">
-        <div class="oui-card">
+      <section style="display:flex;flex-direction:column;gap:10px;min-width:0;">
+        <div id="group-connected-card" class="oui-card hidden">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
+            <div style="min-width:0;">
+              <div class="oui-card-title">Group Server &amp; Sharing</div>
+              <div id="lbl-group-summary" class="oui-card-sub" style="margin-top:2px;word-break:break-word;"></div>
+            </div>
+            <span id="lbl-group-conn-badge" style="font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:99px;border:1px solid var(--line);background:var(--bg);">Disconnected</span>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <button id="btn-copy-group-invite" class="btn btn--primary" type="button">Copy Invite Link</button>
+            <button id="btn-toggle-join-code" class="btn" type="button">Show Join Code</button>
+            <button id="btn-rotate-group-invite" class="btn hidden" type="button">Rotate Link</button>
+            <button id="btn-leave-group" class="btn" type="button">Switch / Create New Group</button>
+          </div>
+          <div id="group-action-status" style="font-size:12px;color:var(--muted);margin-top:6px;min-height:16px;word-break:break-word;"></div>
+
+          <div id="group-share-box" class="hidden" style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <div style="font-size:11.5px;font-weight:700;color:var(--muted);">8-Character Join Code</div>
+                <div id="lbl-group-join-code" class="group-share-code" style="margin-top:4px;">--------</div>
+              </div>
+              <button id="btn-copy-join-code" class="btn btn--sm" type="button">Copy Join Code</button>
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label for="inp-group-invite-url">Shareable Capability Invite Link</label>
+              <input id="inp-group-invite-url" type="text" readonly value="" style="font-family:var(--mono, monospace);font-size:11.4px;">
+            </div>
+            <canvas id="group-share-canvas" width="340" height="104" style="max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);background:var(--surface);"></canvas>
+          </div>
+
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <span style="font-size:12px;font-weight:700;">Active Group Members</span>
+              <span id="lbl-group-members-count" style="font-size:11.3px;color:var(--muted);"></span>
+            </div>
+            <div id="group-members-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+          </div>
+        </div>
+
+        <div id="group-onboarding-card" class="oui-card">
+          <div class="oui-card-title">Group Server Rooms</div>
+          <div class="oui-card-sub">Every GPU server runs in its own isolated Group Room with a 1-tap invite link for friends.</div>
+          <div class="group-onboard-grid" style="margin-top:10px;">
+            <form id="form-create-group" style="display:flex;flex-direction:column;gap:8px;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);">
+              <div style="font-size:13.2px;font-weight:700;">Create Your Own Group Server</div>
+              <div style="font-size:11.8px;color:var(--muted);">Start an isolated room and connect your SSH GPU box.</div>
+              <div class="field" style="margin-bottom:0;">
+                <label for="inp-create-group-name">Group Name</label>
+                <input id="inp-create-group-name" type="text" maxlength="64" placeholder="e.g. Arun's Lab" autocomplete="off">
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label for="inp-create-owner-name">Your Name</label>
+                <input id="inp-create-owner-name" type="text" maxlength="48" placeholder="Your Name" autocomplete="name">
+              </div>
+              <button id="btn-create-group" class="btn btn--primary" type="submit">Create Group Server</button>
+              <div id="create-group-err" role="alert" style="font-size:11.8px;color:#b91c1c;min-height:15px;word-break:break-word;"></div>
+            </form>
+
+            <form id="form-join-group" style="display:flex;flex-direction:column;gap:8px;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);">
+              <div style="font-size:13.2px;font-weight:700;">Join an Existing Group</div>
+              <div style="font-size:11.8px;color:var(--muted);">Paste a friend's invite link or 8-character join code.</div>
+              <div class="field" style="margin-bottom:0;">
+                <label for="inp-join-member-name">Your Name</label>
+                <input id="inp-join-member-name" type="text" maxlength="48" placeholder="Your Name" autocomplete="name">
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label for="inp-join-code-or-link">Invite Link or Join Code</label>
+                <input id="inp-join-code-or-link" type="text" placeholder="Paste invite link or 8-char code" autocomplete="off">
+              </div>
+              <button id="btn-join-group" class="btn" type="submit">Join Group</button>
+              <div id="join-group-err" role="alert" style="font-size:11.8px;color:#b91c1c;min-height:15px;word-break:break-word;"></div>
+            </form>
+          </div>
+        </div>
+
+        <div id="ssh-connect-card" class="oui-card">
           <div class="oui-card-title">1. Connect Your Own SSH GPU Host</div>
           <div class="oui-card-sub">Paste any cloud GPU SSH string (Vast.ai, RunPod, Lambda, Hetzner, AWS):</div>
           <div class="field" style="margin-top:6px;">
@@ -1856,11 +1969,11 @@
         </div>
 
         <div id="hosted-unlock-card" class="oui-card hidden">
-          <div class="oui-card-title">3. Unlock Hosted 4× GPU Cluster</div>
-          <div class="oui-card-sub">Have a tester access password? Attach immediately to our warm 4× RTX 3090 constellation:</div>
+          <div class="oui-card-title">3. Primary Server Owner Bootstrap</div>
+          <div class="oui-card-sub">Server owner? Enter your bootstrap password once to mint your Group #1 Owner cookie and shareable Invite Link:</div>
           <form id="hosted-unlock-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;">
-            <input id="inp-hosted-pw" type="password" placeholder="Hosted GPU access password" autocomplete="current-password" style="flex:1 1 210px;">
-            <button id="btn-hosted-unlock" class="btn btn--primary" type="submit">Unlock Hosted GPUs</button>
+            <input id="inp-hosted-pw" type="password" placeholder="Owner bootstrap password" autocomplete="current-password" style="flex:1 1 210px;">
+            <button id="btn-hosted-unlock" class="btn btn--primary" type="submit">Bootstrap Group #1</button>
           </form>
           <div id="hosted-unlock-err" role="alert" style="font-size:12px;color:#b91c1c;margin-top:4px;min-height:16px;"></div>
         </div>
@@ -2037,23 +2150,51 @@
   'use strict';
   let CSRF = document.querySelector('meta[name="clover-csrf"]').getAttribute('content');
   let csrfRefreshing = null;
+  function setActiveCsrfToken(nextTok) {
+    const clean = String(nextTok || '').trim();
+    if (!clean) return false;
+    CSRF = clean;
+    document.querySelector('meta[name="clover-csrf"]')?.setAttribute('content', CSRF);
+    return true;
+  }
   async function refreshCsrfTokenIfNeeded() {
     if (csrfRefreshing) return csrfRefreshing;
     csrfRefreshing = (async () => {
+      try {
+        const rApi = await fetch('/api/csrf', { credentials: 'same-origin', cache: 'no-store' });
+        if (rApi.ok) {
+          const dApi = await rApi.json();
+          if (dApi && dApi.ok && dApi.csrf_token) {
+            return setActiveCsrfToken(dApi.csrf_token);
+          }
+        }
+      } catch (_) {}
       try {
         const r = await fetch('/', { credentials: 'same-origin', cache: 'no-store' });
         if (!r.ok) return false;
         const html = await r.text();
         const m = html.match(/<meta\s+name="clover-csrf"\s+content="([^"]+)"/i);
-        if (m && m[1] && m[1] !== CSRF) {
-          CSRF = m[1];
-          document.querySelector('meta[name="clover-csrf"]')?.setAttribute('content', CSRF);
-          return true;
+        if (m && m[1]) {
+          return setActiveCsrfToken(m[1]);
         }
       } catch (_) {}
       return false;
     })().finally(() => { csrfRefreshing = null; });
     return csrfRefreshing;
+  }
+  async function csrfFetch(url, options = {}, _retried = false) {
+    const mergedHeaders = Object.assign({}, options.headers || {}, { 'X-Clover-Token': CSRF });
+    const resp = await fetch(url, Object.assign({ credentials: 'same-origin' }, options, { headers: mergedHeaders }));
+    if (resp.status === 403 && !_retried) {
+      let errTxt = '';
+      try { errTxt = await resp.clone().text(); } catch (_) {}
+      if (!errTxt || errTxt.includes('Invalid or missing X-Clover-Token')) {
+        if (await refreshCsrfTokenIfNeeded()) {
+          return csrfFetch(url, options, true);
+        }
+      }
+    }
+    return resp;
   }
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const el = (id) => document.getElementById(id);
@@ -2119,18 +2260,16 @@
 
   // --- Core API Helper ---
   async function apiPost(path, body, _retried = false) {
-    const resp = await fetch(path, {
+    const resp = await csrfFetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Clover-Token': CSRF },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body || {}),
-    });
-    if (resp.status === 403 && !_retried && await refreshCsrfTokenIfNeeded()) {
-      return apiPost(path, body, true);
-    }
+    }, _retried);
     const data = await resp.json();
     if (!resp.ok || data.ok === false) {
       throw new Error(data.error || `HTTP ${resp.status}`);
     }
+    if (data.csrf_token) setActiveCsrfToken(data.csrf_token);
     return data;
   }
 
@@ -2398,6 +2537,8 @@
     if (/^cmp_[a-f0-9]{24}$/.test(cid)) {
       companionMemoryState.companion_id = cid;
       try { localStorage.setItem('clover_companion_id', cid); } catch (_) {}
+    } else if (/^grp_[a-f0-9]{12}_mem_[a-f0-9]{12}$/.test(cid)) {
+      companionMemoryState.companion_id = cid;
     }
     if (typeof prof.name === 'string') {
       companionMemoryState.name = prof.name.trim();
@@ -10113,6 +10254,196 @@
   }
 
   const hostedGateState = { locked: false, connected: false, pubkey: '' };
+  const groupState = {
+    in_group: false,
+    group_id: '',
+    name: '',
+    ssh_target: '',
+    role: 'member',
+    member_id: '',
+    member_name: '',
+    join_code: '',
+    invite_path: '',
+    members: [],
+    connected: false,
+    has_auth_gate: false,
+    group_mode: false,
+  };
+
+  function getSavedMemberName() {
+    try { return (localStorage.getItem('clover_member_name') || '').trim(); } catch (_) { return ''; }
+  }
+
+  function saveMemberName(nameVal) {
+    const clean = String(nameVal || '').trim();
+    if (!clean) return;
+    try { localStorage.setItem('clover_member_name', clean); } catch (_) {}
+  }
+
+  function renderGroupShareCanvas() {
+    const cvs = el('group-share-canvas');
+    if (!cvs) return;
+    const ctx = cvs.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, cvs.width, cvs.height);
+    ctx.fillStyle = '#faf8f2';
+    ctx.fillRect(0, 0, cvs.width, cvs.height);
+    ctx.strokeStyle = '#c9c0ad';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, cvs.width - 2, cvs.height - 2);
+    ctx.fillStyle = '#1b5e46';
+    ctx.font = '700 13px sans-serif';
+    ctx.fillText(`Clover Group Room: ${(groupState.name || 'GPU Group').slice(0, 26)}`, 14, 26);
+    ctx.fillStyle = '#132018';
+    ctx.font = '700 22px monospace';
+    ctx.fillText(`CODE: ${groupState.join_code || '--------'}`, 14, 58);
+    ctx.fillStyle = '#596a5f';
+    ctx.font = '12px sans-serif';
+    ctx.fillText(`${window.location.host}/g/${groupState.group_id || ''}`.slice(0, 44), 14, 84);
+  }
+
+  function setGroupActionStatus(msg, isErr = false) {
+    const s = el('group-action-status');
+    if (!s) return;
+    s.textContent = msg || '';
+    s.style.color = isErr ? '#b91c1c' : 'var(--green-dark, #1b5e46)';
+  }
+
+  function renderGroupModalCards() {
+    const connCard = el('group-connected-card');
+    const onboardCard = el('group-onboarding-card');
+    const sshCard = el('ssh-connect-card');
+    const selfHostCard = el('self-host-card');
+    if (!connCard || !onboardCard) return;
+
+    const savedNm = getSavedMemberName();
+    if (savedNm) {
+      if (el('inp-create-owner-name') && !el('inp-create-owner-name').value) el('inp-create-owner-name').value = savedNm;
+      if (el('inp-join-member-name') && !el('inp-join-member-name').value) el('inp-join-member-name').value = savedNm;
+    }
+
+    if (groupState.in_group) {
+      connCard.classList.remove('hidden');
+      onboardCard.classList.add('hidden');
+      const roleLabel = groupState.role === 'owner' ? 'Owner' : 'Member';
+      const sumEl = el('lbl-group-summary');
+      if (sumEl) {
+        sumEl.textContent = `${groupState.name} · Signed in as ${groupState.member_name} (${roleLabel})`;
+      }
+      const badgeEl = el('lbl-group-conn-badge');
+      if (badgeEl) {
+        const isConn = Boolean(groupState.connected || hostedGateState.connected);
+        badgeEl.textContent = isConn ? 'GPU Connected' : 'Connect SSH GPU Below';
+        badgeEl.style.color = isConn ? '#166534' : 'var(--muted)';
+      }
+      el('btn-rotate-group-invite')?.classList.toggle('hidden', groupState.role !== 'owner');
+      const fullInv = groupState.invite_path ? `${window.location.origin}${groupState.invite_path}` : '';
+      if (el('inp-group-invite-url')) el('inp-group-invite-url').value = fullInv;
+      if (el('lbl-group-join-code')) el('lbl-group-join-code').textContent = groupState.join_code || '--------';
+      renderGroupShareCanvas();
+
+      const members = Array.isArray(groupState.members) ? groupState.members : [];
+      if (el('lbl-group-members-count')) {
+        el('lbl-group-members-count').textContent = `${members.length} active`;
+      }
+      const listEl = el('group-members-list');
+      if (listEl) {
+        listEl.textContent = '';
+        for (const m of members) {
+          const row = mk('div', 'group-member-row');
+          const left = mk('div', '');
+          left.style.minWidth = '0';
+          const nmB = mk('b', '', m.name || 'Member');
+          nmB.style.fontSize = '12.8px';
+          const rlSpan = mk('span', '', m.role === 'owner' ? ' · Owner' : ' · Member');
+          rlSpan.style.fontSize = '11.8px';
+          rlSpan.style.color = 'var(--muted)';
+          left.append(nmB, rlSpan);
+          row.appendChild(left);
+          if (groupState.role === 'owner' && m.role !== 'owner' && m.member_id !== groupState.member_id) {
+            const revBtn = mk('button', 'btn btn--sm btn--danger', 'Revoke');
+            revBtn.type = 'button';
+            revBtn.onclick = async () => {
+              revBtn.disabled = true;
+              try {
+                const out = await apiPost('/api/groups/revoke-member', { member_id: m.member_id });
+                applyGroupPayload(out);
+                setGroupActionStatus(`Revoked ${m.name || 'member'}.`);
+              } catch (err) {
+                setGroupActionStatus(err.message || 'Could not revoke member.', true);
+                revBtn.disabled = false;
+              }
+            };
+            row.appendChild(revBtn);
+          }
+          listEl.appendChild(row);
+        }
+      }
+
+      const isOwner = groupState.role === 'owner';
+      sshCard?.classList.toggle('hidden', !isOwner);
+      selfHostCard?.classList.toggle('hidden', !isOwner);
+      if (isOwner && groupState.ssh_target && el('inp-ssh') && !el('inp-ssh').value.trim()) {
+        el('inp-ssh').value = groupState.ssh_target;
+      }
+    } else {
+      connCard.classList.add('hidden');
+      onboardCard.classList.remove('hidden');
+      // Hide raw SSH card on public gated mode until user creates a Group Server (keeps onboarding 2-choice clean)
+      const hideRawSsh = Boolean(hostedGateState.locked && !hostedGateState.connected);
+      sshCard?.classList.toggle('hidden', hideRawSsh);
+    }
+  }
+
+  function applyGroupPayload(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    if (payload.csrf_token) setActiveCsrfToken(payload.csrf_token);
+    groupState.in_group = Boolean(payload.in_group);
+    groupState.group_id = String(payload.group_id || '');
+    groupState.name = String(payload.name || '');
+    groupState.ssh_target = String(payload.ssh_target || '');
+    groupState.role = String(payload.role || 'member');
+    groupState.member_id = String(payload.member_id || '');
+    groupState.member_name = String(payload.member_name || '');
+    groupState.join_code = String(payload.join_code || '');
+    groupState.invite_path = String(payload.invite_path || '');
+    groupState.members = Array.isArray(payload.members) ? payload.members : [];
+    if (typeof payload.connected === 'boolean') groupState.connected = payload.connected;
+    if (typeof payload.has_auth_gate === 'boolean') groupState.has_auth_gate = payload.has_auth_gate;
+    if (typeof payload.group_mode === 'boolean') groupState.group_mode = payload.group_mode;
+    const pk = String(payload.ssh_public_key || payload.public_key || '').trim();
+    if (pk) {
+      hostedGateState.pubkey = pk;
+      if (el('txt-session-pubkey')) el('txt-session-pubkey').value = pk;
+      el('tenant-pubkey-wrap')?.classList.remove('hidden');
+    }
+    if (payload.companion_id) {
+      companionMemoryState.companion_id = String(payload.companion_id);
+    }
+    renderGroupModalCards();
+  }
+
+  async function refreshCurrentGroupState() {
+    try {
+      const r = await fetch('/api/groups/current', { credentials: 'same-origin', cache: 'no-store' });
+      if (r.status === 401) {
+        await fetch('/api/groups/leave', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        }).catch(() => {});
+        applyGroupPayload({ in_group: false, connected: false });
+        return null;
+      }
+      const d = await r.json();
+      if (d && d.ok) {
+        applyGroupPayload(d);
+        return d;
+      }
+    } catch (_) {}
+    return null;
+  }
 
   async function ensureTenantPubkeyLoaded() {
     if (hostedGateState.pubkey) return hostedGateState.pubkey;
@@ -10132,7 +10463,8 @@
 
   function openHostModal() {
     el('host-modal').classList.remove('hidden');
-    if (!hostedGateState.pubkey) {
+    void refreshCurrentGroupState();
+    if (!hostedGateState.pubkey && (!hostedGateState.locked || groupState.in_group)) {
       void ensureTenantPubkeyLoaded();
     }
   }
@@ -10142,6 +10474,7 @@
     const isConn = Boolean(status && status.connected === true);
     hostedGateState.locked = isLocked;
     hostedGateState.connected = isConn;
+    groupState.connected = isConn;
     const existingPk = String((status && (status.guest_ssh_pubkey || status.ssh_public_key)) || '').trim();
     if (existingPk) {
       hostedGateState.pubkey = existingPk;
@@ -10152,12 +10485,13 @@
       pubInp.value = hostedGateState.pubkey;
       pubWrap?.classList.remove('hidden');
     }
-    el('hosted-unlock-card')?.classList.toggle('hidden', !isLocked);
+    el('hosted-unlock-card')?.classList.toggle('hidden', !isLocked || groupState.in_group);
     const hasLocalKeys = Array.isArray(sshKeysList) && sshKeysList.length > 0;
     el('field-ssh-key-local')?.classList.toggle('hidden', isLocked && !hasLocalKeys);
     el('field-ssh-sec')?.classList.toggle('hidden', isLocked);
     el('btn-connect-sec')?.classList.toggle('hidden', isLocked);
     el('btn-local-0b')?.classList.toggle('hidden', isLocked);
+    renderGroupModalCards();
   }
 
   async function submitPrompt(overrideText) {
@@ -10459,28 +10793,169 @@
     const uBtn = el('btn-hosted-unlock');
     const pwVal = (pwInp?.value || '');
     if (!pwVal) {
-      if (errDiv) errDiv.textContent = 'Enter the Hosted GPU password first.';
+      if (errDiv) errDiv.textContent = 'Enter the owner bootstrap password first.';
       return;
     }
     if (errDiv) errDiv.textContent = '';
-    if (uBtn) { uBtn.disabled = true; uBtn.textContent = 'Unlocking…'; }
+    if (uBtn) { uBtn.disabled = true; uBtn.textContent = 'Verifying…'; }
     try {
-      const r = await fetch('/api/auth/unlock', {
+      const r = await csrfFetch('/api/auth/unlock', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Clover-Token': csrfToken },
-        body: JSON.stringify({ password: pwVal }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pwVal, owner_name: getSavedMemberName() || 'Owner' }),
       });
       const d = await r.json();
       if (!r.ok || !d.ok) {
         if (errDiv) errDiv.textContent = d.error || 'Incorrect password.';
-        if (uBtn) { uBtn.disabled = false; uBtn.textContent = 'Unlock Hosted GPUs'; }
+        if (uBtn) { uBtn.disabled = false; uBtn.textContent = 'Bootstrap Group #1'; }
         pwInp?.select();
         return;
       }
+      if (d.csrf_token) setActiveCsrfToken(d.csrf_token);
       window.location.reload();
     } catch (err) {
       if (errDiv) errDiv.textContent = err.message || 'Network error while unlocking.';
-      if (uBtn) { uBtn.disabled = false; uBtn.textContent = 'Unlock Hosted GPUs'; }
+      if (uBtn) { uBtn.disabled = false; uBtn.textContent = 'Bootstrap Group #1'; }
+    }
+  });
+
+  async function reloadStudioAfterGroupChange(closeModalIfConnected = true) {
+    try {
+      const bResp = await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' });
+      const b = await bResp.json();
+      if (b && b.ok) {
+        if (b.group) applyGroupPayload(b.group);
+        applyHostModalSecurityState(b.host_status, b.ssh_keys);
+        updateHostPill(b.host_status);
+        updateMetricsUI(b.telemetry);
+        renderConversationDrawerList(b.conversations || [], b.active_conversation_id);
+        renderFullConversation(b.active_conversation);
+        if (b.companion_memory) applyCompanionMemoryPayload(b.companion_memory);
+        restartEventStreamForHostSwitch();
+        if (b.host_status && b.host_status.connected) {
+          loadExplorerTree(true);
+          refreshCompanionMemory();
+          void refreshScreenControlStatus();
+          if (closeModalIfConnected) el('host-modal').classList.add('hidden');
+        }
+      }
+    } catch (_) {}
+  }
+
+  async function postGroupAuthEndpoint(path, payload) {
+    const r = await fetch(path, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload || {}),
+    });
+    const d = await r.json();
+    if (!r.ok || d.ok === false) {
+      throw new Error(d.error || `HTTP ${r.status}`);
+    }
+    if (d.csrf_token) setActiveCsrfToken(d.csrf_token);
+    return d;
+  }
+
+  el('btn-copy-group-invite')?.addEventListener('click', async () => {
+    const url = groupState.invite_path ? `${window.location.origin}${groupState.invite_path}` : '';
+    if (!url) return;
+    const ok = await copyTextSafe(url);
+    flashCopyBtnLabel(el('btn-copy-group-invite'), ok ? 'Copied Invite Link' : 'Copy Failed', 'Copy Invite Link');
+    if (ok) setGroupActionStatus('Copied shareable Group Invite Link to clipboard.');
+  });
+
+  el('btn-toggle-join-code')?.addEventListener('click', () => {
+    const box = el('group-share-box');
+    if (!box) return;
+    const nowHidden = box.classList.toggle('hidden');
+    el('btn-toggle-join-code').textContent = nowHidden ? 'Show Join Code' : 'Hide Join Code';
+    if (!nowHidden) renderGroupShareCanvas();
+  });
+
+  el('btn-copy-join-code')?.addEventListener('click', async () => {
+    const ok = await copyTextSafe(groupState.join_code || '');
+    flashCopyBtnLabel(el('btn-copy-join-code'), ok ? 'Copied Code' : 'Copy Failed', 'Copy Join Code');
+  });
+
+  el('btn-rotate-group-invite')?.addEventListener('click', async () => {
+    const btn = el('btn-rotate-group-invite');
+    if (btn) btn.disabled = true;
+    try {
+      const out = await apiPost('/api/groups/rotate-invite', {});
+      groupState.invite_path = String(out.invite_path || groupState.invite_path);
+      groupState.join_code = String(out.join_code || groupState.join_code);
+      renderGroupModalCards();
+      setGroupActionStatus('Rotated invite link and join code. Previous invite links are now invalid.');
+    } catch (err) {
+      setGroupActionStatus(err.message || 'Could not rotate invite link.', true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
+  el('btn-leave-group')?.addEventListener('click', async () => {
+    const btn = el('btn-leave-group');
+    if (btn) btn.disabled = true;
+    try {
+      await postGroupAuthEndpoint('/api/groups/leave', {});
+      applyGroupPayload({ in_group: false, connected: false });
+      setGroupActionStatus('');
+      await reloadStudioAfterGroupChange(false);
+    } catch (err) {
+      setGroupActionStatus(err.message || 'Could not leave group.', true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
+  el('form-create-group')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const gName = (el('inp-create-group-name')?.value || '').trim() || 'GPU Group';
+    const oName = (el('inp-create-owner-name')?.value || '').trim() || 'Owner';
+    const errEl = el('create-group-err');
+    const btn = el('btn-create-group');
+    if (errEl) errEl.textContent = '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
+    try {
+      saveMemberName(oName);
+      const out = await postGroupAuthEndpoint('/api/groups/create', { name: gName, owner_name: oName });
+      applyGroupPayload(out);
+      setGroupActionStatus('Group Room created. Authorize your Group SSH Public Key below and deploy your GPU host.');
+      await reloadStudioAfterGroupChange(false);
+      el('ssh-connect-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (err) {
+      if (errEl) errEl.textContent = err.message || 'Could not create group.';
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Create Group Server'; }
+    }
+  });
+
+  el('form-join-group')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const mName = (el('inp-join-member-name')?.value || '').trim() || 'Member';
+    const codeOrLink = (el('inp-join-code-or-link')?.value || '').trim();
+    const errEl = el('join-group-err');
+    const btn = el('btn-join-group');
+    if (!codeOrLink) {
+      if (errEl) errEl.textContent = 'Paste an Invite Link or 8-character Join Code.';
+      return;
+    }
+    if (errEl) errEl.textContent = '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Joining…'; }
+    try {
+      saveMemberName(mName);
+      const payload = codeOrLink.includes('/g/') || codeOrLink.includes('#')
+        ? { invite_url: codeOrLink, member_name: mName }
+        : { join_code: codeOrLink, member_name: mName };
+      const out = await postGroupAuthEndpoint('/api/groups/join', payload);
+      applyGroupPayload(out);
+      if (el('inp-join-code-or-link')) el('inp-join-code-or-link').value = '';
+      await reloadStudioAfterGroupChange(true);
+    } catch (err) {
+      if (errEl) errEl.textContent = err.message || 'Could not join group.';
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Join Group'; }
     }
   });
 
@@ -11058,82 +11533,159 @@
     }
   };
 
-  // --- Bootstrap Initial State & Start Event Stream ---
-  fetch('/api/bootstrap')
-    .then((r) => r.json())
-    .then((data) => {
-      const sel = el('sel-ssh-key');
-      for (const k of (data.ssh_keys || [])) {
-        const opt = mk('option', '', k);
-        opt.value = k;
-        sel.appendChild(opt);
-      }
-      const reqBox = el('req-container');
-      reqBox.textContent = '';
-      const recs = data.requirements?.opinionated_recommendations;
-      if (recs) {
-        // 1. Primary Recommended Setup (Featured!)
-        const p = recs.primary_recommended;
-        const pCard = mk('div', 'hw-card hw-card--primary');
-        pCard.append(
-          mk('span', 'hw-badge', p.badge),
-          mk('b', '', p.title),
-          mk('div', '', p.summary)
-        );
-        for (const item of (p.what_you_get || [])) {
-          pCard.appendChild(mk('div', '', `✓ ${item}`));
-        }
-        if (p.duplex_upgrade_note) {
-          const dup = mk('div', 'req-gain', `→ ${p.duplex_upgrade_note}`);
-          pCard.appendChild(dup);
-        }
-        reqBox.appendChild(pCard);
+  // --- Handle /g/<group_id>#<cap_secret> Capability Invite Links & Bootstrap Studio ---
+  let pendingUrlInvite = null;
+  (() => {
+    const mInv = window.location.pathname.match(/^\/g\/(grp_[0-9a-f]{12})\/?$/i);
+    const rawCap = (window.location.hash || '').replace(/^#/, '').trim();
+    if (mInv) {
+      pendingUrlInvite = { groupId: mInv[1].toLowerCase(), capability: rawCap };
+      try { window.history.replaceState(null, '', '/'); } catch (_) {}
+    }
+  })();
 
-        // 2. Multi-GPU Parallelism & Scale-Out
-        const s = recs.parallelism_scale_out;
-        const sCard = mk('div', 'hw-card');
-        sCard.append(
-          mk('span', 'hw-badge', s.badge),
-          mk('b', '', s.title),
-          mk('div', '', s.summary)
-        );
-        for (const item of (s.what_you_get || [])) {
-          sCard.appendChild(mk('div', '', `• ${item}`));
-        }
-        if (s.honest_note) {
-          const hn = mk('div', '', `Note: ${s.honest_note}`);
-          hn.style.color = 'var(--muted)';
-          hn.style.fontStyle = 'italic';
-          sCard.appendChild(hn);
-        }
-        reqBox.appendChild(sCard);
+  el('group-invite-form')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (!pendingUrlInvite) {
+      el('group-invite-modal')?.classList.add('hidden');
+      return;
+    }
+    const nm = (el('inp-invite-member-name')?.value || '').trim() || 'Member';
+    const errBox = el('invite-join-err');
+    const jBtn = el('btn-invite-join-now');
+    if (errBox) errBox.textContent = '';
+    if (jBtn) { jBtn.disabled = true; jBtn.textContent = 'Joining…'; }
+    try {
+      saveMemberName(nm);
+      const out = await postGroupAuthEndpoint('/api/groups/join', {
+        group_id: pendingUrlInvite.groupId,
+        capability: pendingUrlInvite.capability,
+        member_name: nm,
+      });
+      pendingUrlInvite = null;
+      el('group-invite-modal')?.classList.add('hidden');
+      applyGroupPayload(out);
+      await reloadStudioAfterGroupChange(true);
+    } catch (err) {
+      if (errBox) errBox.textContent = err.message || 'Could not join group server.';
+    } finally {
+      if (jBtn) { jBtn.disabled = false; jBtn.textContent = 'Join Group Server'; }
+    }
+  });
 
-        // 3. Minimal Local Setup (Laptop & Phone) + Explicit What You Miss!
-        const m = recs.minimal_local_setup;
-        const mCard = mk('div', 'hw-card');
-        mCard.append(
-          mk('span', 'hw-badge', m.badge),
-          mk('b', '', m.title),
-          mk('div', '', m.summary)
-        );
-        for (const item of (m.what_you_get || [])) {
-          mCard.appendChild(mk('div', '', `✓ ${item}`));
+  (async () => {
+    let invitePromptOpen = false;
+    if (pendingUrlInvite && pendingUrlInvite.capability) {
+      const savedNm = getSavedMemberName();
+      if (savedNm) {
+        try {
+          const joined = await postGroupAuthEndpoint('/api/groups/join', {
+            group_id: pendingUrlInvite.groupId,
+            capability: pendingUrlInvite.capability,
+            member_name: savedNm,
+          });
+          pendingUrlInvite = null;
+          applyGroupPayload(joined);
+        } catch (err) {
+          invitePromptOpen = true;
+          if (el('inp-invite-member-name')) el('inp-invite-member-name').value = savedNm;
+          if (el('invite-join-err')) el('invite-join-err').textContent = err.message || 'Invite link invalid or expired.';
+          el('group-invite-modal')?.classList.remove('hidden');
         }
-        const missBox = mk('div', 'hw-miss-box');
-        missBox.appendChild(mk('b', '', 'What you do NOT get on Minimal Local Setup:'));
-        for (const miss of (m.what_you_miss || [])) {
-          missBox.appendChild(mk('div', '', `✕ ${miss}`));
-        }
-        mCard.appendChild(missBox);
-        reqBox.appendChild(mCard);
+      } else {
+        invitePromptOpen = true;
+        el('group-invite-modal')?.classList.remove('hidden');
+        setTimeout(() => el('inp-invite-member-name')?.focus(), 40);
       }
-      applyHostModalSecurityState(data.host_status, data.ssh_keys);
-      updateHostPill(data.host_status);
-      updateMetricsUI(data.telemetry);
-      renderConversationDrawerList(data.conversations || [], data.active_conversation_id);
-      renderFullConversation(data.active_conversation);
-      mountOpenUISurfaces([]);
-      const guestUnconnected = Boolean(data.host_status && data.host_status.hosted_locked && !data.host_status.connected);
+    }
+
+    let bResp = await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' });
+    if (bResp.status === 401) {
+      await fetch('/api/groups/leave', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      }).catch(() => {});
+      bResp = await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' });
+    }
+    const data = await bResp.json();
+    const sel = el('sel-ssh-key');
+    for (const k of (data.ssh_keys || [])) {
+      const opt = mk('option', '', k);
+      opt.value = k;
+      sel.appendChild(opt);
+    }
+    const reqBox = el('req-container');
+    reqBox.textContent = '';
+    const recs = data.requirements?.opinionated_recommendations;
+    if (recs) {
+      // 1. Primary Recommended Setup (Featured!)
+      const p = recs.primary_recommended;
+      const pCard = mk('div', 'hw-card hw-card--primary');
+      pCard.append(
+        mk('span', 'hw-badge', p.badge),
+        mk('b', '', p.title),
+        mk('div', '', p.summary)
+      );
+      for (const item of (p.what_you_get || [])) {
+        pCard.appendChild(mk('div', '', `✓ ${item}`));
+      }
+      if (p.duplex_upgrade_note) {
+        const dup = mk('div', 'req-gain', `→ ${p.duplex_upgrade_note}`);
+        pCard.appendChild(dup);
+      }
+      reqBox.appendChild(pCard);
+
+      // 2. Multi-GPU Parallelism & Scale-Out
+      const s = recs.parallelism_scale_out;
+      const sCard = mk('div', 'hw-card');
+      sCard.append(
+        mk('span', 'hw-badge', s.badge),
+        mk('b', '', s.title),
+        mk('div', '', s.summary)
+      );
+      for (const item of (s.what_you_get || [])) {
+        sCard.appendChild(mk('div', '', `• ${item}`));
+      }
+      if (s.honest_note) {
+        const hn = mk('div', '', `Note: ${s.honest_note}`);
+        hn.style.color = 'var(--muted)';
+        hn.style.fontStyle = 'italic';
+        sCard.appendChild(hn);
+      }
+      reqBox.appendChild(sCard);
+
+      // 3. Minimal Local Setup (Laptop & Phone) + Explicit What You Miss!
+      const m = recs.minimal_local_setup;
+      const mCard = mk('div', 'hw-card');
+      mCard.append(
+        mk('span', 'hw-badge', m.badge),
+        mk('b', '', m.title),
+        mk('div', '', m.summary)
+      );
+      for (const item of (m.what_you_get || [])) {
+        mCard.appendChild(mk('div', '', `✓ ${item}`));
+      }
+      const missBox = mk('div', 'hw-miss-box');
+      missBox.appendChild(mk('b', '', 'What you do NOT get on Minimal Local Setup:'));
+      for (const miss of (m.what_you_miss || [])) {
+        missBox.appendChild(mk('div', '', `✕ ${miss}`));
+      }
+      mCard.appendChild(missBox);
+      reqBox.appendChild(mCard);
+    }
+    if (data.group) {
+      applyGroupPayload(data.group);
+    }
+    applyHostModalSecurityState(data.host_status, data.ssh_keys);
+    updateHostPill(data.host_status);
+    updateMetricsUI(data.telemetry);
+    renderConversationDrawerList(data.conversations || [], data.active_conversation_id);
+    renderFullConversation(data.active_conversation);
+    mountOpenUISurfaces([]);
+    const guestUnconnected = Boolean(data.host_status && data.host_status.hosted_locked && !data.host_status.connected);
+    if (!invitePromptOpen) {
       if (!data.host_status || !data.host_status.connected || data.host_status.hosted_locked === true) {
         if (!data.host_status || !data.host_status.connected) {
           openHostModal();
@@ -11143,22 +11695,23 @@
       } else {
         loadExplorerTree(true);
       }
-      if (data.companion_memory) {
-        applyCompanionMemoryPayload(data.companion_memory);
-      }
-      if (data.peers) {
-        applyPeersPayload(data.peers);
-      }
-      syncWorkbenchLayout();
-      runEventStreamLoop();
-      initSilentLocationIfAlreadyGranted();
-      if (!guestUnconnected) {
-        refreshCompanionMemory();
-        refreshPeersList(true);
-        void refreshScreenControlStatus();
-      }
-      pingExtensionBridge();
-    });
+    }
+    if (data.companion_memory) {
+      applyCompanionMemoryPayload(data.companion_memory);
+    }
+    if (data.peers) {
+      applyPeersPayload(data.peers);
+    }
+    syncWorkbenchLayout();
+    runEventStreamLoop();
+    initSilentLocationIfAlreadyGranted();
+    if (!guestUnconnected) {
+      refreshCompanionMemory();
+      refreshPeersList(true);
+      void refreshScreenControlStatus();
+    }
+    pingExtensionBridge();
+  })().catch(() => {});
 })();
 </script>
 </body>

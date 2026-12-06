@@ -138,6 +138,7 @@ def serve_host_websocket_session(
     companion_cvar: Any = None,
     is_hosted_unlocked: bool | None = None,
     hosted_unlocked_cvar: Any = None,
+    session_valid_fn: Callable[[], bool] | None = None,
 ) -> None:
     """Upgrade `client_sock` to RFC 6455 WebSocket and run full-duplex event push + command dispatch."""
     eff_hosted_unlocked = (
@@ -196,6 +197,10 @@ def serve_host_websocket_session(
                 batch = runtime.jobs.wait_for_events(cur_seq, timeout=15.0, owner_id=tester_id)
                 if stop_ev.is_set():
                     break
+                if session_valid_fn is not None and not session_valid_fn():
+                    ws_send_frame(client_sock, send_lock, 0x8, b"")
+                    stop_ev.set()
+                    break
                 if batch:
                     for ev in batch:
                         cur_seq = max(cur_seq, int(ev["seq"]))
@@ -243,6 +248,17 @@ def serve_host_websocket_session(
                 continue
             op = str(cmd.get("op") or cmd.get("kind") or "")
             req_id = str(cmd.get("req_id") or "")
+
+            if session_valid_fn is not None and not session_valid_fn():
+                ws_send_json(
+                    client_sock,
+                    send_lock,
+                    {"type": "error", "req_id": req_id, "ok": False, "error": "Group membership has been revoked.", "code": 401},
+                    dumps_fn,
+                )
+                ws_send_frame(client_sock, send_lock, 0x8, b"")
+                stop_ev.set()
+                break
 
             if op == "ping":
                 ws_send_json(client_sock, send_lock, {"type": "PONG", "req_id": req_id, "ts": round(time.time(), 3)}, dumps_fn)
@@ -415,6 +431,7 @@ def splice_websocket_to_upstream(
     include_human_token: bool,
     tester_id: str = "project",
     companion_id: str = "",
+    session_valid_fn: Callable[[], bool] | None = None,
 ) -> None:
     """Zero-copy raw TCP WebSocket splice across SSH tunnel (`Browser <-> Relay <-> SSH <-> Host :8795/ws`)."""
     upstream_base, d_tok, h_tok = relay_cfg
@@ -470,11 +487,13 @@ def splice_websocket_to_upstream(
 
     done = threading.Event()
 
-    def _pipe(src: socket.socket, dst: socket.socket) -> None:
+    def _pipe(src: socket.socket, dst: socket.socket, *, enforce_session: bool = False) -> None:
         try:
             while not done.is_set():
                 data = src.recv(65536)
                 if not data:
+                    break
+                if enforce_session and session_valid_fn is not None and not session_valid_fn():
                     break
                 dst.sendall(data)
         except OSError:
@@ -487,9 +506,15 @@ def splice_websocket_to_upstream(
                 except OSError:
                     pass
 
-    t_up_to_cli = threading.Thread(target=_pipe, args=(up_sock, client_sock), name="clover-ws-splice-down", daemon=True)
+    t_up_to_cli = threading.Thread(
+        target=_pipe,
+        args=(up_sock, client_sock),
+        kwargs={"enforce_session": True},
+        name="clover-ws-splice-down",
+        daemon=True,
+    )
     t_up_to_cli.start()
-    _pipe(client_sock, up_sock)
+    _pipe(client_sock, up_sock, enforce_session=True)
     t_up_to_cli.join(timeout=2.0)
     for s in (up_sock, client_sock):
         try:

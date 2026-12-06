@@ -16,9 +16,12 @@ Zero-ASR Native Direct Sound Understanding ("Sound understood in its core, not v
 from __future__ import annotations
 
 import argparse
+import base64
 from contextlib import nullcontext
 import gc
 import glob
+import inspect
+import io
 import json
 import os
 from pathlib import Path
@@ -28,6 +31,7 @@ import struct
 import sys
 import time
 from typing import Any
+import wave
 
 import numpy as np
 
@@ -80,6 +84,77 @@ OMNI_DIRECT_SOUND_SYSTEM_PROMPT = (
     "(set needs_workspace_or_web_tools to true ONLY when answering requires reading/editing workspace code, "
     "running terminal commands, inspecting files, or live web search)."
 )
+
+# Official Qwen2.5-Omni system prompt required in `conv[0]` when `Talker` generates spoken audio
+# from `Thinker`'s continuous 2048-dim internal hidden states `h_t`.
+QWEN25_OMNI_OFFICIAL_TALKER_SYSTEM_PROMPT = (
+    "You are Qwen, a virtual human developed by the Qwen Team, Alibaba Group, "
+    "capable of perceiving auditory and visual inputs, as well as generating text and speech."
+)
+
+_TAMIL_SCRIPT_RE = re.compile(r"[\u0B80-\u0BFF]")
+
+_VOICE_TOOL_INTENT_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\b(?:search\s+(?:the\s+)?(?:web|internet|online|google|docs|github)|look\s+up\s+online|latest\s+news|current\s+(?:weather|stock|price))\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:open\s+(?:the\s+)?(?:browser|website|url|page|tab)|navigate\s+to|go\s+to\s+https?://|click\s+(?:on\s+)?(?:the\s+)?button)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:run\s+(?:a\s+|the\s+)?(?:command|pytest|tests?|script|terminal|shell|git\s+\w+)|execute\s+(?:command|script|tests?))\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:edit|modify|refactor|create|write|patch|fix|inspect|read)\s+(?:the\s+)?(?:code|file|script|function|module|repo|repository|workspace)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:generate|create|render|compose|make)\s+(?:an?\s+|the\s+)?(?:image|picture|photo|video|animation|song|music|3d\s+model|mesh)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:check|inspect|show)\s+(?:my\s+|the\s+|your\s+)?(?:gpu|vram|nvidia|cpu|memory\s+usage|system\s+body|hardware\s+telemetry)\b",
+        re.IGNORECASE,
+    ),
+)
+
+
+def encode_pcm16_wav_base64_0b(samples: np.ndarray, sample_rate: int = 24000) -> str:
+    """Encode mono `float32` waveform in `[-1.0, 1.0]` to 16-bit PCM WAV base64 string."""
+    arr = np.asarray(samples, dtype=np.float32).reshape(-1)
+    arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
+    pcm16 = np.round(np.clip(arr, -1.0, 1.0) * 32767.0).astype("<i2")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(max(8000, int(sample_rate or 24000)))
+        wf.writeframes(pcm16.tobytes())
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def detect_voice_tool_intent_0b(*texts: str) -> bool:
+    """Detect explicit requests requiring external workspace, terminal, browser, web, media, or body tools."""
+    combined = " ".join(str(t or "").strip() for t in texts if str(t or "").strip())
+    if not combined:
+        return False
+    return any(pat.search(combined) is not None for pat in _VOICE_TOOL_INTENT_PATTERNS)
+
+
+def build_omni_talker_user_prompt(context_hint: str = "") -> str:
+    """Build user-turn guidance alongside `{\"type\": \"audio\", \"audio\": pcm_16k}` for `Thinker -> h_t -> Talker`."""
+    ctx = str(context_hint or "").strip()
+    guidance = (
+        "You are speaking as Clover in live voice conversation. Listen directly to the raw audio "
+        "(words, vocal tone, laughter, sighs, whispers, Tamil/English/Tanglish, or ambient sounds) "
+        "and reply naturally, warmly, and concisely in plain spoken sentences (do not output JSON or markdown)."
+    )
+    if ctx:
+        return f"{guidance}\nContext: {ctx}"
+    return guidance
 
 
 def normalize_thinker_tensor_key(raw_key: str) -> str | None:
@@ -590,7 +665,7 @@ def _peek_hgpack_has_aux(hgpack_path: Path) -> bool:
 
 
 class OmniDirectSoundHG4Engine:
-    """Zero-ASR Native Direct-Sound Engine (`Qwen2.5-Omni` Thinker: Native BF16 `AuT` + `HG4-16R` LLM)."""
+    """Zero-ASR Native Direct-Sound & Internal-State Speech Engine (`Thinker-HG4 -> h_t -> Talker -> Token2Wav`)."""
 
     def __init__(
         self,
@@ -599,6 +674,8 @@ class OmniDirectSoundHG4Engine:
         repo_id: str = "Qwen/Qwen2.5-Omni-3B",
         dev: int = 0,
         use_hg4: bool = True,
+        enable_talker: bool = True,
+        speaker: str = "Chelsie",
         processor: Any | None = None,
         model: Any | None = None,
     ) -> None:
@@ -606,111 +683,291 @@ class OmniDirectSoundHG4Engine:
         self.repo_id = str(repo_id)
         self.dev = int(dev)
         self.use_hg4 = bool(use_hg4)
+        self.enable_talker = bool(enable_talker)
+        self.speaker = str(speaker or "Chelsie")
         self.hg_stats: dict[str, int] = {"n_hg_linears": 0, "n_aux_loaded": 0}
+        self.has_talker = False
 
         short_tag = Path(self.repo_id).name.lower().replace("_", "-")
+        self.device_str = f"cuda:{self.dev}" if (_TORCH_AVAILABLE and torch.cuda.is_available()) else "cpu"
         if processor is not None and model is not None:
             self.processor = processor
             self.model = model
-            self.device = f"cuda:{self.dev}" if _TORCH_AVAILABLE and torch.cuda.is_available() else "cpu"
-            self.converter_id = f"{short_tag}-thinker-{'hg4-16r' if self.use_hg4 else 'bf16'}"
+            self.device = self.device_str
+            self.has_talker = bool(
+                self.enable_talker
+                and (getattr(model, "talker", None) is not None or bool(getattr(model, "has_talker", False)))
+            )
+            role_tag = "talker" if self.has_talker else "thinker"
+            self.converter_id = f"{short_tag}-{role_tag}-{'hg4-16r' if self.use_hg4 else 'bf16'}"
             return
 
         if not _TORCH_AVAILABLE:
             raise RuntimeError("PyTorch & transformers are required to initialize OmniDirectSoundHG4Engine on GPU.")
 
+        import transformers as _tf
         from transformers import AutoConfig, AutoProcessor, Qwen2_5OmniThinkerForConditionalGeneration
         from hg_media_pack_and_run import meta_heavy_layers_only
 
-        self.device = torch.device(f"cuda:{self.dev}" if torch.cuda.is_available() else "cpu")
+        self.device = torch.device(self.device_str)
         hg_file = self.model_dir / "thinker_llm_hg4.hgpack"
         proc_src = str(self.model_dir) if (self.model_dir / "preprocessor_config.json").is_file() else self.repo_id
         self.processor = AutoProcessor.from_pretrained(proc_src)
 
-        if self.use_hg4 and hg_file.is_file() and torch.cuda.is_available():
-            cfg_src = str(self.model_dir) if (self.model_dir / "config.json").is_file() else self.repo_id
-            loaded_meta = False
-            if _peek_hgpack_has_aux(hg_file):
-                try:
-                    raw_cfg = AutoConfig.from_pretrained(cfg_src)
-                    thinker_cfg = getattr(raw_cfg, "thinker_config", raw_cfg)
-                    for sub_cfg in (
-                        thinker_cfg,
-                        getattr(thinker_cfg, "text_config", None),
-                        getattr(thinker_cfg, "audio_config", None),
-                        getattr(thinker_cfg, "vision_config", None),
-                    ):
-                        if sub_cfg is not None and hasattr(sub_cfg, "_attn_implementation"):
-                            sub_cfg._attn_implementation = "sdpa"
-                    with meta_heavy_layers_only():
-                        candidate = Qwen2_5OmniThinkerForConditionalGeneration(thinker_cfg)
-                    self.hg_stats = inject_omni_thinker_hgpack(
-                        candidate, hg_file, dev=self.dev, target_dtype=torch.bfloat16
-                    )
-                    if not any(p.is_meta for p in candidate.parameters()):
-                        self.model = candidate.eval()
-                        loaded_meta = True
-                except Exception:
-                    loaded_meta = False
-
-            if not loaded_meta:
-                base_src = str(self.model_dir) if (self.model_dir / "model.safetensors").is_file() else self.repo_id
-                self.model = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
-                    base_src,
-                    torch_dtype=torch.bfloat16,
-                    low_cpu_mem_usage=True,
-                ).to(self.device)
-                self.hg_stats = inject_omni_thinker_hgpack(
-                    self.model, hg_file, dev=self.dev, target_dtype=torch.bfloat16
+        omni_full_cls = getattr(_tf, "Qwen2_5OmniForConditionalGeneration", None) if self.enable_talker else None
+        loaded_talker_model = False
+        if omni_full_cls is not None:
+            try:
+                full_src = (
+                    str(self.model_dir)
+                    if (self.model_dir / "config.json").is_file() and list(self.model_dir.glob("*.safetensors"))
+                    else self.repo_id
                 )
-                self.model.eval()
+                dt = torch.bfloat16 if torch.cuda.is_available() else torch.float32
+                try:
+                    full_model = omni_full_cls.from_pretrained(
+                        full_src,
+                        dtype=dt,
+                        low_cpu_mem_usage=True,
+                    )
+                except TypeError:
+                    full_model = omni_full_cls.from_pretrained(
+                        full_src,
+                        torch_dtype=dt,
+                        low_cpu_mem_usage=True,
+                    )
+                if hasattr(full_model, "thinker") and full_model.thinker is not None:
+                    if hasattr(full_model.thinker, "visual"):
+                        full_model.thinker.visual = None
+                    inner_m = getattr(full_model.thinker, "model", None)
+                    if inner_m is not None and hasattr(inner_m, "visual"):
+                        inner_m.visual = None
                 gc.collect()
-                torch.cuda.empty_cache()
+                if self.use_hg4 and hg_file.is_file() and torch.cuda.is_available():
+                    self.hg_stats = inject_omni_thinker_hgpack(
+                        full_model.thinker,
+                        hg_file,
+                        dev=self.dev,
+                        target_dtype=torch.bfloat16,
+                    )
+                full_model = full_model.to(self.device_str)
+                full_model.eval()
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                self.model = full_model
+                self.has_talker = getattr(self.model, "talker", None) is not None
+                loaded_talker_model = True
+                prec_tag = "hg4-16r" if (self.use_hg4 and self.hg_stats["n_hg_linears"] > 0) else "bf16"
+                self.converter_id = f"{short_tag}-talker-{prec_tag}"
+                print(
+                    f"[Omni-Talker-{prec_tag.upper()}] Ready on {self.device_str} "
+                    f"({self.hg_stats['n_hg_linears']} HG4 Thinker Linears + Native BF16 AuT + Talker + Token2Wav, "
+                    f"speaker={self.speaker})",
+                    flush=True,
+                )
+            except Exception as exc:
+                print(
+                    f"[Omni-HG4] Talker load fallback to Thinker-only ({exc})",
+                    flush=True,
+                )
+                loaded_talker_model = False
 
-            self.converter_id = f"{short_tag}-thinker-hg4-16r"
-            print(
-                f"[Omni-HG4] Ready on cuda:{self.dev} ({self.hg_stats['n_hg_linears']} HG4 Tensor-Core Linears "
-                f"+ 100% Native BF16 AuT audio_tower)",
-                flush=True,
-            )
-        else:
-            load_src = (
-                str(self.model_dir)
-                if (self.model_dir / "config.json").is_file() and list(self.model_dir.glob("*.safetensors"))
-                else self.repo_id
-            )
-            dt = torch.bfloat16 if torch.cuda.is_available() else torch.float32
-            self.model = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
-                load_src,
-                torch_dtype=dt,
-                low_cpu_mem_usage=True,
-            ).to(self.device)
-            self.model.eval()
-            self.converter_id = f"{short_tag}-thinker-bf16"
-            print(f"[Omni-BF16] Ready on {self.device} (`{load_src}`, full Native BF16)", flush=True)
+        if not loaded_talker_model:
+            if self.use_hg4 and hg_file.is_file() and torch.cuda.is_available():
+                cfg_src = str(self.model_dir) if (self.model_dir / "config.json").is_file() else self.repo_id
+                loaded_meta = False
+                if _peek_hgpack_has_aux(hg_file):
+                    try:
+                        raw_cfg = AutoConfig.from_pretrained(cfg_src)
+                        thinker_cfg = getattr(raw_cfg, "thinker_config", raw_cfg)
+                        for sub_cfg in (
+                            thinker_cfg,
+                            getattr(thinker_cfg, "text_config", None),
+                            getattr(thinker_cfg, "audio_config", None),
+                            getattr(thinker_cfg, "vision_config", None),
+                        ):
+                            if sub_cfg is not None and hasattr(sub_cfg, "_attn_implementation"):
+                                sub_cfg._attn_implementation = "sdpa"
+                        with meta_heavy_layers_only():
+                            candidate = Qwen2_5OmniThinkerForConditionalGeneration(thinker_cfg)
+                        self.hg_stats = inject_omni_thinker_hgpack(
+                            candidate, hg_file, dev=self.dev, target_dtype=torch.bfloat16
+                        )
+                        if not any(p.is_meta for p in candidate.parameters()):
+                            self.model = candidate.eval()
+                            loaded_meta = True
+                    except Exception:
+                        loaded_meta = False
 
-    def understand_raw_audio(
+                if not loaded_meta:
+                    base_src = str(self.model_dir) if (self.model_dir / "model.safetensors").is_file() else self.repo_id
+                    try:
+                        self.model = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
+                            base_src,
+                            dtype=torch.bfloat16,
+                            low_cpu_mem_usage=True,
+                        ).to(self.device)
+                    except TypeError:
+                        self.model = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
+                            base_src,
+                            torch_dtype=torch.bfloat16,
+                            low_cpu_mem_usage=True,
+                        ).to(self.device)
+                    self.hg_stats = inject_omni_thinker_hgpack(
+                        self.model, hg_file, dev=self.dev, target_dtype=torch.bfloat16
+                    )
+                    self.model.eval()
+                    gc.collect()
+                    torch.cuda.empty_cache()
+
+                self.converter_id = f"{short_tag}-thinker-hg4-16r"
+                print(
+                    f"[Omni-HG4] Ready on cuda:{self.dev} ({self.hg_stats['n_hg_linears']} HG4 Tensor-Core Linears "
+                    f"+ 100% Native BF16 AuT audio_tower)",
+                    flush=True,
+                )
+            else:
+                load_src = (
+                    str(self.model_dir)
+                    if (self.model_dir / "config.json").is_file() and list(self.model_dir.glob("*.safetensors"))
+                    else self.repo_id
+                )
+                dt = torch.bfloat16 if torch.cuda.is_available() else torch.float32
+                try:
+                    self.model = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
+                        load_src,
+                        dtype=dt,
+                        low_cpu_mem_usage=True,
+                    ).to(self.device)
+                except TypeError:
+                    self.model = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
+                        load_src,
+                        torch_dtype=dt,
+                        low_cpu_mem_usage=True,
+                    ).to(self.device)
+                self.model.eval()
+                self.converter_id = f"{short_tag}-thinker-bf16"
+                print(f"[Omni-BF16] Ready on {self.device} (`{load_src}`, full Native BF16)", flush=True)
+
+    def _move_processor_inputs(self, proc_inputs: Any) -> dict[str, Any]:
+        if _TORCH_AVAILABLE and hasattr(proc_inputs, "items"):
+            moved: dict[str, Any] = {}
+            model_dt = getattr(self.model, "dtype", torch.bfloat16)
+            use_cuda_bf16 = "cuda" in str(self.device)
+            for k, v in proc_inputs.items():
+                if hasattr(v, "to"):
+                    if torch.is_floating_point(v):
+                        moved[k] = v.to(
+                            device=self.device,
+                            dtype=(model_dt if model_dt is not None else torch.bfloat16) if use_cuda_bf16 else v.dtype,
+                        )
+                    else:
+                        moved[k] = v.to(device=self.device)
+                else:
+                    moved[k] = v
+            return moved
+        return dict(proc_inputs)
+
+    def _resolve_generate_call(
         self,
-        pcm_f32: np.ndarray,
-        sample_rate: int = 16000,
-        context_hint: str = "",
-        direct_reply_mode: bool = True,
         *,
-        max_new_tokens: int = 220,
+        want_speech: bool,
+        max_new_tokens: int,
+        speaker: str,
+    ) -> tuple[Any, dict[str, Any]]:
+        """Build `(generate_fn, gen_kwargs)` dynamically from `inspect.signature(model.generate)`.
+
+        In `transformers 5.26`, `Qwen2_5OmniForConditionalGeneration.generate` returns `(text_ids, wav_out)`
+        by default when Talker is enabled and raises `ValueError: model_kwargs not used: ['return_audio']`
+        if `return_audio` is passed when absent from `sig.parameters`.
+        """
+        eff_speaker = str(speaker or self.speaker or "Chelsie")
+        if not want_speech and getattr(self.model, "thinker", None) is not None and hasattr(self.model.thinker, "generate"):
+            return self.model.thinker.generate, {
+                "max_new_tokens": int(max_new_tokens),
+                "do_sample": False,
+            }
+
+        gen_fn = self.model.generate
+        try:
+            sig = inspect.signature(gen_fn)
+            param_names = set(sig.parameters.keys())
+        except (TypeError, ValueError):
+            param_names = set()
+
+        talker_capable = bool(self.has_talker or ("thinker_max_new_tokens" in param_names))
+        if want_speech and talker_capable:
+            gen_kwargs: dict[str, Any] = {
+                "thinker_max_new_tokens": int(max_new_tokens),
+                "speaker": eff_speaker,
+            }
+            if "return_audio" in param_names:
+                gen_kwargs["return_audio"] = True
+            if "thinker_do_sample" in param_names:
+                gen_kwargs["thinker_do_sample"] = False
+            return gen_fn, gen_kwargs
+
+        gen_kwargs = {
+            "max_new_tokens": int(max_new_tokens),
+            "do_sample": False,
+        }
+        if not want_speech and "return_audio" in param_names:
+            gen_kwargs["return_audio"] = False
+        return gen_fn, gen_kwargs
+
+    @staticmethod
+    def _extract_wav_float32(wav_raw: Any) -> np.ndarray | None:
+        if wav_raw is None:
+            return None
+        if hasattr(wav_raw, "detach"):
+            arr = wav_raw.detach().float().cpu().numpy().reshape(-1)
+        else:
+            arr = np.asarray(wav_raw, dtype=np.float32).reshape(-1)
+        if arr.size == 0:
+            return None
+        return np.clip(np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0), -1.0, 1.0).astype(np.float32, copy=False)
+
+    def perceive_and_speak_from_states(
+        self,
+        pcm_16k: np.ndarray,
+        context_hint: str = "",
+        generate_speech: bool = True,
+        speaker: str = "Chelsie",
+        *,
+        sample_rate: int = 16000,
+        direct_reply_mode: bool = True,
+        max_new_tokens: int = 96,
     ) -> dict[str, Any]:
-        """Perceive raw audio directly via `Qwen2.5-Omni` `audio_tower` + Thinker LLM with ZERO ASR step."""
+        """Feed raw 16 kHz waveform directly into `Qwen2.5-Omni` so `Thinker` perceives continuous audio
+        and `Talker -> Token2Wav` synthesizes 24 kHz speech directly from `Thinker`'s 2048-dim internal states `h_t`.
+        """
         t0 = time.perf_counter()
-        sig_16k = resample_audio_16k_mono(pcm_f32, sample_rate=int(sample_rate or 16000))
-        sys_prompt, user_txt = build_omni_direct_sound_prompts(
-            context_hint=context_hint,
-            direct_reply_mode=direct_reply_mode,
-        )
+        sig_16k = resample_audio_16k_mono(pcm_16k, sample_rate=int(sample_rate or 16000))
+        eff_speaker = str(speaker or self.speaker or "Chelsie")
+
+        try:
+            sig_gen = inspect.signature(self.model.generate)
+            talker_sig = "thinker_max_new_tokens" in sig_gen.parameters
+        except (TypeError, ValueError):
+            talker_sig = False
+        use_talker_pass = bool(generate_speech and (self.has_talker or talker_sig))
+
+        if use_talker_pass:
+            sys_prompt = QWEN25_OMNI_OFFICIAL_TALKER_SYSTEM_PROMPT
+            user_txt = build_omni_talker_user_prompt(context_hint=context_hint)
+        else:
+            sys_prompt, user_txt = build_omni_direct_sound_prompts(
+                context_hint=context_hint,
+                direct_reply_mode=direct_reply_mode,
+            )
+
         messages = [
             {"role": "system", "content": [{"type": "text", "text": sys_prompt}]},
             {
                 "role": "user",
                 "content": [
-                    {"type": "audio", "audio": "raw_waveform_16k"},
+                    {"type": "audio", "audio": sig_16k},
                     {"type": "text", "text": user_txt},
                 ],
             },
@@ -729,38 +986,42 @@ class OmniDirectSoundHG4Engine:
                 "<|im_start|>assistant\n"
             )
 
-        # Feed the raw 16 kHz waveform array DIRECTLY into the Omni processor (ZERO Whisper/ASR in front!)
-        proc_inputs = self.processor(
-            text=[prompt_text],
-            audio=[sig_16k],
-            sampling_rate=16000,
-            return_tensors="pt",
-            padding=True,
-        )
+        try:
+            proc_inputs = self.processor(
+                text=[prompt_text],
+                audio=[sig_16k],
+                sampling_rate=16000,
+                return_tensors="pt",
+                padding=True,
+            )
+        except TypeError:
+            proc_inputs = self.processor(
+                text=[prompt_text],
+                audios=[sig_16k],
+                sampling_rate=16000,
+                return_tensors="pt",
+                padding=True,
+            )
 
-        if _TORCH_AVAILABLE and hasattr(proc_inputs, "items"):
-            moved: dict[str, Any] = {}
-            for k, v in proc_inputs.items():
-                if hasattr(v, "to"):
-                    if torch.is_floating_point(v):
-                        moved[k] = v.to(device=self.device, dtype=torch.bfloat16 if "cuda" in str(self.device) else v.dtype)
-                    else:
-                        moved[k] = v.to(device=self.device)
-                else:
-                    moved[k] = v
-            model_inputs: dict[str, Any] = moved
-        else:
-            model_inputs = dict(proc_inputs)
+        model_inputs = self._move_processor_inputs(proc_inputs)
+        gen_fn, gen_kwargs = self._resolve_generate_call(
+            want_speech=bool(generate_speech),
+            max_new_tokens=int(max_new_tokens),
+            speaker=eff_speaker,
+        )
 
         ctx_mgr = torch.inference_mode() if _TORCH_AVAILABLE else nullcontext()
         with ctx_mgr:
-            gen_out = self.model.generate(
-                **model_inputs,
-                max_new_tokens=int(max_new_tokens),
-                do_sample=False,
-            )
+            gen_out = gen_fn(**model_inputs, **gen_kwargs)
 
-        gen_ids = gen_out[0] if isinstance(gen_out, tuple) else gen_out
+        wav_raw = None
+        if isinstance(gen_out, tuple):
+            gen_ids = gen_out[0]
+            if len(gen_out) >= 2:
+                wav_raw = gen_out[1]
+        else:
+            gen_ids = gen_out
+
         in_ids = model_inputs.get("input_ids")
         if in_ids is not None and hasattr(gen_ids, "shape") and hasattr(in_ids, "shape"):
             prompt_len = int(in_ids.shape[1])
@@ -774,18 +1035,213 @@ class OmniDirectSoundHG4Engine:
         )[0].strip()
 
         parsed = _fallback_parse_omni_output(decoded)
+        reply_text = str(parsed["direct_reply"] or "").strip()
+        needs_tools = bool(parsed["needs_tools"]) or detect_voice_tool_intent_0b(
+            decoded,
+            reply_text,
+            str(parsed["heard_summary"] or ""),
+        )
+
+        wav_f32 = self._extract_wav_float32(wav_raw) if generate_speech else None
+        has_tamil = bool(_TAMIL_SCRIPT_RE.search(reply_text))
+        if wav_f32 is not None and not has_tamil:
+            spoken_wav_b64 = encode_pcm16_wav_base64_0b(wav_f32, sample_rate=24000)
+            spoken_sr = 24000
+            speech_from_states = True
+            speech_mode = "omni_talker_internal_states"
+            voice_engine = "qwen2.5-omni-talker-internal-states"
+        else:
+            spoken_wav_b64 = ""
+            spoken_sr = 0
+            speech_from_states = False
+            speech_mode = "mms_tts_tam_required" if has_tamil else "text_only"
+            voice_engine = "mms-tts-tam" if has_tamil else ""
+
         return {
             "ok": True,
+            "zero_asr": True,
             "converter_id": self.converter_id,
             "raw_model_output": decoded,
-            "direct_reply": parsed["direct_reply"],
+            "direct_reply": reply_text,
+            "reply_text": reply_text,
             "heard_summary": parsed["heard_summary"],
             "tone_and_emotion": parsed["tone_and_emotion"],
             "sound_events": parsed["sound_events"],
             "language": parsed["language"],
-            "needs_tools": bool(parsed["needs_tools"]),
+            "needs_tools": needs_tools,
+            "spoken_wav_base64": spoken_wav_b64,
+            "spoken_sample_rate": spoken_sr,
+            "speech_from_internal_states": speech_from_states,
+            "speech_mode": speech_mode,
+            "voice_engine": voice_engine,
+            "speaker": eff_speaker,
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
         }
+
+    def speak_from_hidden_or_context(
+        self,
+        text_to_speak: str,
+        audio_context_16k: np.ndarray | None = None,
+        *,
+        speaker: str = "Chelsie",
+        max_new_tokens: int = 128,
+    ) -> dict[str, Any]:
+        """Vocalize `text_to_speak` through `Omni Talker -> Token2Wav` conditioned on optional `audio_context_16k`
+        (unless `text_to_speak` contains Tamil script `[\\u0B80-\\u0BFF]`, which defers to `mms-tts-tam`).
+        """
+        t0 = time.perf_counter()
+        clean_txt = str(text_to_speak or "").strip()
+        if not clean_txt:
+            return {
+                "ok": False,
+                "defer_to_tamil_tts": False,
+                "reason": "empty_text",
+                "spoken_wav_base64": "",
+                "spoken_sample_rate": 0,
+                "speech_from_internal_states": False,
+            }
+        if _TAMIL_SCRIPT_RE.search(clean_txt):
+            return {
+                "ok": False,
+                "defer_to_tamil_tts": True,
+                "reason": "tamil_script_requires_mms_tts_tam",
+                "language": "ta",
+                "voice_engine": "mms-tts-tam",
+                "spoken_wav_base64": "",
+                "spoken_sample_rate": 0,
+                "speech_from_internal_states": False,
+            }
+
+        try:
+            sig_gen = inspect.signature(self.model.generate)
+            talker_sig = "thinker_max_new_tokens" in sig_gen.parameters
+        except (TypeError, ValueError):
+            talker_sig = False
+        if not (self.has_talker or talker_sig):
+            return {
+                "ok": False,
+                "defer_to_tamil_tts": False,
+                "reason": "talker_not_loaded",
+                "spoken_wav_base64": "",
+                "spoken_sample_rate": 0,
+                "speech_from_internal_states": False,
+            }
+
+        eff_speaker = str(speaker or self.speaker or "Chelsie")
+        user_content: list[dict[str, Any]] = []
+        audio_list: list[np.ndarray] | None = None
+        if audio_context_16k is not None and np.asarray(audio_context_16k).size > 0:
+            sig_ctx = resample_audio_16k_mono(audio_context_16k, sample_rate=16000)
+            user_content.append({"type": "audio", "audio": sig_ctx})
+            audio_list = [sig_ctx]
+        user_content.append(
+            {
+                "type": "text",
+                "text": (
+                    "Speak the following Clover response naturally and warmly with matching vocal prosody, "
+                    f"saying these exact words:\n{clean_txt}"
+                ),
+            }
+        )
+        messages = [
+            {"role": "system", "content": [{"type": "text", "text": QWEN25_OMNI_OFFICIAL_TALKER_SYSTEM_PROMPT}]},
+            {"role": "user", "content": user_content},
+        ]
+
+        if hasattr(self.processor, "apply_chat_template"):
+            prompt_text = self.processor.apply_chat_template(
+                messages,
+                add_generation_prompt=True,
+                tokenize=False,
+            )
+        else:
+            aud_tag = "<|audio_bos|><|AUDIO|><|audio_eos|>" if audio_list is not None else ""
+            prompt_text = (
+                f"<|im_start|>system\n{QWEN25_OMNI_OFFICIAL_TALKER_SYSTEM_PROMPT}<|im_end|>\n"
+                f"<|im_start|>user\n{aud_tag}{user_content[-1]['text']}<|im_end|>\n"
+                "<|im_start|>assistant\n"
+            )
+
+        if audio_list is not None:
+            try:
+                proc_inputs = self.processor(
+                    text=[prompt_text],
+                    audio=audio_list,
+                    sampling_rate=16000,
+                    return_tensors="pt",
+                    padding=True,
+                )
+            except TypeError:
+                proc_inputs = self.processor(
+                    text=[prompt_text],
+                    audios=audio_list,
+                    sampling_rate=16000,
+                    return_tensors="pt",
+                    padding=True,
+                )
+        else:
+            proc_inputs = self.processor(
+                text=[prompt_text],
+                return_tensors="pt",
+                padding=True,
+            )
+
+        model_inputs = self._move_processor_inputs(proc_inputs)
+        gen_fn, gen_kwargs = self._resolve_generate_call(
+            want_speech=True,
+            max_new_tokens=int(max_new_tokens),
+            speaker=eff_speaker,
+        )
+        ctx_mgr = torch.inference_mode() if _TORCH_AVAILABLE else nullcontext()
+        with ctx_mgr:
+            gen_out = gen_fn(**model_inputs, **gen_kwargs)
+
+        wav_raw = gen_out[1] if (isinstance(gen_out, tuple) and len(gen_out) >= 2) else None
+        wav_f32 = self._extract_wav_float32(wav_raw)
+        if wav_f32 is None:
+            return {
+                "ok": False,
+                "defer_to_tamil_tts": False,
+                "reason": "no_audio_returned",
+                "spoken_wav_base64": "",
+                "spoken_sample_rate": 0,
+                "speech_from_internal_states": False,
+            }
+        return {
+            "ok": True,
+            "defer_to_tamil_tts": False,
+            "reply_text": clean_txt,
+            "spoken_wav_base64": encode_pcm16_wav_base64_0b(wav_f32, sample_rate=24000),
+            "spoken_sample_rate": 24000,
+            "speech_from_internal_states": True,
+            "speech_mode": "omni_talker_internal_states",
+            "voice_engine": "qwen2.5-omni-talker-internal-states",
+            "speaker": eff_speaker,
+            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+        }
+
+    def understand_raw_audio(
+        self,
+        pcm_f32: np.ndarray,
+        sample_rate: int = 16000,
+        context_hint: str = "",
+        direct_reply_mode: bool = True,
+        *,
+        generate_speech: bool = False,
+        speaker: str = "Chelsie",
+        max_new_tokens: int = 220,
+    ) -> dict[str, Any]:
+        """Perceive raw audio directly via `Qwen2.5-Omni` `audio_tower` + Thinker (and Talker when `generate_speech=True`)."""
+        eff_max_tokens = 96 if (generate_speech and self.has_talker and max_new_tokens == 220) else int(max_new_tokens)
+        return self.perceive_and_speak_from_states(
+            pcm_f32,
+            context_hint=context_hint,
+            generate_speech=bool(generate_speech),
+            speaker=speaker or self.speaker,
+            sample_rate=int(sample_rate or 16000),
+            direct_reply_mode=direct_reply_mode,
+            max_new_tokens=eff_max_tokens,
+        )
 
 
 if __name__ == "__main__":

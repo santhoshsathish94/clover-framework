@@ -2,7 +2,29 @@
 # Clover AI System — 1-Command Self-Hosted GPU Bootstrap (`scripts/start_host.sh`)
 # Usage:
 #   git clone https://github.com/santhoshsathish94/clover-framework.git && bash clover-framework/clover-ai-system/scripts/start_host.sh
+#   bash clover-framework/clover-ai-system/scripts/start_host.sh --tunnel=cloudflared
 set -euo pipefail
+
+TUNNEL_MODE="${CLOVER_SELFHOST_TUNNEL:-}"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --tunnel=*)
+      TUNNEL_MODE="${1#*=}"
+      shift
+      ;;
+    --tunnel)
+      TUNNEL_MODE="${2:-}"
+      shift 2
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+if [[ "${TUNNEL_MODE}" == "cloudflared" ]]; then
+  export CLOVER_SELFHOST_TUNNEL="cloudflared"
+  export CLOVER_GROUP_MODE="1"
+fi
 
 REPO_URL="${CLOVER_REPO_URL:-https://github.com/santhoshsathish94/clover-framework.git}"
 BRANCH="${CLOVER_BRANCH:-main}"
@@ -112,6 +134,7 @@ PY
 
 STUDIO_PORT="$("${PY_BIN}" -c 'import json, sys; print(json.loads(sys.argv[1]).get("studio_port") or 8795)' "${READY_LINE}")"
 BRAIN_MODEL="$("${PY_BIN}" -c 'import json, sys; print(json.loads(sys.argv[1]).get("selected_brain") or "qwen4-35b-a3b")' "${READY_LINE}")"
+DAEMON_TOKEN="$("${PY_BIN}" -c 'import json, sys; print(json.loads(sys.argv[1]).get("daemon_token") or "")' "${READY_LINE}")"
 
 SSH_USER="$(whoami)"
 HOST_IP="${PUBLIC_IPADDR:-${RUNPOD_PUBLIC_IP:-}}"
@@ -120,10 +143,86 @@ if [[ -z "${HOST_IP}" ]]; then
 fi
 SSH_PORT="${VAST_TCP_PORT_22:-${RUNPOD_TCP_PORT_22:-22}}"
 
+TUNNEL_INVITE_URL=""
+TUNNEL_JOIN_CODE=""
+if [[ "${TUNNEL_MODE}" == "cloudflared" ]]; then
+  if command -v cloudflared >/dev/null 2>&1; then
+    CLOUDFLARED_BIN="$(command -v cloudflared)"
+  else
+    mkdir -p "${WORK_DIR}/bin"
+    CLOUDFLARED_BIN="${WORK_DIR}/bin/cloudflared"
+    if [[ ! -x "${CLOUDFLARED_BIN}" ]]; then
+      ARCH_RAW="$(uname -m)"
+      case "${ARCH_RAW}" in
+        aarch64|arm64) CF_ARCH="arm64" ;;
+        *) CF_ARCH="amd64" ;;
+      esac
+      CF_DL_URL="https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${CF_ARCH}"
+      echo "[clover] Downloading official cloudflared (${CF_ARCH}) into ${CLOUDFLARED_BIN}..."
+      curl -fsSL "${CF_DL_URL}" -o "${CLOUDFLARED_BIN}"
+      chmod 755 "${CLOUDFLARED_BIN}"
+    fi
+  fi
+
+  CF_PID_FILE="${WORK_DIR}/cloudflared_${STUDIO_PORT}.pid"
+  CF_LOG_FILE="${WORK_DIR}/cloudflared_${STUDIO_PORT}.log"
+  if [[ -f "${CF_PID_FILE}" ]]; then
+    OLD_CF_PID="$(cat "${CF_PID_FILE}" 2>/dev/null || true)"
+    if [[ -n "${OLD_CF_PID}" ]] && kill -0 "${OLD_CF_PID}" 2>/dev/null; then
+      kill "${OLD_CF_PID}" 2>/dev/null || true
+    fi
+  fi
+  : > "${CF_LOG_FILE}"
+  echo "[clover] Starting cloudflared HTTPS tunnel -> http://127.0.0.1:${STUDIO_PORT}..."
+  nohup "${CLOUDFLARED_BIN}" tunnel --no-autoupdate --url "http://127.0.0.1:${STUDIO_PORT}" > "${CF_LOG_FILE}" 2>&1 &
+  echo $! > "${CF_PID_FILE}"
+
+  TUNNEL_BASE_URL=""
+  for _ in $(seq 1 50); do
+    TUNNEL_BASE_URL="$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' "${CF_LOG_FILE}" 2>/dev/null | head -n 1 || true)"
+    if [[ -n "${TUNNEL_BASE_URL}" ]]; then
+      break
+    fi
+    sleep 0.5
+  done
+
+  if [[ -n "${TUNNEL_BASE_URL}" ]]; then
+    SEED_JSON="$("${PY_BIN}" - "${STUDIO_PORT}" "${DAEMON_TOKEN}" "${TUNNEL_BASE_URL}" <<'PY'
+import json, sys, urllib.request
+
+port, dtok, base_url = sys.argv[1], sys.argv[2], sys.argv[3]
+req = urllib.request.Request(
+    f"http://127.0.0.1:{port}/api/groups/seed-primary",
+    data=json.dumps({"base_url": base_url, "enable_tunnel": True}).encode("utf-8"),
+    headers={
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {dtok}",
+    },
+    method="POST",
+)
+with urllib.request.urlopen(req, timeout=5.0) as resp:
+    print(resp.read().decode("utf-8"))
+PY
+)"
+    TUNNEL_INVITE_URL="$("${PY_BIN}" -c 'import json, sys; print(json.loads(sys.argv[1]).get("invite_url") or "")' "${SEED_JSON}")"
+    TUNNEL_JOIN_CODE="$("${PY_BIN}" -c 'import json, sys; print(json.loads(sys.argv[1]).get("join_code") or "")' "${SEED_JSON}")"
+  else
+    echo "[clover] WARNING: Timed out waiting for trycloudflare.com URL (see ${CF_LOG_FILE})." >&2
+  fi
+fi
+
 echo ""
 echo "========================================================================"
 echo "  Clover AI System is LIVE on 127.0.0.1:${STUDIO_PORT} (${BRAIN_MODEL})"
 echo "========================================================================"
+if [[ -n "${TUNNEL_INVITE_URL}" ]]; then
+  echo "  Phone / Friend HTTPS Group Invite Link (Mic + Camera Ready):"
+  echo "     ${TUNNEL_INVITE_URL}"
+  if [[ -n "${TUNNEL_JOIN_CODE}" ]]; then
+    echo "     Group Join Code: ${TUNNEL_JOIN_CODE}"
+  fi
+  echo ""
+fi
 echo "  1) On your laptop/desktop terminal, open an SSH local port forward:"
 if [[ "${SSH_PORT}" != "22" ]]; then
   echo "     ssh -N -L ${STUDIO_PORT}:localhost:${STUDIO_PORT} -p ${SSH_PORT} ${SSH_USER}@${HOST_IP}"
