@@ -1780,6 +1780,8 @@ class TestStudioCapabilitiesSuite(unittest.TestCase):
                     [
                         {"function": {"name": "run_command", "arguments": '{"command":"cat tests/test_core.py"}'}},
                         {"function": {"name": "python", "arguments": '{"code":"print(open(\'tests/test_core.py\').read())"}'}},
+                        {"function": {"name": "workspace_run_command", "arguments": '{"command":"python3 -c \\"print(\'=== /dev/shm Speed Test ===\'); open(\'/dev/shm/bench_test.bin\',\'wb\').write(b\'0\'*1024)\\""}'}},
+                        {"function": {"name": "workspace_run_command", "arguments": '{"command":"dd if=/dev/zero of=/dev/shm/test_io.bin bs=1M count=64"}'}},
                     ],
                 )
                 self.assertFalse(tamp_ro)
