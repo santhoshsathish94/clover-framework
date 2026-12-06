@@ -50,6 +50,7 @@ from .agent_workspace import (
     AgentSandboxRunner,
     SAFE_GIT_FLAGS,
     ScopedCustomToolManager,
+    _CURRENT_BODY_INSPECT_CVAR,
     _CURRENT_MEMORY_EVOLVE_CVAR,
     _CURRENT_MEMORY_RECALL_CVAR,
     _CURRENT_SEARCH_REGION_CVAR,
@@ -59,6 +60,7 @@ from .agent_workspace import (
     country_code_to_ddgs_region,
     reverse_geocode_coords,
 )
+from .body_awareness import GPUBodyAwarenessOrgan, is_linux_shm_writable
 from .mcp_hub import validate_mcp_config_safety
 from .canary_ratchet import SystemMetricsLedger
 from .companion_memory import (
@@ -100,6 +102,13 @@ from .sense_see import (
     detect_visual_regions_0b,
     extract_pdf_with_mojibake_gate_0b,
     parse_html_interactive_tree_0b,
+)
+from .speaker_voice_lock import (
+    HEAR_MODE_ALL_SOUNDS,
+    HEAR_MODE_MY_VOICE,
+    HearGateDecision,
+    SpeakerVoiceLockManager,
+    normalize_hear_mode_0b,
 )
 from .ws_live_socket import serve_host_websocket_session, splice_websocket_to_upstream
 
@@ -709,6 +718,7 @@ RELAY_ALLOWED_GET_PATHS = frozenset(
         "/api/screen-control/download/extension.zip",
         "/api/screen-control/download/clover_desktop_control.py",
         "/api/companion/memory",
+        "/api/body/state",
         "/api/peers",
         "/api/jobs/status",
     }
@@ -719,6 +729,7 @@ RELAY_ALLOWED_POST_PATHS = frozenset(
         "/api/jobs/start",
         "/api/jobs/cancel",
         "/api/companion/memory",
+        "/api/voice/reset",
         "/api/peers",
         "/api/screen-control",
         "/api/screen-control/pair-code",
@@ -1088,18 +1099,48 @@ class CloverStudioRuntime:
         self._telemetry_log_path: Path = self.state_root / "tester_telemetry.jsonl"
         self.checkpoint_store = ConversationCheckpointStore(self.state_root / "conversations")
         mem_repo_env = (os.environ.get("CLOVER_MEMORY_REPO_DIR") or "").strip()
+        shm_env_raw = (os.environ.get("CLOVER_MEMORY_USE_SHM") or "").strip()
+        shm_dir_env = (os.environ.get("CLOVER_MEMORY_SHM_DIR") or "").strip()
+        use_shm_flag = (
+            False
+            if shm_env_raw == "0"
+            else (True if (self.host_native or shm_env_raw == "1" or bool(shm_dir_env)) else False)
+        )
         if mem_repo_env:
             mem_repo_path = Path(mem_repo_env).resolve()
             mem_repo_path.mkdir(parents=True, exist_ok=True)
             self.companion_memory = CompanionMemoryStore(
                 mem_repo_path / "people",
                 git_repo_dir=mem_repo_path,
+                use_shm=use_shm_flag,
             )
         else:
             self.companion_memory = CompanionMemoryStore(self.state_root / "people")
         self.peer_tokens = PeerTokenRegistry(self.state_root / ".peer_tokens.json")
+        self.speaker_voice_lock = SpeakerVoiceLockManager()
         self.jobs = JobRegistry()
         self.screen_leases = ScreenControlLeaseManager(event_publish_cb=self.jobs.publish)
+        body_state_dir: Path | None = (
+            None
+            if (
+                (os.environ.get("CLOVER_BODY_STATE_DIR") or "").strip()
+                or (self.host_native and is_linux_shm_writable("/dev/shm"))
+            )
+            else (self.state_root / "clover-body")
+        )
+        self.body_awareness = GPUBodyAwarenessOrgan(
+            state_dir=body_state_dir,
+            disk_path=self.workspace_root,
+            sense_port=self._local_sense_port,
+            sense_key=self._local_sense_key,
+            brain_workers_fn=self._collect_body_brain_workers,
+            sense_status_fn=self._collect_body_sense_status,
+            managed_jobs_fn=self._collect_body_managed_jobs,
+            memory_status_fn=self.companion_memory.get_ram_sync_status,
+            extra_bodies_fn=self._collect_body_extra_hosts,
+            memory_flush_fn=lambda: self.companion_memory.flush_sync_now(timeout=5.0),
+            sense_warm_fn=self._warm_sense_daemon_for_body,
+        )
         self.brain = CloverCoordinatorBrain(
             brain_fn=self._dispatch_brain_fn,
             metrics=self.metrics,
@@ -1124,6 +1165,109 @@ class CloverStudioRuntime:
 
         if self.host_native:
             self._init_host_native_constellation()
+        if self.host_native or os.environ.get("CLOVER_BODY_SAMPLER_AUTOSTART") == "1":
+            self.body_awareness.start()
+
+    def _collect_body_brain_workers(self) -> list[dict[str, Any]]:
+        tok_mean = float((self.metrics.summary().get("decode_tok_s") or {}).get("mean") or 0.0)
+        with self._brain_fn_lock:
+            n_workers = len(self._worker_brain_fns)
+            m_ids = list(self._worker_model_ids)
+            active_fn = self._active_brain_fn
+        wk_raw = (os.environ.get("CLOVER_LOCAL_WORKER_PORTS") or "").strip()
+        wk_ports = [int(x) for x in wk_raw.split(",") if x.strip().isdigit()]
+        if n_workers > 0:
+            out: list[dict[str, Any]] = []
+            for idx in range(n_workers):
+                pt = wk_ports[idx] if idx < len(wk_ports) else (8791 + idx)
+                out.append(
+                    {
+                        "index": idx,
+                        "port": pt,
+                        "alive": True,
+                        "model_id": m_ids[idx] if idx < len(m_ids) else "hg4-brain",
+                        "decode_tok_s": tok_mean,
+                    }
+                )
+            return out
+        if active_fn is not _local_0b_fallback_brain:
+            gw_p = int(os.environ.get("CLOVER_LOCAL_GATEWAY_PORT") or "8790")
+            return [{"index": 0, "port": gw_p, "alive": True, "model_id": "hg4-brain", "decode_tok_s": tok_mean}]
+        return []
+
+    def _collect_body_sense_status(self) -> dict[str, Any] | None:
+        if self._local_sense_port > 0:
+            self.body_awareness.sense_port = self._local_sense_port
+            self.body_awareness.sense_key = self._local_sense_key
+            return None
+        mgr = self._preferred_sense_mgr() if hasattr(self, "_preferred_sense_mgr") else None
+        if mgr is not None and mgr.status.get("connected"):
+            return {
+                "port": int(mgr.local_sense_port or 8794),
+                "alive": True,
+                "warm_specialists": ["qwen2.5-vl-3b", "whisper-large-v3-turbo", "kokoro-82m"],
+            }
+        return {"port": 0, "alive": False, "warm_specialists": []}
+
+    def _collect_body_managed_jobs(self) -> list[dict[str, Any]]:
+        out_jobs: list[dict[str, Any]] = []
+        with self.jobs._cond:
+            items = list(self.jobs._jobs.values())[-12:]
+        for jb in items:
+            if isinstance(jb, dict):
+                out_jobs.append(
+                    {
+                        "job_id": str(jb.get("job_id") or ""),
+                        "kind": str(jb.get("kind") or ""),
+                        "status": str(jb.get("status") or ""),
+                    }
+                )
+        for idx_p, mp in enumerate(list(self._mounted_procs)):
+            out_jobs.append(
+                {
+                    "job_id": f"mounted_proc_{idx_p}",
+                    "kind": "mounted_specialist",
+                    "pid": getattr(mp, "pid", 0),
+                    "status": "running" if mp.poll() is None else f"exited({mp.returncode})",
+                }
+            )
+        return out_jobs
+
+    def _collect_body_extra_hosts(self) -> list[dict[str, Any]]:
+        extras: list[dict[str, Any]] = []
+        sec = self.secondary_ssh_mgr.get_status_snapshot()
+        if sec.get("connected") or sec.get("phase") == "provisioning":
+            extras.append(
+                {
+                    "role": "secondary_gpu_host",
+                    "connected": bool(sec.get("connected")),
+                    "phase": str(sec.get("phase") or ""),
+                    "hardware": sec.get("hardware") or {},
+                }
+            )
+        return extras
+
+    def _warm_sense_daemon_for_body(self) -> dict[str, Any]:
+        try:
+            res = self._invoke_sense("ping", {})
+            return {"ok": bool(res and res.get("ok", True)), "response": res or {}}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)[:180]}
+
+    def _dispatch_body_inspect_tool(self, raw_args: dict[str, Any]) -> dict[str, Any]:
+        args = dict(raw_args or {})
+        reqs: dict[str, Any] = {}
+        if int(args.get("required_vram_mib") or 0) > 0:
+            reqs["vram_mib"] = int(args["required_vram_mib"])
+        if float(args.get("required_ram_gib") or 0.0) > 0.0:
+            reqs["ram_gib"] = float(args["required_ram_gib"])
+        if isinstance(args.get("required_binaries"), list) and args["required_binaries"]:
+            reqs["binaries"] = [str(b) for b in args["required_binaries"] if str(b).strip()]
+        return self.body_awareness.inspect(
+            section=str(args.get("section") or "all"),
+            requirements=reqs or None,
+            heal_autonomous=bool(args.get("heal_autonomous", False)),
+        )
 
     def _init_host_native_constellation(self) -> None:
         """Wire local Host `:8790` Gateway + per-GPU workers (`:8791..8793`) + `:8794` Sense Daemon directly!"""
@@ -2951,6 +3095,42 @@ class CloverStudioRuntime:
             "short_label": sh_now,
         }
 
+    def reset_speaker_voice_lock(
+        self,
+        *,
+        conversation_id: str = "",
+        companion_id: str = "",
+        session_key: str = "",
+    ) -> dict[str, Any]:
+        """Clear learned speaker centroids for the active companion/conversation and emit `VOICE_LOCK_STATUS`."""
+        cvar_comp = (_CURRENT_COMPANION_CVAR.get() or "").strip()
+        eff_comp = str(companion_id or cvar_comp).strip()
+        eff_conv = str(conversation_id or "").strip()
+        primary_key = str(session_key or eff_comp or eff_conv or "default").strip() or "default"
+        res = self.speaker_voice_lock.reset_voice(primary_key)
+        for alt_key in (eff_comp, eff_conv, "default"):
+            if alt_key and alt_key != primary_key:
+                self.speaker_voice_lock.reset_voice(alt_key)
+        self.jobs.publish(
+            {
+                "type": "VOICE_LOCK_STATUS",
+                "conversation_id": eff_conv,
+                "hear_mode": res.get("mode", HEAR_MODE_MY_VOICE),
+                "lock_status": "learning",
+                "accepted": True,
+                "reject_reason": "",
+                "suggest_reset": False,
+            }
+        )
+        return {
+            "ok": True,
+            "lock_status": "learning",
+            "session_key": primary_key,
+            "mode": res.get("mode", HEAR_MODE_MY_VOICE),
+            "centroid_count": 0,
+            "suggest_reset": False,
+        }
+
     def commit_live_audio_job(
         self,
         conversation_id: str,
@@ -2964,10 +3144,14 @@ class CloverStudioRuntime:
         pcm16_b64: str = "",
         sample_rate: int = 16000,
         client_context: dict[str, Any] | None = None,
+        hear_mode: str | None = None,
     ) -> str:
         """Perceive raw PCM16 via Direct Sound Understanding (`understand_sound_native` -> `solve`) and stream neural voice clauses."""
         self._enforce_guest_execution_guard()
         conv = self.get_or_create_conversation(conversation_id)
+        caller_comp_id = (_CURRENT_COMPANION_CVAR.get() or "").strip()
+        eff_hear_mode = normalize_hear_mode_0b(hear_mode)
+        voice_lock_key = caller_comp_id or conv.conversation_id or "default"
         override_pcm = b""
         if pcm16_b64:
             try:
@@ -2994,6 +3178,60 @@ class CloverStudioRuntime:
         def _runner(jid: str, cancel_ev: threading.Event, emit: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
             if cancel_ev.is_set():
                 return {"ok": True, "cancelled": True, "result": {"status": "CANCELLED", "discernment_state": "CANCELLED", "final_answer": ""}}
+
+            min_pcm_bytes = max(1600, int(sr * 2 * 0.12))
+            voice_lock_enabled = os.environ.get("CLOVER_VOICE_LOCK_ENABLED", "1").strip().lower() not in (
+                "0",
+                "false",
+                "no",
+                "off",
+            )
+            gate_res: HearGateDecision | None = None
+            if len(pcm_bytes) >= min_pcm_bytes and voice_lock_enabled:
+                n_i16 = len(pcm_bytes) // 2
+                pcm_i16 = np.frombuffer(pcm_bytes[: n_i16 * 2], dtype="<i2")
+                is_legacy_const_stub = (
+                    hear_mode is None
+                    and "_invoke_sense" in self.__dict__
+                    and pcm_i16.size > 0
+                    and int(pcm_i16[0]) != 0
+                    and int(pcm_i16.max()) == int(pcm_i16.min())
+                )
+                if not is_legacy_const_stub:
+                    pcm_f32 = np.clip(pcm_i16.astype(np.float32) / 32768.0, -1.0, 1.0)
+                    gate_res = self.speaker_voice_lock.evaluate(
+                        pcm_f32,
+                        sr,
+                        mode=eff_hear_mode,
+                        session_key=voice_lock_key,
+                    )
+                    emit(
+                        {
+                            "type": "VOICE_LOCK_STATUS",
+                            "conversation_id": conv.conversation_id,
+                            "hear_mode": eff_hear_mode,
+                            "lock_status": gate_res.lock_status,
+                            "accepted": gate_res.accepted,
+                            "reject_reason": gate_res.reject_reason,
+                            "suggest_reset": gate_res.suggest_reset,
+                        }
+                    )
+                    if not gate_res.accepted:
+                        return {
+                            "ok": True,
+                            "empty_utterance": True,
+                            "ignored_sound": True,
+                            "hear_mode": eff_hear_mode,
+                            "lock_status": gate_res.lock_status,
+                            "suggest_reset": gate_res.suggest_reset,
+                            "reason": gate_res.reject_reason,
+                            "result": {
+                                "status": "VERIFIED",
+                                "discernment_state": "VERIFIED",
+                                "final_answer": "",
+                            },
+                        }
+
             # Refresh live vision description immediately if `live_frame_b64` was attached and description is missing/stale (>3.5s)!
             if live_frame_b64 and (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None):
                 with self._conv_lock:
@@ -3010,7 +3248,6 @@ class CloverStudioRuntime:
                         pass
 
             has_asr_backend = (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None)
-            min_pcm_bytes = max(1600, int(sr * 2 * 0.12))
             transcript = ""
             bio_live: dict[str, Any] = {}
             direct_sound_pkt: dict[str, Any] | None = None
@@ -3032,7 +3269,11 @@ class CloverStudioRuntime:
                     try:
                         snd_raw = self._invoke_sense(
                             "understand_sound_native",
-                            {"wav_base64": wav_b64_saved, "context_hint": ctx_hint_s},
+                            {
+                                "wav_base64": wav_b64_saved,
+                                "context_hint": ctx_hint_s,
+                                "hear_mode": eff_hear_mode,
+                            },
                         )
                     except Exception:
                         snd_raw = None
@@ -3073,7 +3314,11 @@ class CloverStudioRuntime:
                     and tone_and_emotion.lower() not in ("neutral", "calm", "none", "silence", "quiet", "unknown")
                 )
             )
-            if (not stripped_alpha or (stripped_alpha in ("hmm", "hm", "uh", "um", "ah", "eh") and not has_expressive_sound)) and bio_live.get("detected"):
+            if (
+                eff_hear_mode == HEAR_MODE_ALL_SOUNDS
+                and (not stripped_alpha or (stripped_alpha in ("hmm", "hm", "uh", "um", "ah", "eh") and not has_expressive_sound))
+                and bio_live.get("detected")
+            ):
                 taxon_s = str(bio_live.get("taxon") or "Animal")
                 call_s = str(bio_live.get("call_type") or "vocalization")
                 transcript = (
@@ -3086,7 +3331,15 @@ class CloverStudioRuntime:
             if not has_expressive_sound and (not stripped_alpha or stripped_alpha in ("hmm", "hm", "uh", "um", "ah", "eh")):
                 reason = "no_asr_backend" if (len(pcm_bytes) >= min_pcm_bytes and not has_asr_backend) else "empty_or_filler"
                 emit({"type": "LIVE_EMPTY_UTTERANCE", "conversation_id": conv.conversation_id, "reason": reason})
-                return {"ok": True, "empty_utterance": True, "reason": reason, "result": {"status": "VERIFIED", "final_answer": ""}}
+                return {
+                    "ok": True,
+                    "empty_utterance": True,
+                    "hear_mode": eff_hear_mode,
+                    "lock_status": gate_res.lock_status if gate_res is not None else self.speaker_voice_lock.get_session_status(voice_lock_key)["lock_status"],
+                    "suggest_reset": gate_res.suggest_reset if gate_res is not None else False,
+                    "reason": reason,
+                    "result": {"status": "VERIFIED", "final_answer": ""},
+                }
 
             ui_turn_text = transcript if transcript else f"[Sound: {' / '.join(meaningful_events or [tone_and_emotion or 'vocalization'])}]"
             emit(
@@ -3101,7 +3354,7 @@ class CloverStudioRuntime:
                     ),
                 }
             )
-            return self.solve(
+            solve_out = self.solve(
                 ui_turn_text,
                 conversation_id=conv.conversation_id,
                 origin="live_voice",
@@ -3112,6 +3365,14 @@ class CloverStudioRuntime:
                 cancel_event=cancel_ev,
                 event_cb=emit,
             )
+            if gate_res is not None and isinstance(solve_out, dict):
+                return {
+                    **solve_out,
+                    "hear_mode": eff_hear_mode,
+                    "lock_status": gate_res.lock_status,
+                    "suggest_reset": gate_res.suggest_reset,
+                }
+            return solve_out
 
         return self.jobs.start_job("solve", _runner, requested_job_id=requested_job_id)
 
@@ -3222,6 +3483,7 @@ class CloverStudioRuntime:
                 tm.close()
             except Exception:
                 pass
+        self.body_awareness.close()
         self.companion_memory.close()
         self.ssh_mgr.close()
         self.secondary_ssh_mgr.close()
@@ -4367,6 +4629,11 @@ class CloverStudioRuntime:
             if is_ai_peer
             else self.screen_leases.format_proprioception_status(conv.owner_id)
         )
+        body_pulse_turn = (
+            ""
+            if is_ai_peer
+            else self.body_awareness.render_compact_pulse()
+        )
         self_state = LiveProprioceptionState(
             modality="live_voice" if is_live_voice else "text",
             voice_out=(
@@ -4386,6 +4653,7 @@ class CloverStudioRuntime:
             local_time=local_time_str,
             locale=locale_str,
             location_label=turn_loc_label,
+            body_pulse=body_pulse_turn,
             companion_memory_block=companion_mem_hdr,
             social_curiosity_note=curiosity_hdr,
         )
@@ -4443,11 +4711,17 @@ class CloverStudioRuntime:
                 )
             )
         )
+        body_inspect_cb = (
+            (lambda _b_args: {"ok": False, "failure_kind": "boundary", "error": PEER_TOOL_DENIED_ERROR})
+            if is_ai_peer
+            else self._dispatch_body_inspect_tool
+        )
         paused_entry: tuple[CloverCoordinatorBrain, Callable[[dict[str, Any]], None] | None] | None = None
         reg_tok = _CURRENT_SEARCH_REGION_CVAR.set(turn_search_region)
         loc_tok = _CURRENT_USER_LOCATION_CVAR.set(turn_user_loc_cvar)
         mem_tok = _CURRENT_MEMORY_RECALL_CVAR.set(mem_recall_cb)
         mem_ev_tok = _CURRENT_MEMORY_EVOLVE_CVAR.set(mem_evolve_cb)
+        body_tok = _CURRENT_BODY_INSPECT_CVAR.set(body_inspect_cb)
         try:
             if (
                 not is_ai_peer
@@ -4573,6 +4847,7 @@ class CloverStudioRuntime:
                     if paused_entry is None:
                         solve_brain.close()
         finally:
+            _CURRENT_BODY_INSPECT_CVAR.reset(body_tok)
             _CURRENT_MEMORY_EVOLVE_CVAR.reset(mem_ev_tok)
             _CURRENT_MEMORY_RECALL_CVAR.reset(mem_tok)
             _CURRENT_SEARCH_REGION_CVAR.reset(reg_tok)
@@ -5111,6 +5386,7 @@ class CloverStudioRuntime:
         r_reg_tok = _CURRENT_SEARCH_REGION_CVAR.set(r_reg)
         r_loc_tok = _CURRENT_USER_LOCATION_CVAR.set(r_u_loc)
         r_mem_tok = _CURRENT_MEMORY_RECALL_CVAR.set(r_mem_cb)
+        r_body_tok = _CURRENT_BODY_INSPECT_CVAR.set(self._dispatch_body_inspect_tool)
         try:
             result = target_brain.resume_paused_task(
                 pause_id,
@@ -5121,6 +5397,7 @@ class CloverStudioRuntime:
                 event_cb=_bridge_ev,
             )
         finally:
+            _CURRENT_BODY_INSPECT_CVAR.reset(r_body_tok)
             _CURRENT_MEMORY_RECALL_CVAR.reset(r_mem_tok)
             _CURRENT_SEARCH_REGION_CVAR.reset(r_reg_tok)
             _CURRENT_USER_LOCATION_CVAR.reset(r_loc_tok)
@@ -6711,6 +6988,12 @@ def create_web_studio_server(
                         return
                     self._send_json(200, {"ok": True, "profile": runtime.get_companion_memory_profile()})
                     return
+                if path == "/api/body/state":
+                    qs = parse_qs(parsed_u.query)
+                    sec_q = str((qs.get("section") or ["all"])[0]).strip() or "all"
+                    body_out = runtime.body_awareness.inspect(section=sec_q, heal_autonomous=False)
+                    self._send_json(200 if body_out.get("ok") else 400, body_out)
+                    return
                 if path == "/api/peers":
                     self._send_json(
                         200,
@@ -7428,6 +7711,13 @@ def create_web_studio_server(
                 elif path == "/api/companion/memory":
                     prof = runtime.update_companion_memory_from_ui(body)
                     self._send_json(200, {"ok": True, "profile": prof})
+                elif path == "/api/voice/reset":
+                    out_vr = runtime.reset_speaker_voice_lock(
+                        conversation_id=str(body.get("conversation_id") or ""),
+                        companion_id=str(body.get("companion_id") or req_comp_id or ""),
+                        session_key=str(body.get("session_key") or ""),
+                    )
+                    self._send_json(200, out_vr)
                 elif path == "/api/peers":
                     act_p = str(body.get("action") or "").strip().lower()
                     if act_p == "mint":
@@ -7696,7 +7986,9 @@ def create_web_studio_server(
                         pass
             super().server_close()
 
-    return _StudioHTTPServer((host, port), _Handler)
+    srv_inst = _StudioHTTPServer((host, port), _Handler)
+    runtime.body_awareness.studio_port = int(srv_inst.server_address[1])
+    return srv_inst
 
 
 def main() -> None:

@@ -13,6 +13,7 @@ Provides:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import atexit
 import hashlib
 import json
 import math
@@ -20,10 +21,13 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
+import weakref
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -584,12 +588,157 @@ def _extract_json_object(raw_text: str) -> dict[str, Any] | None:
     return None
 
 
+_ACTIVE_RAM_SYNCERS: weakref.WeakSet[MemoryGitRepoSyncer] = weakref.WeakSet()
+_SIGTERM_HOOK_LOCK = threading.Lock()
+_SIGTERM_HOOK_INSTALLED: bool = False
+
+
+def _atomic_copy_file(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    raw = src.read_bytes()
+    tmp = dst.with_name(f".{dst.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_bytes(raw)
+    for attempt in range(3):
+        try:
+            os.replace(tmp, dst)
+            return
+        except PermissionError:
+            if attempt == 2:
+                try:
+                    tmp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise
+            time.sleep(0.02 * (attempt + 1))
+
+
+def flush_all_ram_memory_syncers(timeout: float = 5.0) -> list[dict[str, Any]]:
+    """Flush all active RAM-resident `MemoryGitRepoSyncer` instances within `timeout` seconds."""
+    deadline = time.monotonic() + max(0.25, float(timeout))
+    results: list[dict[str, Any]] = []
+    for syncer in list(_ACTIVE_RAM_SYNCERS):
+        rem = deadline - time.monotonic()
+        if rem <= 0.05:
+            break
+        try:
+            if syncer.has_unsynced_changes():
+                results.append(syncer.flush_sync_now(timeout=rem, reason="shutdown_flush"))
+        except Exception:
+            pass
+    return results
+
+
+atexit.register(flush_all_ram_memory_syncers, 5.0)
+
+
+def _ensure_sigterm_flush_registered() -> None:
+    """Install a chained `SIGTERM`-safe flush handler once on the main thread."""
+    global _SIGTERM_HOOK_INSTALLED
+    if threading.current_thread() is not threading.main_thread() or not hasattr(signal, "SIGTERM"):
+        return
+    with _SIGTERM_HOOK_LOCK:
+        if _SIGTERM_HOOK_INSTALLED:
+            return
+        prev_handler = signal.getsignal(signal.SIGTERM)
+
+        def _sigterm_wrapper(signum: int, frame: Any) -> None:
+            try:
+                flush_all_ram_memory_syncers(timeout=5.0)
+            except Exception:
+                pass
+            if callable(prev_handler):
+                prev_handler(signum, frame)
+            elif prev_handler == signal.SIG_DFL:
+                raise SystemExit(128 + int(signum))
+
+        try:
+            signal.signal(signal.SIGTERM, _sigterm_wrapper)
+            _SIGTERM_HOOK_INSTALLED = True
+        except (OSError, ValueError):
+            pass
+
+
+def _stage_backing_repo_into_ram(disk_repo_dir: Path, ram_repo_dir: Path) -> None:
+    """Stage or warm-merge persistent `disk_repo_dir` (`.git` + working tree) into `ram_repo_dir` (`/dev/shm/clover-memory`)."""
+    disk_res = disk_repo_dir.resolve()
+    ram_res = ram_repo_dir.resolve()
+    if disk_res == ram_res:
+        return
+    disk_res.mkdir(parents=True, exist_ok=True)
+    marker_rel = Path(".git") / "info" / "clover_backing_dir"
+    ram_git = ram_res / ".git"
+    ram_marker = ram_res / marker_rel
+    needs_cold_stage = not ram_git.exists()
+    if not needs_cold_stage and ram_marker.is_file():
+        try:
+            recorded_backing = ram_marker.read_text(encoding="utf-8", errors="ignore").strip()
+            if recorded_backing and Path(recorded_backing).resolve() != disk_res:
+                needs_cold_stage = True
+        except OSError:
+            needs_cold_stage = True
+
+    if needs_cold_stage:
+        if ram_res.exists() and not ram_res.is_symlink():
+            for child in list(ram_res.iterdir()):
+                try:
+                    if child.is_dir() and not child.is_symlink():
+                        shutil.rmtree(child, ignore_errors=True)
+                    else:
+                        child.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        ram_res.mkdir(parents=True, exist_ok=True)
+        for dirpath, dirnames, filenames in os.walk(disk_res, followlinks=False):
+            dp = Path(dirpath)
+            dirnames[:] = [d for d in dirnames if not (dp / d).is_symlink()]
+            rel_dir = dp.relative_to(disk_res)
+            target_dir = ram_res / rel_dir
+            target_dir.mkdir(parents=True, exist_ok=True)
+            for fn in filenames:
+                if fn.endswith(".tmp"):
+                    continue
+                src_fp = dp / fn
+                if src_fp.is_symlink() or not src_fp.is_file():
+                    continue
+                dst_fp = target_dir / fn
+                _atomic_copy_file(src_fp, dst_fp)
+        if (ram_res / ".git").is_dir():
+            _atomic_write_text(ram_marker, str(disk_res) + "\n")
+        return
+
+    # Warm `/dev/shm/clover-memory` already exists for this backing repo: merge any newer crash-journaled files!
+    for root_file in ("SOCIAL_PLAYBOOK.md", "MEMORY.md", "GROWTH_JOURNAL.md"):
+        s_f = disk_res / root_file
+        d_f = ram_res / root_file
+        if s_f.is_file() and not s_f.is_symlink():
+            if not d_f.is_file() or s_f.stat().st_mtime_ns > d_f.stat().st_mtime_ns:
+                _atomic_copy_file(s_f, d_f)
+    for folder in ("people", "relationships", "skills"):
+        s_sub = disk_res / folder
+        if not s_sub.is_dir() or s_sub.is_symlink():
+            continue
+        for dirpath, dirnames, filenames in os.walk(s_sub, followlinks=False):
+            dp = Path(dirpath)
+            dirnames[:] = [d for d in dirnames if not d.startswith(".") and not (dp / d).is_symlink()]
+            rel_sub = dp.relative_to(disk_res)
+            for fn in filenames:
+                if fn.startswith(".") or fn.endswith(".tmp"):
+                    continue
+                s_fp = dp / fn
+                if s_fp.is_symlink() or not s_fp.is_file():
+                    continue
+                d_fp = ram_res / rel_sub / fn
+                if not d_fp.is_file() or s_fp.stat().st_mtime_ns > d_fp.stat().st_mtime_ns:
+                    _atomic_copy_file(s_fp, d_fp)
+
+
 class MemoryGitRepoSyncer:
-    """Thread-safe standalone Git repository syncer for Clover's Markdown & JSON memory store."""
+    """Thread-safe standalone Git repository syncer (+ `/dev/shm` -> NVMe crash journal) for Clover memory."""
 
     MAX_STAGE_FILE_BYTES: int = 256 * 1024
     DEFAULT_USER_NAME: str = "Clover Memory Bot"
     DEFAULT_USER_EMAIL: str = "clover-memory@cloverframework.com"
+    _ROOT_ELIGIBLE_FILES: tuple[str, ...] = ("SOCIAL_PLAYBOOK.md", "MEMORY.md", "GROWTH_JOURNAL.md")
     _GIT_SAFE_FLAGS: tuple[str, ...] = (
         "-c",
         "core.hooksPath=/dev/null",
@@ -599,24 +748,198 @@ class MemoryGitRepoSyncer:
         "commit.gpgsign=false",
     )
 
-    def __init__(self, repo_dir: Path | str, *, debounce_sec: float = 6.0) -> None:
+    def __init__(
+        self,
+        repo_dir: Path | str,
+        *,
+        backing_dir: Path | str | None = None,
+        debounce_sec: float = 2.0,
+    ) -> None:
         self.repo_dir: Path = Path(repo_dir).resolve()
+        resolved_backing = Path(backing_dir).resolve() if backing_dir is not None else None
+        self.backing_dir: Path | None = (
+            resolved_backing if (resolved_backing is not None and resolved_backing != self.repo_dir) else None
+        )
+        self.in_ram: bool = self.backing_dir is not None
         self.debounce_sec: float = max(0.05, float(debounce_sec))
         self._timer_lock = threading.Lock()
         self._sync_lock = threading.Lock()
+        self._journal_lock = threading.Lock()
         self._timer: threading.Timer | None = None
         self._pending_reason: str = "update"
         self._closed: bool = False
+        self._dirty_files: set[str] = set()
+        self._last_sync_ts: float = time.time() if (self.repo_dir / ".git").exists() else 0.0
+        self._last_sync_status: str = "ram_synced" if self.in_ram else "disk_synced"
+        self._mirrored_stats: dict[str, tuple[int, int]] = self._scan_working_tree_stats()
+        if self.in_ram:
+            _ACTIVE_RAM_SYNCERS.add(self)
+            _ensure_sigterm_flush_registered()
+
+    def _scan_working_tree_stats(self) -> dict[str, tuple[int, int]]:
+        """Scan ALL real memory working-tree files (unfiltered by Git size/name rules) for local NVMe crash-journaling."""
+        stats: dict[str, tuple[int, int]] = {}
+        try:
+            for item in sorted(self.repo_dir.iterdir(), key=lambda p: p.name):
+                if item.name.startswith(".") or item.is_symlink() or not item.is_file():
+                    continue
+                try:
+                    st = item.stat()
+                    stats[item.name] = (st.st_mtime_ns, st.st_size)
+                except OSError:
+                    pass
+        except OSError:
+            pass
+        for folder_name in ("people", "relationships", "skills"):
+            root_sub = self.repo_dir / folder_name
+            if not root_sub.is_dir() or root_sub.is_symlink():
+                continue
+            for dirpath, dirnames, filenames in os.walk(root_sub, followlinks=False):
+                dp = Path(dirpath)
+                dirnames[:] = [
+                    d for d in sorted(dirnames) if not d.startswith(".") and not (dp / d).is_symlink()
+                ]
+                for fn in sorted(filenames):
+                    if fn.startswith("."):
+                        continue
+                    fp = dp / fn
+                    if fp.is_symlink() or not fp.is_file():
+                        continue
+                    try:
+                        rel_posix = fp.resolve().relative_to(self.repo_dir).as_posix()
+                        st = fp.stat()
+                        stats[rel_posix] = (st.st_mtime_ns, st.st_size)
+                    except (OSError, ValueError):
+                        continue
+        return stats
+
+    def mirror_dirty_to_backing_now(self) -> list[str]:
+        """Immediately mirror changed/deleted `/dev/shm/clover-memory` files to persistent NVMe `backing_dir`."""
+        with self._journal_lock:
+            cur_stats = self._scan_working_tree_stats()
+            changed_rels: list[str] = []
+            for rel_posix, sig in cur_stats.items():
+                if self._mirrored_stats.get(rel_posix) != sig:
+                    changed_rels.append(rel_posix)
+                    if self.backing_dir is not None:
+                        src_fp = self.repo_dir / rel_posix
+                        dst_fp = self.backing_dir / rel_posix
+                        if src_fp.is_file() and not src_fp.is_symlink():
+                            try:
+                                _atomic_copy_file(src_fp, dst_fp)
+                            except OSError:
+                                pass
+            deleted_rels = [
+                r for r in self._mirrored_stats
+                if r not in cur_stats and not (self.repo_dir / r).exists()
+            ]
+            for rel_del in deleted_rels:
+                changed_rels.append(rel_del)
+                if self.backing_dir is not None:
+                    dst_del = self.backing_dir / rel_del
+                    try:
+                        if dst_del.is_file() and not dst_del.is_symlink():
+                            dst_del.unlink()
+                    except OSError:
+                        pass
+            self._mirrored_stats = cur_stats
+            if changed_rels:
+                self._dirty_files.update(changed_rels)
+            return changed_rels
+
+    def _mirror_git_dir_to_backing_locked(self) -> None:
+        """Mirror `.git` commits/refs/objects from RAM repo back to persistent NVMe `backing_dir/.git`."""
+        if self.backing_dir is None:
+            return
+        ram_git = self.repo_dir / ".git"
+        disk_git = self.backing_dir / ".git"
+        if not ram_git.is_dir() or ram_git.is_symlink():
+            return
+        disk_git.mkdir(parents=True, exist_ok=True)
+        for dirpath, dirnames, filenames in os.walk(ram_git, followlinks=False):
+            dp = Path(dirpath)
+            dirnames[:] = [d for d in dirnames if not (dp / d).is_symlink()]
+            rel_g = dp.relative_to(ram_git)
+            t_dir = disk_git / rel_g
+            t_dir.mkdir(parents=True, exist_ok=True)
+            is_obj_dir = len(rel_g.parts) >= 1 and rel_g.parts[0] == "objects" and "info" not in rel_g.parts
+            for fn in filenames:
+                if fn.endswith((".lock", ".tmp")) or fn == "clover_backing_dir":
+                    continue
+                s_fp = dp / fn
+                if s_fp.is_symlink() or not s_fp.is_file():
+                    continue
+                d_fp = t_dir / fn
+                try:
+                    s_st = s_fp.stat()
+                    if is_obj_dir and d_fp.is_file() and d_fp.stat().st_size == s_st.st_size:
+                        continue
+                    if d_fp.is_file():
+                        d_st = d_fp.stat()
+                        if d_st.st_mtime_ns == s_st.st_mtime_ns and d_st.st_size == s_st.st_size:
+                            continue
+                    _atomic_copy_file(s_fp, d_fp)
+                except OSError:
+                    pass
+
+    def has_unsynced_changes(self) -> bool:
+        with self._timer_lock:
+            has_timer = self._timer is not None
+        with self._journal_lock:
+            has_dirty = bool(self._dirty_files)
+        return has_timer or has_dirty
+
+    def get_ram_sync_status(self) -> dict[str, Any]:
+        with self._journal_lock:
+            dirty_list = sorted(self._dirty_files)
+            last_ts = self._last_sync_ts
+            status_s = self._last_sync_status
+        dirty_n = len(dirty_list)
+        if dirty_n > 0 and status_s in ("ram_synced", "disk_synced"):
+            status_s = "ram_dirty" if self.in_ram else "disk_dirty"
+        return {
+            "in_ram": self.in_ram,
+            "ram_dir": str(self.repo_dir) if self.in_ram else "",
+            "backing_dir": str(self.backing_dir) if self.backing_dir is not None else str(self.repo_dir),
+            "dirty_files": dirty_n,
+            "dirty_paths": dirty_list[:20],
+            "last_sync_age_s": round(max(0.0, time.time() - last_ts), 2) if last_ts > 0.0 else None,
+            "sync_status": status_s,
+        }
+
+    def flush_sync_now(self, timeout: float = 5.0, reason: str = "flush_sync_now") -> dict[str, Any]:
+        """`atexit`/`SIGTERM`-safe synchronous flush: mirrors RAM crash journal + runs bounded `sync_now`."""
+        with self._timer_lock:
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
+            eff_reason = self._pending_reason or reason
+        self.mirror_dirty_to_backing_now()
+        return self.sync_now(reason=eff_reason, timeout_budget=max(0.5, float(timeout)))
 
     def close(self) -> None:
         with self._timer_lock:
+            had_timer = self._timer is not None
             self._closed = True
             if self._timer is not None:
                 self._timer.cancel()
                 self._timer = None
+        if self.in_ram:
+            try:
+                self.mirror_dirty_to_backing_now()
+                if had_timer and os.environ.get("CLOVER_MEMORY_GIT_AUTOPUSH", "1") != "0":
+                    self.sync_now(reason=self._pending_reason or "close_flush", timeout_budget=5.0)
+            except Exception:
+                pass
+            _ACTIVE_RAM_SYNCERS.discard(self)
 
     def notify_dirty(self, reason: str = "update") -> None:
         clean_r = re.sub(r"[\r\n\t]+", " ", str(reason or "update")).strip()[:72] or "update"
+        mirrored = self.mirror_dirty_to_backing_now()
+        with self._journal_lock:
+            if not mirrored:
+                self._dirty_files.add(clean_r)
+            self._last_sync_status = "ram_dirty" if self.in_ram else "disk_dirty"
         if os.environ.get("CLOVER_MEMORY_GIT_AUTOPUSH", "1") == "0":
             with self._timer_lock:
                 self._pending_reason = clean_r
@@ -677,7 +1000,10 @@ class MemoryGitRepoSyncer:
             return True
         if "secret" in low or "token" in low or ".sqlite" in low:
             return True
-        if not (low == "social_playbook.md" or low.startswith(("people/", "relationships/", "skills/"))):
+        if not (
+            low in ("social_playbook.md", "memory.md", "growth_journal.md")
+            or low.startswith(("people/", "relationships/", "skills/"))
+        ):
             return True
         if not (low.endswith(".md") or low.endswith(".json")):
             return True
@@ -712,13 +1038,14 @@ class MemoryGitRepoSyncer:
 
     def _collect_eligible_stage_paths(self) -> list[str]:
         eligible: list[str] = []
-        pb = self.repo_dir / "SOCIAL_PLAYBOOK.md"
-        if pb.is_file() and not pb.is_symlink():
-            try:
-                if pb.stat().st_size <= self.MAX_STAGE_FILE_BYTES:
-                    eligible.append("SOCIAL_PLAYBOOK.md")
-            except OSError:
-                pass
+        for root_fn in self._ROOT_ELIGIBLE_FILES:
+            rfp = self.repo_dir / root_fn
+            if rfp.is_file() and not rfp.is_symlink():
+                try:
+                    if rfp.stat().st_size <= self.MAX_STAGE_FILE_BYTES:
+                        eligible.append(root_fn)
+                except OSError:
+                    pass
         for folder_name in ("people", "relationships", "skills"):
             root_sub = self.repo_dir / folder_name
             if not root_sub.is_dir() or root_sub.is_symlink():
@@ -744,14 +1071,19 @@ class MemoryGitRepoSyncer:
                     eligible.append(rel_posix)
         return eligible
 
-    def sync_now(self, reason: str = "sync") -> dict[str, Any]:
+    def sync_now(self, reason: str = "sync", *, timeout_budget: float | None = None) -> dict[str, Any]:
         with self._timer_lock:
             if self._timer is not None:
                 self._timer.cancel()
                 self._timer = None
 
+        self.mirror_dirty_to_backing_now()
+        cmd_cap = max(1.0, float(timeout_budget)) if timeout_budget is not None else 20.0
+
         with self._sync_lock:
             if not (self.repo_dir / ".git").exists():
+                with self._journal_lock:
+                    self._last_sync_status = "ram_no_git" if self.in_ram else "not_a_git_repo"
                 return {"ok": False, "committed": False, "error": "not_a_git_repo"}
             git_bin = shutil.which("git")
             if not git_bin:
@@ -771,7 +1103,7 @@ class MemoryGitRepoSyncer:
                         env=env,
                         capture_output=True,
                         text=True,
-                        timeout=5.0,
+                        timeout=min(5.0, cmd_cap),
                         check=False,
                     )
                     if chk.returncode != 0 or not chk.stdout.strip():
@@ -781,22 +1113,31 @@ class MemoryGitRepoSyncer:
                             env=env,
                             capture_output=True,
                             text=True,
-                            timeout=5.0,
+                            timeout=min(5.0, cmd_cap),
                             check=False,
                         )
 
-                # Stage tracked deletions under people/, relationships/, skills/, and SOCIAL_PLAYBOOK.md
+                # Stage tracked deletions under people/, relationships/, skills/, and root markdown files
                 present_roots = [
-                    r for r in ("people", "relationships", "skills", "SOCIAL_PLAYBOOK.md")
+                    r for r in ("people", "relationships", "skills", *self._ROOT_ELIGIBLE_FILES)
                     if (self.repo_dir / r).exists()
                 ]
                 del_proc = subprocess.run(
-                    self._git_argv(git_bin, "ls-files", "--deleted", "--", "people", "relationships", "skills", "SOCIAL_PLAYBOOK.md"),
+                    self._git_argv(
+                        git_bin,
+                        "ls-files",
+                        "--deleted",
+                        "--",
+                        "people",
+                        "relationships",
+                        "skills",
+                        *self._ROOT_ELIGIBLE_FILES,
+                    ),
                     cwd=str(self.repo_dir),
                     env=env,
                     capture_output=True,
                     text=True,
-                    timeout=5.0,
+                    timeout=min(5.0, cmd_cap),
                     check=False,
                 )
                 deleted_rels = [ln.strip() for ln in (del_proc.stdout or "").splitlines() if ln.strip()]
@@ -808,7 +1149,7 @@ class MemoryGitRepoSyncer:
                             env=env,
                             capture_output=True,
                             text=True,
-                            timeout=10.0,
+                            timeout=min(10.0, cmd_cap),
                             check=False,
                         )
 
@@ -820,7 +1161,7 @@ class MemoryGitRepoSyncer:
                         env=env,
                         capture_output=True,
                         text=True,
-                        timeout=10.0,
+                        timeout=min(10.0, cmd_cap),
                         check=False,
                     )
 
@@ -831,7 +1172,7 @@ class MemoryGitRepoSyncer:
                     env=env,
                     capture_output=True,
                     text=True,
-                    timeout=5.0,
+                    timeout=min(5.0, cmd_cap),
                     check=False,
                 )
                 staged_files = [ln.strip() for ln in (cached_proc.stdout or "").splitlines() if ln.strip()]
@@ -849,7 +1190,7 @@ class MemoryGitRepoSyncer:
                         env=env,
                         capture_output=True,
                         text=True,
-                        timeout=5.0,
+                        timeout=min(5.0, cmd_cap),
                         check=False,
                     )
 
@@ -859,12 +1200,16 @@ class MemoryGitRepoSyncer:
                     env=env,
                     capture_output=True,
                     text=True,
-                    timeout=5.0,
+                    timeout=min(5.0, cmd_cap),
                     check=False,
                 )
                 porcelain_lines = [ln for ln in (st_proc.stdout or "").splitlines() if ln.strip()]
                 has_staged = any(len(ln) >= 2 and ln[0] not in (" ", "?", "!") for ln in porcelain_lines)
                 if not porcelain_lines or not has_staged:
+                    with self._journal_lock:
+                        self._dirty_files.clear()
+                        self._last_sync_ts = time.time()
+                        self._last_sync_status = "ram_synced" if self.in_ram else "disk_synced"
                     return {"ok": True, "committed": False, "present_roots": present_roots}
 
                 clean_reason = re.sub(r"[\r\n\t]+", " ", str(reason or "sync")).strip()[:72] or "sync"
@@ -874,10 +1219,12 @@ class MemoryGitRepoSyncer:
                     env=env,
                     capture_output=True,
                     text=True,
-                    timeout=10.0,
+                    timeout=min(10.0, cmd_cap),
                     check=False,
                 )
                 if commit_proc.returncode != 0:
+                    with self._journal_lock:
+                        self._last_sync_status = "ram_sync_error" if self.in_ram else "sync_error"
                     return {
                         "ok": False,
                         "committed": False,
@@ -890,7 +1237,7 @@ class MemoryGitRepoSyncer:
                     env=env,
                     capture_output=True,
                     text=True,
-                    timeout=5.0,
+                    timeout=min(5.0, cmd_cap),
                     check=False,
                 )
                 commit_sha = (rev_proc.stdout or "").strip()
@@ -903,7 +1250,7 @@ class MemoryGitRepoSyncer:
                     env=env,
                     capture_output=True,
                     text=True,
-                    timeout=5.0,
+                    timeout=min(5.0, cmd_cap),
                     check=False,
                 )
                 has_origin = rem_proc.returncode == 0 and bool((rem_proc.stdout or "").strip())
@@ -915,7 +1262,7 @@ class MemoryGitRepoSyncer:
                             env=env,
                             capture_output=True,
                             text=True,
-                            timeout=15.0,
+                            timeout=min(15.0, cmd_cap),
                             check=False,
                         )
                         if pull_proc.returncode != 0:
@@ -925,7 +1272,7 @@ class MemoryGitRepoSyncer:
                                 env=env,
                                 capture_output=True,
                                 text=True,
-                                timeout=5.0,
+                                timeout=min(5.0, cmd_cap),
                                 check=False,
                             )
                             subprocess.run(
@@ -934,7 +1281,7 @@ class MemoryGitRepoSyncer:
                                 env=env,
                                 capture_output=True,
                                 text=True,
-                                timeout=15.0,
+                                timeout=min(15.0, cmd_cap),
                                 check=False,
                             )
                     except (subprocess.TimeoutExpired, OSError) as p_exc:
@@ -945,7 +1292,7 @@ class MemoryGitRepoSyncer:
                             env=env,
                             capture_output=True,
                             text=True,
-                            timeout=5.0,
+                            timeout=min(5.0, cmd_cap),
                             check=False,
                         )
                     try:
@@ -955,7 +1302,7 @@ class MemoryGitRepoSyncer:
                             env=env,
                             capture_output=True,
                             text=True,
-                            timeout=20.0,
+                            timeout=min(20.0, cmd_cap),
                             check=False,
                         )
                         if push_proc.returncode == 0:
@@ -968,7 +1315,7 @@ class MemoryGitRepoSyncer:
                                 env=env,
                                 capture_output=True,
                                 text=True,
-                                timeout=20.0,
+                                timeout=min(20.0, cmd_cap),
                                 check=False,
                             )
                             pushed = push_head.returncode == 0
@@ -976,6 +1323,15 @@ class MemoryGitRepoSyncer:
                                 push_error = (push_head.stderr or push_proc.stderr or "push_failed").strip()[:240]
                     except (subprocess.TimeoutExpired, OSError) as u_exc:
                         push_error = f"push_timeout_or_error: {u_exc}"
+
+                self._mirror_git_dir_to_backing_locked()
+                with self._journal_lock:
+                    self._dirty_files.clear()
+                    self._last_sync_ts = time.time()
+                    if push_error:
+                        self._last_sync_status = "ram_push_error" if self.in_ram else "push_error"
+                    else:
+                        self._last_sync_status = "ram_synced" if self.in_ram else "disk_synced"
 
                 out_sync: dict[str, Any] = {
                     "ok": True,
@@ -987,6 +1343,8 @@ class MemoryGitRepoSyncer:
                     out_sync["push_error"] = push_error
                 return out_sync
             except (subprocess.TimeoutExpired, OSError) as exc:
+                with self._journal_lock:
+                    self._last_sync_status = "ram_sync_error" if self.in_ram else "sync_error"
                 return {"ok": False, "committed": False, "error": str(exc)[:240]}
 
 
@@ -1596,7 +1954,7 @@ class SocialSkillLedger:
 
 
 class CompanionMemoryStore:
-    """Thread-safe accountless companion profile & Markdown memory store."""
+    """Thread-safe accountless companion profile & RAM-resident `/dev/shm/clover-memory` store."""
 
     def __init__(
         self,
@@ -1604,24 +1962,81 @@ class CompanionMemoryStore:
         *,
         state_root: Path | str | None = None,
         git_repo_dir: Path | str | None = None,
-        debounce_sec: float = 6.0,
+        shm_dir: Path | str | None = None,
+        use_shm: bool | None = None,
+        debounce_sec: float = 2.0,
     ) -> None:
-        if base_dir is not None:
+        env_repo = (os.environ.get("CLOVER_MEMORY_REPO_DIR") or "").strip()
+        effective_git_arg = git_repo_dir
+        if effective_git_arg is None and base_dir is None and state_root is None and env_repo:
+            effective_git_arg = env_repo
+
+        disk_repo: Path | None = (
+            Path(effective_git_arg).resolve() if effective_git_arg is not None else None
+        )
+        shm_env_flag = (os.environ.get("CLOVER_MEMORY_USE_SHM") or "1").strip()
+        shm_dir_env = (os.environ.get("CLOVER_MEMORY_SHM_DIR") or "").strip()
+
+        want_shm = False
+        target_ram_dir: Path | None = None
+        if disk_repo is not None and use_shm is not False and shm_env_flag != "0":
+            if shm_dir is not None:
+                target_ram_dir = Path(shm_dir).resolve()
+                want_shm = True
+            elif shm_dir_env:
+                target_ram_dir = Path(shm_dir_env).resolve()
+                want_shm = True
+            elif sys.platform.startswith("linux") and Path("/dev/shm").is_dir() and os.access("/dev/shm", os.W_OK | os.X_OK):
+                if use_shm is True or (env_repo and disk_repo == Path(env_repo).resolve()):
+                    target_ram_dir = Path("/dev/shm/clover-memory")
+                    want_shm = True
+
+        self.disk_repo_dir: Path | None = disk_repo
+        self.ram_repo_dir: Path | None = None
+        self._in_ram: bool = False
+
+        if want_shm and disk_repo is not None and target_ram_dir is not None and target_ram_dir != disk_repo:
+            _stage_backing_repo_into_ram(disk_repo, target_ram_dir)
+            self.ram_repo_dir = target_ram_dir
+            self._in_ram = True
+            active_repo: Path | None = target_ram_dir
+        else:
+            active_repo = disk_repo
+
+        if self._in_ram and active_repo is not None and disk_repo is not None:
+            if base_dir is not None:
+                orig_p = Path(base_dir).resolve()
+                orig_people = orig_p if orig_p.name == "people" else (orig_p / "people")
+                if orig_people.is_relative_to(disk_repo):
+                    self.people_dir: Path = (active_repo / orig_people.relative_to(disk_repo)).resolve()
+                else:
+                    self.people_dir = (active_repo / "people").resolve()
+            else:
+                self.people_dir = (active_repo / "people").resolve()
+        elif base_dir is not None:
             p = Path(base_dir).resolve()
-            self.people_dir: Path = p if p.name == "people" else (p / "people")
+            self.people_dir = p if p.name == "people" else (p / "people")
         elif state_root is not None:
             p = Path(state_root).resolve()
             self.people_dir = p if p.name == "people" else (p / "people")
+        elif active_repo is not None:
+            self.people_dir = (active_repo / "people").resolve()
         else:
             self.people_dir = (Path.cwd() / ".clover_state" / "people").resolve()
+
         self.base_dir: Path = self.people_dir
-        self.git_repo_dir: Path | None = Path(git_repo_dir).resolve() if git_repo_dir is not None else None
+        self.git_repo_dir: Path | None = active_repo
         self.git_syncer: MemoryGitRepoSyncer | None = (
-            MemoryGitRepoSyncer(self.git_repo_dir, debounce_sec=debounce_sec)
-            if self.git_repo_dir is not None
+            MemoryGitRepoSyncer(
+                active_repo,
+                backing_dir=disk_repo if self._in_ram else None,
+                debounce_sec=debounce_sec,
+            )
+            if active_repo is not None
             else None
         )
-        social_root = self.git_repo_dir if self.git_repo_dir is not None else self.people_dir.parent
+        social_root = active_repo if active_repo is not None else self.people_dir.parent
+        self.root_memory_dir: Path = social_root.resolve()
         self.skills_dir: Path = (social_root / "skills").resolve()
         self.social_ledger = SocialSkillLedger(social_root, git_syncer=self.git_syncer)
         self._lock = threading.RLock()
@@ -1629,6 +2044,113 @@ class CompanionMemoryStore:
     def close(self) -> None:
         if self.git_syncer is not None:
             self.git_syncer.close()
+
+    def flush_sync_now(self, timeout: float = 5.0) -> dict[str, Any]:
+        """Synchronously mirror dirty RAM files and flush Git commit + push within `timeout` seconds."""
+        if self.git_syncer is None:
+            return {"ok": True, "committed": False, "in_ram": False}
+        return self.git_syncer.flush_sync_now(timeout=timeout, reason="flush_sync_now")
+
+    def get_ram_sync_status(self) -> dict[str, Any]:
+        """Return RAM-staging & Git sync telemetry for `GPUBodyAwarenessOrgan`."""
+        if self.git_syncer is not None:
+            return self.git_syncer.get_ram_sync_status()
+        return {
+            "in_ram": False,
+            "ram_dir": "",
+            "backing_dir": str(self.people_dir.parent),
+            "dirty_files": 0,
+            "dirty_paths": [],
+            "last_sync_age_s": None,
+            "sync_status": "disk_only",
+        }
+
+    def remember(
+        self,
+        owner_id: str = "project",
+        companion_id: str = "",
+        *,
+        fact: str = "",
+        key: str = "",
+        category: str = "preferences_and_style",
+        growth_note: str = "",
+        memory_markdown: str = "",
+    ) -> dict[str, Any]:
+        """Write durable memory/growth notes immediately in RAM (`/dev/shm/clover-memory`) + disk journal + debounced Git sync."""
+        eff_cid = self.mint_or_validate_companion_id(companion_id) if not companion_id else companion_id
+        _, pdir = self._person_dir(owner_id, eff_cid)
+        today_s = _today_utc_iso()
+        wrote_files: list[str] = []
+
+        with self._lock:
+            prof = self.load_profile(owner_id, eff_cid)
+            if fact and str(fact).strip():
+                facts_cur = list(prof.get("facts") or [])
+                facts_upd, did_change = self._upsert_fact_list(
+                    facts_cur,
+                    key=key or "note",
+                    category=category,
+                    value=str(fact).strip(),
+                    confidence=0.95,
+                )
+                if did_change:
+                    prof["facts"] = facts_upd
+                    prof = self._save_profile_locked(pdir, prof)
+                    wrote_files.append(f"people/{pdir.name}/memory.md")
+
+            if memory_markdown and str(memory_markdown).strip():
+                clean_mem, _ = scrub_secrets_and_gps_0b(str(memory_markdown).strip())
+                if clean_mem:
+                    mem_root_fp = self.root_memory_dir / "MEMORY.md"
+                    _atomic_write_text(mem_root_fp, clean_mem.rstrip() + "\n")
+                    self._fts_upsert_locked(pdir, "MEMORY.md", "Long-Term Server Memory", clean_mem)
+                    wrote_files.append("MEMORY.md")
+
+            if growth_note and str(growth_note).strip():
+                clean_gr, _ = scrub_secrets_and_gps_0b(re.sub(r"\s+", " ", str(growth_note).strip())[:320])
+                if clean_gr:
+                    gj_fp = self.root_memory_dir / "GROWTH_JOURNAL.md"
+                    existing_gj = (
+                        gj_fp.read_text(encoding="utf-8", errors="replace")
+                        if (gj_fp.is_file() and not gj_fp.is_symlink())
+                        else "# Clover Growth Journal\n\n"
+                    )
+                    bullet = f"- [{today_s}] {clean_gr}"
+                    if bullet not in existing_gj:
+                        updated_gj = existing_gj.rstrip() + "\n" + bullet + "\n"
+                        _atomic_write_text(gj_fp, updated_gj)
+                        self._fts_upsert_locked(pdir, "GROWTH_JOURNAL.md", "Clover Growth Journal", updated_gj)
+                        wrote_files.append("GROWTH_JOURNAL.md")
+
+            if wrote_files:
+                self._notify_git_dirty("remember")
+
+        return {
+            "ok": True,
+            "companion_id": eff_cid,
+            "in_ram": self._in_ram,
+            "wrote_files": wrote_files,
+            "profile": prof,
+        }
+
+    def recall_relevant(
+        self,
+        owner_id: str = "project",
+        companion_id: str = "",
+        query: str = "",
+        *,
+        file_rel_path: str = "",
+        max_tokens: int = 650,
+    ) -> dict[str, Any]:
+        """Pure RAM `/dev/shm` speed recall wrapper around `recall_context`."""
+        eff_cid = self.mint_or_validate_companion_id(companion_id) if not companion_id else companion_id
+        return self.recall_context(
+            owner_id,
+            eff_cid,
+            query=query,
+            file_rel_path=file_rel_path,
+            max_tokens=max_tokens,
+        )
 
     def _notify_git_dirty(self, reason: str) -> None:
         if self.git_syncer is not None:
@@ -1740,6 +2262,14 @@ class CompanionMemoryStore:
             if not resolved_s.is_relative_to(self.skills_dir):
                 return None
             return norm, resolved_s
+        if norm in ("MEMORY.md", "GROWTH_JOURNAL.md"):
+            root_fp = self.root_memory_dir / norm
+            if root_fp.exists() and root_fp.is_symlink():
+                return None
+            resolved_r = root_fp.resolve()
+            if not resolved_r.is_relative_to(self.root_memory_dir):
+                return None
+            return norm, resolved_r
         if norm not in ("INDEX.md", "memory.md") and not (
             _SAFE_TOPIC_REL_RE.fullmatch(norm) or _SAFE_EPISODE_REL_RE.fullmatch(norm)
         ):
@@ -1752,7 +2282,11 @@ class CompanionMemoryStore:
         if cand.exists() and cand.is_symlink():
             return None
         resolved = cand.resolve()
-        if not resolved.is_relative_to(pdir) and not resolved.is_relative_to(self.skills_dir):
+        if (
+            not resolved.is_relative_to(pdir)
+            and not resolved.is_relative_to(self.skills_dir)
+            and not resolved.is_relative_to(self.root_memory_dir)
+        ):
             return None
         return norm, resolved
 
@@ -2433,6 +2967,13 @@ class CompanionMemoryStore:
                     docs.append((f"episodes/{fp.name}", t_ep, txt))
         for sk_item in self._iter_active_skills_locked():
             docs.append((sk_item["path"], sk_item["title"], sk_item["body"]))
+        for root_fn, root_title in (
+            ("MEMORY.md", "Long-Term Server Memory"),
+            ("GROWTH_JOURNAL.md", "Clover Growth Journal"),
+        ):
+            rfp = self.root_memory_dir / root_fn
+            if rfp.is_file() and not rfp.is_symlink():
+                docs.append((root_fn, root_title, rfp.read_text(encoding="utf-8", errors="replace")))
         if not docs:
             return
         db_path = self._fts_db_path_locked(pdir)
@@ -2481,6 +3022,10 @@ class CompanionMemoryStore:
             sk_fp = Path(sk_item["abs_path"])
             if sk_fp.is_file() and not sk_fp.is_symlink():
                 cands.append((sk_item["path"], sk_fp))
+        for root_fn in ("MEMORY.md", "GROWTH_JOURNAL.md"):
+            rfp = self.root_memory_dir / root_fn
+            if rfp.is_file() and not rfp.is_symlink():
+                cands.append((root_fn, rfp))
         for rel_p, fp in cands:
             try:
                 raw_txt = fp.read_text(encoding="utf-8", errors="replace")

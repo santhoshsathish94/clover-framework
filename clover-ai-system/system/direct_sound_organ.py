@@ -518,9 +518,12 @@ class DirectSoundSenseOrgan:
         context_hint: str = "",
         direct_reply_mode: bool = True,
         extra_hotwords: list[str] | tuple[str, ...] = (),
+        hear_mode: str = "all_sounds",
     ) -> dict[str, Any]:
         """Perceive raw audio directly (ZERO ASR) + `0B` bioacoustic physics + automatic `NatureLM-HG4` fusion."""
         t0 = time.perf_counter()
+        hm_norm = str(hear_mode or "all_sounds").strip().lower().replace("-", "_").replace(" ", "_")
+        allow_world_animals = hm_norm in ("all_sounds", "allsounds", "world_audio", "worldaudio", "world", "all", "omni")
         _ensure_media_models_on_sys_path()
         from convert_omni_audio_hg4 import resample_audio_16k_mono  # type: ignore[import-not-found]
 
@@ -577,15 +580,23 @@ class DirectSoundSenseOrgan:
             parsed = parse_omni_sound_response_0b(synth_raw, companion_names=merged_names)
             converter_id = str(omni_out.get("converter_id") or "qwen2.5-omni-thinker-hg4-16r")
 
+        explicit_animal_ask = any(
+            kw in f"{context_hint} {parsed['heard_summary']}".lower()
+            for kw in ("animal", "bird", "dog", "cat", "bark", "chirp", "meow", "crow", "species", "bioacoustic", "naturelm")
+        )
+        enable_naturelm = allow_world_animals or explicit_animal_ask
+
         sound_events = list(parsed["sound_events"])
+        if not enable_naturelm and "animal" in sound_events and len(sound_events) > 1:
+            sound_events = [ev for ev in sound_events if ev != "animal"]
         ast_conf = float(bio_res.get("taxon_confidence") or 0.0)
-        ast_animal_hit = bool(bio_res.get("detected")) and ast_conf >= self.animal_ast_threshold
+        ast_animal_hit = enable_naturelm and bool(bio_res.get("detected")) and ast_conf >= self.animal_ast_threshold
         if ast_animal_hit and "animal" not in sound_events:
             sound_events.append("animal")
 
         naturelm_triggered = False
         naturelm_interpretation = ""
-        if ("animal" in sound_events) or ast_animal_hit:
+        if enable_naturelm and (("animal" in sound_events) or ast_animal_hit):
             nlm_eng = self._get_naturelm_engine()
             if nlm_eng is not None:
                 try:
@@ -606,6 +617,7 @@ class DirectSoundSenseOrgan:
         sound_pkt: dict[str, Any] = {
             "ok": True,
             "zero_asr": True,
+            "hear_mode": "all_sounds" if allow_world_animals else "my_voice",
             "converter_id": converter_id,
             "direct_reply": parsed["direct_reply"],
             "heard_summary": parsed["heard_summary"],
@@ -614,16 +626,17 @@ class DirectSoundSenseOrgan:
             "language": parsed["language"],
             "needs_tools": bool(parsed["needs_tools"]),
             "acoustics": acoustics,
-            "bioacoustic": bio_res,
+            "bioacoustic": bio_res if enable_naturelm else {"detected": False, "acoustics": acoustics},
             "naturelm_triggered": naturelm_triggered,
             "naturelm_interpretation": naturelm_interpretation,
         }
         sound_pkt["coordinator_perception_prompt"] = build_coordinator_sound_perception_prompt_0b(
             sound_pkt,
-            bio_res,
+            sound_pkt["bioacoustic"],
         )
         sound_pkt["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 1)
         return sound_pkt
 
+    understand = understand_raw_audio
     perceive_sound = understand_raw_audio
     understand_sound = understand_raw_audio

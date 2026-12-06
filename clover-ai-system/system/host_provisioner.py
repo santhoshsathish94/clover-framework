@@ -1929,6 +1929,8 @@ def _run_op(op, payload):
             omni_dev = "cuda:0" if torch.cuda.is_available() else "cpu"
             hotwords = list(payload.get("hotwords") or ())
             ctx_hint = str(payload.get("context_hint", ""))
+            hear_mode = str(payload.get("hear_mode") or "my_voice").strip().lower()
+            allow_world_animals = hear_mode in ("all_sounds", "world_audio")
             if "direct_sound" not in CACHE:
                 try:
                     from system.direct_sound_organ import DirectSoundSenseOrgan
@@ -1952,9 +1954,18 @@ def _run_op(op, payload):
                         or getattr(ds_organ, "understand_sound", None)
                     )
                     if u_fn is not None:
-                        res = u_fn(
-                            pcm, sr, context_hint=ctx_hint, extra_hotwords=hotwords
-                        )
+                        try:
+                            res = u_fn(
+                                pcm,
+                                sr,
+                                context_hint=ctx_hint,
+                                extra_hotwords=hotwords,
+                                hear_mode=hear_mode,
+                            )
+                        except TypeError:
+                            res = u_fn(
+                                pcm, sr, context_hint=ctx_hint, extra_hotwords=hotwords
+                            )
                         return {"ok": True, **res}
                 except Exception:
                     pass
@@ -1970,17 +1981,23 @@ def _run_op(op, payload):
                     pcm, sr, language_hint=str(payload.get("language", "")), extra_hotwords=hotwords
                 )
                 tr_txt = str(ear_res.get("transcript") or "").strip()
+                explicit_bio_ask = any(
+                    kw in f"{ctx_hint} {tr_txt}".lower()
+                    for kw in ("animal", "bird", "dog", "cat", "bark", "chirp", "meow", "crow", "species")
+                )
                 bio_d = ear_res.get("bioacoustic") if isinstance(ear_res.get("bioacoustic"), dict) else {}
-                ev_list = [str(bio_d.get("taxon") or "animal")] if bio_d.get("detected") else []
+                use_bio = (allow_world_animals or explicit_bio_ask) and bool(bio_d.get("detected"))
+                ev_list = [str(bio_d.get("taxon") or "animal")] if use_bio else []
                 return {
                     "ok": True,
+                    "hear_mode": "all_sounds" if allow_world_animals else "my_voice",
                     "heard_summary": tr_txt,
                     "transcript": tr_txt,
                     "sound_events": ev_list,
                     "tone_and_emotion": "neutral",
                     "needs_tools": True,
                     "direct_reply": "",
-                    **ear_res,
+                    **(ear_res if (allow_world_animals or explicit_bio_ask) else {**ear_res, "bioacoustic": {"detected": False}}),
                 }
             return {"ok": False, "error": "Direct sound and GPU ear organs still initializing"}
 
