@@ -370,6 +370,7 @@ def serve_host_websocket_session(
                 facing_mode = str(cmd.get("facing_mode", ""))
                 full_pcm_b64 = str(cmd.get("pcm16_b64", ""))
                 commit_sr = int(cmd.get("sample_rate", 16000) or 16000)
+                hear_mode = str(cmd.get("hear_mode", "my_voice") or "my_voice")
                 c_ctx_c = cmd.get("client_context") if isinstance(cmd.get("client_context"), dict) else None
                 if hasattr(runtime, "commit_live_audio_job"):
                     try:
@@ -384,6 +385,7 @@ def serve_host_websocket_session(
                             pcm16_b64=full_pcm_b64,
                             sample_rate=commit_sr,
                             client_context=c_ctx_c,
+                            hear_mode=hear_mode,
                         )
                     except PermissionError as exc:
                         ws_send_json(

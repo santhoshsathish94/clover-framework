@@ -19,6 +19,13 @@ from .agent_workspace import (
     web_fetch_live,
     web_search_live,
 )
+from .body_awareness import (
+    GPUBodyAwarenessOrgan,
+    detect_further_changes_needed_0b,
+    evaluate_body_requirements_0b,
+    parse_nvidia_smi_csv_0b,
+    render_compact_pulse_from_state_0b,
+)
 from .canary_ratchet import CanaryCheck, SealedCanaryRatchet, SystemMetricsLedger, TaskRunMetric
 from .companion_memory import (
     CompanionMemoryStore,

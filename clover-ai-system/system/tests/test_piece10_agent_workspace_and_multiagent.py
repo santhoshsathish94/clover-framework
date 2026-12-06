@@ -3325,13 +3325,15 @@ def test_screen_control_lease_lifecycle_safety_peer_block_and_downloads(tmp_path
     from system.screen_control_lease import ScreenControlLeaseManager
     from system.web_studio_server import PEER_TOOL_ALLOWLIST, PEER_TOOL_DENIED_ERROR
 
-    # 1. Verify 29-tool BRAIN_FIRST_CORE_TOOL_NAMES invariance & PEER_TOOL_ALLOWLIST blocking
-    assert len(BRAIN_FIRST_CORE_TOOL_NAMES) == 29
+    # 1. Verify 30-tool BRAIN_FIRST_CORE_TOOL_NAMES invariance & PEER_TOOL_ALLOWLIST blocking
+    assert len(BRAIN_FIRST_CORE_TOOL_NAMES) == 30
+    assert "body_inspect" in BRAIN_FIRST_CORE_TOOL_NAMES
     assert "memory_evolve" in BRAIN_FIRST_CORE_TOOL_NAMES
     assert "workspace_ensure_runtime" not in BRAIN_FIRST_CORE_TOOL_NAMES
     assert "workspace_install_packages" not in BRAIN_FIRST_CORE_TOOL_NAMES
     assert "screen_act" in BRAIN_FIRST_CORE_TOOL_NAMES
     assert "bioacoustic_listen" in BRAIN_FIRST_CORE_TOOL_NAMES
+    assert "body_inspect" not in PEER_TOOL_ALLOWLIST
     assert "memory_evolve" not in PEER_TOOL_ALLOWLIST
     assert "screen_act" not in PEER_TOOL_ALLOWLIST
     assert "bioacoustic_listen" not in PEER_TOOL_ALLOWLIST
@@ -3480,7 +3482,7 @@ def test_screen_control_lease_lifecycle_safety_peer_block_and_downloads(tmp_path
         assert human_turn["result"]["status"] == "VERIFIED"
         peer_turn = rt.solve("Try screen_act and bioacoustic_listen", origin="ai_peer", peer_id="test-peer")
         assert peer_turn["result"]["status"] == "VERIFIED"
-        assert peer_exposed and len(peer_exposed[0]) == 29
+        assert peer_exposed and len(peer_exposed[0]) == 30
         assert set(peer_exposed[0]) == set(BRAIN_FIRST_CORE_TOOL_NAMES)
         assert peer_exposed[0] == human_exposed[0]
         assert len(peer_obs) == 2

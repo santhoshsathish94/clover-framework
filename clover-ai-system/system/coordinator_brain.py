@@ -1293,6 +1293,7 @@ def classify_tool_failure_0b(tool_name: str, error_text: str) -> dict[str, Any]:
 
 
 BRAIN_FIRST_CORE_TOOL_NAMES: tuple[str, ...] = (
+    "body_inspect",
     "memory_recall",
     "memory_evolve",
     "render_openui",

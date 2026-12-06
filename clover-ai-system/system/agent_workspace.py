@@ -1546,6 +1546,11 @@ _CURRENT_MEMORY_RECALL_CVAR: ContextVar[Callable[[str, str, int], dict[str, Any]
 _CURRENT_MEMORY_EVOLVE_CVAR: ContextVar[Callable[[dict[str, Any]], dict[str, Any]] | None] = ContextVar(
     "clover_memory_evolve_cb", default=None
 )
+_CURRENT_BODY_INSPECT_CVAR: ContextVar[Callable[[dict[str, Any]], dict[str, Any]] | None] = ContextVar(
+    "clover_body_inspect_cb", default=None
+)
+_FALLBACK_BODY_ORGAN_LOCK = threading.Lock()
+_FALLBACK_BODY_ORGAN: Any = None
 
 _REVERSE_GEOCODE_CACHE: OrderedDict[tuple[float, float], tuple[float, dict[str, str]]] = OrderedDict()
 _REVERSE_GEOCODE_CACHE_LOCK = threading.Lock()
@@ -3157,8 +3162,85 @@ def build_workspace_tool_specs(
             return {**res, "provenance": "sandbox_observation"}
         return {"ok": False, "error": "Invalid memory_evolve response", "provenance": "sandbox_observation"}
 
+    def _body_inspect_dispatch(args_b: dict[str, Any]) -> dict[str, Any]:
+        global _FALLBACK_BODY_ORGAN
+        cb = _CURRENT_BODY_INSPECT_CVAR.get()
+        payload = dict(args_b or {})
+        if cb is not None:
+            res = cb(payload)
+            if isinstance(res, dict):
+                return {**res, "provenance": "sandbox_observation"}
+            return {"ok": False, "error": "Invalid body_inspect response", "provenance": "sandbox_observation"}
+        from .body_awareness import GPUBodyAwarenessOrgan
+
+        with _FALLBACK_BODY_ORGAN_LOCK:
+            if _FALLBACK_BODY_ORGAN is None:
+                _FALLBACK_BODY_ORGAN = GPUBodyAwarenessOrgan(
+                    state_dir=sandbox.state_root / "clover-body",
+                    disk_path=sandbox.workspace_root,
+                )
+            organ = _FALLBACK_BODY_ORGAN
+        reqs: dict[str, Any] = {}
+        if int(payload.get("required_vram_mib") or 0) > 0:
+            reqs["vram_mib"] = int(payload["required_vram_mib"])
+        if float(payload.get("required_ram_gib") or 0.0) > 0.0:
+            reqs["ram_gib"] = float(payload["required_ram_gib"])
+        if isinstance(payload.get("required_binaries"), list) and payload["required_binaries"]:
+            reqs["binaries"] = [str(b) for b in payload["required_binaries"] if str(b).strip()]
+        out_b = organ.inspect(
+            section=str(payload.get("section") or "all"),
+            requirements=reqs or None,
+            heal_autonomous=bool(payload.get("heal_autonomous", False)),
+        )
+        return {**out_b, "provenance": "sandbox_observation"}
+
     write_tier = "mutating" if builder_writes_preauthorized else "destructive"
     core_specs: list[ToolSpec] = [
+        ToolSpec(
+            name="body_inspect",
+            description=(
+                "Inspect Clover's sovereign GPU-server body in <0.1ms across 4 dimensions "
+                "('available' GPUs/CPU/RAM/shm/disk/toolchains, 'running' brain/sense/jobs/RAM-memory sync, "
+                "'required' ok/tight/missing capacity & placement, and 'changes' needed), with optional safe autonomous self-healing."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "section": {
+                        "type": "string",
+                        "enum": ["all", "available", "running", "required", "changes"],
+                        "default": "all",
+                        "description": "Body dimension to inspect ('all', 'available', 'running', 'required', or 'changes').",
+                    },
+                    "required_vram_mib": {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Optional free GPU VRAM in MiB required on a single GPU for upcoming work.",
+                    },
+                    "required_ram_gib": {
+                        "type": "number",
+                        "default": 0,
+                        "description": "Optional free system RAM in GiB required on the GPU host.",
+                    },
+                    "required_binaries": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Optional CLI binaries to check on the GPU host (e.g. ['nvcc', 'ffmpeg', 'rg']).",
+                    },
+                    "heal_autonomous": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": "If true, execute safe sovereign GPU-host self-heals (flush dirty RAM memory, warm sense daemon, prepare /dev/shm scratch).",
+                    },
+                },
+            },
+            tags=("body", "gpu", "vram", "ram", "shm", "cpu", "disk", "running", "health", "inspect"),
+            is_0b_component=True,
+            risk_tier="read_only",
+            grounds_factual_claims=True,
+            executes_commands=False,
+            handler=lambda a: _body_inspect_dispatch(a),
+        ),
         ToolSpec(
             name="memory_recall",
             description=(

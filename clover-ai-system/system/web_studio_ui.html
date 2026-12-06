@@ -807,6 +807,46 @@
     cursor: pointer; box-shadow: var(--shadow-sm); transition: background 0.14s, border-color 0.14s, color 0.14s;
   }
   .live-min-btn:hover { background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark); }
+  .live-hear-bar {
+    width: 100%; max-width: 760px; display: flex; align-items: center; justify-content: center;
+    flex-wrap: wrap; gap: 8px; box-sizing: border-box;
+  }
+  .live-hear-seg {
+    display: inline-flex; align-items: center; padding: 3px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+    max-width: 100%; box-sizing: border-box;
+  }
+  .live-hear-seg-btn {
+    min-height: 38px; padding: 0 14px; border-radius: 999px; border: none;
+    background: transparent; color: var(--ink-2); font-size: 12.4px; font-weight: 600;
+    cursor: pointer; white-space: nowrap;
+    transition: background 0.14s, color 0.14s;
+  }
+  .live-hear-seg-btn:hover { color: var(--green-dark); }
+  .live-hear-seg-btn.is-selected { background: var(--green); color: #fffefb; }
+  .live-voice-lock-badge {
+    display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px;
+    border-radius: 999px; background: var(--surface-tint); border: 1px solid var(--line);
+    color: var(--ink-2); font-size: 11.8px; font-weight: 600; white-space: nowrap;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box;
+  }
+  .live-voice-lock-badge[data-badge-kind="locked"] {
+    background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark);
+  }
+  .live-voice-lock-badge[data-badge-kind="world"] {
+    background: var(--blue-bg); border-color: #bfdbfe; color: var(--blue);
+  }
+  .live-voice-lock-badge[data-badge-kind="warn"] {
+    background: #fef3c7; border-color: #fde68a; color: var(--amber);
+  }
+  .live-reset-voice-btn {
+    min-height: 38px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--ink-2); font-size: 12.2px; font-weight: 600;
+    cursor: pointer; box-shadow: var(--shadow-sm); white-space: nowrap;
+    transition: background 0.14s, border-color 0.14s, color 0.14s;
+  }
+  .live-reset-voice-btn:hover { background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark); }
+  .live-reset-voice-btn.is-suggest { border-color: var(--amber); color: var(--amber); background: #fffbeb; }
   .live-mini-pill {
     position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 45;
     display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% - 20px);
@@ -921,6 +961,15 @@
     .composer .mode-pill-btn { height: 28px !important; padding: 0 6px !important; font-size: 11px !important; white-space: nowrap; flex-shrink: 0; }
     .composer .live-sym-btn { height: 34px !important; padding: 0 10px !important; font-size: 12px !important; gap: 4px !important; }
     .composer .send-sym-btn { width: 34px !important; height: 34px !important; }
+    .live-overlay { padding: 16px 12px 22px; overflow-x: hidden; box-sizing: border-box; }
+    .live-top-bar { flex-wrap: wrap; gap: 8px; }
+    .live-engine-lbl { display: none; }
+    .live-min-btn { min-height: 40px; padding: 0 12px; }
+    .live-hear-bar { gap: 6px; }
+    .live-hear-seg-btn { min-height: 40px; padding: 0 12px; font-size: 12px; }
+    .live-reset-voice-btn { min-height: 40px; padding: 0 12px; font-size: 12px; }
+    .live-mini-pill { max-width: calc(100vw - 16px); box-sizing: border-box; }
+    .live-mini-act { min-height: 38px; }
     .live-ctrl-bar { gap: 10px; }
     .live-ctrl-btn { width: 46px; height: 46px; }
   }
@@ -1605,6 +1654,7 @@
           <span id="live-mini-state-text">Listening…</span>
         </span>
         <span class="live-mini-controls">
+          <button id="btn-live-mini-hear-mode" class="live-mini-act" type="button" title="Switch between My Voice and All Sounds" aria-label="Switch hearing mode">My Voice</button>
           <button id="btn-live-mini-mute" class="live-mini-act" type="button" title="Mute / Unmute microphone" aria-label="Mute or unmute microphone">Mute</button>
           <button id="btn-live-mini-flip" class="live-mini-act hidden" type="button" title="Switch front / back camera" aria-label="Switch front or back camera">🔄</button>
           <button id="btn-live-mini-expand" class="live-mini-act" type="button" title="Expand full Live Voice view" aria-label="Expand full Live Voice view">⤢</button>
@@ -1665,6 +1715,15 @@
       <button id="btn-live-pass-ctrl" class="live-min-btn hidden" type="button">Pass Control</button>
       <button id="btn-live-minimize" class="live-min-btn" type="button" title="Minimize to browse chat &amp; links while talking" aria-label="Minimize to browse chat and links while talking">▾ Chat</button>
     </div>
+  </div>
+
+  <div id="live-hear-bar" class="live-hear-bar" role="group" aria-label="Live Hearing Mode">
+    <div class="live-hear-seg" role="radiogroup" aria-label="Hearing Mode Filter">
+      <button id="btn-hear-my-voice" class="live-hear-seg-btn is-selected" type="button" role="radio" aria-checked="true">My Voice</button>
+      <button id="btn-hear-all-sounds" class="live-hear-seg-btn" type="button" role="radio" aria-checked="false">All Sounds</button>
+    </div>
+    <span id="live-voice-lock-badge" class="live-voice-lock-badge" data-badge-kind="learning" aria-live="polite">Learning Voice</span>
+    <button id="btn-live-reset-voice" class="live-reset-voice-btn" type="button" aria-label="Reset learned voiceprint">Reset Voice</button>
   </div>
 
   <div class="live-center-stage">
@@ -3673,6 +3732,9 @@
       clientGeoState.shortLabel = ev.short_label || '';
       clientGeoState.fullLabel = ev.label || '';
       syncLocationPillUI();
+    }
+    if (ev.type === 'VOICE_LOCK_STATUS' && (!ev.conversation_id || ev.conversation_id === activeConvId)) {
+      applyVoiceLockStatusPayload(ev);
     }
     if (ev.type === 'COMPANION_MEMORY_UPDATED') {
       if (!ev.companion_id || !companionMemoryState.companion_id || ev.companion_id === companionMemoryState.companion_id) {
@@ -7549,6 +7611,132 @@
     dispatchingTurn: false,
   };
 
+  function normalizeHearMode(raw) {
+    return raw === 'all_sounds' ? 'all_sounds' : 'my_voice';
+  }
+
+  let currentHearMode = normalizeHearMode((() => {
+    try {
+      return localStorage.getItem('clover_hear_mode') || 'my_voice';
+    } catch (_) {
+      return 'my_voice';
+    }
+  })());
+  let currentVoiceLockStatus = 'learning';
+  let currentVoiceSuggestReset = false;
+
+  function buildHearModeAudioConstraints(mode, includeVoiceIsolation = true) {
+    const eff = normalizeHearMode(mode);
+    if (eff === 'all_sounds') {
+      return includeVoiceIsolation
+        ? { echoCancellation: true, noiseSuppression: false, autoGainControl: false, voiceIsolation: false, channelCount: 1 }
+        : { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
+    }
+    return includeVoiceIsolation
+      ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true, channelCount: 1 }
+      : { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  }
+
+  async function applyHearModeMicConstraints(stream, mode) {
+    if (!stream || typeof stream.getAudioTracks !== 'function') return;
+    const eff = normalizeHearMode(mode);
+    const primary = eff === 'all_sounds'
+      ? { echoCancellation: true, noiseSuppression: false, autoGainControl: false, voiceIsolation: false }
+      : { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true };
+    const fallback = eff === 'all_sounds'
+      ? { echoCancellation: true, noiseSuppression: false, autoGainControl: false }
+      : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    const tracks = stream.getAudioTracks();
+    for (const track of tracks) {
+      if (!track || typeof track.applyConstraints !== 'function') continue;
+      try {
+        await track.applyConstraints(primary);
+      } catch (_) {
+        try {
+          await track.applyConstraints(fallback);
+        } catch (_2) {}
+      }
+    }
+  }
+
+  function syncHearModeUI() {
+    const isMyVoice = currentHearMode === 'my_voice';
+    const btnMy = el('btn-hear-my-voice');
+    const btnAll = el('btn-hear-all-sounds');
+    const badge = el('live-voice-lock-badge');
+    const resetBtn = el('btn-live-reset-voice');
+    const miniModeBtn = el('btn-live-mini-hear-mode');
+
+    if (btnMy) {
+      btnMy.classList.toggle('is-selected', isMyVoice);
+      btnMy.setAttribute('aria-checked', String(isMyVoice));
+    }
+    if (btnAll) {
+      btnAll.classList.toggle('is-selected', !isMyVoice);
+      btnAll.setAttribute('aria-checked', String(!isMyVoice));
+    }
+    if (miniModeBtn) {
+      miniModeBtn.textContent = isMyVoice ? 'My Voice' : 'All Sounds';
+    }
+    if (resetBtn) {
+      resetBtn.classList.toggle('hidden', !isMyVoice);
+      resetBtn.classList.toggle('is-suggest', Boolean(isMyVoice && currentVoiceSuggestReset));
+    }
+    if (badge) {
+      if (!isMyVoice) {
+        badge.textContent = 'World & Animals';
+        badge.setAttribute('data-badge-kind', 'world');
+      } else if (currentVoiceSuggestReset) {
+        badge.textContent = 'Not you? Tap Reset Voice';
+        badge.setAttribute('data-badge-kind', 'warn');
+      } else if (currentVoiceLockStatus === 'locked') {
+        badge.textContent = 'Voice Locked';
+        badge.setAttribute('data-badge-kind', 'locked');
+      } else {
+        badge.textContent = 'Learning Voice';
+        badge.setAttribute('data-badge-kind', 'learning');
+      }
+    }
+  }
+
+  function applyVoiceLockStatusPayload(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    if (typeof payload.lock_status === 'string' && payload.lock_status) {
+      currentVoiceLockStatus = payload.lock_status === 'locked' ? 'locked' : 'learning';
+    }
+    if (typeof payload.suggest_reset === 'boolean') {
+      currentVoiceSuggestReset = payload.suggest_reset;
+    }
+    syncHearModeUI();
+  }
+
+  function setHearMode(nextMode) {
+    currentHearMode = normalizeHearMode(nextMode);
+    try {
+      localStorage.setItem('clover_hear_mode', currentHearMode);
+    } catch (_) {}
+    syncHearModeUI();
+    if (liveSession.micStream) {
+      void applyHearModeMicConstraints(liveSession.micStream, currentHearMode);
+    }
+  }
+
+  async function resetVoiceLock() {
+    currentVoiceLockStatus = 'learning';
+    currentVoiceSuggestReset = false;
+    syncHearModeUI();
+    try {
+      const out = await apiPost('/api/voice/reset', { conversation_id: activeConvId });
+      if (out && typeof out.lock_status === 'string') {
+        currentVoiceLockStatus = out.lock_status === 'locked' ? 'locked' : 'learning';
+      }
+      currentVoiceSuggestReset = false;
+      syncHearModeUI();
+    } catch (_) {
+      syncHearModeUI();
+    }
+  }
+
   function setLiveMinimized(minBool) {
     const wantMin = Boolean(minBool && liveSession.open);
     liveSession.minimized = wantMin;
@@ -7834,7 +8022,9 @@
             startedAt: performance.now(),
             notFoundCount: 0,
             onEvent: (ev) => {
-              if (ev.type === 'LIVE_USER_TURN' && ev.text) {
+              if (ev.type === 'VOICE_LOCK_STATUS') {
+                applyVoiceLockStatusPayload(ev);
+              } else if (ev.type === 'LIVE_USER_TURN' && ev.text) {
                 el('live-user-caption').textContent = `“${ev.text}”`;
                 el('live-ai-caption').textContent = '';
                 if (!liveTurnDom) {
@@ -7860,6 +8050,7 @@
               job_id: jid,
               req_id: jid,
               conversation_id: activeConvId,
+              hear_mode: currentHearMode,
               fallback_transcript: fallbackTranscript || '',
               execution_mode: currentExecMode,
               client_context: buildClientContextPayload(),
@@ -7881,6 +8072,9 @@
         });
 
         liveSession.activeSolveJobId = '';
+        if (out && (out.lock_status || typeof out.suggest_reset === 'boolean')) {
+          applyVoiceLockStatusPayload(out);
+        }
         if (!out.empty_utterance && liveTurnDom) {
           if (out.conversation_title) el('active-conv-title').textContent = out.conversation_title;
           updateMetricsUI(out.telemetry);
@@ -8088,6 +8282,7 @@
     el('live-voice-mini-pill')?.classList.add('hidden');
     el('live-voice-overlay').classList.remove('hidden');
     el('btn-live-voice').classList.add('is-active');
+    syncHearModeUI();
     syncLocationPillUI();
     el('btn-live-mute').classList.remove('is-muted');
     el('live-mute-on-svg').classList.remove('hidden');
@@ -8128,20 +8323,22 @@
       };
       ctx.resume().catch(() => {});
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          voiceIsolation: true,
-          autoGainControl: IS_MOBILE_LIVE_AUDIO,
-          channelCount: 1,
-        },
-      });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: buildHearModeAudioConstraints(currentHearMode, true),
+        });
+      } catch (_) {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: buildHearModeAudioConstraints(currentHearMode, false),
+        });
+      }
       if (!liveSession.open) {
         stream.getTracks().forEach((t) => t.stop());
         try { await ctx.close(); } catch (_) {}
         return;
       }
+      await applyHearModeMicConstraints(stream, currentHearMode);
       liveSession.micStream = stream;
       if (ctx.state === 'suspended') {
         await ctx.resume().catch(() => {});
@@ -8214,9 +8411,16 @@
           }
           const rms = Math.sqrt(sq / Math.max(1, vadFrame.length));
           const zcr = zc / Math.max(1, vadFrame.length);
-          // Human vocal formants after 120-3850Hz band-pass sit in 0.010..0.32 ZCR (rejects broadband hiss/clicks!)
+          let asrSq = 0;
+          for (let i = 0; i < asrFrame.length; i++) asrSq += asrFrame[i] * asrFrame[i];
+          const asrRms = Math.sqrt(asrSq / Math.max(1, asrFrame.length));
+          const isAllSoundsMode = currentHearMode === 'all_sounds';
+          const effRms = isAllSoundsMode ? Math.max(rms, asrRms) : rms;
+          // Human vocal formants after 120-3850Hz band-pass sit in 0.010..0.32 ZCR (rejects broadband hiss/clicks!);
+          // in All Sounds mode, open full 85-8000 Hz capture so bird calls, animal vocalizations, and music pass cleanly!
           const isVocalBand = (zcr >= 0.010 && zcr <= 0.32);
-          liveSession.smoothEnergy = liveSession.smoothEnergy * 0.72 + Math.min(1, rms * 9.5) * 0.28;
+          const passesHearGate = isAllSoundsMode ? true : isVocalBand;
+          liveSession.smoothEnergy = liveSession.smoothEnergy * 0.72 + Math.min(1, effRms * 9.5) * 0.28;
 
           // Rolling pre-roll buffer (~300ms of 16kHz ASR audio) so '/h/' in "Hi" & initial consonants are never clipped!
           liveSession.prerollFrames.push(asrFrame);
@@ -8267,7 +8471,7 @@
           }
 
           if (liveSession.state === 'listening') {
-            if (rms >= baseThresh && isVocalBand) {
+            if (effRms >= baseThresh && passesHearGate) {
               liveSession.voicedMs += frameMs;
               if (liveSession.voicedMs >= 165) {
                 liveSession.utteranceFrames = liveSession.prerollFrames.slice();
@@ -8287,8 +8491,8 @@
               }
             } else {
               liveSession.voicedMs = Math.max(0, liveSession.voicedMs - frameMs);
-              if (rms < baseThresh * 1.2) {
-                liveSession.noiseRms = Math.min(0.035, liveSession.noiseRms * 0.985 + rms * 0.015);
+              if (effRms < baseThresh * 1.2) {
+                liveSession.noiseRms = Math.min(0.035, liveSession.noiseRms * 0.985 + effRms * 0.015);
               }
             }
           } else if (liveSession.state === 'user_speaking') {
@@ -8312,7 +8516,7 @@
                 }
               }
             }
-            if (rms >= baseThresh * 0.78 && isVocalBand) {
+            if (effRms >= baseThresh * 0.78 && passesHearGate) {
               liveSession.voicedMs += frameMs;
               liveSession.silenceMs = 0;
             } else {
@@ -8425,12 +8629,19 @@
       minimized: liveSession.minimized,
       muted: liveSession.muted,
       state: liveSession.state,
+      hearMode: currentHearMode,
+      lockStatus: currentVoiceLockStatus,
+      suggestReset: currentVoiceSuggestReset,
+      lockBadgeText: el('live-voice-lock-badge')?.textContent || '',
       videoSource: liveSession.videoSource,
       facingMode: camFacingMode,
       stateText: el('live-state-text')?.textContent || '',
       userCaption: el('live-user-caption')?.textContent || '',
       aiCaption: el('live-ai-caption')?.textContent || '',
     }),
+    setHearMode: (mode) => setHearMode(mode),
+    resetVoice: () => resetVoiceLock(),
+    applyHearModeMicConstraints: (stream, mode) => applyHearModeMicConstraints(stream, mode),
     simulateUtterance: (text) => dispatchLiveVoiceTurn(null, 16000, text),
     simulateBargeIn: () => {
       triggerLiveBargeIn();
@@ -10549,10 +10760,15 @@
   el('btn-live-voice').onclick = startLiveConversation;
   el('btn-live-close').onclick = stopLiveConversation;
   el('btn-live-minimize').onclick = () => setLiveMinimized(true);
+  el('btn-hear-my-voice').onclick = () => setHearMode('my_voice');
+  el('btn-hear-all-sounds').onclick = () => setHearMode('all_sounds');
+  el('btn-live-reset-voice').onclick = () => { void resetVoiceLock(); };
+  el('btn-live-mini-hear-mode').onclick = () => setHearMode(currentHearMode === 'my_voice' ? 'all_sounds' : 'my_voice');
   el('btn-live-mini-mute').onclick = toggleLiveMute;
   el('btn-live-mini-flip').onclick = () => flipLiveCamera();
   el('btn-live-mini-expand').onclick = () => setLiveMinimized(false);
   el('btn-live-mini-end').onclick = stopLiveConversation;
+  syncHearModeUI();
   el('btn-live-mute').onclick = toggleLiveMute;
   el('btn-live-cam').onclick = () => toggleLiveVideoSource('webcam');
   el('btn-live-flip-cam').onclick = () => flipLiveCamera();

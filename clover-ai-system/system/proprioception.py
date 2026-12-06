@@ -134,6 +134,7 @@ class LiveProprioceptionState:
     local_time: str = ""
     locale: str = ""
     location_label: str = ""
+    body_pulse: str = ""
     companion_memory_block: str = ""
     social_curiosity_note: str = ""
 
@@ -166,6 +167,9 @@ class LiveProprioceptionState:
         parts.append(f"location={loc_clean or 'unshared'}")
         header = f"[Clover Self-State: {' | '.join(parts)}]"
         lines: list[str] = [header]
+        pulse_clean = str(self.body_pulse or "").strip()
+        if pulse_clean:
+            lines.append(f"[Clover GPU-Server Body: {pulse_clean}]")
         if sc_clean.startswith("active("):
             lines.append(
                 f"[Screen-Share PASS CONTROL ACTIVE ({sc_clean}) — the user handed you live control of their shared tab/desktop! "
