@@ -236,6 +236,15 @@ async function revokeLease(reason = "revoked", opts = {}) {
 
   try {
     if (prevTabId !== null && !opts.skipDetach) {
+      try {
+        await sendCdp(prevTabId, "Runtime.evaluate", {
+          expression:
+            "if (window.__cloverGhostOverlay && typeof window.__cloverGhostOverlay.remove === 'function') { window.__cloverGhostOverlay.remove(); }",
+          returnByValue: true,
+        });
+      } catch (_cleanupErr) {
+        // Ignore if page already closed or navigated.
+      }
       await detachDebuggerQuietly(prevTabId);
     }
   } finally {
@@ -259,29 +268,194 @@ async function revokeLease(reason = "revoked", opts = {}) {
   return statusPayload;
 }
 
-// Install physical Escape listener inside the controlled page via CDP binding.
-const ESC_HOOK_SCRIPT = `(() => {
-  if (window.__cloverEscListenerInstalled) return;
-  window.__cloverEscListenerInstalled = true;
-  window.addEventListener("keydown", (ev) => {
-    if (ev && ev.isTrusted && ev.key === "Escape" && typeof window.__cloverBridgeEsc === "function") {
-      try { window.__cloverBridgeEsc("escape"); } catch (_) {}
+// Install physical Escape listener + visible Clover Ghost Cursor overlay inside the controlled page via CDP.
+const ESC_AND_GHOST_CURSOR_SCRIPT = `(() => {
+  function removeGhostDom() {
+    const ids = [
+      "__clover_ghost_cursor__",
+      "__clover_ghost_highlight__",
+      "__clover_ghost_style__"
+    ];
+    for (const id of ids) {
+      const node = document.getElementById(id);
+      if (node && node.parentNode) {
+        node.parentNode.removeChild(node);
+      }
     }
-  }, true);
+    document.querySelectorAll(".__clover_ghost_ripple__").forEach((el) => {
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    });
+  }
+
+  function ensureGhostDom() {
+    const root = document.documentElement || document.body;
+    if (!root) return null;
+
+    if (!document.getElementById("__clover_ghost_style__")) {
+      const st = document.createElement("style");
+      st.id = "__clover_ghost_style__";
+      st.setAttribute("data-clover-ghost-ui", "true");
+      st.textContent = [
+        "#__clover_ghost_cursor__ {",
+        "  position: fixed; top: 0; left: 0; pointer-events: none; z-index: 2147483647;",
+        "  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;",
+        "  will-change: transform;",
+        "  display: flex; align-items: flex-start; gap: 4px;",
+        "}",
+        "#__clover_ghost_cursor__ .__clover_ghost_pill__ {",
+        "  margin-top: 14px; margin-left: -2px;",
+        "  background: linear-gradient(135deg, #10b981, #059669);",
+        "  color: #ffffff; font: 600 11px/16px system-ui, -apple-system, Segoe UI, sans-serif;",
+        "  padding: 2px 8px; border-radius: 999px; white-space: nowrap;",
+        "  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.28);",
+        "  letter-spacing: 0.02em;",
+        "}",
+        "#__clover_ghost_highlight__ {",
+        "  position: fixed; top: 0; left: 0; width: 0; height: 0; opacity: 0;",
+        "  pointer-events: none; z-index: 2147483646;",
+        "  border: 2px solid rgba(16, 185, 129, 0.92);",
+        "  background: rgba(16, 185, 129, 0.08);",
+        "  border-radius: 6px;",
+        "  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);",
+        "  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), width 140ms cubic-bezier(0.22, 1, 0.36, 1), height 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;",
+        "}",
+        "@keyframes __clover_ripple_expand__ {",
+        "  0% { transform: translate(-50%, -50%) scale(0.25); opacity: 0.95; }",
+        "  100% { transform: translate(-50%, -50%) scale(1.75); opacity: 0; }",
+        "}",
+        ".__clover_ghost_ripple__ {",
+        "  position: fixed; pointer-events: none; z-index: 2147483646;",
+        "  width: 34px; height: 34px; border-radius: 50%;",
+        "  border: 2.5px solid #10b981; background: rgba(16, 185, 129, 0.2);",
+        "  animation: __clover_ripple_expand__ 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;",
+        "}"
+      ].join("\\n");
+      root.appendChild(st);
+    }
+
+    let hl = document.getElementById("__clover_ghost_highlight__");
+    if (!hl) {
+      hl = document.createElement("div");
+      hl.id = "__clover_ghost_highlight__";
+      hl.setAttribute("data-clover-ghost-ui", "true");
+      root.appendChild(hl);
+    }
+
+    let cur = document.getElementById("__clover_ghost_cursor__");
+    if (!cur) {
+      cur = document.createElement("div");
+      cur.id = "__clover_ghost_cursor__";
+      cur.setAttribute("data-clover-ghost-ui", "true");
+      cur.style.transform = "translate3d(24px, 24px, 0)";
+      cur.innerHTML = [
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="filter: drop-shadow(0 2px 5px rgba(0,0,0,0.35));">',
+        '  <path d="M4 3L11.2 20.2L13.9 13.9L20.2 11.2L4 3Z" fill="#10b981" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>',
+        '</svg>',
+        '<span class="__clover_ghost_pill__">Clover</span>'
+      ].join("");
+      root.appendChild(cur);
+    }
+    return { root, cur, hl };
+  }
+
+  function spawnRipple(x, y) {
+    const root = document.documentElement || document.body;
+    if (!root) return;
+    const ring = document.createElement("div");
+    ring.className = "__clover_ghost_ripple__";
+    ring.setAttribute("data-clover-ghost-ui", "true");
+    ring.style.left = Math.round(x) + "px";
+    ring.style.top = Math.round(y) + "px";
+    root.appendChild(ring);
+    setTimeout(() => {
+      if (ring.parentNode) ring.parentNode.removeChild(ring);
+    }, 460);
+  }
+
+  window.__cloverGhostOverlay = {
+    act(payload) {
+      if (!payload || typeof payload !== "object") return;
+      const dom = ensureGhostDom();
+      if (!dom) return;
+      const px = Math.max(0, Math.round(Number(payload.x) || 24));
+      const py = Math.max(0, Math.round(Number(payload.y) || 24));
+      dom.cur.style.opacity = "1";
+      dom.cur.style.transform = "translate3d(" + px + "px, " + py + "px, 0)";
+      const pill = dom.cur.querySelector(".__clover_ghost_pill__");
+      if (pill) {
+        pill.textContent = payload.badge ? String(payload.badge) : "Clover";
+      }
+      if (payload.rect && payload.rect.width > 1 && payload.rect.height > 1) {
+        const pad = 3;
+        const rx = Math.round(Number(payload.rect.left) - pad);
+        const ry = Math.round(Number(payload.rect.top) - pad);
+        const rw = Math.round(Number(payload.rect.width) + pad * 2);
+        const rh = Math.round(Number(payload.rect.height) + pad * 2);
+        dom.hl.style.transform = "translate3d(" + rx + "px, " + ry + "px, 0)";
+        dom.hl.style.width = rw + "px";
+        dom.hl.style.height = rh + "px";
+        dom.hl.style.opacity = "1";
+        clearTimeout(window.__cloverGhostHlTimer);
+        window.__cloverGhostHlTimer = setTimeout(() => {
+          const curHl = document.getElementById("__clover_ghost_highlight__");
+          if (curHl) curHl.style.opacity = "0";
+        }, 1200);
+      }
+      if (payload.ripple) {
+        spawnRipple(px, py);
+      }
+    },
+    remove: removeGhostDom,
+  };
+
+  if (!window.__cloverEscListenerInstalled) {
+    window.__cloverEscListenerInstalled = true;
+    window.addEventListener("keydown", (ev) => {
+      if (ev && ev.isTrusted && ev.key === "Escape") {
+        removeGhostDom();
+        if (typeof window.__cloverBridgeEsc === "function") {
+          try { window.__cloverBridgeEsc("escape"); } catch (_) {}
+        }
+      }
+    }, true);
+  }
+
+  ensureGhostDom();
 })();`;
 
 async function installTargetEscapeGuard(tabId) {
   try {
     await sendCdp(tabId, "Runtime.addBinding", { name: "__cloverBridgeEsc" });
     await sendCdp(tabId, "Page.addScriptToEvaluateOnNewDocument", {
-      source: ESC_HOOK_SCRIPT,
+      source: ESC_AND_GHOST_CURSOR_SCRIPT,
     });
     await sendCdp(tabId, "Runtime.evaluate", {
-      expression: ESC_HOOK_SCRIPT,
+      expression: ESC_AND_GHOST_CURSOR_SCRIPT,
       returnByValue: true,
     });
   } catch (_err) {
     // Non-fatal on restricted subframes; heartbeat & studio Esc still guard lease.
+  }
+}
+
+async function animateGhostCursor(tabId, opts = {}) {
+  try {
+    const payloadJson = JSON.stringify({
+      x: opts.x,
+      y: opts.y,
+      rect: opts.rect || null,
+      ripple: Boolean(opts.ripple),
+      badge: opts.badge || "Clover",
+    });
+    await sendCdp(tabId, "Runtime.evaluate", {
+      expression: `(() => {
+        if (!window.__cloverGhostOverlay) { ${ESC_AND_GHOST_CURSOR_SCRIPT} }
+        if (window.__cloverGhostOverlay) { window.__cloverGhostOverlay.act(${payloadJson}); }
+      })()`,
+      returnByValue: true,
+    });
+  } catch (_err) {
+    // Visual overlay is strictly non-blocking.
   }
 }
 
@@ -899,15 +1073,28 @@ async function opClick(args, reqLeaseId) {
             ok: true,
             x: Math.round(rect.left + rect.width / 2),
             y: Math.round(rect.top + rect.height / 2),
+            rect: {
+              left: Math.round(rect.left),
+              top: Math.round(rect.top),
+              width: Math.round(rect.width),
+              height: Math.round(rect.height),
+            },
             tag: (el.tagName || "").toLowerCase(),
             label: label.slice(0, 120),
           };
         }
 
+        const cRect = el.getBoundingClientRect();
         return {
           ok: true,
           x: Math.round(Number(xArg)),
           y: Math.round(Number(yArg)),
+          rect: {
+            left: Math.round(cRect.left),
+            top: Math.round(cRect.top),
+            width: Math.round(cRect.width),
+            height: Math.round(cRect.height),
+          },
           tag: (el.tagName || "").toLowerCase(),
           label: label.slice(0, 120),
         };
@@ -917,6 +1104,7 @@ async function opClick(args, reqLeaseId) {
         ok: true,
         x: Math.round(Number(xArg)),
         y: Math.round(Number(yArg)),
+        rect: null,
         tag: null,
         label: "",
       };
@@ -946,6 +1134,14 @@ async function opClick(args, reqLeaseId) {
     };
   }
 
+  await animateGhostCursor(tabId, {
+    x: targetCheck.x,
+    y: targetCheck.y,
+    rect: targetCheck.rect || null,
+    ripple: true,
+    badge: "Clover",
+  });
+  await sleep(45);
   await dispatchMouseClick(tabId, targetCheck.x, targetCheck.y);
   return {
     ok: true,
@@ -1108,6 +1304,12 @@ async function opType(args, reqLeaseId) {
         ok: true,
         x: Math.round(rect.left + rect.width / 2),
         y: Math.round(rect.top + rect.height / 2),
+        rect: {
+          left: Math.round(rect.left),
+          top: Math.round(rect.top),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        },
         tag: (el.tagName || "").toLowerCase(),
       };
     },
@@ -1120,6 +1322,15 @@ async function opType(args, reqLeaseId) {
       error: (resolved && resolved.error) || "Failed to resolve input element.",
     };
   }
+
+  await animateGhostCursor(tabId, {
+    x: resolved.x,
+    y: resolved.y,
+    rect: resolved.rect || null,
+    ripple: true,
+    badge: "Clover · typing",
+  });
+  await sleep(35);
 
   // Click + focus via trusted CDP mouse events, then re-verify activeElement is safe.
   await dispatchMouseClick(tabId, resolved.x, resolved.y);
@@ -1255,6 +1466,14 @@ async function opScroll(args, reqLeaseId) {
   const deltaY = Number.isFinite(Number(args.delta_y))
     ? Number(args.delta_y)
     : 360;
+
+  await animateGhostCursor(tabId, {
+    x,
+    y,
+    rect: null,
+    ripple: false,
+    badge: "Clover · scroll",
+  });
 
   await sendCdp(tabId, "Input.dispatchMouseEvent", {
     type: "mouseWheel",
@@ -1451,6 +1670,23 @@ async function dispatchBridgeRequest(msg, sender) {
       return opScroll(args, leaseId);
     case "wait_reply_settle":
       return opWaitReplySettle(args, leaseId);
+    case "poll_server": {
+      const rawUrl = String(args.server_url || "").trim().replace(/\/+$/, "");
+      if (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) {
+        return { ok: false, error: "INVALID_ARG: Valid http/https server_url required." };
+      }
+      const waitMs = Math.max(0, Math.min(15000, Math.round(Number(args.wait_ms ?? 12000) || 0)));
+      const headers = { Accept: "application/json" };
+      if (args.csrf_token) {
+        headers["X-Clover-Token"] = String(args.csrf_token);
+      }
+      const resp = await fetch(`${rawUrl}/api/screen-control?wait_ms=${waitMs}`, {
+        method: "GET",
+        credentials: "include",
+        headers,
+      });
+      return resp.json();
+    }
     default:
       return { ok: false, error: `UNKNOWN_OP: Unsupported operation "${op}".` };
   }

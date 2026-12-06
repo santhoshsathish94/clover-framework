@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="clover-csrf" content="__CLOVER_CSRF_TOKEN__">
 <title>Clover Studio — 5-Sense AI System &amp; OpenUI</title>
+<link rel="stylesheet" href="/assets/vendor/xterm.min.css">
 <style>
   :root {
     /* Authentic cloverframework.com Botanical Design System v6.0.0 */
@@ -1722,6 +1723,7 @@
 </div>
 
 <!-- LIVE VOICE (+ CAMERA / SCREEN) CONVERSATION OVERLAY -->
+<audio id="clover-webrtc-audio" autoplay playsinline></audio>
 <div id="live-voice-overlay" class="live-overlay hidden" data-state="listening" role="dialog" aria-modal="true" aria-label="Clover Live Conversation">
   <div class="live-top-bar">
     <div class="live-state-pill">
@@ -2145,6 +2147,8 @@
   </div>
 </div>
 
+<script nonce="__CLOVER_CSP_NONCE__" src="/assets/vendor/xterm.min.js"></script>
+<script nonce="__CLOVER_CSP_NONCE__" src="/assets/vendor/xterm-addon-fit.min.js"></script>
 <script nonce="__CLOVER_CSP_NONCE__">
 (() => {
   'use strict';
@@ -3747,6 +3751,7 @@
         }, 25000);
         if (activeConvId) pushClientContextToServer();
         if (jobWaiters.size > 0) reconcilePendingJobs(true);
+        if (typeof reattachActivePtyOnWsOpen === 'function') reattachActivePtyOnWsOpen();
       };
       ws.onmessage = (msg) => {
         if (!msg.data) return;
@@ -3888,6 +3893,26 @@
     }
     if (ev.type === 'CONTEXT_CHECKPOINT_SAVED') {
       appendCheckpointSavedBadge(ev);
+    }
+    if (ev.type === 'PTY_OUTPUT') {
+      handleIncomingPtyOutput(ev);
+      return;
+    }
+    if (ev.type === 'BROWSER_FRAME') {
+      const frameB64 = ev.screenshot_b64 || ev.frame_jpeg_b64 || '';
+      if (frameB64 && !el('panel-browser').classList.contains('hidden')) {
+        updateBrowserFrameInPlace({
+          ok: true,
+          frame_jpeg_b64: frameB64,
+          frame_hash: ev.frame_hash || '',
+          screencast_active: true,
+          url: ev.url || lastBrowserUrlState || '',
+          title: ev.title || lastBrowserTitleState || '',
+          shared_with_agent: lastBrowserSharedState,
+          actions: lastBrowserActionsState,
+        });
+      }
+      return;
     }
     if (ev.type === 'BROWSER_STATE_UPDATED' && (!ev.conversation_id || ev.conversation_id === activeConvId)) {
       if (!isMobileViewport() && ev.tool === 'browser_navigate' && el('panel-browser').classList.contains('hidden')) {
@@ -4571,8 +4596,19 @@
     };
   }
 
+  let lastBrowserSharedState = true;
+  let lastBrowserActionsState = [];
+  let lastBrowserUrlState = '';
+  let lastBrowserTitleState = '';
+  let lastBrowserScreencastActive = false;
+
   function updateBrowserFrameInPlace(state) {
     if (!state || !state.ok) return;
+    if (typeof state.shared_with_agent === 'boolean') lastBrowserSharedState = state.shared_with_agent;
+    if (Array.isArray(state.actions)) lastBrowserActionsState = state.actions;
+    if (typeof state.url === 'string' && state.url) lastBrowserUrlState = state.url;
+    if (typeof state.title === 'string' && state.title) lastBrowserTitleState = state.title;
+    if (typeof state.screencast_active === 'boolean') lastBrowserScreencastActive = state.screencast_active;
     renderBrowserLeftSidebar(state);
     updateBrowserShareButton(state);
     const urlInp = el('browser-url-input');
@@ -4588,7 +4624,14 @@
       browserIdleStreak = 0;
       img.src = `data:image/jpeg;base64,${state.frame_jpeg_b64}`;
       img.alt = state.title || state.url || 'Browser Viewport';
-      scheduleBrowserLiveTick(1500);
+      if (lastBrowserScreencastActive && isLiveWsOpen()) {
+        if (browserLiveTimer) {
+          clearTimeout(browserLiveTimer);
+          browserLiveTimer = null;
+        }
+      } else {
+        scheduleBrowserLiveTick(1500);
+      }
       return;
     }
     // If transitioning from empty welcome state to first loaded frame (or back to blank), mount full DOM once
@@ -4785,7 +4828,7 @@
     }
 
     panel.appendChild(stageBox);
-    if (state.frame_jpeg_b64) {
+    if (state.frame_jpeg_b64 && !(state.screencast_active && isLiveWsOpen())) {
       scheduleBrowserLiveTick(1500);
     }
   }
@@ -4845,6 +4888,158 @@
 
   let activeTerminalSection = 'shell'; // 'shell' | 'ports' | 'runtimes'
   let activeTerminalCwd = '';
+  let xtermInstance = null;
+  let xtermFitAddon = null;
+  let xtermHostEl = null;
+  let xtermResizeObs = null;
+  let xtermResizeTimer = null;
+  let currentPtySessionId = '';
+  let lastSentPtyDims = { cols: 0, rows: 0 };
+
+  function buildPtySessionId(cwdRel) {
+    const clean = String(cwdRel || '').replace(/[^A-Za-z0-9_.-]+/g, '_').replace(/^_+|_+$/g, '');
+    return clean ? `pty_${clean.slice(0, 48)}` : 'pty_main';
+  }
+
+  function sendPtyOpenForCurrentTerminal() {
+    if (!xtermInstance || !currentPtySessionId || !isLiveWsOpen()) return;
+    if (xtermFitAddon) {
+      try { xtermFitAddon.fit(); } catch (_) {}
+    }
+    const cols = Math.max(20, Number(xtermInstance.cols) || 100);
+    const rows = Math.max(5, Number(xtermInstance.rows) || 28);
+    lastSentPtyDims = { cols, rows };
+    try {
+      liveWs.send(JSON.stringify({
+        op: 'pty_open',
+        req_id: `pty_open_${Date.now()}`,
+        session_id: currentPtySessionId,
+        cwd: activeTerminalCwd || '',
+        cols,
+        rows,
+      }));
+    } catch (_) {}
+  }
+
+  function reattachActivePtyOnWsOpen() {
+    const panel = el('panel-terminal');
+    if (panel && !panel.classList.contains('hidden') && activeTerminalSection === 'shell' && xtermInstance && currentPtySessionId) {
+      sendPtyOpenForCurrentTerminal();
+    }
+  }
+
+  function handleIncomingPtyOutput(ev) {
+    if (!ev || !xtermInstance) return;
+    if (ev.session_id && currentPtySessionId && ev.session_id !== currentPtySessionId) return;
+    if (ev.scrollback) {
+      try { xtermInstance.clear(); } catch (_) {}
+    }
+    if (typeof ev.data === 'string' && ev.data) {
+      xtermInstance.write(ev.data);
+    }
+  }
+
+  function mountInteractiveXtermShell(panel) {
+    const targetSid = buildPtySessionId(activeTerminalCwd);
+    const sidChanged = targetSid !== currentPtySessionId;
+    currentPtySessionId = targetSid;
+
+    const shellOuter = mk('div');
+    shellOuter.style.display = 'flex';
+    shellOuter.style.flexDirection = 'column';
+    shellOuter.style.flex = '1';
+    shellOuter.style.height = '100%';
+    shellOuter.style.minHeight = '0';
+    shellOuter.style.background = '#0f172a';
+    shellOuter.style.padding = '6px 8px';
+
+    if (!xtermInstance || !xtermHostEl) {
+      xtermHostEl = mk('div');
+      xtermHostEl.id = 'clover-xterm-host';
+      xtermHostEl.style.flex = '1';
+      xtermHostEl.style.width = '100%';
+      xtermHostEl.style.height = '100%';
+      xtermHostEl.style.minHeight = '0';
+      xtermHostEl.style.overflow = 'hidden';
+
+      xtermInstance = new window.Terminal({
+        cursorBlink: true,
+        convertEol: false,
+        scrollback: 5000,
+        fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+        fontSize: 12.5,
+        lineHeight: 1.35,
+        theme: {
+          background: '#0f172a',
+          foreground: '#e2e8f0',
+          cursor: '#34d399',
+          selectionBackground: 'rgba(52, 211, 153, 0.28)',
+        },
+      });
+      const FitCtor = (window.FitAddon && window.FitAddon.FitAddon)
+        ? window.FitAddon.FitAddon
+        : (typeof window.FitAddon === 'function' ? window.FitAddon : null);
+      if (FitCtor) {
+        xtermFitAddon = new FitCtor();
+        xtermInstance.loadAddon(xtermFitAddon);
+      }
+      xtermInstance.onData((data) => {
+        if (!data || !currentPtySessionId || !isLiveWsOpen()) return;
+        try {
+          liveWs.send(JSON.stringify({
+            op: 'pty_input',
+            session_id: currentPtySessionId,
+            data,
+          }));
+        } catch (_) {}
+      });
+      shellOuter.appendChild(xtermHostEl);
+      panel.appendChild(shellOuter);
+      xtermInstance.open(xtermHostEl);
+
+      if (typeof ResizeObserver === 'function') {
+        xtermResizeObs = new ResizeObserver(() => {
+          if (xtermResizeTimer) clearTimeout(xtermResizeTimer);
+          xtermResizeTimer = setTimeout(() => {
+            if (!xtermInstance || !xtermFitAddon || el('panel-terminal')?.classList.contains('hidden')) return;
+            try { xtermFitAddon.fit(); } catch (_) {}
+            const cols = Math.max(20, Number(xtermInstance.cols) || 100);
+            const rows = Math.max(5, Number(xtermInstance.rows) || 28);
+            if ((cols !== lastSentPtyDims.cols || rows !== lastSentPtyDims.rows) && isLiveWsOpen() && currentPtySessionId) {
+              lastSentPtyDims = { cols, rows };
+              try {
+                liveWs.send(JSON.stringify({
+                  op: 'pty_resize',
+                  session_id: currentPtySessionId,
+                  cols,
+                  rows,
+                }));
+              } catch (_) {}
+            }
+          }, 45);
+        });
+        xtermResizeObs.observe(xtermHostEl);
+      }
+      requestAnimationFrame(() => {
+        sendPtyOpenForCurrentTerminal();
+        try { xtermInstance.focus(); } catch (_) {}
+      });
+      return;
+    }
+
+    shellOuter.appendChild(xtermHostEl);
+    panel.appendChild(shellOuter);
+    if (sidChanged) {
+      try { xtermInstance.reset(); } catch (_) {}
+    }
+    requestAnimationFrame(() => {
+      if (xtermFitAddon) {
+        try { xtermFitAddon.fit(); } catch (_) {}
+      }
+      sendPtyOpenForCurrentTerminal();
+      try { xtermInstance.focus(); } catch (_) {}
+    });
+  }
 
   async function renderTerminalMode(section = activeTerminalSection) {
     activeTerminalSection = section;
@@ -4978,7 +5173,11 @@
       return;
     }
 
-    // Default: Full-Bleed Interactive Shell + Live Agent Command Stream (Zero Nested Header Box!)
+    // Default: Full-Bleed Interactive PTY (`@xterm/xterm`) when loaded, with command-bar fallback!
+    if (typeof window.Terminal === 'function') {
+      mountInteractiveXtermShell(panel);
+      return;
+    }
     const termWrap = mk('div');
     termWrap.style.display = 'flex';
     termWrap.style.flexDirection = 'column';
@@ -7750,7 +7949,48 @@
     activeSolveJobId: '',
     rafId: 0,
     dispatchingTurn: false,
+    rtcPc: null,
+    rtcDc: null,
+    rtcSessionId: '',
+    rtcActive: false,
+    rtcVideoSender: null,
+    rtcTurnDom: null,
   };
+
+  let liveVoiceActive = false;
+  let liveWakeLockSentinel = null;
+
+  async function acquireLiveWakeLock() {
+    if (!liveVoiceActive) return;
+    if (!navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') return;
+    if (liveWakeLockSentinel && !liveWakeLockSentinel.released) return;
+    try {
+      liveWakeLockSentinel = await navigator.wakeLock.request('screen');
+      liveWakeLockSentinel.addEventListener?.('release', () => {
+        if (liveWakeLockSentinel && liveWakeLockSentinel.released) {
+          liveWakeLockSentinel = null;
+        }
+      });
+    } catch (_) {
+      liveWakeLockSentinel = null;
+    }
+  }
+
+  async function releaseLiveWakeLock() {
+    const sentinel = liveWakeLockSentinel;
+    liveWakeLockSentinel = null;
+    if (sentinel && typeof sentinel.release === 'function') {
+      try {
+        await sentinel.release();
+      } catch (_) {}
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && liveVoiceActive) {
+      void acquireLiveWakeLock();
+    }
+  });
 
   function normalizeHearMode(raw) {
     return raw === 'all_sounds' ? 'all_sounds' : 'my_voice';
@@ -7859,6 +8099,17 @@
     syncHearModeUI();
     if (liveSession.micStream) {
       void applyHearModeMicConstraints(liveSession.micStream, currentHearMode);
+    }
+    if (liveSession.rtcDc && liveSession.rtcDc.readyState === 'open') {
+      try {
+        liveSession.rtcDc.send(JSON.stringify({ type: 'set_hear_mode', hear_mode: currentHearMode }));
+      } catch (_) {}
+    } else if (liveSession.rtcSessionId) {
+      apiPost('/api/realtime/control', {
+        session_id: liveSession.rtcSessionId,
+        action: 'set_hear_mode',
+        hear_mode: currentHearMode,
+      }).catch(() => {});
     }
   }
 
@@ -8034,6 +8285,12 @@
     scrBtn?.classList.toggle('is-active', Boolean(camStream && liveSession.videoSource === 'screen'));
     syncCameraFlipButtons();
     syncScreenControlUI();
+    if (liveSession.rtcPc && liveSession.rtcActive && camStream) {
+      const vTrack = camStream.getVideoTracks()[0];
+      if (vTrack && liveSession.rtcVideoSender && typeof liveSession.rtcVideoSender.replaceTrack === 'function') {
+        liveSession.rtcVideoSender.replaceTrack(vTrack).catch(() => {});
+      }
+    }
     if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
     if (camStream && liveSession.open) {
       setTimeout(() => pushLiveVisualFrameNow(true), 260);
@@ -8135,6 +8392,7 @@
       // Full-Duplex Continuous WebSocket Path: commit & play pipelined TTS clauses!
       if (isLiveWsOpen()) {
         const ttsQueue = [];
+        const seenClauseIdx = new Set();
         let ttsPlayerRunning = false;
         const mySpeakGen = ++liveSpeakGen;
 
@@ -8174,9 +8432,15 @@
                 }
               } else if (ev.type === 'LIVE_EMPTY_UTTERANCE' && ev.reason === 'no_asr_backend') {
                 el('live-ai-caption').textContent = 'Voice ASR service reconnecting — please speak again in a moment.';
-              } else if (ev.type === 'LIVE_TTS_CLAUSE') {
-                ttsQueue.push(ev);
-                drainTtsQueue();
+              } else if (ev.type === 'LIVE_TTS_CLAUSE' || ev.type === 'AUDIO_CLAUSE') {
+                if (!ev.delivered_via_webrtc) {
+                  const cKey = (typeof ev.idx === 'number') ? `idx:${ev.idx}` : `txt:${ev.text || ''}`;
+                  if (!seenClauseIdx.has(cKey)) {
+                    seenClauseIdx.add(cKey);
+                    ttsQueue.push(ev);
+                    drainTtsQueue();
+                  }
+                }
               } else if (liveTurnDom) {
                 liveTurnDom.addEvent(ev);
                 if (ev.type === 'TOOL_CALL_START' && liveSession.state === 'thinking') {
@@ -8364,8 +8628,238 @@
     }
   }
 
+  function teardownLiveWebRTC(notifyServerClose = false) {
+    const prevSid = liveSession.rtcSessionId;
+    const pc = liveSession.rtcPc;
+    const dc = liveSession.rtcDc;
+    liveSession.rtcActive = false;
+    liveSession.rtcPc = null;
+    liveSession.rtcDc = null;
+    liveSession.rtcSessionId = '';
+    liveSession.rtcVideoSender = null;
+    if (liveSession.rtcTurnDom) {
+      liveSession.rtcTurnDom.ensureStopped();
+      liveSession.rtcTurnDom = null;
+    }
+    const rtcAudioEl = el('clover-webrtc-audio');
+    if (rtcAudioEl) {
+      try { rtcAudioEl.pause(); } catch (_) {}
+      rtcAudioEl.srcObject = null;
+    }
+    if (dc) {
+      try { dc.onopen = null; dc.onmessage = null; dc.onclose = null; dc.close(); } catch (_) {}
+    }
+    if (pc) {
+      try {
+        pc.ontrack = null;
+        pc.ondatachannel = null;
+        pc.onconnectionstatechange = null;
+        pc.oniceconnectionstatechange = null;
+        pc.close();
+      } catch (_) {}
+    }
+    if (notifyServerClose && prevSid) {
+      apiPost('/api/realtime/control', { session_id: prevSid, action: 'close' }).catch(() => {});
+    }
+  }
+
+  function handleWebRTCDataChannelMessage(rawMsg) {
+    if (!liveSession.open) return;
+    let ev;
+    try {
+      ev = typeof rawMsg === 'string' ? JSON.parse(rawMsg) : JSON.parse(new TextDecoder('utf-8').decode(rawMsg));
+    } catch (_) {
+      return;
+    }
+    if (!ev || typeof ev !== 'object') return;
+    const t = String(ev.type || '');
+
+    if (t === 'VOICE_LOCK_STATUS') {
+      applyVoiceLockStatusPayload(ev);
+      return;
+    }
+    if (t === 'speech_start') {
+      if (!liveSession.muted) setLiveOverlayState('user_speaking', 'Hearing you…');
+      return;
+    }
+    if (t === 'barge_in') {
+      if (liveSession.rtcTurnDom) {
+        liveSession.rtcTurnDom.ensureStopped();
+        liveSession.rtcTurnDom = null;
+      }
+      if (!liveSession.muted) setLiveOverlayState('user_speaking', 'Hearing you…');
+      return;
+    }
+    if (t === 'turn_commit') {
+      setLiveOverlayState('thinking', 'Thinking…');
+      return;
+    }
+    if (t === 'LIVE_TURN_START') {
+      setLiveOverlayState('speaking', 'Speaking…');
+      return;
+    }
+    if (t === 'LIVE_EMPTY_UTTERANCE') {
+      if (ev.reason === 'no_asr_backend') {
+        el('live-ai-caption').textContent = 'Voice ASR service reconnecting — please speak again in a moment.';
+      }
+      if (!liveSession.muted) setLiveOverlayState('listening');
+      return;
+    }
+    if (t === 'LIVE_USER_TURN' && ev.text) {
+      el('live-user-caption').textContent = `“${ev.text}”`;
+      el('live-ai-caption').textContent = '';
+      appendUserTurnDOM(ev.text, []);
+      if (liveSession.rtcTurnDom) {
+        liveSession.rtcTurnDom.ensureStopped();
+      }
+      liveSession.rtcTurnDom = createLiveAssistantTurnDOM();
+      return;
+    }
+    if (t === 'TEXT_DELTA' || t === 'TOKEN_DELTA') {
+      const captionTxt = String(ev.delta || ev.text || '').trim();
+      if (captionTxt) {
+        el('live-ai-caption').textContent = captionTxt;
+      }
+      setLiveOverlayState('speaking', 'Speaking…');
+      if (liveSession.rtcTurnDom && ev.text) {
+        liveSession.rtcTurnDom.addEvent({ type: 'TOKEN_DELTA', text: ev.text });
+      }
+      return;
+    }
+    if (t === 'TOOL_CALL_START' || t === 'TOOL_CALL_DONE') {
+      if (liveSession.rtcTurnDom) {
+        liveSession.rtcTurnDom.addEvent(ev);
+      }
+      if (t === 'TOOL_CALL_START') {
+        setLiveOverlayState('thinking', `Using ${ev.tool}…`);
+      }
+      return;
+    }
+    if (t === 'TURN_DONE' || t === 'JOB_DONE') {
+      if (ev.conversation_title) el('active-conv-title').textContent = ev.conversation_title;
+      if (ev.telemetry) updateMetricsUI(ev.telemetry);
+      if (liveSession.rtcTurnDom && ev.result) {
+        liveSession.rtcTurnDom.finish(ev.result);
+        liveSession.rtcTurnDom = null;
+      } else if (liveSession.rtcTurnDom) {
+        liveSession.rtcTurnDom.ensureStopped();
+        liveSession.rtcTurnDom = null;
+      }
+      if (ev.workspace) refreshWorkspacePanel(ev.workspace);
+      if (!liveSession.muted) setLiveOverlayState('listening');
+    }
+  }
+
+  async function connectLiveWebRTCSession(micStream) {
+    if (typeof window.RTCPeerConnection !== 'function') return false;
+    let pc = null;
+    try {
+      pc = new window.RTCPeerConnection();
+      const dc = pc.createDataChannel('clover-events', { ordered: true });
+      const bindDc = (chan) => {
+        liveSession.rtcDc = chan;
+        chan.onmessage = (mEv) => handleWebRTCDataChannelMessage(mEv.data);
+      };
+      bindDc(dc);
+      pc.ondatachannel = (dcEv) => {
+        if (dcEv.channel) bindDc(dcEv.channel);
+      };
+
+      pc.ontrack = (ev) => {
+        if (ev.track && ev.track.kind !== 'audio') return;
+        const audioEl = el('clover-webrtc-audio');
+        if (audioEl) {
+          audioEl.srcObject = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
+          audioEl.play().catch(() => {});
+        }
+      };
+
+      for (const aTrack of micStream.getAudioTracks()) {
+        pc.addTrack(aTrack, micStream);
+      }
+      if (camStream && typeof camStream.getVideoTracks === 'function') {
+        const vTrack = camStream.getVideoTracks()[0];
+        if (vTrack) {
+          liveSession.rtcVideoSender = pc.addTrack(vTrack, camStream);
+        }
+      }
+
+      const handleRtcDrop = () => {
+        if (!liveSession.open || liveSession.rtcPc !== pc) return;
+        const cState = pc.connectionState || '';
+        const iState = pc.iceConnectionState || '';
+        if (cState === 'failed' || cState === 'closed' || iState === 'failed' || iState === 'disconnected') {
+          teardownLiveWebRTC(false);
+          const engEl = el('live-engine-lbl');
+          if (engEl && liveSession.open) {
+            engEl.textContent = 'Direct Audio Understanding · Multilingual Voice (WS Fallback)';
+          }
+        }
+      };
+      pc.onconnectionstatechange = handleRtcDrop;
+      pc.oniceconnectionstatechange = handleRtcDrop;
+
+      const offer = await pc.createOffer({ offerToReceiveAudio: true });
+      await pc.setLocalDescription(offer);
+
+      await new Promise((resolve) => {
+        if (pc.iceGatheringState === 'complete') {
+          resolve();
+          return;
+        }
+        const timer = setTimeout(resolve, 1200);
+        pc.onicegatheringstatechange = () => {
+          if (pc.iceGatheringState === 'complete') {
+            clearTimeout(timer);
+            resolve();
+          }
+        };
+      });
+
+      const localDesc = pc.localDescription || offer;
+      const ans = await apiPost('/api/realtime/session', {
+        sdp: localDesc.sdp,
+        type: localDesc.type || 'offer',
+        conversation_id: activeConvId,
+        hear_mode: currentHearMode,
+        execution_mode: currentExecMode,
+        client_context: buildClientContextPayload(),
+      });
+      if (!ans || !ans.ok || !ans.sdp || !liveSession.open) {
+        try { pc.close(); } catch (_) {}
+        return false;
+      }
+
+      await pc.setRemoteDescription({ type: ans.type || 'answer', sdp: ans.sdp });
+      liveSession.rtcPc = pc;
+      liveSession.rtcSessionId = ans.session_id || '';
+      liveSession.rtcActive = true;
+      const engEl = el('live-engine-lbl');
+      if (engEl) {
+        engEl.textContent = 'WebRTC Opus · Silero Smart-Turn · <400ms Direct Voice';
+      }
+      return true;
+    } catch (_) {
+      if (pc) {
+        try { pc.close(); } catch (_2) {}
+      }
+      return false;
+    }
+  }
+
   function triggerLiveBargeIn() {
     stopSpeakingBargeIn();
+    if (liveSession.rtcActive) {
+      if (liveSession.rtcDc && liveSession.rtcDc.readyState === 'open') {
+        try { liveSession.rtcDc.send(JSON.stringify({ type: 'barge_in' })); } catch (_) {}
+      } else if (liveSession.rtcSessionId) {
+        apiPost('/api/realtime/control', { session_id: liveSession.rtcSessionId, action: 'barge_in' }).catch(() => {});
+      }
+      if (liveSession.rtcTurnDom) {
+        liveSession.rtcTurnDom.ensureStopped();
+        liveSession.rtcTurnDom = null;
+      }
+    }
     if (liveSession.activeSolveJobId) {
       const cancelId = liveSession.activeSolveJobId;
       liveSession.activeSolveJobId = '';
@@ -8403,13 +8897,19 @@
     liveSession.rafId = requestAnimationFrame(runLiveAuraAnimationLoop);
   }
 
-  async function startLiveConversation() {
+  async function startLiveVoice() {
     if (liveSession.open) {
       if (liveSession.minimized) setLiveMinimized(false);
       return;
     }
     stopSpeakingBargeIn();
     liveSession.open = true;
+    liveVoiceActive = true;
+    void acquireLiveWakeLock();
+    const rtcAudioEl = el('clover-webrtc-audio');
+    if (rtcAudioEl) {
+      rtcAudioEl.play?.().catch(() => {});
+    }
     liveSession.minimized = false;
     liveSession.muted = false;
     liveSession.prerollFrames = [];
@@ -8481,6 +8981,9 @@
       }
       await applyHearModeMicConstraints(stream, currentHearMode);
       liveSession.micStream = stream;
+      // Primary transport: WebRTC Opus + Silero Smart-Turn v3.2 + native mobile Hardware AEC (`POST /api/realtime/session`).
+      // Falls back seamlessly to WebAudio Worklet -> WebSocket when aiortc/UDP is unavailable!
+      void connectLiveWebRTCSession(stream);
       if (ctx.state === 'suspended') {
         await ctx.resume().catch(() => {});
       }
@@ -8562,6 +9065,9 @@
           const isVocalBand = (zcr >= 0.010 && zcr <= 0.32);
           const passesHearGate = isAllSoundsMode ? true : isVocalBand;
           liveSession.smoothEnergy = liveSession.smoothEnergy * 0.72 + Math.min(1, effRms * 9.5) * 0.28;
+          if (liveSession.rtcActive) {
+            return;
+          }
 
           // Rolling pre-roll buffer (~300ms of 16kHz ASR audio) so '/h/' in "Hi" & initial consonants are never clipped!
           liveSession.prerollFrames.push(asrFrame);
@@ -8707,12 +9213,17 @@
     }
   }
 
-  async function stopLiveConversation() {
+  const startLiveConversation = startLiveVoice;
+
+  async function stopLiveVoice() {
     if (!liveSession.open) return;
     liveSession.open = false;
+    liveVoiceActive = false;
+    void releaseLiveWakeLock();
     liveSession.minimized = false;
     if (liveFrameTimer) { clearInterval(liveFrameTimer); liveFrameTimer = null; }
     triggerLiveBargeIn();
+    teardownLiveWebRTC(true);
     if (liveSession.rafId) { cancelAnimationFrame(liveSession.rafId); liveSession.rafId = 0; }
     if (liveSession.speechRec) {
       const r = liveSession.speechRec;
@@ -8729,6 +9240,8 @@
     el('btn-live-voice').classList.remove('is-active');
     syncLivePipVideo();
   }
+
+  const stopLiveConversation = stopLiveVoice;
 
   function toggleLiveMute() {
     if (!liveSession.open) return;
@@ -8767,6 +9280,10 @@
   window.__cloverLiveVoice = {
     getState: () => ({
       open: liveSession.open,
+      liveVoiceActive,
+      wakeLockHeld: Boolean(liveWakeLockSentinel && !liveWakeLockSentinel.released),
+      rtcActive: liveSession.rtcActive,
+      rtcSessionId: liveSession.rtcSessionId,
       minimized: liveSession.minimized,
       muted: liveSession.muted,
       state: liveSession.state,
@@ -8780,6 +9297,10 @@
       userCaption: el('live-user-caption')?.textContent || '',
       aiCaption: el('live-ai-caption')?.textContent || '',
     }),
+    startLiveVoice: () => startLiveVoice(),
+    stopLiveVoice: () => stopLiveVoice(),
+    acquireWakeLock: () => acquireLiveWakeLock(),
+    releaseWakeLock: () => releaseLiveWakeLock(),
     setHearMode: (mode) => setHearMode(mode),
     resetVoice: () => resetVoiceLock(),
     applyHearModeMicConstraints: (stream, mode) => applyHearModeMicConstraints(stream, mode),

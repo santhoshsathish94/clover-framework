@@ -70,7 +70,28 @@ def load_live_kokoro_voice_converter(
     mdir = Path(model_dir).resolve()
     onnx_path = mdir / onnx_filename
     voices_path = mdir / voices_filename
-    engine = Kokoro(str(onnx_path), str(voices_path))
+    engine = None
+    if hasattr(Kokoro, "from_session"):
+        try:
+            import os
+            import onnxruntime as ort  # type: ignore[import-not-found]
+
+            so = ort.SessionOptions()
+            so.intra_op_num_threads = max(2, min(8, os.cpu_count() or 4))
+            so.inter_op_num_threads = 1
+            so.log_severity_level = 3
+            avail_p = set(ort.get_available_providers())
+            provs = (
+                ["CUDAExecutionProvider", "CPUExecutionProvider"]
+                if "CUDAExecutionProvider" in avail_p
+                else ["CPUExecutionProvider"]
+            )
+            sess = ort.InferenceSession(str(onnx_path), sess_options=so, providers=provs)
+            engine = Kokoro.from_session(sess, str(voices_path))
+        except Exception:
+            engine = None
+    if engine is None:
+        engine = Kokoro(str(onnx_path), str(voices_path))
 
     manifest_path = _write_verified_manifest(
         mdir,

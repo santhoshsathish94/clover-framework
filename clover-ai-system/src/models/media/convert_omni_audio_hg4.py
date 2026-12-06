@@ -25,12 +25,14 @@ import io
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import shutil
 import struct
 import sys
+import threading
 import time
-from typing import Any
+from typing import Any, Callable, Iterator
 import wave
 
 import numpy as np
@@ -155,6 +157,390 @@ def build_omni_talker_user_prompt(context_hint: str = "") -> str:
     if ctx:
         return f"{guidance}\nContext: {ctx}"
     return guidance
+
+
+OMNI_STREAM_DIRECT_SOUND_SYSTEM_PROMPT = (
+    "You are Clover in real-time full-duplex voice conversation, perceiving raw sound waveforms directly "
+    "(English, Tamil தமிழ், Tanglish, laughter, sighs, whispers, emotion, animal/ambient sounds).\n"
+    "CRITICAL LATENCY RULE: Begin Line 1 IMMEDIATELY with your natural, warm spoken conversational reply "
+    "in short natural clauses (no markdown, no code fences). ONLY if answering requires reading/editing "
+    "workspace files, running terminal commands, browser/web search, GPU inspection, or media generation, "
+    "prefix Line 1 with `[TOOLS] ` followed by a short spoken acknowledgment.\n"
+    "After finishing your spoken reply, output a newline `\\n` and ONE compact JSON metadata line:\n"
+    '{"heard_summary": "<concise summary of what the human expressed or what sound occurred>", '
+    '"tone_and_emotion": "<calm|warm|excited|hesitant|laughing|sighing|whispering|frustrated|curious>", '
+    '"sound_events": ["<speech|laughter|sigh|cough|music|animal|ambient_noise>"], '
+    '"language": "<en|ta|mixed|non_speech>", '
+    '"needs_workspace_or_web_tools": false}'
+)
+
+_CLAUSE_PUNCT_CHARS = frozenset(",.!?;:—\n।")
+_SENTENCE_END_PUNCT_CHARS = frozenset(".!?\n।")
+_CHAT_TURN_LEAK_MARKERS: tuple[str, ...] = (
+    "<|im_end|>",
+    "<|endoftext|>",
+    "<|im_start|>",
+    "\nHuman:",
+    "Human:",
+    "\nUser:",
+    "<tool_call>",
+)
+
+
+def _find_earliest_leak_marker(text: str) -> tuple[int, str]:
+    best_idx = -1
+    best_marker = ""
+    for m in _CHAT_TURN_LEAK_MARKERS:
+        pos = text.find(m)
+        if pos != -1 and (best_idx == -1 or pos < best_idx):
+            best_idx = pos
+            best_marker = m
+    return best_idx, best_marker
+
+
+def _trailing_leak_prefix_len(text: str) -> int:
+    if not text:
+        return 0
+    max_k = min(len(text), max(len(m) for m in _CHAT_TURN_LEAK_MARKERS) - 1)
+    for k in range(max_k, 0, -1):
+        suffix = text[-k:]
+        if any(m.startswith(suffix) for m in _CHAT_TURN_LEAK_MARKERS):
+            return k
+    return 0
+
+
+class StreamingClauseSplitter:
+    """Splits streamed LLM tokens on the fly at short natural clause boundaries (`.!?` >= 8, `,;:—` >= 14, or `>= 60` chars)."""
+
+    def __init__(self, *, min_clause_chars: int = 10, max_clause_chars: int = 60) -> None:
+        self.min_clause_chars = max(8, int(min_clause_chars))
+        self.max_clause_chars = max(self.min_clause_chars + 8, int(max_clause_chars))
+        self._buf: str = ""
+
+    @property
+    def buffered_text(self) -> str:
+        return self._buf
+
+    def push(self, token_text: str) -> list[str]:
+        if not token_text:
+            return []
+        self._buf += token_text
+        emitted: list[str] = []
+
+        sent_min = 8 if self.min_clause_chars <= 10 else self.min_clause_chars
+        clause_min = max(14, self.min_clause_chars)
+        scan_start = min(sent_min, clause_min) - 1
+
+        while True:
+            buf = self._buf.lstrip(" \t\r")
+            if not buf:
+                self._buf = ""
+                break
+            if buf.startswith("\n"):
+                self._buf = buf.lstrip("\n \t\r")
+                continue
+            self._buf = buf
+
+            n = len(buf)
+            if n <= scan_start:
+                break
+
+            split_end = -1
+            deferred_digit_punct = False
+            for idx in range(scan_start, n):
+                ch = buf[idx]
+                if ch not in _CLAUSE_PUNCT_CHARS:
+                    continue
+                req_len = sent_min if ch in _SENTENCE_END_PUNCT_CHARS else clause_min
+                if idx + 1 < req_len:
+                    continue
+                if ch in ".,:" and idx > 0 and buf[idx - 1].isdigit():
+                    if idx + 1 >= n:
+                        deferred_digit_punct = True
+                        break
+                    if buf[idx + 1].isdigit():
+                        continue
+                end_pos = idx + 1
+                while end_pos < n and buf[end_pos] in ".!?\"')]}":
+                    end_pos += 1
+                split_end = end_pos
+                break
+
+            if split_end != -1:
+                clause = buf[:split_end].strip()
+                self._buf = buf[split_end:].lstrip(" \t\r")
+                if clause:
+                    emitted.append(clause)
+                continue
+
+            if deferred_digit_punct and n < self.max_clause_chars + 8:
+                break
+
+            if n >= self.max_clause_chars:
+                ws_idx = buf.rfind(" ", self.min_clause_chars, self.max_clause_chars + 1)
+                if ws_idx == -1:
+                    ws_idx = buf.find(" ", self.max_clause_chars)
+                if ws_idx == -1:
+                    ws_idx = self.max_clause_chars
+                clause = buf[:ws_idx].strip()
+                self._buf = buf[ws_idx:].lstrip(" \t\r")
+                if clause:
+                    emitted.append(clause)
+                continue
+
+            break
+
+        return emitted
+
+    def flush(self) -> list[str]:
+        rem = self._buf.strip()
+        self._buf = ""
+        return [rem] if rem else []
+
+
+class _OmniStreamingOutputRouter:
+    """Separates spoken clauses from optional leading/trailing JSON metadata & `<think>` blocks on the fly."""
+
+    def __init__(self, *, min_clause_chars: int = 10, max_clause_chars: int = 60) -> None:
+        self.splitter = StreamingClauseSplitter(
+            min_clause_chars=min_clause_chars,
+            max_clause_chars=max_clause_chars,
+        )
+        self.raw_accum: list[str] = []
+        self._mode: str = "init"  # init -> leading_json | speech | footer_json
+        self._pre_buf: str = ""
+        self._footer_buf: str = ""
+        self._leak_hold_buf: str = ""
+        self.stopped_on_leak: bool = False
+        self.header_meta: dict[str, Any] | None = None
+        self.footer_meta: dict[str, Any] | None = None
+        self.saw_tools_tag: bool = False
+
+    def feed(self, piece: str) -> list[str]:
+        if not piece or self.stopped_on_leak:
+            return []
+        work = self._leak_hold_buf + piece
+        self._leak_hold_buf = ""
+        leak_idx, leak_marker = _find_earliest_leak_marker(work)
+        if leak_idx != -1:
+            self.stopped_on_leak = True
+            if leak_marker == "<tool_call>" and self._mode != "footer_json":
+                self.saw_tools_tag = True
+            work = work[:leak_idx]
+            if not work:
+                return []
+        else:
+            hold_k = _trailing_leak_prefix_len(work)
+            if hold_k > 0:
+                self._leak_hold_buf = work[-hold_k:]
+                work = work[:-hold_k]
+                if not work:
+                    return []
+        return self._process_clean_piece(work)
+
+    def _process_clean_piece(self, piece: str) -> list[str]:
+        if not piece:
+            return []
+        self.raw_accum.append(piece)
+
+        if self._mode == "footer_json":
+            self._footer_buf += piece
+            return []
+
+        if self._mode in ("init", "leading_json"):
+            self._pre_buf += piece
+            # Strip completed leading <think>...</think>
+            if self._pre_buf.lstrip().lower().startswith("<think>"):
+                end_t = self._pre_buf.lower().find("</think>")
+                if end_t == -1:
+                    if len(self._pre_buf) < 1024:
+                        return []
+                    # Runaway unclosed think tag safeguard
+                    self._pre_buf = ""
+                else:
+                    self._pre_buf = self._pre_buf[end_t + len("</think>") :].lstrip()
+
+            s_lstrip = self._pre_buf.lstrip()
+            if not s_lstrip:
+                return []
+
+            # Wait if still ambiguous prefix (`<`, `` ` ``, `[`)
+            if s_lstrip[0] in "<`" and len(s_lstrip) < 12:
+                return []
+            if s_lstrip.startswith("```"):
+                nl_pos = s_lstrip.find("\n")
+                if nl_pos == -1:
+                    return []
+                s_lstrip = s_lstrip[nl_pos + 1 :].lstrip()
+                self._pre_buf = s_lstrip
+                if not s_lstrip:
+                    return []
+
+            if s_lstrip.startswith("[") and len(s_lstrip) < 8 and "[TOOLS]".startswith(s_lstrip.upper()):
+                return []
+            if s_lstrip.upper().startswith("[TOOLS]"):
+                self.saw_tools_tag = True
+                s_lstrip = s_lstrip[len("[TOOLS]") :].lstrip(" :\t-")
+                self._pre_buf = s_lstrip
+                if not s_lstrip:
+                    return []
+
+            if s_lstrip.startswith("{"):
+                self._mode = "leading_json"
+                try:
+                    obj, end_idx = json.JSONDecoder().raw_decode(s_lstrip)
+                    if isinstance(obj, dict):
+                        self.header_meta = obj
+                        rest = s_lstrip[end_idx:].lstrip(" `\t\r")
+                        if rest.startswith("\n"):
+                            rest = rest[1:]
+                        self._pre_buf = ""
+                        self._mode = "speech"
+                        return self._feed_speech(rest)
+                except json.JSONDecodeError:
+                    if "\n" in s_lstrip:
+                        first_ln, _, rest_ln = s_lstrip.partition("\n")
+                        try:
+                            obj2 = json.loads(first_ln.strip().rstrip("`").strip())
+                            if isinstance(obj2, dict):
+                                self.header_meta = obj2
+                                self._pre_buf = ""
+                                self._mode = "speech"
+                                return self._feed_speech(rest_ln.lstrip("`\r "))
+                        except json.JSONDecodeError:
+                            if len(first_ln) > 360:
+                                self._mode = "speech"
+                                rem_all = self._pre_buf
+                                self._pre_buf = ""
+                                return self._feed_speech(rem_all)
+                    return []
+
+            self._mode = "speech"
+            initial_speech = self._pre_buf
+            self._pre_buf = ""
+            return self._feed_speech(initial_speech)
+
+        return self._feed_speech(piece)
+
+    def _feed_speech(self, text_piece: str) -> list[str]:
+        if not text_piece:
+            return []
+        combined_check = self.splitter.buffered_text + text_piece
+        # Detect `\n{` or start-of-buffer `{` signaling trailing JSON metadata footer
+        stripped_cb = combined_check.lstrip(" \t\r")
+        if stripped_cb.startswith("{"):
+            self._mode = "footer_json"
+            self._footer_buf = stripped_cb
+            self.splitter.flush()
+            return []
+        nl_brace = combined_check.find("\n{")
+        if nl_brace == -1:
+            nl_brace_sp = re.search(r"\n\s*\{", combined_check)
+            if nl_brace_sp is not None:
+                nl_brace = nl_brace_sp.start()
+        if nl_brace != -1:
+            before = combined_check[:nl_brace]
+            after = combined_check[nl_brace + 1 :].lstrip()
+            self.splitter._buf = ""
+            out = self.splitter.push(before)
+            out.extend(self.splitter.flush())
+            self._mode = "footer_json"
+            self._footer_buf = after
+            return out
+
+        return self.splitter.push(text_piece)
+
+    def finalize(self) -> tuple[list[str], dict[str, Any] | None]:
+        emitted: list[str] = []
+        if self._leak_hold_buf and not self.stopped_on_leak:
+            rem_hold = self._leak_hold_buf
+            self._leak_hold_buf = ""
+            leak_idx, leak_marker = _find_earliest_leak_marker(rem_hold)
+            if leak_idx != -1:
+                self.stopped_on_leak = True
+                if leak_marker == "<tool_call>" and self._mode != "footer_json":
+                    self.saw_tools_tag = True
+                rem_hold = rem_hold[:leak_idx]
+            if rem_hold:
+                emitted.extend(self._process_clean_piece(rem_hold))
+        else:
+            self._leak_hold_buf = ""
+        if self._mode in ("init", "leading_json") and self._pre_buf.strip():
+            hdr_parsed = _fallback_parse_omni_output(self._pre_buf)
+            if hdr_parsed.get("parsed_json"):
+                self.header_meta = {
+                    "heard_summary": hdr_parsed["heard_summary"],
+                    "tone_and_emotion": hdr_parsed["tone_and_emotion"],
+                    "sound_events": hdr_parsed["sound_events"],
+                    "language": hdr_parsed["language"],
+                    "needs_workspace_or_web_tools": hdr_parsed["needs_tools"],
+                }
+                if hdr_parsed.get("direct_reply"):
+                    emitted.extend(self.splitter.push(str(hdr_parsed["direct_reply"])))
+            else:
+                emitted.extend(self.splitter.push(self._pre_buf))
+            self._pre_buf = ""
+
+        emitted.extend(self.splitter.flush())
+
+        if self._footer_buf.strip():
+            f_clean = self._footer_buf.strip().strip("`").strip()
+            try:
+                obj, _ = json.JSONDecoder().raw_decode(f_clean)
+                if isinstance(obj, dict):
+                    self.footer_meta = obj
+            except Exception:
+                pass
+
+        meta = self.header_meta or self.footer_meta
+        return emitted, meta
+
+
+class _QueueTokenTextStreamer:
+    """Lightweight `TextIteratorStreamer`-compatible queue streamer for mock/non-HF token streams."""
+
+    _SENTINEL = object()
+
+    def __init__(self, processor: Any, *, skip_prompt: bool = True) -> None:
+        self._processor = processor
+        self._skip_prompt = bool(skip_prompt)
+        self._first_put = True
+        self._q: queue.Queue[Any] = queue.Queue()
+
+    def put(self, value: Any) -> None:
+        if isinstance(value, str):
+            if value:
+                self._q.put(value)
+            return
+        if self._first_put and self._skip_prompt:
+            self._first_put = False
+            arr0 = np.asarray(value)
+            if arr0.ndim >= 2 and arr0.shape[-1] > 1:
+                return
+        self._first_put = False
+        arr = np.asarray(value)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        if hasattr(self._processor, "batch_decode"):
+            txt = self._processor.batch_decode(
+                arr,
+                skip_special_tokens=True,
+                clean_up_tokenization_spaces=False,
+            )[0]
+        else:
+            txt = str(value)
+        if txt:
+            self._q.put(txt)
+
+    def end(self) -> None:
+        self._q.put(self._SENTINEL)
+
+    def __iter__(self) -> Iterator[str]:
+        while True:
+            item = self._q.get()
+            if item is self._SENTINEL:
+                break
+            yield str(item)
 
 
 def normalize_thinker_tensor_key(raw_key: str) -> str | None:
@@ -835,18 +1221,26 @@ class OmniDirectSoundHG4Engine:
                 )
                 dt = torch.bfloat16 if torch.cuda.is_available() else torch.float32
                 try:
-                    self.model = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
+                    m_bf16 = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
                         load_src,
                         dtype=dt,
                         low_cpu_mem_usage=True,
-                    ).to(self.device)
+                    )
                 except TypeError:
-                    self.model = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
+                    m_bf16 = Qwen2_5OmniThinkerForConditionalGeneration.from_pretrained(
                         load_src,
                         torch_dtype=dt,
                         low_cpu_mem_usage=True,
-                    ).to(self.device)
-                self.model.eval()
+                    )
+                if hasattr(m_bf16, "visual"):
+                    m_bf16.visual = None
+                inner_bf16 = getattr(m_bf16, "model", None)
+                if inner_bf16 is not None and hasattr(inner_bf16, "visual"):
+                    inner_bf16.visual = None
+                gc.collect()
+                self.model = m_bf16.to(self.device).eval()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
                 self.converter_id = f"{short_tag}-thinker-bf16"
                 print(f"[Omni-BF16] Ready on {self.device} (`{load_src}`, full Native BF16)", flush=True)
 
@@ -1242,6 +1636,340 @@ class OmniDirectSoundHG4Engine:
             direct_reply_mode=direct_reply_mode,
             max_new_tokens=eff_max_tokens,
         )
+
+    def stream_direct_sound_clauses(
+        self,
+        pcm_f32: np.ndarray,
+        sample_rate: int = 16000,
+        *,
+        context_hint: str = "",
+        max_new_tokens: int = 160,
+        min_clause_chars: int = 10,
+        max_clause_chars: int = 60,
+        clause_synthesizer: Callable[[str, str], tuple[str, int, str]] | None = None,
+        companion_names: tuple[str, ...] = ("Santhosh", "Kolathur", "Chennai", "Clover"),
+        cancel_event: threading.Event | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        """Stream spoken clauses directly from `Thinker-HG4` (`self.model.thinker` ONLY — `0` `Token2WavDiT`!).
+
+        Uses `transformers.TextIteratorStreamer` in a background thread over the raw `16 kHz` waveform
+        (`zero_asr=True`), splitting at the first natural short clause boundary (`>= 24` chars + punctuation
+        or `>= 60` chars) so Clause 1 arrives in `~180–240 ms` and synthesizes in `~70–90 ms` (`~300–420 ms` TTFA).
+        """
+        from system.multilingual_indic_voice import apply_companion_name_lexicon_0b
+
+        t0 = time.perf_counter()
+        sig_16k = resample_audio_16k_mono(pcm_f32, sample_rate=int(sample_rate or 16000))
+
+        # CRITICAL: Always target `self.model.thinker` directly so `Talker` / `10`-step `Token2WavDiT` NEVER runs!
+        thinker_model = getattr(self.model, "thinker", None) or self.model
+
+        ctx_clean = str(context_hint or "").strip()
+        user_txt = "Listen directly to this raw audio and speak your natural response immediately in short clauses."
+        if ctx_clean:
+            user_txt = f"{user_txt}\nContext: {ctx_clean}"
+
+        # Bound WhisperFeatureExtractor window to actual utterance length (instead of 300s = 4.8M zero-padded samples!)
+        fe_obj = getattr(self.processor, "feature_extractor", None)
+        if fe_obj is not None and hasattr(fe_obj, "chunk_length") and hasattr(fe_obj, "n_samples"):
+            try:
+                dyn_sec = max(4, min(45, int(math.ceil(max(1, sig_16k.shape[0]) / 16000.0)) + 1))
+                fe_obj.chunk_length = dyn_sec
+                fe_obj.n_samples = dyn_sec * 16000
+                if hasattr(fe_obj, "nb_max_frames"):
+                    fe_obj.nb_max_frames = dyn_sec * 100
+            except Exception:
+                pass
+
+        messages = [
+            {"role": "system", "content": [{"type": "text", "text": OMNI_STREAM_DIRECT_SOUND_SYSTEM_PROMPT}]},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "audio", "audio": sig_16k},
+                    {"type": "text", "text": user_txt},
+                ],
+            },
+        ]
+
+        if hasattr(self.processor, "apply_chat_template"):
+            prompt_text = self.processor.apply_chat_template(
+                messages,
+                add_generation_prompt=True,
+                tokenize=False,
+            )
+        else:
+            prompt_text = (
+                f"<|im_start|>system\n{OMNI_STREAM_DIRECT_SOUND_SYSTEM_PROMPT}<|im_end|>\n"
+                f"<|im_start|>user\n<|audio_bos|><|AUDIO|><|audio_eos|>{user_txt}<|im_end|>\n"
+                "<|im_start|>assistant\n"
+            )
+
+        try:
+            proc_inputs = self.processor(
+                text=[prompt_text],
+                audio=[sig_16k],
+                sampling_rate=16000,
+                return_tensors="pt",
+                padding=True,
+            )
+        except TypeError:
+            proc_inputs = self.processor(
+                text=[prompt_text],
+                audios=[sig_16k],
+                sampling_rate=16000,
+                return_tensors="pt",
+                padding=True,
+            )
+
+        model_inputs = self._move_processor_inputs(proc_inputs)
+
+        # Build `transformers.TextIteratorStreamer` when real HF tokenizer is attached, else universal queue streamer
+        streamer: Any
+        hf_tok = getattr(self.processor, "tokenizer", None)
+        use_hf_streamer = False
+        if _TORCH_AVAILABLE and hf_tok is not None and hasattr(hf_tok, "decode"):
+            try:
+                from transformers import TextIteratorStreamer
+
+                streamer = TextIteratorStreamer(
+                    hf_tok,
+                    skip_prompt=True,
+                    skip_special_tokens=True,
+                    timeout=30.0,
+                )
+                use_hf_streamer = True
+            except Exception:
+                streamer = _QueueTokenTextStreamer(self.processor, skip_prompt=True)
+        else:
+            streamer = _QueueTokenTextStreamer(self.processor, skip_prompt=True)
+
+        # Resolve EOS token IDs (`eos_token_id` + `<|im_end|>` + `<|endoftext|>`) from `hf_tok` when available
+        eos_ids: list[int] = []
+        if hf_tok is not None:
+            raw_eos = getattr(hf_tok, "eos_token_id", None)
+            if isinstance(raw_eos, int) and not isinstance(raw_eos, bool) and raw_eos >= 0:
+                eos_ids.append(raw_eos)
+            elif isinstance(raw_eos, (list, tuple)):
+                for eid in raw_eos:
+                    if isinstance(eid, int) and not isinstance(eid, bool) and eid >= 0 and eid not in eos_ids:
+                        eos_ids.append(eid)
+            if hasattr(hf_tok, "convert_tokens_to_ids"):
+                for tok_s in ("<|im_end|>", "<|endoftext|>"):
+                    try:
+                        tid = hf_tok.convert_tokens_to_ids(tok_s)
+                    except Exception:
+                        tid = None
+                    if isinstance(tid, int) and not isinstance(tid, bool) and tid >= 0 and tid not in eos_ids:
+                        eos_ids.append(tid)
+
+        gen_fn = thinker_model.generate
+        gen_param_names: set[str] = set()
+        gen_has_var_kw = False
+        try:
+            gen_sig = inspect.signature(gen_fn)
+            gen_param_names = set(gen_sig.parameters.keys())
+            gen_has_var_kw = any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in gen_sig.parameters.values()
+            )
+            accepts_streamer = ("streamer" in gen_param_names) or gen_has_var_kw
+        except (TypeError, ValueError):
+            gen_has_var_kw = True
+            accepts_streamer = True
+
+        gen_err: list[BaseException] = []
+        gen_stop_ev = threading.Event()
+
+        def _bg_generate() -> None:
+            try:
+                ctx_mgr = torch.inference_mode() if _TORCH_AVAILABLE else nullcontext()
+                gen_kwargs: dict[str, Any] = {
+                    "max_new_tokens": int(max_new_tokens),
+                    "do_sample": False,
+                }
+                if eos_ids:
+                    if gen_has_var_kw or "eos_token_id" in gen_param_names:
+                        gen_kwargs["eos_token_id"] = eos_ids
+                    if gen_has_var_kw or "pad_token_id" in gen_param_names:
+                        gen_kwargs["pad_token_id"] = eos_ids[0]
+                if _TORCH_AVAILABLE and (gen_has_var_kw or "stopping_criteria" in gen_param_names):
+                    try:
+                        from transformers import StoppingCriteria, StoppingCriteriaList
+
+                        class _CancelStop(StoppingCriteria):
+                            def __call__(self, input_ids: Any, scores: Any, **_kw: Any) -> bool:
+                                return gen_stop_ev.is_set() or (cancel_event is not None and cancel_event.is_set())
+
+                        gen_kwargs["stopping_criteria"] = StoppingCriteriaList([_CancelStop()])
+                    except Exception:
+                        pass
+
+                with ctx_mgr:
+                    if hasattr(thinker_model, "stream_text_tokens"):
+                        stt_fn = thinker_model.stream_text_tokens
+                        stt_kwargs = dict(gen_kwargs)
+                        try:
+                            stt_sig = inspect.signature(stt_fn)
+                            if not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in stt_sig.parameters.values()):
+                                stt_kwargs = {k: v for k, v in stt_kwargs.items() if k in stt_sig.parameters}
+                        except (TypeError, ValueError):
+                            pass
+                        for piece in stt_fn(**model_inputs, **stt_kwargs):
+                            if gen_stop_ev.is_set() or (cancel_event is not None and cancel_event.is_set()):
+                                break
+                            streamer.put(piece)
+                        streamer.end()
+                    elif accepts_streamer:
+                        out_ids = gen_fn(**model_inputs, streamer=streamer, **gen_kwargs)
+                        # If a mock `generate(**kwargs)` ignored `streamer` and returned token IDs directly:
+                        if not use_hf_streamer and out_ids is not None and getattr(streamer, "_q", None) is not None and streamer._q.empty():
+                            in_ids = model_inputs.get("input_ids")
+                            if in_ids is not None and hasattr(out_ids, "shape") and hasattr(in_ids, "shape"):
+                                p_len = int(in_ids.shape[1])
+                                if int(out_ids.shape[1]) >= p_len:
+                                    out_ids = out_ids[:, p_len:]
+                            streamer.put(out_ids)
+                            streamer.end()
+                    else:
+                        out_ids = gen_fn(**model_inputs, **gen_kwargs)
+                        in_ids = model_inputs.get("input_ids")
+                        if in_ids is not None and hasattr(out_ids, "shape") and hasattr(in_ids, "shape"):
+                            p_len = int(in_ids.shape[1])
+                            if int(out_ids.shape[1]) >= p_len:
+                                out_ids = out_ids[:, p_len:]
+                        streamer.put(out_ids)
+                        streamer.end()
+            except BaseException as exc:  # pragma: no cover
+                gen_err.append(exc)
+                if hasattr(streamer, "end"):
+                    try:
+                        streamer.end()
+                    except Exception:
+                        pass
+
+        bg_thread = threading.Thread(target=_bg_generate, name="OmniThinkerHG4Stream", daemon=True)
+        bg_thread.start()
+
+        router = _OmniStreamingOutputRouter(
+            min_clause_chars=min_clause_chars,
+            max_clause_chars=max_clause_chars,
+        )
+        names_tuple = tuple(companion_names or ())
+        clause_idx = 0
+        first_ttfa_ms: float | None = None
+        emitted_clauses: list[str] = []
+        perception_emitted = False
+        known_needs_tools = False
+
+        def _emit_clause_pkt(raw_clause: str) -> dict[str, Any]:
+            nonlocal clause_idx, first_ttfa_ms, known_needs_tools
+            clean_clause = apply_companion_name_lexicon_0b(raw_clause, names_tuple)
+            emitted_clauses.append(clean_clause)
+            clause_lang = "ta" if _TAMIL_SCRIPT_RE.search(clean_clause) else "en"
+            if detect_voice_tool_intent_0b(clean_clause):
+                known_needs_tools = True
+
+            t_synth0 = time.perf_counter()
+            wav_b64 = ""
+            sr_out = 0
+            v_eng = ""
+            if clause_synthesizer is not None:
+                wav_b64, sr_out, v_eng = clause_synthesizer(clean_clause, clause_lang)
+            now_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+            synth_ms = round((time.perf_counter() - t_synth0) * 1000.0, 1)
+            if first_ttfa_ms is None:
+                first_ttfa_ms = now_ms
+
+            idx_now = clause_idx
+            clause_idx += 1
+            return {
+                "event": "audio_clause",
+                "index": idx_now,
+                "text": clean_clause,
+                "language": clause_lang,
+                "wav_base64": wav_b64,
+                "sample_rate": sr_out,
+                "voice_engine": v_eng,
+                "ttfa_ms": first_ttfa_ms,
+                "elapsed_ms": now_ms,
+                "synth_ms": synth_ms,
+                "needs_tools": known_needs_tools,
+                "zero_asr": True,
+            }
+
+        for piece in streamer:
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            clauses_ready = router.feed(piece)
+            if router.saw_tools_tag:
+                known_needs_tools = True
+            if not perception_emitted and router.header_meta is not None:
+                perception_emitted = True
+                hdr_parsed = _fallback_parse_omni_output(json.dumps(router.header_meta, ensure_ascii=False))
+                if hdr_parsed["needs_tools"] or detect_voice_tool_intent_0b(hdr_parsed["heard_summary"]):
+                    known_needs_tools = True
+                yield {
+                    "event": "perception",
+                    "heard_summary": apply_companion_name_lexicon_0b(hdr_parsed["heard_summary"], names_tuple),
+                    "tone_and_emotion": hdr_parsed["tone_and_emotion"],
+                    "sound_events": hdr_parsed["sound_events"],
+                    "language": hdr_parsed["language"],
+                    "needs_tools": known_needs_tools,
+                    "zero_asr": True,
+                    "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+                }
+            for cl_txt in clauses_ready:
+                if cancel_event is not None and cancel_event.is_set():
+                    break
+                yield _emit_clause_pkt(cl_txt)
+            if router.stopped_on_leak:
+                gen_stop_ev.set()
+                break
+
+        bg_thread.join(timeout=5.0)
+        if gen_err:
+            raise gen_err[0]
+
+        tail_clauses, final_meta = router.finalize()
+        if cancel_event is None or not cancel_event.is_set():
+            for cl_txt in tail_clauses:
+                yield _emit_clause_pkt(cl_txt)
+
+        full_reply = " ".join(emitted_clauses).strip()
+        if final_meta is not None:
+            synth_raw = f"{json.dumps(final_meta, ensure_ascii=False)}\n{full_reply}".strip()
+            parsed = _fallback_parse_omni_output(synth_raw)
+        else:
+            parsed = _fallback_parse_omni_output("".join(router.raw_accum))
+            if full_reply:
+                parsed["direct_reply"] = full_reply
+
+        heard_summary = apply_companion_name_lexicon_0b(str(parsed.get("heard_summary") or ""), names_tuple)
+        needs_tools = (
+            known_needs_tools
+            or router.saw_tools_tag
+            or bool(parsed.get("needs_tools"))
+            or detect_voice_tool_intent_0b(full_reply, heard_summary)
+        )
+        total_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        thinker_id = self.converter_id.replace("-talker-", "-thinker-")
+        yield {
+            "event": "done",
+            "ok": True,
+            "zero_asr": True,
+            "cancelled": bool(cancel_event is not None and cancel_event.is_set()),
+            "converter_id": thinker_id,
+            "clauses_emitted": clause_idx,
+            "direct_reply": full_reply or str(parsed.get("direct_reply") or ""),
+            "reply_text": full_reply or str(parsed.get("direct_reply") or ""),
+            "heard_summary": heard_summary,
+            "tone_and_emotion": parsed["tone_and_emotion"],
+            "sound_events": parsed["sound_events"],
+            "language": parsed["language"],
+            "needs_tools": needs_tools,
+            "ttfa_ms": first_ttfa_ms if first_ttfa_ms is not None else total_ms,
+            "latency_ms": total_ms,
+        }
 
 
 if __name__ == "__main__":

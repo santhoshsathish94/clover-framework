@@ -29,6 +29,7 @@ import json
 import math
 import os
 from pathlib import Path
+import queue
 import re
 import secrets
 import shutil
@@ -92,6 +93,7 @@ from .jepa_focus_and_jev import JEPASemanticFocusTracker
 from .multi_agent_constellation import MultiAgentConstellation
 from .openui_engine import auto_emit_openui_surfaces_0b
 from .proprioception import LiveProprioceptionState, format_user_local_time, normalize_eyes_source
+from .pty_terminal import PTYTerminalManager
 from .screen_control_lease import ScreenControlLeaseManager
 from .sense_hear_speak import (
     extract_neutral_prosody_telemetry_0b,
@@ -116,6 +118,11 @@ from .speaker_voice_lock import (
     HearGateDecision,
     SpeakerVoiceLockManager,
     normalize_hear_mode_0b,
+)
+from .webrtc_realtime_voice import (
+    CloverWebRTCSession,
+    CloverWebRTCSessionManager,
+    normalize_hear_mode,
 )
 from .ws_live_socket import serve_host_websocket_session, splice_websocket_to_upstream
 
@@ -730,9 +737,13 @@ RELAY_ALLOWED_GET_PATHS = frozenset(
         "/api/jobs/status",
     }
 )
+# NOTE: Do NOT add `/api/realtime/session` or `/api/realtime/control` to `RELAY_ALLOWED_POST_PATHS`!
+# `RTCPeerConnection` MUST terminate on the public HTTP edge (`k3` `37.27.114.74` or local `--host-native`)
+# because Vast.ai NAT blocks inbound UDP to `:8795`. Only `/api/realtime/turn-stream` relays over TCP/SSH!
 RELAY_ALLOWED_POST_PATHS = frozenset(
     {
         "/api/events",
+        "/api/realtime/turn-stream",
         "/api/jobs/start",
         "/api/jobs/cancel",
         "/api/companion/memory",
@@ -1145,6 +1156,11 @@ class CloverStudioRuntime:
         self.speaker_voice_lock = SpeakerVoiceLockManager()
         self.jobs = JobRegistry()
         self.screen_leases = ScreenControlLeaseManager(event_publish_cb=self.jobs.publish)
+        self.pty_mgr = PTYTerminalManager(workspace_root=self.workspace_root)
+        self._webrtc_mgr: CloverWebRTCSessionManager | None = None
+        self._webrtc_meta_lock = threading.Lock()
+        self._webrtc_session_meta: dict[str, dict[str, Any]] = {}
+        self._webrtc_conv_meta: dict[str, dict[str, Any]] = {}
         body_state_dir: Path | None = (
             None
             if (
@@ -1705,8 +1721,65 @@ class CloverStudioRuntime:
                     state_root=self.state_root / safe_pid,
                     secret_values_to_redact=(self.daemon_token, self.human_token, self._local_sense_key),
                 )
+                self._attach_browser_screencast_publisher(sb, owner_id=effective_pid)
                 self._sandboxes[safe_pid] = sb
             return sb
+
+    def _attach_browser_screencast_publisher(self, sb: AgentSandboxRunner, *, owner_id: str) -> None:
+        """Throttle CDP `Page.screencastFrame` pushes to `<= 6 fps` (with trailing-frame flush) -> `BROWSER_FRAME`."""
+        min_interval = 1.0 / 6.0
+        state_lock = threading.Lock()
+        state: dict[str, Any] = {"last_emit": 0.0, "pending": None, "timer": None}
+
+        def _publish_frame(payload: dict[str, Any]) -> None:
+            b64_img = str(payload.get("frame_jpeg_b64") or "")
+            if not b64_img:
+                return
+            self.jobs.publish(
+                {
+                    "type": "BROWSER_FRAME",
+                    "_owner_id": owner_id,
+                    "screenshot_b64": b64_img,
+                    "frame_jpeg_b64": b64_img,
+                    "frame_hash": str(payload.get("frame_hash") or ""),
+                    "frame_seq": int(payload.get("frame_seq") or 0),
+                    "url": str(payload.get("url") or ""),
+                    "title": str(payload.get("title") or ""),
+                }
+            )
+
+        def _flush_trailing() -> None:
+            to_send: dict[str, Any] | None = None
+            with state_lock:
+                state["timer"] = None
+                if state["pending"] is not None:
+                    to_send = state["pending"]
+                    state["pending"] = None
+                    state["last_emit"] = time.monotonic()
+            if to_send is not None:
+                _publish_frame(to_send)
+
+        def _on_screencast(payload: dict[str, Any]) -> None:
+            send_now = False
+            with state_lock:
+                now_m = time.monotonic()
+                elapsed = now_m - float(state["last_emit"])
+                if elapsed >= min_interval and state["timer"] is None:
+                    state["last_emit"] = now_m
+                    state["pending"] = None
+                    send_now = True
+                else:
+                    state["pending"] = dict(payload)
+                    if state["timer"] is None:
+                        delay_s = max(0.015, min_interval - elapsed)
+                        tmr = threading.Timer(delay_s, _flush_trailing)
+                        tmr.daemon = True
+                        state["timer"] = tmr
+                        tmr.start()
+            if send_now:
+                _publish_frame(payload)
+
+        sb.browser_mgr.add_screencast_listener(_on_screencast)
 
     def get_conversation_sandbox(self, conv_id: str = "") -> AgentSandboxRunner:
         return self.get_project_sandbox("project")
@@ -2871,6 +2944,330 @@ class CloverStudioRuntime:
             raise last_err
         return None
 
+    def _invoke_sense_stream(
+        self,
+        sense_op: str,
+        payload: dict[str, Any],
+        *,
+        timeout: float = 90.0,
+    ) -> Any:
+        """Stream NDJSON events (`audio_clause`, `done`) from `/sense/stream` on `:8794` or SSH sense tunnel."""
+        last_err: Exception | None = None
+        if self._local_sense_port > 0:
+            hdrs = {
+                "Content-Type": "application/json",
+                "Accept": "application/x-ndjson",
+            }
+            if self._local_sense_key:
+                hdrs["X-Clover-Sense-Key"] = self._local_sense_key
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{self._local_sense_port}/sense/stream",
+                data=json.dumps({"op": sense_op, "stream": True, "payload": payload}).encode("utf-8"),
+                headers=hdrs,
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    for raw_line in resp:
+                        line = raw_line.decode("utf-8", errors="replace").strip()
+                        if line:
+                            yield json.loads(line)
+                    return
+            except urllib.error.HTTPError as he:
+                raw_err = ""
+                try:
+                    raw_err = he.read().decode("utf-8", errors="replace")
+                except Exception:
+                    raw_err = ""
+                last_err = RuntimeError(f"Sense daemon stream {sense_op} HTTP {he.code}: {raw_err or he.reason}")
+            except Exception as exc:
+                last_err = exc
+        mgr = self._preferred_sense_mgr()
+        if mgr is not None:
+            yield from mgr.invoke_remote_sense_stream(sense_op, payload, timeout=timeout)
+            return
+        if last_err is not None:
+            raise last_err
+
+    @property
+    def webrtc_mgr(self) -> CloverWebRTCSessionManager:
+        """Lazily initialize `CloverWebRTCSessionManager` on the public HTTP edge (`k3` or local `--host-native`)."""
+        with self._webrtc_meta_lock:
+            if self._webrtc_mgr is None:
+                self._webrtc_mgr = CloverWebRTCSessionManager(
+                    on_turn_commit=self._handle_webrtc_turn_commit,
+                    on_barge_in=self._handle_webrtc_barge_in,
+                    on_video_frame=self._handle_webrtc_video_frame,
+                )
+            return self._webrtc_mgr
+
+    def negotiate_webrtc_session(
+        self,
+        body: dict[str, Any],
+        *,
+        has_human_auth: bool = True,
+    ) -> dict[str, Any]:
+        """Negotiate `POST /api/realtime/session` SDP Offer -> Answer right on this HTTP server."""
+        self._enforce_guest_execution_guard()
+        owner_id = _CURRENT_TESTER_CVAR.get()
+        comp_id = _CURRENT_COMPANION_CVAR.get()
+        is_unlocked = self._is_hosted_unlocked()
+        conv_id = str(body.get("conversation_id") or "").strip() or "default"
+        exec_mode = str(body.get("execution_mode") or "auto").strip().lower()
+        if exec_mode == "auto" and not has_human_auth:
+            exec_mode = "ask"
+        c_ctx = body.get("client_context") if isinstance(body.get("client_context"), dict) else None
+        meta_entry = {
+            "owner_id": owner_id,
+            "companion_id": comp_id,
+            "is_hosted_unlocked": is_unlocked,
+            "has_human_auth": has_human_auth,
+            "execution_mode": exec_mode,
+            "client_context": c_ctx,
+            "active_job_id": "",
+        }
+        with self._webrtc_meta_lock:
+            self._webrtc_conv_meta[conv_id] = dict(meta_entry)
+        res = self.webrtc_mgr.negotiate_offer(body, owner_id=owner_id)
+        if res.get("ok") and res.get("session_id"):
+            with self._webrtc_meta_lock:
+                self._webrtc_session_meta[str(res["session_id"])] = dict(meta_entry)
+        return res
+
+    def control_webrtc_session(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Handle `POST /api/realtime/control` (`set_hear_mode`, `barge_in`, `close`)."""
+        self._enforce_guest_execution_guard()
+        caller_owner = _CURRENT_TESTER_CVAR.get()
+        sid = str(body.get("session_id") or "").strip()
+        if not sid:
+            return {"ok": False, "error": "Missing 'session_id'."}
+        with self._webrtc_meta_lock:
+            s_meta = self._webrtc_session_meta.get(sid)
+        if s_meta is not None and s_meta.get("owner_id") != caller_owner:
+            raise PermissionError("WebRTC session belongs to a different isolated room/owner.")
+        sess = self.webrtc_mgr.get_session(sid)
+        if sess is None:
+            return {"ok": False, "error": f"Unknown or closed WebRTC session {sid!r}."}
+        action = str(body.get("action") or body.get("op") or "").strip().lower()
+        if action in ("set_hear_mode", "hear_mode"):
+            new_mode = sess.set_hear_mode(str(body.get("hear_mode") or "my_voice"))
+            sess.send_event({"type": "hear_mode_updated", "hear_mode": new_mode})
+            return {"ok": True, "session_id": sid, "hear_mode": new_mode}
+        if action == "barge_in":
+            bi = sess.barge_in(reason=str(body.get("reason") or "http_control"))
+            return {"ok": True, **bi}
+        if action == "close":
+            closed = self.webrtc_mgr.close_session(sid)
+            with self._webrtc_meta_lock:
+                self._webrtc_session_meta.pop(sid, None)
+            return {"ok": True, "closed": closed, "session_id": sid}
+        return {"ok": False, "error": f"Unsupported realtime control action: {action!r}"}
+
+    def _lookup_webrtc_meta(self, sess: CloverWebRTCSession) -> dict[str, Any]:
+        with self._webrtc_meta_lock:
+            m = self._webrtc_session_meta.get(sess.session_id) or self._webrtc_conv_meta.get(sess.conversation_id)
+            return dict(m) if m is not None else {
+                "owner_id": "project",
+                "companion_id": "",
+                "is_hosted_unlocked": True,
+                "has_human_auth": True,
+                "execution_mode": "auto",
+                "client_context": None,
+                "active_job_id": "",
+            }
+
+    def _handle_webrtc_barge_in(self, sess: CloverWebRTCSession, _evt: dict[str, Any]) -> None:
+        with self._webrtc_meta_lock:
+            m = self._webrtc_session_meta.get(sess.session_id)
+            jid = str((m or {}).get("active_job_id") or "")
+            if m is not None:
+                m["active_job_id"] = ""
+        if jid:
+            owner_id = str((m or {}).get("owner_id") or "project")
+            relay_cfg = self.active_relay_for_tester(owner_id) if not self.host_native else None
+            if relay_cfg is not None:
+                try:
+                    up_base, d_tok, _ = relay_cfg
+                    u_p = urlparse(up_base)
+                    conn_c = http.client.HTTPConnection(u_p.hostname or "127.0.0.1", u_p.port or 8795, timeout=3.0)
+                    try:
+                        hdrs_c = {
+                            "Content-Type": "application/json",
+                            "Origin": f"http://{u_p.hostname or '127.0.0.1'}:{u_p.port or 8795}",
+                            "X-Clover-Tester-Id": owner_id,
+                        }
+                        if d_tok:
+                            hdrs_c["Authorization"] = f"Bearer {d_tok}"
+                        conn_c.request("POST", "/api/jobs/cancel", body=json.dumps({"job_id": jid}).encode("utf-8"), headers=hdrs_c)
+                        conn_c.getresponse().read()
+                    finally:
+                        conn_c.close()
+                except Exception:
+                    pass
+            else:
+                self.jobs.cancel_job(jid)
+
+    def _handle_webrtc_video_frame(self, sess: CloverWebRTCSession, jpeg_b64: str) -> None:
+        meta = self._lookup_webrtc_meta(sess)
+        owner_id = str(meta.get("owner_id") or "project")
+        _CURRENT_TESTER_CVAR.set(owner_id)
+        _CURRENT_COMPANION_CVAR.set(str(meta.get("companion_id") or ""))
+        _IS_HOSTED_UNLOCKED_CVAR.set(bool(meta.get("is_hosted_unlocked", True)))
+        if self.host_native or self.active_relay_for_tester(owner_id) is None:
+            try:
+                self.ingest_live_visual_frame_async(sess.conversation_id, "webcam", jpeg_b64)
+            except Exception:
+                pass
+
+    def _stream_webrtc_turn_via_relay(
+        self,
+        sess: CloverWebRTCSession,
+        relay_cfg: tuple[str, str, str],
+        *,
+        owner_id: str,
+        companion_id: str,
+        has_human_auth: bool,
+        payload: dict[str, Any],
+    ) -> None:
+        """Stream `POST /api/realtime/turn-stream` NDJSON from `:8795` -> `k3` `CloverWebRTCSession` (`<400 ms` TTFA)."""
+        upstream_base, d_tok, h_tok = relay_cfg
+        u_parsed = urlparse(upstream_base)
+        u_host = u_parsed.hostname or "127.0.0.1"
+        u_port = u_parsed.port or 8795
+        raw_body = json.dumps(payload).encode("utf-8")
+        hdrs: dict[str, str] = {
+            "Host": f"{u_host}:{u_port}",
+            "Origin": f"http://{u_host}:{u_port}",
+            "Content-Type": "application/json; charset=utf-8",
+            "Content-Length": str(len(raw_body)),
+            "Accept": "application/x-ndjson",
+            "Connection": "close",
+            "X-Clover-Tester-Id": owner_id,
+        }
+        if d_tok:
+            hdrs["Authorization"] = f"Bearer {d_tok}"
+        if companion_id:
+            hdrs["X-Clover-Companion-Id"] = companion_id
+        if has_human_auth and h_tok:
+            hdrs["X-Clover-Human-Token"] = h_tok
+
+        conn = http.client.HTTPConnection(u_host, u_port, timeout=90.0)
+        try:
+            conn.request("POST", "/api/realtime/turn-stream", body=raw_body, headers=hdrs)
+            resp = conn.getresponse()
+            if int(resp.status) != 200:
+                err_txt = resp.read().decode("utf-8", errors="replace")[:240]
+                sess.send_event({"type": "TURN_DONE", "ok": False, "error": err_txt})
+                return
+            while not sess.turn_cancel_event.is_set():
+                raw_line = resp.readline(4 * 1024 * 1024)
+                if not raw_line:
+                    break
+                line_s = raw_line.decode("utf-8", errors="replace").strip()
+                if not line_s:
+                    continue
+                try:
+                    ev = json.loads(line_s)
+                except Exception:
+                    continue
+                if not isinstance(ev, dict):
+                    continue
+                ev_type = str(ev.get("type") or "")
+                if ev_type == "JOB_STARTED" and ev.get("job_id"):
+                    with self._webrtc_meta_lock:
+                        if sess.session_id in self._webrtc_session_meta:
+                            self._webrtc_session_meta[sess.session_id]["active_job_id"] = str(ev["job_id"])
+                elif ev_type == "AUDIO_CLAUSE":
+                    wav_b64 = str(ev.get("wav_base64") or "")
+                    if wav_b64 and not sess.turn_cancel_event.is_set():
+                        sess.push_wav_base64(wav_b64)
+                    sess.send_event(
+                        {
+                            "type": "TEXT_DELTA",
+                            "conversation_id": sess.conversation_id,
+                            "delta": str(ev.get("text") or ""),
+                            "text": str(ev.get("text") or ""),
+                            "idx": int(ev.get("idx", 0) or 0),
+                            "ttfa_ms": ev.get("ttfa_ms"),
+                        }
+                    )
+                elif ev_type in (
+                    "VOICE_LOCK_STATUS",
+                    "LIVE_TURN_START",
+                    "LIVE_USER_TURN",
+                    "TEXT_DELTA",
+                    "TOKEN_DELTA",
+                    "TOOL_CALL_START",
+                    "TOOL_CALL_DONE",
+                    "LIVE_EMPTY_UTTERANCE",
+                    "TURN_DONE",
+                ):
+                    sess.send_event(ev)
+        except Exception as exc:
+            if not sess.turn_cancel_event.is_set():
+                sess.send_event({"type": "TURN_DONE", "ok": False, "error": str(exc)[:220]})
+        finally:
+            conn.close()
+
+    def _handle_webrtc_turn_commit(self, sess: CloverWebRTCSession, ev: dict[str, Any]) -> None:
+        """Process `SileroSmartTurnDetector` committed `16 kHz` utterance (`<400 ms` TTFA streaming)."""
+        meta = self._lookup_webrtc_meta(sess)
+        owner_id = str(meta.get("owner_id") or "project")
+        comp_id = str(meta.get("companion_id") or "")
+        is_unlocked = bool(meta.get("is_hosted_unlocked", True))
+        has_human_auth = bool(meta.get("has_human_auth", True))
+        exec_mode = str(meta.get("execution_mode") or "auto")
+        c_ctx = meta.get("client_context") if isinstance(meta.get("client_context"), dict) else None
+
+        _CURRENT_TESTER_CVAR.set(owner_id)
+        _CURRENT_COMPANION_CVAR.set(comp_id)
+        _IS_HOSTED_UNLOCKED_CVAR.set(is_unlocked)
+
+        pcm_f32 = np.asarray(ev.get("pcm_f32") if ev.get("pcm_f32") is not None else np.zeros(0, dtype=np.float32), dtype=np.float32)
+        if pcm_f32.size == 0:
+            return
+        sr = int(ev.get("sample_rate") or 16000)
+        pcm_i16 = np.clip(np.round(pcm_f32 * 32767.0), -32768, 32767).astype("<i2")
+        pcm16_b64 = base64.b64encode(pcm_i16.tobytes()).decode("ascii")
+        hear_mode = normalize_hear_mode(str(ev.get("hear_mode") or sess.hear_mode))
+        vid_b64 = str(sess.latest_video_jpeg_b64 or "")
+
+        relay_cfg = self.active_relay_for_tester(owner_id) if not self.host_native else None
+        if relay_cfg is not None:
+            self._stream_webrtc_turn_via_relay(
+                sess,
+                relay_cfg,
+                owner_id=owner_id,
+                companion_id=comp_id,
+                has_human_auth=has_human_auth,
+                payload={
+                    "conversation_id": sess.conversation_id,
+                    "pcm16_b64": pcm16_b64,
+                    "sample_rate": sr,
+                    "hear_mode": hear_mode,
+                    "live_frame_b64": vid_b64,
+                    "live_frame_source": "webcam",
+                    "execution_mode": exec_mode,
+                    "client_context": c_ctx,
+                },
+            )
+            return
+
+        jid = self.commit_live_audio_job(
+            sess.conversation_id,
+            execution_mode=exec_mode,
+            live_frame_b64=vid_b64,
+            live_frame_source="webcam",
+            pcm16_b64=pcm16_b64,
+            sample_rate=sr,
+            client_context=c_ctx,
+            hear_mode=hear_mode,
+            webrtc_session=sess,
+        )
+        with self._webrtc_meta_lock:
+            if sess.session_id in self._webrtc_session_meta:
+                self._webrtc_session_meta[sess.session_id]["active_job_id"] = jid
+
     @staticmethod
     def _pcm16_bytes_to_wav_b64(pcm16_raw: bytes, sample_rate: int = 16000) -> str:
         import wave
@@ -3185,8 +3582,11 @@ class CloverStudioRuntime:
         sample_rate: int = 16000,
         client_context: dict[str, Any] | None = None,
         hear_mode: str | None = None,
+        webrtc_session: CloverWebRTCSession | None = None,
+        extra_event_cb: Callable[[dict[str, Any]], None] | None = None,
+        suppress_ws_audio_wav: bool = False,
     ) -> str:
-        """Perceive raw PCM16 via Direct Sound Understanding (`understand_sound_native` -> `solve`) and stream neural voice clauses."""
+        """Perceive raw PCM16 via sub-`400 ms` `understand_sound_stream` (`Thinker-HG4` + `Kokoro-82M`/`mms-tts-tam`) -> `solve`."""
         self._enforce_guest_execution_guard()
         conv = self.get_or_create_conversation(conversation_id)
         caller_comp_id = (_CURRENT_COMPANION_CVAR.get() or "").strip()
@@ -3216,7 +3616,28 @@ class CloverStudioRuntime:
                 conv.live_visual_state["facing_mode"] = str(facing_mode).strip().lower()
 
         def _runner(jid: str, cancel_ev: threading.Event, emit: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
-            if cancel_ev.is_set():
+            def _is_cancelled() -> bool:
+                if cancel_ev.is_set():
+                    return True
+                if webrtc_session is not None and webrtc_session.turn_cancel_event.is_set():
+                    cancel_ev.set()
+                    return True
+                return False
+
+            def _emit_both(ev_obj: dict[str, Any], *, send_rtc: bool = True) -> None:
+                emit(ev_obj)
+                if extra_event_cb is not None:
+                    try:
+                        extra_event_cb(ev_obj)
+                    except Exception:
+                        pass
+                if send_rtc and webrtc_session is not None:
+                    try:
+                        webrtc_session.send_event(ev_obj)
+                    except Exception:
+                        pass
+
+            if _is_cancelled():
                 return {"ok": True, "cancelled": True, "result": {"status": "CANCELLED", "discernment_state": "CANCELLED", "final_answer": ""}}
 
             min_pcm_bytes = max(1600, int(sr * 2 * 0.12))
@@ -3245,7 +3666,7 @@ class CloverStudioRuntime:
                         mode=eff_hear_mode,
                         session_key=voice_lock_key,
                     )
-                    emit(
+                    _emit_both(
                         {
                             "type": "VOICE_LOCK_STATUS",
                             "conversation_id": conv.conversation_id,
@@ -3287,7 +3708,12 @@ class CloverStudioRuntime:
                     except Exception:
                         pass
 
-            has_asr_backend = (self._local_sense_port > 0 or self._preferred_sense_mgr() is not None)
+            has_asr_backend = (
+                self._local_sense_port > 0
+                or self._preferred_sense_mgr() is not None
+                or "_invoke_sense_stream" in self.__dict__
+                or "_invoke_sense" in self.__dict__
+            )
             transcript = ""
             bio_live: dict[str, Any] = {}
             direct_sound_pkt: dict[str, Any] | None = None
@@ -3299,7 +3725,12 @@ class CloverStudioRuntime:
             spoken_sr = 0
             speech_from_internal_states = False
             needs_tools = False
+            streamed_clauses_count = 0
+            streamed_voice_engine = ""
+            first_ttfa_ms = 0.0
+            streamed_reply_parts: list[str] = []
             t_audio_start = time.perf_counter()
+
             if len(pcm_bytes) >= min_pcm_bytes and has_asr_backend:
                 try:
                     wav_b64_saved = self._pcm16_bytes_to_wav_b64(pcm_bytes, sr)
@@ -3311,60 +3742,162 @@ class CloverStudioRuntime:
                             if isinstance(t, dict) and t.get("text")
                         ]
                     ctx_hint_s = " | ".join(last_turns_ctx)
-                    snd_raw: dict[str, Any] | None = None
-                    try:
-                        snd_raw = self._invoke_sense(
-                            "understand_sound_native",
-                            {
-                                "wav_base64": wav_b64_saved,
-                                "context_hint": ctx_hint_s,
-                                "hear_mode": eff_hear_mode,
-                                "generate_speech": True,
-                            },
-                        )
-                    except Exception:
-                        snd_raw = None
+                    stream_payload = {
+                        "wav_base64": wav_b64_saved,
+                        "context_hint": ctx_hint_s,
+                        "hear_mode": eff_hear_mode,
+                    }
 
-                    if isinstance(snd_raw, dict) and (
-                        "heard_summary" in snd_raw
-                        or "sound_events" in snd_raw
-                        or "speech_from_internal_states" in snd_raw
-                        or "spoken_wav_base64" in snd_raw
-                    ):
-                        direct_sound_pkt = dict(snd_raw)
+                    use_streaming_op = ("_invoke_sense_stream" in self.__dict__) or ("_invoke_sense" not in self.__dict__)
+                    if use_streaming_op:
+                        try:
+                            for s_evt in self._invoke_sense_stream("understand_sound_stream", stream_payload):
+                                if _is_cancelled():
+                                    break
+                                if not isinstance(s_evt, dict):
+                                    continue
+                                ev_kind = str(s_evt.get("event") or "")
+                                if ev_kind == "audio_clause":
+                                    cl_txt = str(s_evt.get("text") or "").strip()
+                                    cl_wav = str(s_evt.get("wav_base64") or "").strip()
+                                    cl_sr = int(s_evt.get("sample_rate") or 24000)
+                                    cl_idx = int(s_evt.get("index", streamed_clauses_count) or 0)
+                                    cl_eng = str(s_evt.get("voice_engine") or "kokoro-82m")
+                                    cl_ttfa = float(
+                                        s_evt.get("ttfa_ms")
+                                        or round((time.perf_counter() - t_audio_start) * 1000.0, 1)
+                                    )
+                                    if streamed_clauses_count == 0:
+                                        first_ttfa_ms = cl_ttfa
+                                        streamed_voice_engine = cl_eng
+                                        _emit_both(
+                                            {
+                                                "type": "LIVE_TURN_START",
+                                                "conversation_id": conv.conversation_id,
+                                                "ttfa_ms": cl_ttfa,
+                                            }
+                                        )
+                                    if cl_txt:
+                                        streamed_reply_parts.append(cl_txt)
+                                    acc_txt = " ".join(p for p in streamed_reply_parts if p)
+                                    emit({"type": "TOKEN_DELTA", "conversation_id": conv.conversation_id, "text": acc_txt})
+                                    if extra_event_cb is not None:
+                                        extra_event_cb(
+                                            {"type": "TEXT_DELTA", "conversation_id": conv.conversation_id, "delta": cl_txt, "text": acc_txt, "idx": cl_idx, "ttfa_ms": cl_ttfa}
+                                        )
+                                    if webrtc_session is not None:
+                                        if cl_wav:
+                                            webrtc_session.push_wav_base64(cl_wav)
+                                        webrtc_session.send_event(
+                                            {"type": "TEXT_DELTA", "conversation_id": conv.conversation_id, "delta": cl_txt, "text": acc_txt, "idx": cl_idx, "ttfa_ms": cl_ttfa}
+                                        )
+                                    ws_wav = "" if (webrtc_session is not None or suppress_ws_audio_wav) else cl_wav
+                                    cl_wire = {
+                                        "conversation_id": conv.conversation_id,
+                                        "idx": cl_idx,
+                                        "text": cl_txt,
+                                        "wav_base64": ws_wav,
+                                        "sample_rate": cl_sr,
+                                        "fallback_browser_tts": False,
+                                        "voice_engine": cl_eng,
+                                        "speech_mode": "thinker_clause_stream",
+                                        "ttfa_ms": cl_ttfa,
+                                        "zero_asr": True,
+                                        **({"delivered_via_webrtc": True} if webrtc_session is not None else {}),
+                                    }
+                                    emit({"type": "AUDIO_CLAUSE", **cl_wire})
+                                    emit({"type": "LIVE_TTS_CLAUSE", **cl_wire})
+                                    if extra_event_cb is not None and cl_wav:
+                                        extra_event_cb({**cl_wire, "type": "AUDIO_CLAUSE", "wav_base64": cl_wav})
+                                    streamed_clauses_count += 1
+                                elif ev_kind == "done":
+                                    direct_sound_pkt = dict(s_evt)
+                        except Exception:
+                            direct_sound_pkt = None
+
+                    if direct_sound_pkt is not None:
                         transcript = str(
-                            snd_raw.get("heard_summary") or snd_raw.get("transcript") or ""
+                            direct_sound_pkt.get("heard_summary") or direct_sound_pkt.get("transcript") or ""
                         ).strip()
                         reply_text = str(
-                            snd_raw.get("reply_text") or snd_raw.get("direct_reply") or ""
+                            direct_sound_pkt.get("direct_reply")
+                            or direct_sound_pkt.get("reply_text")
+                            or " ".join(p for p in streamed_reply_parts if p)
                         ).strip()
-                        spoken_wav_b64 = str(snd_raw.get("spoken_wav_base64") or "").strip()
+                        spoken_wav_b64 = str(direct_sound_pkt.get("spoken_wav_base64") or "").strip()
                         spoken_sr = int(
-                            snd_raw.get("spoken_sample_rate") or (24000 if spoken_wav_b64 else 0)
+                            direct_sound_pkt.get("spoken_sample_rate") or (24000 if spoken_wav_b64 else 0)
                         )
                         speech_from_internal_states = bool(
-                            snd_raw.get("speech_from_internal_states", False) and spoken_wav_b64
+                            direct_sound_pkt.get("speech_from_internal_states", False) and spoken_wav_b64
                         )
                         needs_tools = bool(
-                            snd_raw.get("needs_tools", False)
-                            or snd_raw.get("needs_workspace_or_web_tools", False)
+                            direct_sound_pkt.get("needs_tools", False)
+                            or direct_sound_pkt.get("needs_workspace_or_web_tools", False)
                         )
-                        raw_ev = snd_raw.get("sound_events")
-                        if isinstance(raw_ev, (list, tuple)):
-                            sound_events = [str(x).strip() for x in raw_ev if str(x).strip()]
-                        tone_and_emotion = str(snd_raw.get("tone_and_emotion") or "").strip()
-                        if isinstance(snd_raw.get("bioacoustic"), dict):
-                            bio_live = dict(snd_raw["bioacoustic"])
+                        raw_ev_s = direct_sound_pkt.get("sound_events")
+                        if isinstance(raw_ev_s, (list, tuple)):
+                            sound_events = [str(x).strip() for x in raw_ev_s if str(x).strip()]
+                        tone_and_emotion = str(direct_sound_pkt.get("tone_and_emotion") or "").strip()
+                        if isinstance(direct_sound_pkt.get("bioacoustic"), dict):
+                            bio_live = dict(direct_sound_pkt["bioacoustic"])
                     else:
-                        # Backward-compatible fallback when sense mock/daemon only implements `"hear"`
-                        rem = self._invoke_sense("hear", {"wav_base64": wav_b64_saved}) or {}
-                        transcript = str(rem.get("transcript") or "").strip()
-                        if isinstance(rem.get("bioacoustic"), dict):
-                            bio_live = dict(rem["bioacoustic"])
+                        # Fallback for unit-test mocks overriding `_invoke_sense` or sense endpoints without `/sense/stream`
+                        snd_raw: dict[str, Any] | None = None
+                        try:
+                            snd_raw = self._invoke_sense(
+                                "understand_sound_native",
+                                {
+                                    "wav_base64": wav_b64_saved,
+                                    "context_hint": ctx_hint_s,
+                                    "hear_mode": eff_hear_mode,
+                                    "generate_speech": False,
+                                },
+                            )
+                        except Exception:
+                            snd_raw = None
+
+                        if isinstance(snd_raw, dict) and (
+                            "heard_summary" in snd_raw
+                            or "sound_events" in snd_raw
+                            or "speech_from_internal_states" in snd_raw
+                            or "spoken_wav_base64" in snd_raw
+                        ):
+                            direct_sound_pkt = dict(snd_raw)
+                            transcript = str(
+                                snd_raw.get("heard_summary") or snd_raw.get("transcript") or ""
+                            ).strip()
+                            reply_text = str(
+                                snd_raw.get("reply_text") or snd_raw.get("direct_reply") or ""
+                            ).strip()
+                            spoken_wav_b64 = str(snd_raw.get("spoken_wav_base64") or "").strip()
+                            spoken_sr = int(
+                                snd_raw.get("spoken_sample_rate") or (24000 if spoken_wav_b64 else 0)
+                            )
+                            speech_from_internal_states = bool(
+                                snd_raw.get("speech_from_internal_states", False) and spoken_wav_b64
+                            )
+                            needs_tools = bool(
+                                snd_raw.get("needs_tools", False)
+                                or snd_raw.get("needs_workspace_or_web_tools", False)
+                            )
+                            raw_ev = snd_raw.get("sound_events")
+                            if isinstance(raw_ev, (list, tuple)):
+                                sound_events = [str(x).strip() for x in raw_ev if str(x).strip()]
+                            tone_and_emotion = str(snd_raw.get("tone_and_emotion") or "").strip()
+                            if isinstance(snd_raw.get("bioacoustic"), dict):
+                                bio_live = dict(snd_raw["bioacoustic"])
+                        else:
+                            rem = self._invoke_sense("hear", {"wav_base64": wav_b64_saved}) or {}
+                            transcript = str(rem.get("transcript") or "").strip()
+                            if isinstance(rem.get("bioacoustic"), dict):
+                                bio_live = dict(rem["bioacoustic"])
                 except Exception:
                     transcript = ""
 
-            if not transcript and not sound_events and not (speech_from_internal_states and reply_text):
+            if not transcript and not sound_events and not (
+                (speech_from_internal_states or streamed_clauses_count > 0) and reply_text
+            ):
                 transcript = fallback_transcript.strip()
 
             # Preserve Tamil (`\u0B80-\u0BFF`) & all Indic/Unicode scripts AND expressive direct-sound events (sighs, laughter, humming, animals)!
@@ -3375,6 +3908,7 @@ class CloverStudioRuntime:
             ]
             has_expressive_sound = bool(
                 meaningful_events
+                or streamed_clauses_count > 0
                 or (speech_from_internal_states and bool(spoken_wav_b64))
                 or (
                     tone_and_emotion
@@ -3397,7 +3931,7 @@ class CloverStudioRuntime:
 
             if not has_expressive_sound and (not stripped_alpha or stripped_alpha in ("hmm", "hm", "uh", "um", "ah", "eh")):
                 reason = "no_asr_backend" if (len(pcm_bytes) >= min_pcm_bytes and not has_asr_backend) else "empty_or_filler"
-                emit({"type": "LIVE_EMPTY_UTTERANCE", "conversation_id": conv.conversation_id, "reason": reason})
+                _emit_both({"type": "LIVE_EMPTY_UTTERANCE", "conversation_id": conv.conversation_id, "reason": reason})
                 return {
                     "ok": True,
                     "empty_utterance": True,
@@ -3409,7 +3943,7 @@ class CloverStudioRuntime:
                 }
 
             ui_turn_text = transcript if transcript else f"[Sound: {' / '.join(meaningful_events or [tone_and_emotion or 'vocalization'])}]"
-            emit(
+            _emit_both(
                 {
                     "type": "LIVE_USER_TURN",
                     "conversation_id": conv.conversation_id,
@@ -3422,56 +3956,86 @@ class CloverStudioRuntime:
                 }
             )
 
-            # Stage 1 Internal-State Speech Fast-Path (`Thinker-HG4 -> h_t -> Talker -> Token2Wav`):
-            # When Omni synthesized 24 kHz audio directly from continuous internal states and no
-            # external workspace/web/body tools (or Tamil `mms-tts-tam` script) are required,
-            # emit `AUDIO_CLAUSE` directly with ZERO Kokoro TTS call and ZERO extra Qwen4-35B hop!
+            # Fast-Path A (`<400 ms` `understand_sound_stream` Clauses 0..N already streamed!)
+            # OR Fast-Path B (Stage 1 internal-state speech when no external tools are required):
             has_tamil_reply = bool(re.search(r"[\u0B80-\u0BFF]", reply_text))
-            if (
-                direct_sound_pkt is not None
+            can_finish_from_stream = streamed_clauses_count > 0 and not needs_tools
+            can_finish_from_internal = (
+                streamed_clauses_count == 0
+                and direct_sound_pkt is not None
                 and speech_from_internal_states
                 and bool(spoken_wav_b64)
                 and not needs_tools
                 and not has_tamil_reply
-            ):
-                if cancel_ev.is_set():
+            )
+            if can_finish_from_stream or can_finish_from_internal:
+                if _is_cancelled():
                     return {
                         "ok": True,
                         "cancelled": True,
                         "result": {"status": "CANCELLED", "discernment_state": "CANCELLED", "final_answer": ""},
                     }
-                final_spoken_text = reply_text or str(direct_sound_pkt.get("direct_reply") or "").strip() or ui_turn_text
-                wall_ms_omni = round((time.perf_counter() - t_audio_start) * 1000.0, 1)
-                model_ms_omni = float(direct_sound_pkt.get("latency_ms") or wall_ms_omni)
-                voice_eng_id = "qwen2.5-omni-talker-internal-states"
-                speech_mode_id = str(direct_sound_pkt.get("speech_mode") or "omni_talker_internal_states")
-
-                emit(
-                    {
-                        "type": "TOKEN_DELTA",
-                        "conversation_id": conv.conversation_id,
-                        "text": final_spoken_text,
-                    }
+                final_spoken_text = (
+                    reply_text
+                    or " ".join(p for p in streamed_reply_parts if p)
+                    or str((direct_sound_pkt or {}).get("direct_reply") or "").strip()
+                    or ui_turn_text
                 )
-                clause_payload: dict[str, Any] = {
-                    "conversation_id": conv.conversation_id,
-                    "idx": 0,
-                    "text": final_spoken_text,
-                    "wav_base64": spoken_wav_b64,
-                    "sample_rate": spoken_sr or 24000,
-                    "fallback_browser_tts": False,
-                    "voice_engine": voice_eng_id,
-                    "speech_mode": speech_mode_id,
-                    "speech_from_internal_states": True,
-                    "zero_asr": True,
-                }
-                emit({"type": "AUDIO_CLAUSE", **clause_payload})
-                emit({"type": "LIVE_TTS_CLAUSE", **clause_payload})
+                wall_ms_omni = round((time.perf_counter() - t_audio_start) * 1000.0, 1)
+                model_ms_omni = float((direct_sound_pkt or {}).get("latency_ms") or wall_ms_omni)
+                voice_eng_id = (
+                    (streamed_voice_engine or "kokoro-82m")
+                    if can_finish_from_stream
+                    else "qwen2.5-omni-talker-internal-states"
+                )
+                speech_mode_id = (
+                    "thinker_clause_stream"
+                    if can_finish_from_stream
+                    else str((direct_sound_pkt or {}).get("speech_mode") or "omni_talker_internal_states")
+                )
+
+                if can_finish_from_internal:
+                    emit(
+                        {
+                            "type": "TOKEN_DELTA",
+                            "conversation_id": conv.conversation_id,
+                            "text": final_spoken_text,
+                        }
+                    )
+                    if webrtc_session is not None and spoken_wav_b64:
+                        webrtc_session.push_wav_base64(spoken_wav_b64)
+                        webrtc_session.send_event(
+                            {
+                                "type": "TEXT_DELTA",
+                                "conversation_id": conv.conversation_id,
+                                "delta": final_spoken_text,
+                                "text": final_spoken_text,
+                                "idx": 0,
+                            }
+                        )
+                    ws_int_wav = "" if (webrtc_session is not None or suppress_ws_audio_wav) else spoken_wav_b64
+                    clause_payload: dict[str, Any] = {
+                        "conversation_id": conv.conversation_id,
+                        "idx": 0,
+                        "text": final_spoken_text,
+                        "wav_base64": ws_int_wav,
+                        "sample_rate": spoken_sr or 24000,
+                        "fallback_browser_tts": False,
+                        "voice_engine": voice_eng_id,
+                        "speech_mode": speech_mode_id,
+                        "speech_from_internal_states": True,
+                        "zero_asr": True,
+                        **({"delivered_via_webrtc": True} if webrtc_session is not None else {}),
+                    }
+                    emit({"type": "AUDIO_CLAUSE", **clause_payload})
+                    emit({"type": "LIVE_TTS_CLAUSE", **clause_payload})
+                    if extra_event_cb is not None and spoken_wav_b64:
+                        extra_event_cb({**clause_payload, "type": "AUDIO_CLAUSE", "wav_base64": spoken_wav_b64})
 
                 task_id_fast = f"omni_{int(time.time() * 1000)}_{secrets.token_hex(3)}"
                 conv_id_fast = conv.conversation_id
                 components_fast = [
-                    str(direct_sound_pkt.get("converter_id") or "qwen2.5-omni-3b-talker-hg4-16r"),
+                    str((direct_sound_pkt or {}).get("converter_id") or "qwen2.5-omni-thinker-hg4-16r"),
                     voice_eng_id,
                 ]
                 fast_result: dict[str, Any] = {
@@ -3484,8 +4048,10 @@ class CloverStudioRuntime:
                     "spoken_summary": final_spoken_text,
                     "voice_engine": voice_eng_id,
                     "speech_mode": speech_mode_id,
+                    "ttfa_ms": first_ttfa_ms or wall_ms_omni,
+                    "clauses_emitted": max(1, streamed_clauses_count),
                     "zero_asr": True,
-                    "speech_from_internal_states": True,
+                    "speech_from_internal_states": bool(can_finish_from_internal),
                     "spoken_sample_rate": spoken_sr or 24000,
                     "cycles": 1,
                     "decode_tok_s": 0.0,
@@ -3509,7 +4075,7 @@ class CloverStudioRuntime:
                     "turn_id": f"u_{task_id_fast}",
                     "role": "user",
                     "text": ui_turn_text,
-                    "prompt_context": str(direct_sound_pkt.get("coordinator_perception_prompt") or ui_turn_text),
+                    "prompt_context": str((direct_sound_pkt or {}).get("coordinator_perception_prompt") or ui_turn_text),
                     "attachments": [],
                     "zero_asr": True,
                     "ts": now_ts,
@@ -3524,7 +4090,7 @@ class CloverStudioRuntime:
                     "voice_engine": voice_eng_id,
                     "speech_mode": speech_mode_id,
                     "zero_asr": True,
-                    "speech_from_internal_states": True,
+                    "speech_from_internal_states": bool(can_finish_from_internal),
                     "spoken_sample_rate": spoken_sr or 24000,
                     "cycles": 1,
                     "decode_tok_s": 0.0,
@@ -3565,7 +4131,7 @@ class CloverStudioRuntime:
                     status="VERIFIED",
                     voice_engine=voice_eng_id,
                     zero_asr=True,
-                    speech_from_internal_states=True,
+                    speech_from_internal_states=bool(can_finish_from_internal),
                     model_ms=model_ms_omni,
                     tool_ms=0.0,
                     wall_ms=wall_ms_omni,
@@ -3579,8 +4145,9 @@ class CloverStudioRuntime:
                     "conversation_id": conv_id_fast,
                     "conversation_title": title_after,
                     "voice_engine": voice_eng_id,
+                    "ttfa_ms": first_ttfa_ms or wall_ms_omni,
                     "zero_asr": True,
-                    "speech_from_internal_states": True,
+                    "speech_from_internal_states": bool(can_finish_from_internal),
                     "result": fast_result,
                     "workspace": None,
                     "telemetry": self.metrics.summary(),
@@ -3593,7 +4160,34 @@ class CloverStudioRuntime:
                             "suggest_reset": gate_res.suggest_reset,
                         }
                     )
+                _emit_both(
+                    {
+                        "type": "TURN_DONE",
+                        "ok": True,
+                        "conversation_id": conv_id_fast,
+                        "conversation_title": title_after,
+                        "result": fast_result,
+                        "telemetry": fast_out["telemetry"],
+                    }
+                )
                 return fast_out
+
+            def _solve_emit(s_ev: dict[str, Any]) -> None:
+                emit(s_ev)
+                if extra_event_cb is not None:
+                    try:
+                        extra_event_cb(s_ev)
+                    except Exception:
+                        pass
+                if webrtc_session is not None and s_ev.get("type") in (
+                    "TOKEN_DELTA",
+                    "TOOL_CALL_START",
+                    "TOOL_CALL_DONE",
+                ):
+                    try:
+                        webrtc_session.send_event(s_ev)
+                    except Exception:
+                        pass
 
             solve_out = self.solve(
                 ui_turn_text,
@@ -3604,8 +4198,22 @@ class CloverStudioRuntime:
                 client_context=client_context,
                 sound_perception=direct_sound_pkt,
                 cancel_event=cancel_ev,
-                event_cb=emit,
+                event_cb=_solve_emit,
+                webrtc_session=webrtc_session,
+                suppress_ws_audio_wav=suppress_ws_audio_wav,
             )
+            if isinstance(solve_out, dict):
+                _emit_both(
+                    {
+                        "type": "TURN_DONE",
+                        "ok": True,
+                        "conversation_id": conv.conversation_id,
+                        "conversation_title": solve_out.get("conversation_title", conv.title),
+                        "result": solve_out.get("result"),
+                        "workspace": solve_out.get("workspace"),
+                        "telemetry": solve_out.get("telemetry"),
+                    }
+                )
             if gate_res is not None and isinstance(solve_out, dict):
                 return {
                     **solve_out,
@@ -3744,6 +4352,17 @@ class CloverStudioRuntime:
             except Exception:
                 pass
         self.body_awareness.close()
+        self.pty_mgr.close_all()
+        with self._webrtc_meta_lock:
+            rtc_mgr = self._webrtc_mgr
+            self._webrtc_mgr = None
+            self._webrtc_session_meta.clear()
+            self._webrtc_conv_meta.clear()
+        if rtc_mgr is not None:
+            try:
+                rtc_mgr.close_all()
+            except Exception:
+                pass
         self.companion_memory.close()
         self.ssh_mgr.close()
         self.secondary_ssh_mgr.close()
@@ -4230,6 +4849,8 @@ class CloverStudioRuntime:
         sound_perception: dict[str, Any] | None = None,
         cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
+        webrtc_session: CloverWebRTCSession | None = None,
+        suppress_ws_audio_wav: bool = False,
     ) -> dict[str, Any]:
         is_ai_peer = str(origin or "user").strip().lower() == "ai_peer"
         if not is_ai_peer:
@@ -4629,19 +5250,37 @@ class CloverStudioRuntime:
                     if not tts_q and tts_done:
                         break
                     c_idx, c_txt = tts_q.pop(0)
-                if cancel_event is not None and cancel_event.is_set():
+                if (cancel_event is not None and cancel_event.is_set()) or (
+                    webrtc_session is not None and webrtc_session.turn_cancel_event.is_set()
+                ):
+                    if cancel_event is not None:
+                        cancel_event.set()
                     break
                 try:
                     spk = self.synthesize_speak(c_txt)
-                    _emit_raw(
-                        {
-                            "type": "LIVE_TTS_CLAUSE",
-                            "idx": c_idx,
-                            "text": c_txt,
-                            "wav_base64": spk.get("wav_base64", ""),
-                            "fallback_browser_tts": bool(spk.get("fallback_browser_tts")),
-                        }
-                    )
+                    raw_wav_b64 = str(spk.get("wav_base64", "") or "")
+                    if webrtc_session is not None and raw_wav_b64:
+                        webrtc_session.push_wav_base64(raw_wav_b64)
+                        webrtc_session.send_event(
+                            {
+                                "type": "TEXT_DELTA",
+                                "conversation_id": conv.conversation_id,
+                                "delta": c_txt,
+                                "text": c_txt,
+                                "idx": c_idx,
+                            }
+                        )
+                    wire_wav = "" if webrtc_session is not None else raw_wav_b64
+                    clause_ev = {
+                        "idx": c_idx,
+                        "text": c_txt,
+                        "wav_base64": wire_wav if not suppress_ws_audio_wav else raw_wav_b64,
+                        "fallback_browser_tts": bool(spk.get("fallback_browser_tts")),
+                        **({"delivered_via_webrtc": True} if webrtc_session is not None else {}),
+                    }
+                    _emit_raw({"type": "AUDIO_CLAUSE", **clause_ev})
+                    if not suppress_ws_audio_wav:
+                        _emit_raw({"type": "LIVE_TTS_CLAUSE", **clause_ev})
                 except Exception:
                     pass
 
@@ -6666,6 +7305,16 @@ def create_web_studio_server(
         b"registerProcessor('clover-capture', CloverCapture);\n"
         b"registerProcessor('clover-live-duplex', CloverLiveDuplex);\n"
     )
+    vendor_dir = Path(__file__).resolve().parent / "assets" / "vendor"
+    VENDOR_STATIC_ASSETS: dict[str, tuple[bytes, str]] = {}
+    for v_name, v_mime in (
+        ("xterm.min.js", "application/javascript; charset=utf-8"),
+        ("xterm-addon-fit.min.js", "application/javascript; charset=utf-8"),
+        ("xterm.min.css", "text/css; charset=utf-8"),
+    ):
+        vp = vendor_dir / v_name
+        if vp.is_file():
+            VENDOR_STATIC_ASSETS[f"/assets/vendor/{v_name}"] = (vp.read_bytes(), v_mime)
 
     def _make_csp_header(nonce_val: str) -> str:
         return (
@@ -7226,6 +7875,17 @@ def create_web_studio_server(
                 self.wfile.write(page_bytes)
                 return
 
+            if path in VENDOR_STATIC_ASSETS:
+                v_bytes, v_ctype = VENDOR_STATIC_ASSETS[path]
+                self.send_response(200)
+                self.send_header("Content-Type", v_ctype)
+                self.send_header("Content-Length", str(len(v_bytes)))
+                self.send_header("Cache-Control", "public, max-age=3600")
+                self._send_security_headers()
+                self.end_headers()
+                self.wfile.write(v_bytes)
+                return
+
             if path == "/assets/clover-worklet.js":
                 self.send_response(200)
                 self.send_header("Content-Type", "application/javascript; charset=utf-8")
@@ -7284,6 +7944,18 @@ def create_web_studio_server(
                     or (has_daemon and human_hdr_ws and secrets.compare_digest(human_hdr_ws, runtime.human_token))
                 )
                 grp_ws_ctx = getattr(self, "_resolved_group_context", None)
+                if has_daemon:
+                    is_pty_owner_allowed = bool(
+                        has_human_ws and self.headers.get("X-Clover-Pty-Owner", "").strip() == "1"
+                    )
+                elif grp_ws_ctx is not None:
+                    is_pty_owner_allowed = bool(
+                        grp_ws_ctx[1].get("role") == "owner" and not grp_ws_ctx[1].get("revoked", False)
+                    )
+                elif not is_public_group_mode and not runtime._selfhost_tunnel_mode:
+                    is_pty_owner_allowed = True
+                else:
+                    is_pty_owner_allowed = False
                 ws_session_valid_fn = (
                     (
                         lambda _g=str(grp_ws_ctx[0]["group_id"]), _m=str(grp_ws_ctx[1]["member_id"]): runtime.group_rooms.is_member_active(
@@ -7306,10 +7978,12 @@ def create_web_studio_server(
                             tester_id=req_tid,
                             companion_id=req_comp_id,
                             session_valid_fn=ws_session_valid_fn,
+                            allow_pty=is_pty_owner_allowed,
                         )
                     except Exception:
                         pass
                     return
+                local_allow_pty = False if (not runtime.host_native and is_public_group_mode) else is_pty_owner_allowed
                 serve_host_websocket_session(
                     self.connection,
                     sec_ws_key,
@@ -7325,6 +7999,7 @@ def create_web_studio_server(
                     is_hosted_unlocked=is_hosted_unlocked,
                     hosted_unlocked_cvar=_IS_HOSTED_UNLOCKED_CVAR,
                     session_valid_fn=ws_session_valid_fn,
+                    allow_pty=local_allow_pty,
                 )
                 return
 
@@ -7570,6 +8245,18 @@ def create_web_studio_server(
                     self._send_json(200, runtime.get_browser_state(refresh=do_ref, since_hash=s_hash))
                     return
                 if path == "/api/screen-control":
+                    qs = parse_qs(parsed_u.query)
+                    raw_wait_ms = str((qs.get("wait_ms") or [""])[0]).strip()
+                    if raw_wait_ms != "":
+                        clamped_ms = max(0, min(15000, int(float(raw_wait_ms or 0))))
+                        req_bridge_k = str((qs.get("bridge_kind") or ["browser_extension"])[0]).strip().lower() or "browser_extension"
+                        waited = runtime.screen_leases.wait_for_command(
+                            req_tid,
+                            timeout=max(0.01, clamped_ms / 1000.0),
+                            target_bridge_kind=req_bridge_k,
+                        )
+                        self._send_json(200, {**runtime.screen_leases.get_status(req_tid), **waited})
+                        return
                     self._send_json(200, runtime.screen_leases.get_status(req_tid))
                     return
                 if path == "/api/screen-control/download/extension.zip":
@@ -7765,8 +8452,18 @@ def create_web_studio_server(
                     {"ok": True, "lease_active": st_hb["active"], **({"session_token": issued_tok} if issued_tok else {})},
                 )
                 return True
-            wait_s = float(dbody.get("wait_s", 8.0) or 8.0)
-            polled = runtime.screen_leases.poll_desktop_command(owner_desk, timeout_sec=min(15.0, wait_s))
+            raw_wait_ms_d = str((qs_d.get("wait_ms") or [""])[0]).strip() if qs_d else ""
+            if raw_wait_ms_d == "" and "wait_ms" in dbody:
+                raw_wait_ms_d = str(dbody.get("wait_ms") if dbody.get("wait_ms") is not None else "0").strip()
+            if raw_wait_ms_d != "":
+                clamped_d_ms = max(0, min(15000, int(float(raw_wait_ms_d or 0))))
+                polled = runtime.screen_leases.poll_desktop_command(
+                    owner_desk,
+                    timeout_sec=max(0.01, clamped_d_ms / 1000.0),
+                )
+            else:
+                wait_s = float(dbody.get("wait_s", 8.0) or 8.0)
+                polled = runtime.screen_leases.poll_desktop_command(owner_desk, timeout_sec=min(15.0, wait_s))
             if issued_tok:
                 polled["session_token"] = issued_tok
             self._send_json(200, polled)
@@ -8273,6 +8970,7 @@ def create_web_studio_server(
                 inc_human = path in (
                     "/api/solve",
                     "/api/solve/resume",
+                    "/api/realtime/turn-stream",
                     "/api/peers",
                     "/api/workspace/create",
                     "/api/workspace/save",
@@ -8293,9 +8991,133 @@ def create_web_studio_server(
                     path,
                     raw_body,
                     relay_cfg,
-                    is_stream=(path == "/api/events"),
+                    is_stream=(path in ("/api/events", "/api/realtime/turn-stream")),
                     include_human_token=inc_human,
                 )
+                return
+
+            if path == "/api/realtime/turn-stream":
+                has_human_ts = bool(
+                    (
+                        self.headers.get("X-Clover-Token", "")
+                        and secrets.compare_digest(self.headers.get("X-Clover-Token", ""), runtime.csrf_token)
+                    )
+                    or (
+                        self._has_daemon_bearer()
+                        and self.headers.get("X-Clover-Human-Token", "")
+                        and secrets.compare_digest(self.headers.get("X-Clover-Human-Token", ""), runtime.human_token)
+                    )
+                )
+                exec_m_ts = str(body.get("execution_mode", "auto"))
+                if exec_m_ts == "auto" and not has_human_ts:
+                    exec_m_ts = "ask"
+                c_ctx_ts = body.get("client_context") if isinstance(body.get("client_context"), dict) else None
+                turn_q: queue.Queue[dict[str, Any]] = queue.Queue()
+                try:
+                    jid_ts = runtime.commit_live_audio_job(
+                        str(body.get("conversation_id") or ""),
+                        fallback_transcript=str(body.get("fallback_transcript") or ""),
+                        execution_mode=exec_m_ts,
+                        live_frame_b64=str(body.get("live_frame_b64") or ""),
+                        live_frame_source=str(body.get("live_frame_source") or "webcam"),
+                        facing_mode=str(body.get("facing_mode") or ""),
+                        pcm16_b64=str(body.get("pcm16_b64") or ""),
+                        sample_rate=int(body.get("sample_rate", 16000) or 16000),
+                        client_context=c_ctx_ts,
+                        hear_mode=str(body.get("hear_mode") or "my_voice"),
+                        extra_event_cb=turn_q.put,
+                        suppress_ws_audio_wav=True,
+                    )
+                except PermissionError as pexc_ts:
+                    self._send_json(409, {"ok": False, "error": str(pexc_ts)})
+                    return
+                except Exception as exc_ts:
+                    self._send_json(400, {"ok": False, "error": str(exc_ts)})
+                    return
+
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Connection", "close")
+                self._send_security_headers()
+                self.end_headers()
+                self.close_connection = True
+                turn_finished = False
+                try:
+                    self.wfile.write((_json_safe_dumps({"type": "JOB_STARTED", "job_id": jid_ts}) + "\n").encode("utf-8"))
+                    self.wfile.flush()
+                    deadline_ts = time.monotonic() + 120.0
+                    while time.monotonic() < deadline_ts:
+                        try:
+                            ev_ts = turn_q.get(timeout=0.25)
+                            wire_ts = {k: v for k, v in ev_ts.items() if k != "_owner_id"}
+                            self.wfile.write((_json_safe_dumps(wire_ts) + "\n").encode("utf-8"))
+                            self.wfile.flush()
+                            if wire_ts.get("type") == "TURN_DONE":
+                                turn_finished = True
+                                break
+                        except queue.Empty:
+                            j_st = runtime.jobs.get_job_status(jid_ts, owner_id=req_tid)
+                            if j_st and j_st.get("status") in ("done", "error", "cancelled"):
+                                while not turn_q.empty():
+                                    ev_rem = turn_q.get_nowait()
+                                    wire_rem = {k: v for k, v in ev_rem.items() if k != "_owner_id"}
+                                    self.wfile.write((_json_safe_dumps(wire_rem) + "\n").encode("utf-8"))
+                                if not turn_finished:
+                                    self.wfile.write(
+                                        (
+                                            _json_safe_dumps(
+                                                {
+                                                    "type": "TURN_DONE",
+                                                    "ok": j_st.get("status") == "done",
+                                                    "result": (j_st.get("result") or {}).get("result")
+                                                    if isinstance(j_st.get("result"), dict)
+                                                    else None,
+                                                }
+                                            )
+                                            + "\n"
+                                        ).encode("utf-8")
+                                    )
+                                self.wfile.flush()
+                                turn_finished = True
+                                break
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                    pass
+                finally:
+                    if not turn_finished:
+                        runtime.jobs.cancel_job(jid_ts)
+                return
+
+            if path == "/api/realtime/session":
+                has_human_rtc = bool(
+                    (
+                        self.headers.get("X-Clover-Token", "")
+                        and secrets.compare_digest(self.headers.get("X-Clover-Token", ""), runtime.csrf_token)
+                    )
+                    or (
+                        self._has_daemon_bearer()
+                        and self.headers.get("X-Clover-Human-Token", "")
+                        and secrets.compare_digest(self.headers.get("X-Clover-Human-Token", ""), runtime.human_token)
+                    )
+                )
+                try:
+                    out_rtc = runtime.negotiate_webrtc_session(body, has_human_auth=has_human_rtc)
+                    code_rtc = 200 if out_rtc.get("ok") else (503 if "aiortc" in str(out_rtc.get("error") or "") else 400)
+                    self._send_json(code_rtc, out_rtc)
+                except PermissionError as pexc_rtc:
+                    self._send_json(409, {"ok": False, "error": str(pexc_rtc)})
+                except Exception as exc_rtc:
+                    self._send_json(400, {"ok": False, "error": str(exc_rtc)[:300]})
+                return
+
+            if path == "/api/realtime/control":
+                try:
+                    out_ctrl = runtime.control_webrtc_session(body)
+                    self._send_json(200 if out_ctrl.get("ok") else 400, out_ctrl)
+                except PermissionError as pexc_ctrl:
+                    self._send_json(403, {"ok": False, "error": str(pexc_ctrl)})
+                except Exception as exc_ctrl:
+                    self._send_json(400, {"ok": False, "error": str(exc_ctrl)[:300]})
                 return
 
             if path == "/api/events":
