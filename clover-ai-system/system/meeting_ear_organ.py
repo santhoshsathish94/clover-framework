@@ -679,8 +679,8 @@ class MeetingEarHG4Organ:
                     )
                     tone_frames_2048 = np.stack([project_vec_to_dim_0b(row, THALAMIC_BUS_DIM, seed=512) for row in pooled], axis=0)
 
-                    gen_ids = self.whisper_model.generate(input_features=in_f, max_new_tokens=160)
-                    whisper_txt = self.whisper_proc.batch_decode(gen_ids, skip_special_tokens=True)[0].strip()
+                    gen_ids = self.whisper_model.generate(input_features=in_f, max_new_tokens=160, do_sample=False)
+                    whisper_txt = re.sub(r"<\|[^|]+\|>", "", self.whisper_proc.batch_decode(gen_ids, skip_special_tokens=True)[0]).strip()
                     asr_engine_used = "whisper-v3-turbo-hg8"
             except Exception:
                 pass
@@ -691,17 +691,15 @@ class MeetingEarHG4Organ:
             or has_tamil_script_0b(whisper_txt)
             or (self.tamil_model is not None and not whisper_txt)
         )
-        if self.tamil_model is not None and self.tamil_proc is not None and seg_pcm_16k.size >= 1600 and (
-            want_tamil or len(whisper_txt) < 4
-        ):
+        if self.tamil_model is not None and self.tamil_proc is not None and seg_pcm_16k.size >= 1600 and want_tamil:
             try:
                 import torch
 
                 with torch.no_grad():
                     t_feats = self.tamil_proc(seg_pcm_16k, sampling_rate=MEETING_SR, return_tensors="pt")
                     t_in = t_feats.input_features.to(self.device, dtype=torch.bfloat16)
-                    gen_ta = self.tamil_model.generate(input_features=t_in, max_new_tokens=160)
-                    tamil_txt = self.tamil_proc.batch_decode(gen_ta, skip_special_tokens=True)[0].strip()
+                    gen_ta = self.tamil_model.generate(input_features=t_in, max_new_tokens=160, do_sample=False)
+                    tamil_txt = re.sub(r"<\|[^|]+\|>", "", self.tamil_proc.batch_decode(gen_ta, skip_special_tokens=True)[0]).strip()
                     if tamil_txt:
                         asr_engine_used = (
                             "tamil-whisper-hg4+whisper-turbo-hg8" if whisper_txt else "tamil-whisper-hg4"
@@ -805,6 +803,9 @@ class MeetingEarHG4Organ:
         asr_engines: set[str] = set()
 
         # Group simultaneously overlapping segments on the same time span so separation runs ONCE per overlap!
+        clip_slot_to_profile: dict[int, tuple[str, str, str]] = {}
+        owner_slot_in_clip: int | None = None
+
         for idx_s, seg in enumerate(raw_segments):
             s_idx = max(0, int(seg.start_s * MEETING_SR))
             e_idx = min(pcm_16k.size, max(s_idx + 320, int(seg.end_s * MEETING_SR)))
@@ -819,13 +820,33 @@ class MeetingEarHG4Organ:
             sv_backend_used = sv_tag
 
             is_my_voice_only = mode_clean == "my_voice"
-            pkey, disp_name, sim, role = self.gallery.match_or_enroll(
-                raw_emb,
-                backend_tag=sv_tag,
-                enroll_as_owner_if_empty=True,
-                allow_new_guests=not is_my_voice_only,
-                explicit_label=participant_stream_label,
-            )
+            if seg.slot_id in clip_slot_to_profile:
+                pkey, disp_name, role = clip_slot_to_profile[seg.slot_id]
+                sim = 1.0
+            else:
+                pkey, disp_name, sim, role = self.gallery.match_or_enroll(
+                    raw_emb,
+                    backend_tag=sv_tag,
+                    enroll_as_owner_if_empty=True,
+                    allow_new_guests=not is_my_voice_only,
+                    explicit_label=participant_stream_label,
+                )
+                # Respect Nemotron-3-Diarization's distinct speaker slot when two different speakers appear in one clip!
+                if role == "owner":
+                    if owner_slot_in_clip is None:
+                        owner_slot_in_clip = seg.slot_id
+                    elif seg.slot_id != owner_slot_in_clip and sim < 0.96:
+                        if is_my_voice_only:
+                            pkey, disp_name, role = "", "Other Speaker", "other"
+                        else:
+                            pkey, disp_name, sim, role = self.gallery.match_or_enroll(
+                                -raw_emb if sim >= 0.68 else raw_emb,
+                                backend_tag=sv_tag,
+                                enroll_as_owner_if_empty=False,
+                                allow_new_guests=True,
+                            )
+                if pkey:
+                    clip_slot_to_profile[seg.slot_id] = (pkey, disp_name, role)
 
             if is_my_voice_only and role != "owner":
                 dropped_other_speakers += 1

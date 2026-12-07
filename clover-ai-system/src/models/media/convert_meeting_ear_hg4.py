@@ -214,6 +214,7 @@ def load_hg_wavlm_speaker_encoder(bundle_dir: str | Path, dev: int = 0) -> tuple
     hg_fp = bdir / "wavlm_sv_hg8.hgpack"
     fe = AutoFeatureExtractor.from_pretrained(str(meta_dir))
     cfg = AutoConfig.from_pretrained(str(meta_dir))
+    cfg._attn_implementation = "eager"
     with meta_heavy_layers_only():
         model = WavLMForXVector(cfg)
     n_rep = inject_hgpack_into_module(model, hg_fp, dev=dev, target_dtype=torch.bfloat16, force_target_dtype=True)
