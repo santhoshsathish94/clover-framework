@@ -112,8 +112,18 @@ from .group_rooms import (
     GroupRoomRegistry,
     parse_group_invite_input,
 )
+from .auditory_attention import (
+    DECISION_IGNORE_HALLUCINATION,
+    DECISION_RESPOND,
+    DECISION_SILENT_OBSERVE,
+    DECISION_SOUND_RECALL,
+    UnifiedAuditoryAttentionManager,
+    is_prompt_echo_or_hallucination_0b,
+)
 from .speaker_voice_lock import (
     HEAR_MODE_ALL_SOUNDS,
+    HEAR_MODE_AUTO,
+    HEAR_MODE_MEETING,
     HEAR_MODE_MY_VOICE,
     HearGateDecision,
     SpeakerVoiceLockManager,
@@ -1154,6 +1164,7 @@ class CloverStudioRuntime:
             self.companion_memory = CompanionMemoryStore(self.state_root / "people")
         self.peer_tokens = PeerTokenRegistry(self.state_root / ".peer_tokens.json")
         self.speaker_voice_lock = SpeakerVoiceLockManager()
+        self.auditory_attention = UnifiedAuditoryAttentionManager()
         self.jobs = JobRegistry()
         self.screen_leases = ScreenControlLeaseManager(event_publish_cb=self.jobs.publish)
         self.pty_mgr = PTYTerminalManager(workspace_root=self.workspace_root)
@@ -3641,6 +3652,11 @@ class CloverStudioRuntime:
                 return {"ok": True, "cancelled": True, "result": {"status": "CANCELLED", "discernment_state": "CANCELLED", "final_answer": ""}}
 
             min_pcm_bytes = max(1600, int(sr * 2 * 0.12))
+            # Always append incoming raw room audio to the 60s RAM Sensory Ring Buffer BEFORE gating
+            # so retroactive sound / animal queries ("What was that sound?" / "What is this bird saying?") NEVER miss anything!
+            if len(pcm_bytes) >= min_pcm_bytes:
+                self.auditory_attention.get_ring_buffer(voice_lock_key).append_audio(pcm_bytes, sr)
+
             voice_lock_enabled = os.environ.get("CLOVER_VOICE_LOCK_ENABLED", "1").strip().lower() not in (
                 "0",
                 "false",
@@ -3942,6 +3958,96 @@ class CloverStudioRuntime:
                     "result": {"status": "VERIFIED", "final_answer": ""},
                 }
 
+            # --- Zero-Button Unified Auditory Attention & Addressee Discernment Gate ---
+            if eff_hear_mode in (HEAR_MODE_AUTO, HEAR_MODE_MEETING):
+                attr_turns = (
+                    list(direct_sound_pkt.get("attributed_turns") or [])
+                    if isinstance(direct_sound_pkt, dict)
+                    else []
+                )
+                att_dec = self.auditory_attention.evaluate_turn(
+                    voice_lock_key,
+                    attributed_turns=attr_turns,
+                    fallback_transcript=transcript,
+                )
+                if att_dec.action == DECISION_IGNORE_HALLUCINATION:
+                    _emit_both({"type": "LIVE_EMPTY_UTTERANCE", "conversation_id": conv.conversation_id, "reason": att_dec.reason})
+                    return {
+                        "ok": True,
+                        "empty_utterance": True,
+                        "hear_mode": eff_hear_mode,
+                        "reason": att_dec.reason,
+                        "result": {"status": "VERIFIED", "final_answer": ""},
+                    }
+
+                if att_dec.action == DECISION_SILENT_OBSERVE:
+                    with self._conv_lock:
+                        conv.live_visual_state["observed_meeting_context"] = att_dec.meeting_context_block
+                    _emit_both(
+                        {
+                            "type": "VOICE_LOCK_STATUS",
+                            "conversation_id": conv.conversation_id,
+                            "hear_mode": eff_hear_mode,
+                            "attention_state": att_dec.state,
+                            "attention_badge": att_dec.ui_badge_text,
+                            "attention_kind": att_dec.ui_badge_kind,
+                            "silent_observed_text": att_dec.effective_transcript,
+                            "accepted": True,
+                        }
+                    )
+                    return {
+                        "ok": True,
+                        "silent_observe": True,
+                        "attention_state": att_dec.state,
+                        "attention_badge": att_dec.ui_badge_text,
+                        "observed_text": att_dec.effective_transcript,
+                        "speakers_seen": att_dec.speakers_seen,
+                        "hear_mode": eff_hear_mode,
+                        "reason": att_dec.reason,
+                        "result": {"status": "VERIFIED", "discernment_state": "SILENT_OBSERVE", "final_answer": ""},
+                    }
+
+                _emit_both(
+                    {
+                        "type": "VOICE_LOCK_STATUS",
+                        "conversation_id": conv.conversation_id,
+                        "hear_mode": eff_hear_mode,
+                        "attention_state": att_dec.state,
+                        "attention_badge": att_dec.ui_badge_text,
+                        "attention_kind": att_dec.ui_badge_kind,
+                        "accepted": True,
+                    }
+                )
+                transcript = att_dec.effective_transcript or transcript
+
+                if att_dec.action == DECISION_SOUND_RECALL:
+                    # Slice the preceding 16s of full-spectrum room audio from the 60s Ring Buffer -> NatureLM-HG4!
+                    ring_wav_b64, ring_dur_s = self.auditory_attention.get_ring_buffer(voice_lock_key).slice_recent_wav_b64(lookback_sec=16.0)
+                    if ring_wav_b64:
+                        with self._conv_lock:
+                            conv.live_visual_state["last_live_audio_wav_b64"] = ring_wav_b64
+                        bio_recall = self._invoke_sense(
+                            "bioacoustic_listen",
+                            {"wav_base64": ring_wav_b64, "question": transcript},
+                        ) or {}
+                        if bio_recall.get("ok"):
+                            transcript = (
+                                f"{transcript}\n\n"
+                                f"[Retroactive {ring_dur_s:.1f}s Room Audio Ring-Buffer Analysis via NatureLM-audio-HG4: "
+                                f"{json.dumps({k: v for k, v in bio_recall.items() if k != 'ok'}, ensure_ascii=False)}]"
+                            )
+                elif att_dec.meeting_context_block:
+                    transcript = f"{att_dec.meeting_context_block}\n\nCurrent speaker addressing you:\n{transcript}"
+            elif is_prompt_echo_or_hallucination_0b(transcript):
+                _emit_both({"type": "LIVE_EMPTY_UTTERANCE", "conversation_id": conv.conversation_id, "reason": "prompt_echo_filtered"})
+                return {
+                    "ok": True,
+                    "empty_utterance": True,
+                    "hear_mode": eff_hear_mode,
+                    "reason": "prompt_echo_filtered",
+                    "result": {"status": "VERIFIED", "final_answer": ""},
+                }
+
             ui_turn_text = transcript if transcript else f"[Sound: {' / '.join(meaningful_events or [tone_and_emotion or 'vocalization'])}]"
             _emit_both(
                 {
@@ -4203,6 +4309,9 @@ class CloverStudioRuntime:
                 suppress_ws_audio_wav=suppress_ws_audio_wav,
             )
             if isinstance(solve_out, dict):
+                ans_rec = str((solve_out.get("result") or {}).get("final_answer") or "").strip()
+                if ans_rec:
+                    self.auditory_attention.record_clover_reply(voice_lock_key, ans_rec)
                 _emit_both(
                     {
                         "type": "TURN_DONE",

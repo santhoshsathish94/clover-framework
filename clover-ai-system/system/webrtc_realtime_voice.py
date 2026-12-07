@@ -133,8 +133,10 @@ def onnxruntime_available() -> bool:
 
 
 def normalize_hear_mode(mode: str | None) -> str:
-    """Canonicalize `hear_mode` to `'my_voice'`, `'meeting_room'`, or `'all_sounds'`."""
+    """Canonicalize `hear_mode` to `'auto'`, `'my_voice'`, `'meeting_room'`, or `'all_sounds'`."""
     norm = str(mode or "my_voice").strip().lower().replace("-", "_").replace(" ", "_")
+    if norm in ("auto", "smart", "unified", "adaptive", "selective_attention"):
+        return "auto"
     if norm in ("all_sounds", "allsounds", "world_audio", "worldaudio", "world", "all", "omni"):
         return "all_sounds"
     if norm in ("meeting_room", "meetingroom", "meeting", "room", "zoom", "teams", "multi_speaker", "multispeaker", "diarize"):
@@ -655,7 +657,7 @@ class SileroSmartTurnDetector:
 
             frame_active = (
                 is_speech_frame
-                if self.hear_mode in ("my_voice", "meeting_room")
+                if self.hear_mode in ("auto", "my_voice", "meeting_room")
                 else (is_speech_frame or is_world_sound_frame)
             )
             if frame_active:

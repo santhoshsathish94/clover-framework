@@ -588,8 +588,7 @@ class DirectSoundSenseOrgan:
         merged_names = tuple(
             dict.fromkeys(str(n).strip() for n in (*self.companion_names, *(extra_hotwords or ())) if str(n).strip())
         )
-        vocab_hint = f"Companion vocabulary: {', '.join(merged_names)}." if merged_names else ""
-        full_hint = f"{context_hint.strip()} {vocab_hint}".strip()
+        full_hint = context_hint.strip()
 
         omni_eng = self._get_omni_engine()
         if generate_speech and hasattr(omni_eng, "perceive_and_speak_from_states"):

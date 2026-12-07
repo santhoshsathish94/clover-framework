@@ -1952,42 +1952,39 @@ def _stream_op(op, payload, cancel_ev=None):
             max_cl = int(payload.get("max_clause_chars") or 60)
             max_tok = int(payload.get("max_new_tokens") or 160)
             voice_eng = _ensure_voice_unlocked()
-            # Meeting-Grade Multi-Speaker Human Ear (Nemotron-3-Diarization-HG8 + WavLM-SV-HG8 + Tamil-Qwen3-HG4 + Whisper-Turbo-HG8 -> spoke1 R^2048)
+            # Zero-Button Unified Attention ('auto') & Meeting Mode: ALWAYS diarize all voices on GPU 3 via MeetingEarHG4Organ
+            # without pre-streaming Qwen2.5-Omni TTS so UnifiedAuditoryAttentionManager decides <SILENT_OBSERVE> vs <RESPOND> vs <SOUND_RECALL>!
             meeting_ear = CACHE.get("meeting_ear")
-            if meeting_ear is not None and hear_mode in ("meeting_room", "meeting", "zoom", "teams"):
+            if meeting_ear is not None and hear_mode in ("auto", "smart", "unified", "meeting_room", "meeting", "zoom", "teams"):
                 try:
                     m_out = meeting_ear.listen(
                         pcm,
                         sr,
-                        hear_mode="meeting_room",
+                        hear_mode="all_sounds",
                         participant_stream_label=str(payload.get("participant_label") or ""),
                         hotwords=tuple(hotwords),
                         language_hint=str(payload.get("language") or ""),
                     )
                     fmt_tr = str(m_out.get("formatted_transcript") or "").strip()
-                    if fmt_tr:
-                        yield {
-                            "event": "done",
-                            "ok": True,
-                            "zero_asr": False,
-                            "hear_mode": "meeting_room",
-                            "needs_tools": True,
-                            "heard_summary": fmt_tr,
-                            "transcript": fmt_tr,
-                            "speakers_present": m_out.get("speakers_present", []),
-                            "action_items": m_out.get("action_items", []),
-                            "thalamic_spoke1_shape": m_out.get("thalamic_spoke1_shape", []),
-                            "thalamic_spoke1_rms": m_out.get("thalamic_spoke1_rms", 0.0),
-                            "direct_reply": "",
-                            "reply_text": "",
-                            "clauses_count": 0,
-                            "coordinator_perception_prompt": (
-                                f"[Multi-Speaker Meeting Ear (spoke1 ℝ²⁰⁴⁸ rms={m_out.get('thalamic_spoke1_rms', 0.0)}, "
-                                f"speakers={m_out.get('speakers_present', [])}):\n{fmt_tr}]\n"
-                                "Respond naturally to the speakers by name and track who said what!"
-                            ),
-                        }
-                        return
+                    yield {
+                        "event": "done",
+                        "ok": True,
+                        "zero_asr": False,
+                        "hear_mode": hear_mode,
+                        "needs_tools": True,
+                        "heard_summary": fmt_tr,
+                        "transcript": fmt_tr,
+                        "attributed_turns": m_out.get("attributed_turns", []),
+                        "speakers_present": m_out.get("speakers_present", []),
+                        "action_items": m_out.get("action_items", []),
+                        "bioacoustic_events": m_out.get("bioacoustic_events", []),
+                        "thalamic_spoke1_shape": m_out.get("thalamic_spoke1_shape", []),
+                        "thalamic_spoke1_rms": m_out.get("thalamic_spoke1_rms", 0.0),
+                        "direct_reply": "",
+                        "reply_text": "",
+                        "clauses_count": 0,
+                    }
+                    return
                 except Exception:
                     pass
             # Qwen2.5-Omni lacks Tamil training: check warm Whisper-v3-turbo (`~90 ms`) for Tamil/Indic script

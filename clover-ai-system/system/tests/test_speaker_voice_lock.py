@@ -807,16 +807,17 @@ class TestSpeakerVoiceLock(unittest.TestCase):
         self.assertIsNotNone(m_bar)
         hear_bar_html = m_bar.group(0)
         self.assertNotIn("<svg", hear_bar_html.lower())
-        # Verify strictly ASCII pure words inside `#live-hear-bar` (zero emojis or symbol glyphs)
+        # Verify Zero-Button Unified Auditory Attention bar (no manual mode toggles; strictly ASCII read-only status + Reset Voice)
         self.assertTrue(all(ord(ch) < 128 for ch in hear_bar_html))
-        for label in ("My Voice", "All Sounds", "Learning Voice", "Reset Voice"):
+        self.assertNotIn("btn-hear-my-voice", hear_bar_html)
+        self.assertNotIn("btn-hear-all-sounds", hear_bar_html)
+        for label in ("Attending 1-on-1", "Reset Voice"):
             self.assertIn(label, hear_bar_html)
-        for status_lbl in ("Voice Locked", "World & Animals", "Not you? Tap Reset Voice"):
+        for status_lbl in ("Not you? Tap Reset Voice", "Observing quietly"):
             self.assertIn(status_lbl, ui_html)
-        self.assertIn("localStorage.getItem('clover_hear_mode') || 'my_voice'", ui_html)
+        self.assertIn("let currentHearMode = 'auto'", ui_html)
         self.assertIn("applyHearModeMicConstraints", ui_html)
         self.assertIn("noiseSuppression: false, autoGainControl: false, voiceIsolation: false", ui_html)
-        self.assertIn("noiseSuppression: true, autoGainControl: true, voiceIsolation: true", ui_html)
         self.assertIn("hear_mode: currentHearMode", ui_html)
         self.assertIn("'/api/voice/reset'", ui_html)
         self.assertIn("VOICE_LOCK_STATUS", ui_html)

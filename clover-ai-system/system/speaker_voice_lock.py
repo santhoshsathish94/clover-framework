@@ -43,10 +43,17 @@ import numpy as np
 
 from .sense_hear_speak import read_wav_pcm_0b
 
+HEAR_MODE_AUTO = "auto"
 HEAR_MODE_MY_VOICE = "my_voice"
 HEAR_MODE_MEETING = "meeting_room"
 HEAR_MODE_ALL_SOUNDS = "all_sounds"
-VALID_HEAR_MODES: frozenset[str] = frozenset({HEAR_MODE_MY_VOICE, HEAR_MODE_MEETING, HEAR_MODE_ALL_SOUNDS})
+VALID_HEAR_MODES: frozenset[str] = frozenset(
+    {HEAR_MODE_AUTO, HEAR_MODE_MY_VOICE, HEAR_MODE_MEETING, HEAR_MODE_ALL_SOUNDS}
+)
+
+_AUTO_ALIASES: frozenset[str] = frozenset(
+    {"auto", "smart", "unified", "adaptive", "selective_attention"}
+)
 
 _ALL_SOUNDS_ALIASES: frozenset[str] = frozenset(
     {
@@ -110,8 +117,10 @@ _LIFTER_Q = 22.0
 
 
 def normalize_hear_mode_0b(mode: str | None) -> str:
-    """Normalize hearing mode string to canonical `'my_voice'`, `'meeting_room'`, or `'all_sounds'`."""
+    """Normalize hearing mode string to canonical `'auto'`, `'my_voice'`, `'meeting_room'`, or `'all_sounds'`."""
     clean = str(mode or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if clean in _AUTO_ALIASES:
+        return HEAR_MODE_AUTO
     if clean in _ALL_SOUNDS_ALIASES:
         return HEAR_MODE_ALL_SOUNDS
     if clean in _MEETING_ALIASES:
@@ -1337,8 +1346,10 @@ class SpeakerVoiceLockManager:
                 cooldown_remaining_sec=rem_cd,
             )
 
-        # --- Mode 1.5: "meeting_room" (Zoom/Teams/Room Multi-Speaker Human Speech Only) ---
-        if eff_mode == HEAR_MODE_MEETING:
+        # --- Mode 1.5: "auto" (Zero-Button Unified Attention) or "meeting_room" ---
+        # Raw scene audio is already stored in the 60s Ring Buffer for retroactive animal/sound recall;
+        # pass all human speech to MeetingEarHG4Organ + UnifiedAuditoryAttentionManager!
+        if eff_mode in (HEAR_MODE_AUTO, HEAR_MODE_MEETING):
             with self._lock:
                 st = self._get_or_create_session(session_key, clock_now)
                 c_count = max((len(v) for v in st.centroids_by_backend.values()), default=0)
@@ -1346,15 +1357,15 @@ class SpeakerVoiceLockManager:
             total_ms = (time.perf_counter() - t_start) * 1000.0
             return HearGateDecision(
                 accepted=bool(verdict.is_human_speech),
-                mode=HEAR_MODE_MEETING,
-                reject_reason="" if verdict.is_human_speech else (verdict.reject_reason or "non_speech_noise"),
+                mode=eff_mode,
+                reject_reason="" if verdict.is_human_speech else (verdict.reject_reason or "non_speech_buffered_in_ring"),
                 lock_status=lock_st,
                 is_human_speech=verdict.is_human_speech,
                 is_whisper=verdict.is_whisper,
                 sound_category=verdict.sound_category,
                 speaker_similarity=None,
                 speaker_threshold=None,
-                matched_centroid_slot="meeting_multi_speaker",
+                matched_centroid_slot="unified_attention" if eff_mode == HEAR_MODE_AUTO else "meeting_multi_speaker",
                 embedding_backend="meeting_diarizer",
                 centroid_count=c_count,
                 consecutive_rejects=0,

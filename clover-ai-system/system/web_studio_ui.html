@@ -1677,7 +1677,6 @@
           <span id="live-mini-state-text">Listening…</span>
         </span>
         <span class="live-mini-controls">
-          <button id="btn-live-mini-hear-mode" class="live-mini-act" type="button" title="Switch between My Voice and All Sounds" aria-label="Switch hearing mode">My Voice</button>
           <button id="btn-live-mini-mute" class="live-mini-act" type="button" title="Mute / Unmute microphone" aria-label="Mute or unmute microphone">Mute</button>
           <button id="btn-live-mini-flip" class="live-mini-act hidden" type="button" title="Switch front / back camera" aria-label="Switch front or back camera">🔄</button>
           <button id="btn-live-mini-expand" class="live-mini-act" type="button" title="Expand full Live Voice view" aria-label="Expand full Live Voice view">⤢</button>
@@ -1741,14 +1740,9 @@
     </div>
   </div>
 
-  <div id="live-hear-bar" class="live-hear-bar" role="group" aria-label="Live Hearing Mode">
-    <div class="live-hear-seg" role="radiogroup" aria-label="Hearing Mode Filter">
-      <button id="btn-hear-my-voice" class="live-hear-seg-btn is-selected" type="button" role="radio" aria-checked="true">My Voice</button>
-      <button id="btn-hear-meeting" class="live-hear-seg-btn" type="button" role="radio" aria-checked="false" title="Zoom / Teams / Multi-Person Room: Who Said What (up to 8 speakers, Tamil + English)">Meeting</button>
-      <button id="btn-hear-all-sounds" class="live-hear-seg-btn" type="button" role="radio" aria-checked="false">All Sounds</button>
-    </div>
-    <span id="live-voice-lock-badge" class="live-voice-lock-badge" data-badge-kind="learning" aria-live="polite">Learning Voice</span>
-    <button id="btn-live-reset-voice" class="live-reset-voice-btn" type="button" aria-label="Reset learned voiceprint">Reset Voice</button>
+  <div id="live-hear-bar" class="live-hear-bar" role="status" aria-label="Live Auditory Attention">
+    <span id="live-voice-lock-badge" class="live-voice-lock-badge" data-badge-kind="locked" aria-live="polite">Attending 1-on-1</span>
+    <button id="btn-live-reset-voice" class="live-reset-voice-btn hidden" type="button" aria-label="Reset learned voiceprint">Reset Voice</button>
   </div>
 
   <div class="live-center-stage">
@@ -8232,51 +8226,27 @@
     }
   });
 
-  function normalizeHearMode(raw) {
-    if (raw === 'all_sounds') return 'all_sounds';
-    if (raw === 'meeting_room' || raw === 'meeting') return 'meeting_room';
-    return 'my_voice';
+  function normalizeHearMode(_raw) {
+    return 'auto';
   }
 
-  let currentHearMode = normalizeHearMode((() => {
-    try {
-      return localStorage.getItem('clover_hear_mode') || 'my_voice';
-    } catch (_) {
-      return 'my_voice';
-    }
-  })());
-  let currentVoiceLockStatus = 'learning';
+  let currentHearMode = 'auto';
+  let currentVoiceLockStatus = 'locked';
   let currentVoiceSuggestReset = false;
+  let currentAttentionBadge = 'Attending 1-on-1';
+  let currentAttentionKind = 'focus';
 
-  function buildHearModeAudioConstraints(mode, includeVoiceIsolation = true) {
-    const eff = normalizeHearMode(mode);
-    if (eff === 'all_sounds') {
-      return includeVoiceIsolation
-        ? { echoCancellation: true, noiseSuppression: false, autoGainControl: false, voiceIsolation: false, channelCount: 1 }
-        : { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
-    }
-    if (eff === 'meeting_room') {
-      // Disable single-speaker voiceIsolation so all 2..8 room/Zoom speakers come through clearly!
-      return includeVoiceIsolation
-        ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: false, channelCount: 1 }
-        : { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
-    }
+  function buildHearModeAudioConstraints(_mode, includeVoiceIsolation = true) {
+    // Always capture full-scene audio with echoCancellation ONLY (zero OS blindness to secondary speakers or animals!)
     return includeVoiceIsolation
-      ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true, channelCount: 1 }
-      : { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+      ? { echoCancellation: true, noiseSuppression: false, autoGainControl: false, voiceIsolation: false, channelCount: 1 }
+      : { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
   }
 
-  async function applyHearModeMicConstraints(stream, mode) {
+  async function applyHearModeMicConstraints(stream, _mode) {
     if (!stream || typeof stream.getAudioTracks !== 'function') return;
-    const eff = normalizeHearMode(mode);
-    const primary = eff === 'all_sounds'
-      ? { echoCancellation: true, noiseSuppression: false, autoGainControl: false, voiceIsolation: false }
-      : (eff === 'meeting_room'
-        ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: false }
-        : { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true });
-    const fallback = eff === 'all_sounds'
-      ? { echoCancellation: true, noiseSuppression: false, autoGainControl: false }
-      : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    const primary = { echoCancellation: true, noiseSuppression: false, autoGainControl: false, voiceIsolation: false };
+    const fallback = { echoCancellation: true, noiseSuppression: false, autoGainControl: false };
     const tracks = stream.getAudioTracks();
     for (const track of tracks) {
       if (!track || typeof track.applyConstraints !== 'function') continue;
@@ -8291,51 +8261,21 @@
   }
 
   function syncHearModeUI() {
-    const isMyVoice = currentHearMode === 'my_voice';
-    const isMeeting = currentHearMode === 'meeting_room';
-    const isAll = currentHearMode === 'all_sounds';
-    const btnMy = el('btn-hear-my-voice');
-    const btnMeet = el('btn-hear-meeting');
-    const btnAll = el('btn-hear-all-sounds');
     const badge = el('live-voice-lock-badge');
     const resetBtn = el('btn-live-reset-voice');
-    const miniModeBtn = el('btn-live-mini-hear-mode');
 
-    if (btnMy) {
-      btnMy.classList.toggle('is-selected', isMyVoice);
-      btnMy.setAttribute('aria-checked', String(isMyVoice));
-    }
-    if (btnMeet) {
-      btnMeet.classList.toggle('is-selected', isMeeting);
-      btnMeet.setAttribute('aria-checked', String(isMeeting));
-    }
-    if (btnAll) {
-      btnAll.classList.toggle('is-selected', isAll);
-      btnAll.setAttribute('aria-checked', String(isAll));
-    }
-    if (miniModeBtn) {
-      miniModeBtn.textContent = isMyVoice ? 'My Voice' : (isMeeting ? 'Meeting' : 'All Sounds');
-    }
     if (resetBtn) {
-      resetBtn.classList.toggle('hidden', !isMyVoice);
-      resetBtn.classList.toggle('is-suggest', Boolean(isMyVoice && currentVoiceSuggestReset));
+      resetBtn.classList.toggle('hidden', !currentVoiceSuggestReset);
+      resetBtn.classList.toggle('is-suggest', Boolean(currentVoiceSuggestReset));
     }
     if (badge) {
-      if (isMeeting) {
-        badge.textContent = 'Meeting · Who Said What';
-        badge.setAttribute('data-badge-kind', 'world');
-      } else if (isAll) {
-        badge.textContent = 'World & Animals';
-        badge.setAttribute('data-badge-kind', 'world');
-      } else if (currentVoiceSuggestReset) {
+      if (currentVoiceSuggestReset) {
         badge.textContent = 'Not you? Tap Reset Voice';
         badge.setAttribute('data-badge-kind', 'warn');
-      } else if (currentVoiceLockStatus === 'locked') {
-        badge.textContent = 'Voice Locked';
-        badge.setAttribute('data-badge-kind', 'locked');
       } else {
-        badge.textContent = 'Learning Voice';
-        badge.setAttribute('data-badge-kind', 'learning');
+        badge.textContent = currentAttentionBadge || 'Attending 1-on-1';
+        const bKind = currentAttentionKind === 'observe' ? 'world' : (currentAttentionKind === 'recall' ? 'warn' : 'locked');
+        badge.setAttribute('data-badge-kind', bKind);
       }
     }
   }
@@ -8347,6 +8287,20 @@
     }
     if (typeof payload.suggest_reset === 'boolean') {
       currentVoiceSuggestReset = payload.suggest_reset;
+    }
+    if (typeof payload.attention_badge === 'string' && payload.attention_badge.trim()) {
+      currentAttentionBadge = payload.attention_badge.trim();
+    }
+    if (typeof payload.attention_kind === 'string' && payload.attention_kind.trim()) {
+      currentAttentionKind = payload.attention_kind.trim();
+    }
+    if (typeof payload.silent_observed_text === 'string' && payload.silent_observed_text.trim()) {
+      const uCap = el('live-user-caption');
+      const aCap = el('live-ai-caption');
+      if (uCap) uCap.textContent = payload.silent_observed_text.trim();
+      if (aCap && liveSession.state !== 'speaking') {
+        aCap.textContent = 'Observing quietly — say "Clover, ..." anytime when you want me to answer.';
+      }
     }
     syncHearModeUI();
   }
@@ -12019,14 +11973,7 @@
   el('btn-live-voice').onclick = startLiveConversation;
   el('btn-live-close').onclick = stopLiveConversation;
   el('btn-live-minimize').onclick = () => setLiveMinimized(true);
-  el('btn-hear-my-voice').onclick = () => setHearMode('my_voice');
-  if (el('btn-hear-meeting')) el('btn-hear-meeting').onclick = () => setHearMode('meeting_room');
-  el('btn-hear-all-sounds').onclick = () => setHearMode('all_sounds');
   el('btn-live-reset-voice').onclick = () => { void resetVoiceLock(); };
-  el('btn-live-mini-hear-mode').onclick = () => {
-    const nextMap = { my_voice: 'meeting_room', meeting_room: 'all_sounds', all_sounds: 'my_voice' };
-    setHearMode(nextMap[currentHearMode] || 'my_voice');
-  };
   el('btn-live-mini-mute').onclick = toggleLiveMute;
   el('btn-live-mini-flip').onclick = () => flipLiveCamera();
   el('btn-live-mini-expand').onclick = () => setLiveMinimized(false);
