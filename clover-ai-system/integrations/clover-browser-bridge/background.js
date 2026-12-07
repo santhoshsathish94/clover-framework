@@ -15,7 +15,7 @@
 
 const CDP_VERSION = "1.3";
 const HEARTBEAT_TIMEOUT_MS = 6000;
-const DEFAULT_SETTLE_TIMEOUT_MS = 25000;
+const DEFAULT_SETTLE_TIMEOUT_MS = 90000;
 const SETTLE_POLL_MS = 250;
 const SETTLE_QUIET_MS = 1400;
 
@@ -891,9 +891,17 @@ async function opObserve(reqLeaseId) {
       });
     }
 
-    const assistantMsgCount = document.querySelectorAll(
+    const assistantNodes = document.querySelectorAll(
       '[data-message-author-role="assistant"], .markdown'
-    ).length;
+    );
+    const assistantMsgCount = assistantNodes.length;
+    const lastAssistantNode =
+      assistantMsgCount > 0 ? assistantNodes[assistantMsgCount - 1] : null;
+    const lastAssistantText = (
+      lastAssistantNode ? lastAssistantNode.innerText || "" : ""
+    )
+      .trim()
+      .slice(0, 12000);
 
     const stopNodes = Array.from(
       document.querySelectorAll(
@@ -912,6 +920,7 @@ async function opObserve(reqLeaseId) {
       origin: window.location.origin,
       elements,
       assistantMsgCount,
+      lastAssistantText,
       stopButtonVisible,
       rawBodyText,
       viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -933,6 +942,7 @@ async function opObserve(reqLeaseId) {
     viewport: domSnapshot.viewport,
     elements: domSnapshot.elements,
     assistant_msg_count: domSnapshot.assistantMsgCount,
+    last_assistant_text: domSnapshot.lastAssistantText || "",
     stop_button_visible: domSnapshot.stopButtonVisible,
     text: wrappedText,
   };
@@ -1410,23 +1420,53 @@ async function opType(args, reqLeaseId) {
   }
 
   if (submit) {
-    await sleep(30);
-    await sendCdp(tabId, "Input.dispatchKeyEvent", {
-      type: "rawKeyDown",
-      windowsVirtualKeyCode: 13,
-      nativeVirtualKeyCode: 13,
-      key: "Enter",
-      code: "Enter",
-      text: "\r",
-      unmodifiedText: "\r",
+    await sleep(60);
+    // Prefer clicking explicit Send button on ChatGPT / Claude / Gemini if enabled, else press Enter
+    const sendBtnCoords = await evaluateInTab(tabId, () => {
+      const sels = [
+        '[data-testid="send-button"]:not([disabled])',
+        'button[aria-label*="Send prompt" i]:not([disabled])',
+        'button[aria-label*="Send message" i]:not([disabled])',
+      ];
+      for (const s of sels) {
+        const b = document.querySelector(s);
+        if (b) {
+          const r = b.getBoundingClientRect();
+          const st = window.getComputedStyle(b);
+          if (r.width > 2 && r.height > 2 && st.display !== "none" && st.visibility !== "hidden") {
+            return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+          }
+        }
+      }
+      return null;
     });
-    await sendCdp(tabId, "Input.dispatchKeyEvent", {
-      type: "keyUp",
-      windowsVirtualKeyCode: 13,
-      nativeVirtualKeyCode: 13,
-      key: "Enter",
-      code: "Enter",
-    });
+    if (sendBtnCoords) {
+      await animateGhostCursor(tabId, {
+        x: sendBtnCoords.x,
+        y: sendBtnCoords.y,
+        ripple: true,
+        badge: "Clover · send",
+      });
+      await sleep(30);
+      await dispatchMouseClick(tabId, sendBtnCoords.x, sendBtnCoords.y);
+    } else {
+      await sendCdp(tabId, "Input.dispatchKeyEvent", {
+        type: "rawKeyDown",
+        windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 13,
+        key: "Enter",
+        code: "Enter",
+        text: "\r",
+        unmodifiedText: "\r",
+      });
+      await sendCdp(tabId, "Input.dispatchKeyEvent", {
+        type: "keyUp",
+        windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 13,
+        key: "Enter",
+        code: "Enter",
+      });
+    }
   }
 
   return {
