@@ -3289,7 +3289,7 @@ def ensure_host_studio_daemon(gw_port, gw_key, wk_ports, sp, sk, sel_model):
 emit_prog(25, "Scanning remote host for active Clover HG4 engine...")
 try:
     my_uid = os.geteuid() if hasattr(os, "geteuid") else 0
-    ps_out = subprocess.check_output(["pgrep", "-af", "gateway.py|clover_hg_serve.py"], text=True)
+    ps_out = subprocess.check_output(["pgrep", "-af", "gateway.py|clover_hg_serve.py|clover_lb"], text=True)
     gw_cands = []
     wk_cands = []
     keys = []

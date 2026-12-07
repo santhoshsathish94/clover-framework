@@ -338,7 +338,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     or "/workspace/training_slow_steady/qwen4-35b-conscience-v1.clv1.bin"
                 ).strip()
                 results: dict[str, Any] = {}
-                for m_name, b_inst in (getattr(self.router, "backends", None) or {}).items():
+                bmap = getattr(self.router, "_backends", None) or getattr(self.router, "backends", None) or {}
+                for m_name, b_inst in bmap.items():
                     if hasattr(b_inst, "reload_conscience_lora"):
                         results[str(m_name)] = b_inst.reload_conscience_lora(clv_path)
                 self._send_json({"ok": any(bool(v.get("ok")) for v in results.values()), "results": results})
