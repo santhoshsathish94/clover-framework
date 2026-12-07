@@ -2961,7 +2961,10 @@
       extRpcWaiters.set(reqId, {
         resolve: (resPayload) => {
           clearTimeout(timer);
-          resolve(resPayload);
+          const inner = (resPayload && typeof resPayload.result === 'object' && resPayload.result !== null)
+            ? resPayload.result
+            : resPayload;
+          resolve(inner);
         },
       });
       window.postMessage(
@@ -3497,6 +3500,9 @@
       }
       ensureExtensionHeartbeatLoop();
       syncScreenControlUI();
+      if (msg.type === 'BRIDGE_READY' && !el('screen-ctrl-modal')?.classList.contains('hidden')) {
+        void refreshExtensionTabs();
+      }
 
       const wasRevoked = Boolean(
         msg.revoked
