@@ -1964,6 +1964,9 @@ def _stream_op(op, payload, cancel_ev=None):
                         participant_stream_label=str(payload.get("participant_label") or ""),
                         hotwords=tuple(hotwords),
                         language_hint=str(payload.get("language") or ""),
+                        speaker_prior=tuple(payload.get("language_prior") or ()),
+                        preferred_language=str(payload.get("preferred_language") or ""),
+                        session_lang_lock=str(payload.get("session_lang_lock") or ""),
                     )
                     fmt_tr = str(m_out.get("formatted_transcript") or "").strip()
                     sp1_arr = m_out.get("_spoke1_states_f32")
@@ -1990,6 +1993,7 @@ def _stream_op(op, payload, cancel_ev=None):
                         "speakers_present": m_out.get("speakers_present", []),
                         "action_items": m_out.get("action_items", []),
                         "bioacoustic_events": m_out.get("bioacoustic_events", []),
+                        "perceptual_uncertainty": m_out.get("perceptual_uncertainty", {}),
                         "thalamic_spoke1_shape": m_out.get("thalamic_spoke1_shape", []),
                         "thalamic_spoke1_rms": m_out.get("thalamic_spoke1_rms", 0.0),
                         **({"l0_packet": sp1_pkt} if sp1_pkt else {}),
@@ -2181,6 +2185,16 @@ def _run_op(op, payload):
             "crop_png_base64": crop_b64,
         }
 
+    if op == "set_ear_language_lock":
+        m_ear_lk = CACHE.get("meeting_ear")
+        if m_ear_lk is not None and hasattr(m_ear_lk, "set_language_lock"):
+            return m_ear_lk.set_language_lock(
+                str(payload.get("lang_lock") or ""),
+                speaker_name=str(payload.get("speaker_name") or ""),
+                persist_profile=bool(payload.get("persist_profile", True)),
+            )
+        return {"ok": True, "session_lang_lock": str(payload.get("lang_lock") or ""), "deferred": True}
+
     if op == "meeting_listen":
         with GPU_LOCK:
             from system.sense_hear_speak import read_wav_pcm_0b
@@ -2206,6 +2220,9 @@ def _run_op(op, payload):
                 participant_stream_label=str(payload.get("participant_label") or ""),
                 hotwords=tuple(payload.get("hotwords") or ()),
                 language_hint=str(payload.get("language") or ""),
+                speaker_prior=tuple(payload.get("language_prior") or ()),
+                preferred_language=str(payload.get("preferred_language") or ""),
+                session_lang_lock=str(payload.get("session_lang_lock") or ""),
             )
             sp1_arr = out_m.pop("_spoke1_states_f32", None)
             if sp1_arr is not None and getattr(sp1_arr, "size", 0) > 0:

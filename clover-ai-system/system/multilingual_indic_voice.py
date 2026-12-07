@@ -247,6 +247,14 @@ class GpuMultilingualIndicEar:
             pred_ids = self.model.generate(input_features, **gen_kwargs)
 
         raw_txt = self.processor.batch_decode(pred_ids, skip_special_tokens=True)[0].strip()
+        # Reject spontaneous out-of-prior script hallucinations (e.g. Arabic `\u0600-\u06FF` on <3s Indian-English/Tamil speech)
+        if not gen_kwargs.get("language") and re.search(r"[\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0400-\u04FF]", raw_txt):
+            with torch.inference_mode():
+                en_kw = {**gen_kwargs, "language": "en"}
+                ta_kw = {**gen_kwargs, "language": "ta"}
+                en_txt = self.processor.batch_decode(self.model.generate(input_features, **en_kw), skip_special_tokens=True)[0].strip()
+                ta_txt = self.processor.batch_decode(self.model.generate(input_features, **ta_kw), skip_special_tokens=True)[0].strip()
+                raw_txt = ta_txt if has_tamil_script_0b(ta_txt) else en_txt
         # Filter classic Whisper silence hallucinations when only animal/background audio was present
         if bio.get("detected") and float(bio.get("speech_overlap_score") or 0.0) < 0.08:
             if raw_txt.lower().strip(".!?, ") in ("thank you", "thanks for watching", "you", "bye", ""):

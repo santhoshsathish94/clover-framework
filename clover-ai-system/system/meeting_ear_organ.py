@@ -381,6 +381,180 @@ class PersistentVoiceprintGallery:
             self._save_unlocked()
             return intro_name
 
+    def get_speaker_language_profile(self, pkey: str, role: str = "owner") -> dict[str, Any]:
+        """Return speaker's persistent language prior (`['ta', 'en']`) and `preferred_language`."""
+        with self._lock:
+            prof = self._profiles.get(pkey) if pkey else None
+            if prof is None and role == "owner":
+                for p in self._profiles.values():
+                    if p.get("role") == "owner":
+                        prof = p
+                        break
+            prior = list((prof or {}).get("language_prior") or (["ta", "en"] if role == "owner" else ["en", "ta"]))
+            pref = str((prof or {}).get("preferred_language") or "").strip().lower()
+            return {"language_prior": prior, "preferred_language": pref}
+
+    def set_speaker_language_preference(
+        self,
+        speaker_name_or_key: str,
+        preferred_language: str,
+        language_prior: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Persist `preferred_language` (`'ta'`, `'en'`, `'ta+en'`, or `''`) onto the speaker's voiceprint profile."""
+        norm_pref = str(preferred_language or "").strip().lower()
+        with self._lock:
+            target: dict[str, Any] | None = None
+            if speaker_name_or_key in self._profiles:
+                target = self._profiles[speaker_name_or_key]
+            else:
+                low_s = str(speaker_name_or_key or "").strip().lower()
+                for p in self._profiles.values():
+                    if str(p.get("name") or "").lower() == low_s or (not low_s and p.get("role") == "owner"):
+                        target = p
+                        break
+                if target is None and self._profiles:
+                    for p in self._profiles.values():
+                        if p.get("role") == "owner":
+                            target = p
+                            break
+            if target is not None:
+                target["preferred_language"] = norm_pref
+                if language_prior:
+                    target["language_prior"] = [str(x).strip().lower() for x in language_prior if str(x).strip()][:4]
+                elif norm_pref in ("ta", "en"):
+                    cur_p = list(target.get("language_prior") or ["ta", "en"])
+                    target["language_prior"] = [norm_pref, *[x for x in cur_p if x != norm_pref]][:4]
+                target["updated_at"] = round(time.time(), 2)
+                self._save_unlocked()
+            return {"ok": True, "preferred_language": norm_pref}
+
+
+# Common romanized Tanglish tokens so mixed Tamil-in-Latin speech is recognized cleanly without guessing Arabic!
+_TANGLISH_LEXICON: frozenset[str] = frozenset(
+    """enna epdi eppadi iruku irukku irukinga pannu pannunga sollu sollunga pesu pesunga pesalam pesalama
+    seri romba illa illai konjam vaanga poitu mudiyuma puriyala puriyudha nalla machan anna thambi akka
+    enakku unakku ungala namma ippo appo enga inga anga edhuku yen aama amaam sariya vanakkam nandrigal
+    paaru paarunga kekudha kekkudha theriyuma theriyala venum vendam""".split()
+)
+
+_OUT_OF_PRIOR_SCRIPT_MAP: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("ar", re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")),
+    ("zh", re.compile(r"[\u4E00-\u9FFF]")),
+    ("ja", re.compile(r"[\u3040-\u30FF]")),
+    ("ko", re.compile(r"[\uAC00-\uD7AF]")),
+    ("ru", re.compile(r"[\u0400-\u04FF]")),
+    ("he", re.compile(r"[\u0590-\u05FF]")),
+    ("th", re.compile(r"[\u0E00-\u0E7F]")),
+)
+
+_LANG_UNLOCK_RE = re.compile(
+    r"(?i)\b(?:unlock\s+language|auto[\s-]*detect\s+language|clear\s+language\s+lock|any\s+language\s+is\s+fine)\b",
+)
+_LANG_NEGATION_OR_CAPABILITY_Q_RE = re.compile(
+    r"(?i)(?:\b(?:don'?t|do\s+not|cannot|can'?t|never|hard\s+to|doesn'?t)\s+(?:speak|talk|understand|use)\b"
+    r"|\b(?:can|do|could|did)\s+you\s+(?:speak|talk|understand)\b)",
+)
+_LANG_LOCK_TA_RE = re.compile(
+    r"(?i)(?:\b(?:stick\s+to|only|speak\s+in|talk\s+in|reply\s+in|use\s+only|switch\s+to)\s+tamil\b"
+    r"|\btamil[\s-]*la\s+pes(?:u|unga|alam)\b"
+    r"|தமிழ்(?:ல|ில்)\s*(?:மட்டும்\s*)?பேசு(?:ங்க|வோம்)?|தமிழிலேயே\s*பேசு)",
+)
+_LANG_LOCK_EN_RE = re.compile(
+    r"(?i)(?:\b(?:stick\s+to|only|speak\s+in|talk\s+in|reply\s+in|use\s+only|switch\s+to)\s+english\b"
+    r"|\benglish[\s-]*la\s+pes(?:u|unga|alam)\b"
+    r"|இங்கிலீஷ்(?:ல|ில்)\s*பேசு|ஆங்கிலத்தில்\s*பேசு)",
+)
+_LANG_LOCK_MIX_RE = re.compile(
+    r"(?i)(?:\b(?:stick\s+to|speak\s+in|use)\s+tanglish\b|\bboth\s+tamil\s+and\s+english\b|\bmix(?:ed)?\s+tamil\s+(?:and\s+)?english\b)",
+)
+
+
+def has_tanglish_lexicon_0b(text: str) -> bool:
+    words = re.findall(r"[a-zA-Z]{3,}", str(text or "").lower())
+    return any(w in _TANGLISH_LEXICON for w in words)
+
+
+def detect_script_and_out_of_prior_0b(
+    text: str,
+    allowed_prior: tuple[str, ...] = ("ta", "en"),
+) -> tuple[str, str]:
+    """Return `(detected_lang_tag, out_of_prior_lang_or_empty)`.
+
+    Explicitly catches Arabic (`ar`), CJK (`zh`/`ja`/`ko`), Cyrillic (`ru`), etc. so line 715 NEVER
+    mislabels an Arabic Whisper misfire as `'en'`!
+    """
+    s = str(text or "").strip()
+    if not s:
+        return ("silent", "")
+    prior_set = {p.split("+", 1)[0].strip().lower() for p in allowed_prior if p}
+    for code, rx in _OUT_OF_PRIOR_SCRIPT_MAP:
+        if rx.search(s) and code not in prior_set:
+            return (code, code)
+    has_ta = has_tamil_script_0b(s)
+    has_en = bool(re.search(r"[A-Za-z]{2,}", s))
+    has_tg = has_tanglish_lexicon_0b(s) if has_en else False
+    if has_ta and has_en:
+        return ("ta+en", "")
+    if has_ta:
+        return ("ta", "" if "ta" in prior_set else "ta")
+    if has_tg:
+        return ("ta+en", "")
+    if has_en:
+        return ("en", "" if "en" in prior_set else "en")
+    if re.search(r"[\u0900-\u097F]", s):
+        return ("hi", "" if "hi" in prior_set else "hi")
+    return ("unknown", "unknown")
+
+
+def detect_explicit_language_directive_0b(
+    text: str,
+    *,
+    awaiting_clarification_answer: bool = False,
+) -> str | None:
+    """Detect user commands like `'stick to Tamil'`, `'speak in English'`, `'unlock language'`, or 1-word answers to Clover's clarification."""
+    s = str(text or "").strip()
+    if not s:
+        return None
+    if _LANG_UNLOCK_RE.search(s):
+        return "unlock"
+    if not awaiting_clarification_answer:
+        if s.endswith("?") or _LANG_NEGATION_OR_CAPABILITY_Q_RE.search(s):
+            return None
+    if _LANG_LOCK_MIX_RE.search(s):
+        return "ta+en"
+    if _LANG_LOCK_TA_RE.search(s):
+        return "ta"
+    if _LANG_LOCK_EN_RE.search(s):
+        return "en"
+    if awaiting_clarification_answer and len(s.split()) <= 5:
+        low = s.lower().strip(".,!? ")
+        if "tanglish" in low or ("tamil" in low and "english" in low):
+            return "ta+en"
+        if low in ("tamil", "ta", "தமிழ்", "தமிழ்ல", "தமிழில்", "tamil la", "yes tamil"):
+            return "ta"
+        if low in ("english", "en", "இங்கிலீஷ்", "ஆங்கிலம்", "english la", "in english"):
+            return "en"
+    return None
+
+
+def is_whisper_noise_hallucination_0b(text: str, avg_logprob: float = 0.0) -> bool:
+    """Filter classic Whisper hallucinations on breath/silence without dropping confident real 'Thank you' / 'Bye' turns."""
+    s = str(text or "").strip()
+    if not s:
+        return True
+    if avg_logprob < -1.18:
+        return True
+    low = s.lower().strip(".!?, ")
+    if low in ("thanks for watching", "thank you for watching", "subtitles by", "amara.org", "..."):
+        return True
+    if avg_logprob < -0.58 and low in ("thank you", "you", "bye"):
+        return True
+    if len(s) >= 36:
+        words = low.split()
+        if len(words) >= 6 and len(set(words)) <= max(1, len(words) // 4):
+            return True
+    return False
+
 
 def project_vec_to_dim_0b(vec: np.ndarray, out_dim: int, seed: int = 192) -> np.ndarray:
     """Deterministic Johnson-Lindenstrauss orthogonal projection into `ℝ^out_dim`."""
@@ -424,8 +598,30 @@ class MeetingEarHG4Organ:
         self.whisper_model: Any = None
         self.whisper_proc: Any = None
 
+        # Sticky session language state + top-down Brain->Ear language lock (`'ta'`, `'en'`, `'ta+en'`, or `''`)
+        self.session_lang_lock: str = ""
+        self._active_session_lang: str = ""
+        self._pending_switch_lang: str = ""
+        self._pending_switch_streak: int = 0
+
         if not lazy_gpu_load:
             self.ensure_hg_models_loaded()
+
+    def set_language_lock(self, lang_lock: str, *, speaker_name: str = "", persist_profile: bool = True) -> dict[str, Any]:
+        """Top-down `Brain -> Ear` channel: lock or update active language (`'ta'`, `'en'`, `'ta+en'`, or `''`)."""
+        norm = str(lang_lock or "").strip().lower()
+        if norm in ("tamil", "tam", "ta-in"):
+            norm = "ta"
+        elif norm in ("english", "eng", "en-in"):
+            norm = "en"
+        elif norm in ("tanglish", "both", "mixed", "auto", "unlock"):
+            norm = "ta+en" if norm in ("tanglish", "both", "mixed") else ""
+        self.session_lang_lock = norm
+        if norm in ("ta", "en"):
+            self._active_session_lang = norm
+        if persist_profile:
+            self.gallery.set_speaker_language_preference(speaker_name or self.gallery.owner_name, norm)
+        return {"ok": True, "session_lang_lock": self.session_lang_lock, "active_session_lang": self._active_session_lang}
 
     def ensure_hg_models_loaded(self) -> bool:
         if self._loaded:
@@ -638,8 +834,11 @@ class MeetingEarHG4Organ:
         *,
         hotwords: tuple[str, ...] = (),
         language_hint: str = "",
+        speaker_prior: tuple[str, ...] = ("ta", "en"),
+        preferred_language: str = "",
+        session_lang_lock: str = "",
     ) -> dict[str, Any]:
-        """Transcribe a single speaker's isolated waveform + extract `12.5 Hz` ℝ²⁰⁴⁸ tone frames."""
+        """Speaker-Prior Dual-Hypothesis (`<|en|>` + IITM `<|ta|>`) Decoding + Out-of-Prior Filter + Uncertainty Packet."""
         self.ensure_hg_models_loaded()
         phys = extract_bioacoustic_physics_0b(seg_pcm_16k, MEETING_SR)
         f0 = float(phys.get("f0_hz") or 0.0)
@@ -654,12 +853,62 @@ class MeetingEarHG4Organ:
         else:
             tone = "warm" if arousal >= 0.38 else "calm"
 
-        whisper_txt = ""
+        eff_lock = str(session_lang_lock or self.session_lang_lock or "").strip().lower()
+        if not eff_lock and language_hint.lower() in ("ta", "tamil", "en", "english"):
+            eff_lock = "ta" if language_hint.lower().startswith("ta") else "en"
+        eff_pref = str(preferred_language or self._active_session_lang or "").strip().lower()
+        prior_clean = tuple(dict.fromkeys([*(p.lower() for p in speaker_prior if p), "ta", "en"]))
+        seg_dur_s = seg_pcm_16k.size / float(MEETING_SR)
+
+        whisper_en_txt = ""
+        whisper_en_lp = -1.5
         tamil_txt = ""
+        tamil_lp = -1.5
+        out_of_prior_rejected = ""
         tone_frames_2048: np.ndarray | None = None
         asr_engine_used = "0b-acoustic"
 
-        # 1. Whisper-v3-Turbo-HG8: English / multilingual transcript + 12.5 Hz encoder tone states!
+        def _gen_with_logprob(model_obj: Any, proc_obj: Any, in_feat: Any, force_lang: str = "") -> tuple[str, float]:
+            import torch
+
+            gkw: dict[str, Any] = {
+                "input_features": in_feat,
+                "max_new_tokens": 144,
+                "do_sample": False,
+                "return_dict_in_generate": True,
+                "output_scores": True,
+            }
+            if force_lang:
+                try:
+                    gkw["language"] = force_lang
+                    gkw["task"] = "transcribe"
+                except Exception:
+                    pass
+            try:
+                out_g = model_obj.generate(**gkw)
+            except TypeError:
+                gkw.pop("language", None)
+                gkw.pop("task", None)
+                out_g = model_obj.generate(**gkw)
+            seqs = out_g.sequences if hasattr(out_g, "sequences") else out_g
+            txt_d = re.sub(r"<\|[^|]+\|>", "", proc_obj.batch_decode(seqs, skip_special_tokens=True)[0]).strip()
+            avg_lp = -0.35
+            scores = getattr(out_g, "scores", None)
+            if scores and len(scores) > 0:
+                lps: list[float] = []
+                seq0 = seqs[0]
+                offset = max(0, int(seq0.shape[0]) - len(scores))
+                for step_i, sc_step in enumerate(scores):
+                    tok_id = int(seq0[offset + step_i].item())
+                    log_sm = torch.log_softmax(sc_step[0].float(), dim=-1)
+                    val_lp = float(log_sm[tok_id].item())
+                    if math.isfinite(val_lp) and val_lp > -15.0:
+                        lps.append(val_lp)
+                if lps:
+                    avg_lp = float(np.mean(lps))
+            return txt_d, avg_lp
+
+        # 1. Whisper-v3-Turbo-HG8: extract 12.5 Hz tone states + constrained `<|en|>` hypothesis (never 99-lang roulette on short clips!)
         if self.whisper_model is not None and self.whisper_proc is not None and seg_pcm_16k.size >= 1600:
             try:
                 import torch
@@ -669,9 +918,8 @@ class MeetingEarHG4Organ:
                     in_f = feats.input_features.to(self.device, dtype=torch.bfloat16)
                     enc_out = self.whisper_model.model.encoder(in_f)
                     enc_h = enc_out.last_hidden_state[0].float().detach().cpu().numpy()  # [1500, 1280] @ 50Hz
-                    dur_frames_50hz = max(1, min(enc_h.shape[0], int(round((seg_pcm_16k.size / MEETING_SR) * 50.0))))
+                    dur_frames_50hz = max(1, min(enc_h.shape[0], int(round(seg_dur_s * 50.0))))
                     trimmed = enc_h[:dur_frames_50hz]
-                    # Pool 50 Hz -> 12.5 Hz (stride 4) & project 1280 -> 2048
                     n_pool = max(1, trimmed.shape[0] // 4)
                     pooled = np.stack(
                         [np.mean(trimmed[i * 4 : min(trimmed.shape[0], (i + 1) * 4)], axis=0) for i in range(n_pool)],
@@ -679,41 +927,132 @@ class MeetingEarHG4Organ:
                     )
                     tone_frames_2048 = np.stack([project_vec_to_dim_0b(row, THALAMIC_BUS_DIM, seed=512) for row in pooled], axis=0)
 
-                    gen_ids = self.whisper_model.generate(input_features=in_f, max_new_tokens=160, do_sample=False)
-                    whisper_txt = re.sub(r"<\|[^|]+\|>", "", self.whisper_proc.batch_decode(gen_ids, skip_special_tokens=True)[0]).strip()
-                    asr_engine_used = "whisper-v3-turbo-hg8"
+                    if eff_lock == "ta" and self.tamil_model is not None:
+                        # Still run a quick English check only if Tamil model produces empty/low-conf
+                        whisper_en_txt, whisper_en_lp = _gen_with_logprob(self.whisper_model, self.whisper_proc, in_f, force_lang="en")
+                    elif eff_lock == "en":
+                        whisper_en_txt, whisper_en_lp = _gen_with_logprob(self.whisper_model, self.whisper_proc, in_f, force_lang="en")
+                        asr_engine_used = "whisper-v3-turbo-hg8(en-locked)"
+                    else:
+                        # For >=3.0s clips, probe unconstrained once ONLY to allow genuine sustained third languages (p > 0.92 -> lp > -0.085);
+                        # for <3.0s live turns or any low-confidence out-of-prior misfire (Arabic!), force `<|en|>` immediately!
+                        if seg_dur_s >= 3.0:
+                            raw_u_txt, raw_u_lp = _gen_with_logprob(self.whisper_model, self.whisper_proc, in_f, force_lang="")
+                            _, oop_code = detect_script_and_out_of_prior_0b(raw_u_txt, prior_clean)
+                            if oop_code and raw_u_lp < -0.085:
+                                out_of_prior_rejected = oop_code
+                                whisper_en_txt, whisper_en_lp = _gen_with_logprob(self.whisper_model, self.whisper_proc, in_f, force_lang="en")
+                            else:
+                                whisper_en_txt, whisper_en_lp = raw_u_txt, raw_u_lp
+                        else:
+                            whisper_en_txt, whisper_en_lp = _gen_with_logprob(self.whisper_model, self.whisper_proc, in_f, force_lang="en")
+                        asr_engine_used = "whisper-v3-turbo-hg8"
             except Exception:
                 pass
 
-        # 2. Tamil-Whisper-Medium-HG4 (IITM Tamil fine-tune): run whenever Tamil script/hint present!
-        want_tamil = bool(
-            language_hint.lower() in ("ta", "tam", "tamil", "tanglish")
-            or has_tamil_script_0b(whisper_txt)
-            or (self.tamil_model is not None and not whisper_txt)
+        # 2. Tamil-Whisper-Medium-HG4 (IITM Tamil fine-tune): ALWAYS decode in parallel when `ta` in prior & not locked to `en`!
+        run_tamil_parallel = bool(
+            self.tamil_model is not None
+            and self.tamil_proc is not None
+            and seg_pcm_16k.size >= 1600
+            and eff_lock != "en"
+            and ("ta" in prior_clean or eff_lock in ("ta", "ta+en") or language_hint.lower() in ("ta", "tam", "tamil", "tanglish"))
         )
-        if self.tamil_model is not None and self.tamil_proc is not None and seg_pcm_16k.size >= 1600 and want_tamil:
+        if run_tamil_parallel:
             try:
                 import torch
 
                 with torch.no_grad():
                     t_feats = self.tamil_proc(seg_pcm_16k, sampling_rate=MEETING_SR, return_tensors="pt")
                     t_in = t_feats.input_features.to(self.device, dtype=torch.bfloat16)
-                    gen_ta = self.tamil_model.generate(input_features=t_in, max_new_tokens=160, do_sample=False)
-                    tamil_txt = re.sub(r"<\|[^|]+\|>", "", self.tamil_proc.batch_decode(gen_ta, skip_special_tokens=True)[0]).strip()
+                    tamil_txt, tamil_lp = _gen_with_logprob(self.tamil_model, self.tamil_proc, t_in, force_lang="")
                     if tamil_txt:
-                        asr_engine_used = (
-                            "tamil-whisper-hg4+whisper-turbo-hg8" if whisper_txt else "tamil-whisper-hg4"
-                        )
+                        asr_engine_used = "tamil-whisper-hg4+whisper-turbo-hg8" if whisper_en_txt else "tamil-whisper-hg4"
             except Exception:
                 pass
 
-        # Fuse Tanglish / Tamil + English cleanly
-        chosen_txt = tamil_txt if (tamil_txt and (want_tamil or has_tamil_script_0b(tamil_txt))) else (whisper_txt or tamil_txt)
-        chosen_txt = apply_companion_name_lexicon_0b(chosen_txt, ("Santhosh", "Clover", "Kolathur", "Chennai", *hotwords))
+        if is_whisper_noise_hallucination_0b(whisper_en_txt, whisper_en_lp):
+            whisper_en_txt = ""
+            whisper_en_lp = -2.0
+        if is_whisper_noise_hallucination_0b(tamil_txt, tamil_lp):
+            tamil_txt = ""
+            tamil_lp = -2.0
 
-        has_ta = has_tamil_script_0b(chosen_txt)
-        has_en = bool(re.search(r"[A-Za-z]{2,}", chosen_txt))
-        lang = "ta+en" if (has_ta and has_en) else ("ta" if has_ta else "en")
+        # 3. Bayesian Speaker-Prior + Sticky-Session Logprob Selection & Perceptual Entropy
+        bonus_ta = 0.28 if eff_lock == "ta" else (0.14 if eff_pref.startswith("ta") else 0.0)
+        bonus_en = 0.28 if eff_lock == "en" else (0.14 if eff_pref == "en" else 0.0)
+        score_ta = (tamil_lp + bonus_ta) if (tamil_txt and has_tamil_script_0b(tamil_txt)) else -3.0
+        score_en = (whisper_en_lp + bonus_en) if whisper_en_txt else -3.0
+
+        # Compute 2-way posterior entropy H(ta, en) in [0, 1] bits
+        if score_ta > -2.5 and score_en > -2.5:
+            m_sc = max(score_ta, score_en)
+            e_ta = math.exp((score_ta - m_sc) / 0.25)
+            e_en = math.exp((score_en - m_sc) / 0.25)
+            p_ta = e_ta / (e_ta + e_en)
+            p_en = 1.0 - p_ta
+            lang_entropy = round(-(p_ta * math.log2(max(p_ta, 1e-9)) + p_en * math.log2(max(p_en, 1e-9))), 3)
+        else:
+            lang_entropy = 0.0
+
+        alt_txt = ""
+        if eff_lock == "ta" and tamil_txt:
+            chosen_txt, chosen_lp, alt_txt = tamil_txt, tamil_lp, whisper_en_txt
+        elif eff_lock == "en" and whisper_en_txt:
+            chosen_txt, chosen_lp, alt_txt = whisper_en_txt, whisper_en_lp, tamil_txt
+        elif score_ta >= score_en and tamil_txt:
+            chosen_txt, chosen_lp, alt_txt = tamil_txt, tamil_lp, whisper_en_txt
+        else:
+            chosen_txt, chosen_lp, alt_txt = (whisper_en_txt or tamil_txt), max(whisper_en_lp, tamil_lp), tamil_txt
+
+        chosen_txt = apply_companion_name_lexicon_0b(chosen_txt, ("Santhosh", "Clover", "Kolathur", "Chennai", *hotwords))
+        if alt_txt:
+            alt_txt = apply_companion_name_lexicon_0b(alt_txt, ("Santhosh", "Clover", "Kolathur", "Chennai", *hotwords))
+
+        lang, oop_final = detect_script_and_out_of_prior_0b(chosen_txt, prior_clean)
+        if oop_final:
+            out_of_prior_rejected = oop_final
+
+        # Sticky 2-chunk session hysteresis: avoid single-chunk flip-flopping unless margin >= 0.35!
+        base_lang = "ta" if lang.startswith("ta") else ("en" if lang == "en" else "")
+        if not eff_lock and base_lang:
+            if not self._active_session_lang:
+                self._active_session_lang = base_lang
+                self._pending_switch_lang = ""
+                self._pending_switch_streak = 0
+            elif base_lang == self._active_session_lang:
+                self._pending_switch_lang = ""
+                self._pending_switch_streak = 0
+            else:
+                margin = abs(score_ta - score_en)
+                if margin >= 0.35:
+                    self._active_session_lang = base_lang
+                    self._pending_switch_lang = ""
+                    self._pending_switch_streak = 0
+                else:
+                    if self._pending_switch_lang == base_lang:
+                        self._pending_switch_streak += 1
+                    else:
+                        self._pending_switch_lang = base_lang
+                        self._pending_switch_streak = 1
+                    if self._pending_switch_streak >= 2:
+                        self._active_session_lang = base_lang
+                        self._pending_switch_streak = 0
+                    elif self._active_session_lang == "ta" and tamil_txt:
+                        chosen_txt, alt_txt, lang = tamil_txt, whisper_en_txt, ("ta+en" if has_tanglish_lexicon_0b(whisper_en_txt) else "ta")
+                    elif self._active_session_lang == "en" and whisper_en_txt:
+                        chosen_txt, alt_txt = whisper_en_txt, tamil_txt
+                        lang, _ = detect_script_and_out_of_prior_0b(chosen_txt, prior_clean)
+
+        ambiguous_perception = bool(
+            chosen_txt
+            and not eff_lock
+            and (
+                bool(out_of_prior_rejected)
+                or (lang_entropy >= 0.92 and chosen_lp < -0.52)
+                or (chosen_lp < -0.78 and bool(alt_txt) and alt_txt != chosen_txt)
+            )
+        )
 
         if tone_frames_2048 is None:
             sig = extract_0b_speaker_signature(seg_pcm_16k, MEETING_SR)
@@ -721,8 +1060,15 @@ class MeetingEarHG4Organ:
 
         return {
             "transcript": chosen_txt,
-            "language": lang,
+            "alt_transcript": alt_txt if alt_txt != chosen_txt else "",
+            "language": lang if lang != "silent" else "en",
             "tone": tone,
+            "avg_logprob": round(float(chosen_lp), 3),
+            "lang_entropy": lang_entropy,
+            "out_of_prior_rejected": out_of_prior_rejected,
+            "ambiguous_perception": ambiguous_perception,
+            "session_lang_lock": eff_lock,
+            "active_session_lang": self._active_session_lang,
             "tone_frames_2048": rms_normalize_states_0b(tone_frames_2048, target_rms=DEFAULT_QWEN4_EMBED_RMS),
             "asr_engine": asr_engine_used,
             "physics": phys,
@@ -770,6 +1116,9 @@ class MeetingEarHG4Organ:
         participant_stream_label: str = "",
         hotwords: tuple[str, ...] = (),
         language_hint: str = "",
+        speaker_prior: tuple[str, ...] = (),
+        preferred_language: str = "",
+        session_lang_lock: str = "",
         fallback_segments_text: dict[int, str] | None = None,
     ) -> dict[str, Any]:
         """Run full multi-speaker diarization, overlap separation, voiceprint ID, Tanglish ASR & `spoke1` ℝ²⁰⁴⁸."""
@@ -852,14 +1201,27 @@ class MeetingEarHG4Organ:
                 dropped_other_speakers += 1
                 continue
 
+            spk_lang_prof = self.gallery.get_speaker_language_profile(pkey, role)
+            eff_spk_prior = tuple(speaker_prior or spk_lang_prof["language_prior"] or ("ta", "en"))
+            eff_spk_pref = str(preferred_language or spk_lang_prof["preferred_language"] or "")
+            eff_sess_lock = str(session_lang_lock or self.session_lang_lock or "")
+
             asr_out = self.transcribe_and_extract_tone(
                 seg_wav,
                 hotwords=hotwords,
                 language_hint=language_hint,
+                speaker_prior=eff_spk_prior,
+                preferred_language=eff_spk_pref,
+                session_lang_lock=eff_sess_lock,
             )
             txt = str(asr_out["transcript"] or "").strip()
             if not txt and fallback_segments_text and idx_s in fallback_segments_text:
                 txt = str(fallback_segments_text[idx_s]).strip()
+
+            # Auto-detect spoken language lock directives ("stick to Tamil", "தமிழ்ல பேசு", "speak in English")
+            spoken_lock_dir = detect_explicit_language_directive_0b(txt)
+            if spoken_lock_dir and role == "owner":
+                self.set_language_lock(spoken_lock_dir, speaker_name=disp_name, persist_profile=True)
 
             promoted_name = self.gallery.maybe_promote_self_introduction(pkey, txt)
             if promoted_name:
@@ -883,6 +1245,11 @@ class MeetingEarHG4Organ:
                     "language": asr_out["language"],
                     "tone": asr_out["tone"],
                     "text": txt,
+                    "alt_text": asr_out.get("alt_transcript", ""),
+                    "avg_logprob": asr_out.get("avg_logprob", 0.0),
+                    "lang_entropy": asr_out.get("lang_entropy", 0.0),
+                    "out_of_prior_rejected": asr_out.get("out_of_prior_rejected", ""),
+                    "ambiguous_perception": asr_out.get("ambiguous_perception", False),
                     "spoke1_frames": int(pkt_2048.shape[0]),
                 }
             )
@@ -934,6 +1301,12 @@ class MeetingEarHG4Organ:
             else 0.0
         )
 
+        any_ambiguous = any(bool(ut.get("ambiguous_perception")) for ut in attributed_turns)
+        max_entropy = max((float(ut.get("lang_entropy") or 0.0) for ut in attributed_turns), default=0.0)
+        min_logprob = min((float(ut.get("avg_logprob") or 0.0) for ut in attributed_turns), default=0.0)
+        oop_list = [str(ut["out_of_prior_rejected"]) for ut in attributed_turns if ut.get("out_of_prior_rejected")]
+        alt_texts = [str(ut["alt_text"]) for ut in attributed_turns if ut.get("alt_text")]
+
         return {
             "ok": True,
             "hear_mode": mode_clean,
@@ -950,6 +1323,15 @@ class MeetingEarHG4Organ:
             "bioacoustic_events": bio_events,
             "action_items": action_items,
             "formatted_transcript": "\n".join(lines_fmt),
+            "perceptual_uncertainty": {
+                "ambiguous": any_ambiguous,
+                "lang_entropy": round(max_entropy, 3),
+                "avg_logprob": round(min_logprob, 3),
+                "out_of_prior_rejected": oop_list[0] if oop_list else "",
+                "alt_transcript": " | ".join(alt_texts[:2]),
+                "session_lang_lock": self.session_lang_lock,
+                "active_session_lang": self._active_session_lang,
+            },
             "thalamic_spoke1_shape": list(combined_spoke1.shape),
             "thalamic_spoke1_rms": combined_rms,
             "_spoke1_states_f32": combined_spoke1,
