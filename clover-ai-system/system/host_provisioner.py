@@ -2752,6 +2752,44 @@ def _prewarm_specialists():
             except Exception:
                 pass
             print(f"[sense-daemon] Pre-warmed Direct Sound Organ ({omni_dev}) + Multilingual Voice ({aud_dev})", flush=True)
+            try:
+                from safetensors.torch import load_file
+                from system.slow_steady_trainer import DeepOrganSpokeBridge, SEVEN_ORGAN_SPOKES
+                spoke_dir = "/workspace/training_slow_steady"
+                if os.path.isdir(spoke_dir) and "thalamic_spokes" not in CACHE:
+                    spokes_loaded = {}
+                    for sp in SEVEN_ORGAN_SPOKES:
+                        sid = sp["id"]
+                        port_sp = sp["port"]
+                        d_in = int(sp["organ_dim"]) if port_sp == "L0_in" else int(sp["hub_dim"])
+                        d_out = int(sp["hub_dim"]) if port_sp == "L0_in" else int(sp["organ_dim"])
+                        ck = os.path.join(spoke_dir, f"{sid}__qwen4-35b-conscience-v1.safetensors")
+                        if os.path.isfile(ck):
+                            t_dev = "cuda:0" if sid in ("spoke4_vl3b_to_l0", "spoke5_l39_to_flux2", "spoke7_l39_to_wan22") else aud_dev
+                            net_sp = DeepOrganSpokeBridge(d_in=d_in, d_out=d_out, hidden_dim=2048).to(t_dev)
+                            net_sp.load_state_dict(load_file(ck), strict=True)
+                            net_sp.eval()
+                            spokes_loaded[sid] = (net_sp, t_dev)
+                    CACHE["thalamic_spokes"] = spokes_loaded
+                    print(f"[sense-daemon] Mounted {len(spokes_loaded)}/7 Gate-L R^2048 Spokes across GPUs 2 & 3", flush=True)
+            except Exception as exc_sp:
+                print(f"[sense-daemon] Spoke prewarm warning: {exc_sp}", flush=True)
+            try:
+                m_dir = os.path.join(MDIR, "meeting-ear-hg4")
+                if os.path.isdir(m_dir) and "meeting_ear" not in CACHE:
+                    from system.meeting_ear_organ import MeetingEarHG4Organ
+                    sp1_ref = (CACHE.get("thalamic_spokes") or {}).get("spoke1_omni_ear_to_l0")
+                    CACHE["meeting_ear"] = MeetingEarHG4Organ(
+                        bundle_dir=m_dir,
+                        device=aud_dev,
+                        gallery_path=os.path.join(MDIR, "voiceprints.json"),
+                        owner_name="Santhosh",
+                        spoke1_bridge=sp1_ref,
+                        lazy_gpu_load=False,
+                    )
+                    print(f"[sense-daemon] Pre-warmed HG4/HG8 Meeting-Grade Human Ear on {aud_dev}", flush=True)
+            except Exception as exc_me:
+                print(f"[sense-daemon] MeetingEar prewarm warning: {exc_me}", flush=True)
     except Exception as exc:
         print(f"[sense-daemon] Audio prewarm warning: {exc}", flush=True)
 
