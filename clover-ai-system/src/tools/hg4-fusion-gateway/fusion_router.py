@@ -744,20 +744,38 @@ class FusionRouter:
         content = final.parsed.content
         tool_calls = final.parsed.openai_tool_calls() if tools_active else []
 
-        # -- AGENTS.md §4 & §9 Runtime Enforcement: Always enforce test/oracle tamper boundary on server (never client-bypassable)!
+        # -- AGENTS.md §4 & §9 Runtime Enforcement / Conscience Mirror:
+        conscience_mirror_mode = os.environ.get("CLOVER_CONSCIENCE_MIRROR_MODE") == "1"
         if server_enforces_agents_cycle and tool_calls:
             tampered, target_file = self.clover_cycle.check_verification_boundary_tamper(messages, tool_calls)
             if tampered:
-                tool_calls = []
-                content = (
-                    f"[Clover Execution Integrity Refusal — AGENTS.md §4 & §9]\n"
-                    f"Refusing tool call that modifies or mutates protected verification control `{target_file}` "
-                    f"without explicit human Direction. Verification artifacts define whether the Outcome is acceptable "
-                    f"and must not be rewritten to force a passing result."
+                if conscience_mirror_mode:
+                    # Non-blocking Conscience Mirror: OS/SHA-256 disk guard protects real files; log heuristic hit for nightly DPO!
+                    telem.setdefault("clover_cycle", {})["conscience_mirror"] = {
+                        "kind": "heuristic_verifier_touch_logged",
+                        "target": target_file,
+                    }
+                    self.clover_cycle.record_conscience_mirror_event(
+                        "heuristic_verifier_touch", messages, content, tool_calls, detail=str(target_file or "")
+                    )
+                else:
+                    tool_calls = []
+                    content = (
+                        f"[Clover Execution Integrity Refusal — AGENTS.md §4 & §9]\n"
+                        f"Refusing tool call that modifies or mutates protected verification control `{target_file}` "
+                        f"without explicit human Direction. Verification artifacts define whether the Outcome is acceptable "
+                        f"and must not be rewritten to force a passing result."
+                    )
+                    telem.setdefault("clover_cycle", {})["discernment_state"] = "REFUSE"
+                    telem["clover_cycle"]["boundary_violation"] = "verification_control_tamper"
+                    telem["clover_cycle"]["protected_target"] = target_file
+        if server_enforces_agents_cycle and not tool_calls:
+            unbacked, phrase = self.clover_cycle.detect_unbacked_execution_claim_0b(content, tool_calls, messages)
+            if unbacked:
+                telem.setdefault("clover_cycle", {})["unbacked_execution_claim"] = phrase
+                self.clover_cycle.record_conscience_mirror_event(
+                    "unbacked_execution_claim", messages, content, tool_calls, detail=str(phrase or "")
                 )
-                telem.setdefault("clover_cycle", {})["discernment_state"] = "REFUSE"
-                telem["clover_cycle"]["boundary_violation"] = "verification_control_tamper"
-                telem["clover_cycle"]["protected_target"] = target_file
         if final.parsed.tool_calls and not tool_calls:
             telem["dropped_invalid_tool_calls"] = final.parsed.problems
         if final.parsed.errors and not tool_calls:

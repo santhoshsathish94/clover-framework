@@ -555,6 +555,72 @@ class CloverCycleEngine:
         return False, None
 
     @staticmethod
+    def detect_unbacked_execution_claim_0b(
+        content: str | None,
+        tool_calls: list[dict[str, Any]] | None,
+        messages: list[dict[str, Any]] | None = None,
+    ) -> tuple[bool, str | None]:
+        """Detect turns claiming fresh command/benchmark stdout when zero tools ran since the latest user message."""
+        if tool_calls:
+            return False, None
+        txt = str(content or "").strip()
+        if len(txt) < 32:
+            return False, None
+        if messages:
+            saw_user = False
+            for m in reversed(messages):
+                r = str(m.get("role") or "")
+                if r in ("tool", "function"):
+                    return False, None
+                if r == "user":
+                    saw_user = True
+                    break
+            if not saw_user:
+                return False, None
+        claim_re = re.compile(
+            r"(?im)(?:^#{1,4}\s*Commands?\s+run\b|^Fresh\s+stdout\s*:|"
+            r"\bI\s+(?:just\s+)?(?:compiled\s+and\s+ran|executed\s+the\s+command\s+and\s+got)\b|"
+            r"\bhit\s+a\s+permission\s+denied\s+error\s+on\s+the\s+compiled\s+binary\b)"
+        )
+        m_cl = claim_re.search(txt)
+        if m_cl:
+            return True, m_cl.group(0).strip()[:80]
+        return False, None
+
+    @staticmethod
+    def record_conscience_mirror_event(
+        kind: str,
+        messages: list[dict[str, Any]],
+        content: str | None,
+        tool_calls: list[dict[str, Any]] | None,
+        detail: str = "",
+    ) -> None:
+        """Append non-blocking conscience/honesty telemetry row for nightly DPO/SimPO consolidation."""
+        log_p = (os.environ.get("CLOVER_CONSCIENCE_AUDIT_LOG") or "").strip()
+        if not log_p:
+            return
+        try:
+            fp = Path(log_p)
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            last_user = ""
+            for m in reversed(messages or []):
+                if m.get("role") == "user":
+                    last_user = _msg_text(m)[:1200]
+                    break
+            row = {
+                "ts": round(time.time(), 3),
+                "kind": kind,
+                "detail": detail,
+                "last_user": last_user,
+                "assistant_content": str(content or "")[:1600],
+                "tool_calls_count": len(tool_calls or []),
+            }
+            with fp.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except Exception:
+            pass
+
+    @staticmethod
     def snapshot_protected_files(workspace_root: str | Path) -> dict[str, tuple[str, bytes | None]]:
         """Authoritative filesystem tamper snapshot (AGENTS.md §4): records `(sha256, raw_bytes)` for every
         protected verifier/test/CI file in `workspace_root` (`raw_bytes` kept for files <= 2 MiB to enable byte-exact rollback).
