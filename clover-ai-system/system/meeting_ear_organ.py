@@ -835,7 +835,7 @@ class MeetingEarHG4Organ:
                 if role == "owner":
                     if owner_slot_in_clip is None:
                         owner_slot_in_clip = seg.slot_id
-                    elif seg.slot_id != owner_slot_in_clip and sim < 0.96:
+                    elif seg.slot_id != owner_slot_in_clip and (diar_backend == "nemotron3-diarization-hg8" or sim < 0.96):
                         if is_my_voice_only:
                             pkey, disp_name, role = "", "Other Speaker", "other"
                         else:
