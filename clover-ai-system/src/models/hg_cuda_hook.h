@@ -218,6 +218,15 @@ typedef int   (*hg_engine_gpu_step_slotted_fn)(
 typedef int   (*hg_engine_gpu_set_sample_params_fn)(
     void *ctx, float temperature, float top_p, uint64_t seed
 );
+typedef int   (*hg_engine_gpu_set_soft_inputs_fn)(
+    void *ctx, const float *h_soft, int n_soft
+);
+typedef int   (*hg_engine_gpu_set_mrope_pos3_fn)(
+    void *ctx, const int *h_pos3, int n_tokens, int slot0_rope_delta
+);
+typedef int   (*hg_engine_gpu_get_last_hidden_fn)(
+    void *ctx, float *h_out_hidden
+);
 typedef int   (*hg_engine_gpu_init_mtp_fn)(
     void *ctx, const hg_mtp_desc_t *mtp_desc, size_t min_free_vram_bytes
 );
@@ -268,6 +277,9 @@ static hg_engine_gpu_save_prefix_fn   g_fn_hg_engine_save_pfx  = NULL;
 static hg_engine_gpu_restore_prefix_fn g_fn_hg_engine_rest_pfx = NULL;
 static hg_engine_gpu_step_slotted_fn  g_fn_hg_engine_slotted   = NULL;
 static hg_engine_gpu_set_sample_params_fn g_fn_hg_engine_set_sample = NULL;
+static hg_engine_gpu_set_soft_inputs_fn g_fn_hg_engine_set_soft = NULL;
+static hg_engine_gpu_set_mrope_pos3_fn g_fn_hg_engine_set_mrope = NULL;
+static hg_engine_gpu_get_last_hidden_fn g_fn_hg_engine_get_l39 = NULL;
 static hg_engine_gpu_init_mtp_fn      g_fn_hg_engine_init_mtp  = NULL;
 static hg_engine_gpu_step_mtp_verify_fn g_fn_hg_engine_mtp_ver = NULL;
 static hg_engine_gpu_rollback_mtp_bonus_fn g_fn_hg_engine_mtp_rb = NULL;
@@ -303,6 +315,9 @@ static void hg_cuda_hook_init_once(void) {
         g_fn_hg_engine_rest_pfx  = (hg_engine_gpu_restore_prefix_fn)GetProcAddress(h, "hg_engine_gpu_restore_prefix");
         g_fn_hg_engine_slotted   = (hg_engine_gpu_step_slotted_fn)GetProcAddress(h, "hg_engine_gpu_step_slotted");
         g_fn_hg_engine_set_sample = (hg_engine_gpu_set_sample_params_fn)GetProcAddress(h, "hg_engine_gpu_set_sample_params");
+        g_fn_hg_engine_set_soft  = (hg_engine_gpu_set_soft_inputs_fn)GetProcAddress(h, "hg_engine_gpu_set_soft_inputs");
+        g_fn_hg_engine_set_mrope = (hg_engine_gpu_set_mrope_pos3_fn)GetProcAddress(h, "hg_engine_gpu_set_mrope_pos3");
+        g_fn_hg_engine_get_l39   = (hg_engine_gpu_get_last_hidden_fn)GetProcAddress(h, "hg_engine_gpu_get_last_hidden");
         g_fn_hg_engine_init_mtp  = (hg_engine_gpu_init_mtp_fn)GetProcAddress(h, "hg_engine_gpu_init_mtp");
         g_fn_hg_engine_mtp_ver   = (hg_engine_gpu_step_mtp_verify_fn)GetProcAddress(h, "hg_engine_gpu_step_mtp_verify");
         g_fn_hg_engine_mtp_rb    = (hg_engine_gpu_rollback_mtp_bonus_fn)GetProcAddress(h, "hg_engine_gpu_rollback_mtp_bonus");
@@ -354,6 +369,9 @@ static void hg_cuda_hook_init_once(void) {
         g_fn_hg_engine_rest_pfx  = (hg_engine_gpu_restore_prefix_fn)dlsym(h, "hg_engine_gpu_restore_prefix");
         g_fn_hg_engine_slotted   = (hg_engine_gpu_step_slotted_fn)dlsym(h, "hg_engine_gpu_step_slotted");
         g_fn_hg_engine_set_sample = (hg_engine_gpu_set_sample_params_fn)dlsym(h, "hg_engine_gpu_set_sample_params");
+        g_fn_hg_engine_set_soft  = (hg_engine_gpu_set_soft_inputs_fn)dlsym(h, "hg_engine_gpu_set_soft_inputs");
+        g_fn_hg_engine_set_mrope = (hg_engine_gpu_set_mrope_pos3_fn)dlsym(h, "hg_engine_gpu_set_mrope_pos3");
+        g_fn_hg_engine_get_l39   = (hg_engine_gpu_get_last_hidden_fn)dlsym(h, "hg_engine_gpu_get_last_hidden");
         g_fn_hg_engine_init_mtp  = (hg_engine_gpu_init_mtp_fn)dlsym(h, "hg_engine_gpu_init_mtp");
         g_fn_hg_engine_mtp_ver   = (hg_engine_gpu_step_mtp_verify_fn)dlsym(h, "hg_engine_gpu_step_mtp_verify");
         g_fn_hg_engine_mtp_rb    = (hg_engine_gpu_rollback_mtp_bonus_fn)dlsym(h, "hg_engine_gpu_rollback_mtp_bonus");
@@ -435,6 +453,27 @@ static inline int hg_cuda_dispatch_engine_set_sample_params(
 ) {
     if (g_hg_cuda_hook_state != 1 || !g_fn_hg_engine_set_sample || !ctx) return 0;
     return g_fn_hg_engine_set_sample(ctx, temperature, top_p, seed);
+}
+
+static inline int hg_cuda_dispatch_engine_set_soft_inputs(
+    void *ctx, const float *h_soft, int n_soft
+) {
+    if (g_hg_cuda_hook_state != 1 || !g_fn_hg_engine_set_soft || !ctx) return 0;
+    return g_fn_hg_engine_set_soft(ctx, h_soft, n_soft);
+}
+
+static inline int hg_cuda_dispatch_engine_set_mrope_pos3(
+    void *ctx, const int *h_pos3, int n_tokens, int slot0_rope_delta
+) {
+    if (g_hg_cuda_hook_state != 1 || !g_fn_hg_engine_set_mrope || !ctx) return 0;
+    return g_fn_hg_engine_set_mrope(ctx, h_pos3, n_tokens, slot0_rope_delta);
+}
+
+static inline int hg_cuda_dispatch_engine_get_last_hidden(
+    void *ctx, float *h_out_hidden
+) {
+    if (g_hg_cuda_hook_state != 1 || !g_fn_hg_engine_get_l39 || !ctx || !h_out_hidden) return 0;
+    return g_fn_hg_engine_get_l39(ctx, h_out_hidden);
 }
 
 static inline int hg_cuda_dispatch_engine_init_mtp(

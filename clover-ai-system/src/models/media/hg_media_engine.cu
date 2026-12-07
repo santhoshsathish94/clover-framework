@@ -565,9 +565,12 @@ typedef struct {
     f2_resnet_t     up_res[4][3];
     f2_conv_t       up_conv[3];
 
-    /* Reusable GPU Scratch Arena */
+    /* Reusable GPU Scratch Arena + Optional Thalamic Spoke-5 L39 Conditioning Bias */
     int8_t         *d_xq;
     float          *d_xsc;
+    float           h_l39_bias_7680[7680];
+    float           l39_bias_scale;
+    int             has_l39_bias;
 } hg_flux2_ctx_t;
 
 static hg_flux2_ctx_t g_f2;
@@ -941,6 +944,25 @@ __global__ void k_m_qwen3_gqa_masked(
     O[((size_t)q_idx * Hq + h) * 128 + tid] = ov / (l_i + 1e-12f);
 }
 
+__global__ void k_m_add_row_bias(float * __restrict__ x, const float * __restrict__ bias, float scale, int rows, int cols) {
+    int idx = blockIdx.x * 256 + threadIdx.x;
+    if (idx >= rows * cols) return;
+    int r = idx / cols, c = idx % cols;
+    x[(size_t)r * cols + c] += scale * bias[c];
+}
+
+MEDIA_API int hg_flux2_set_l39_cond_bias(const float *h_bias_7680, float scale) {
+    if (!h_bias_7680 || scale == 0.0f) {
+        g_f2.has_l39_bias = 0;
+        g_f2.l39_bias_scale = 0.0f;
+        return 0;
+    }
+    memcpy(g_f2.h_l39_bias_7680, h_bias_7680, 7680u * sizeof(float));
+    g_f2.l39_bias_scale = scale;
+    g_f2.has_l39_bias = 1;
+    return 1;
+}
+
 MEDIA_API int hg_flux2_generate_rgb_u8(
     const int *token_ids, int txt_len, int valid_txt_len,
     int height, int width, int num_steps, uint64_t seed,
@@ -1013,6 +1035,16 @@ MEDIA_API int hg_flux2_generate_rgb_u8(
     k_m_concat_cols<<<(txt_len * 5120 + 255) / 256, 256, 0, st>>>(d_te_snaps[0], 2560, d_te_snaps[1], 2560, d_tmp_5120, txt_len);
     k_m_concat_cols<<<(txt_len * 7680 + 255) / 256, 256, 0, st>>>(d_tmp_5120, 5120, d_te_snaps[2], 2560, d_ctx_7680, txt_len);
     cudaFreeAsync(d_tmp_5120, st);
+    if (g_f2.has_l39_bias && g_f2.l39_bias_scale != 0.0f && valid_txt_len > 0) {
+        float *d_b7680 = NULL;
+        cudaMallocAsync(&d_b7680, 7680u * sizeof(float), st);
+        cudaMemcpyAsync(d_b7680, g_f2.h_l39_bias_7680, 7680u * sizeof(float), cudaMemcpyHostToDevice, st);
+        k_m_add_row_bias<<<(valid_txt_len * 7680 + 255) / 256, 256, 0, st>>>(
+            d_ctx_7680, d_b7680, g_f2.l39_bias_scale, valid_txt_len, 7680
+        );
+        cudaFreeAsync(d_b7680, st);
+        g_f2.has_l39_bias = 0;
+    }
     for (int i = 0; i < 3; i++) cudaFreeAsync(d_te_snaps[i], st);
     cudaFreeAsync(d_te_x, st); cudaFreeAsync(d_te_u, st); cudaFreeAsync(d_te_q, st); cudaFreeAsync(d_te_k, st); cudaFreeAsync(d_te_v, st);
     cudaFreeAsync(d_te_att, st); cudaFreeAsync(d_te_o, st); cudaFreeAsync(d_te_g, st); cudaFreeAsync(d_te_up, st);

@@ -304,6 +304,7 @@ static struct {
     q4_ple_t   ple;
     q4_layer_t layers[Q4_MAX_LAYERS];
     q4_mtp_t   mtp;
+    float      cpu_last_hidden[Q4_D];
     void      *gpu_ctx;
 } g_q4;
 
@@ -373,6 +374,16 @@ static void q4_ple_lookup_host_cb(
         int64_t prev1 = P->slot_hist[slot][1];
         int64_t cur   = (int64_t)h_ids[t];
 
+        if (cur < 0) {
+            /* Continuous Thalamic/Vision soft token: reset n-gram history to EOS and mark -1 */
+            sh0[t] = -1;
+            sh1[t] = eos;
+            sh2[t] = eos;
+            P->slot_hist[slot][0] = eos;
+            P->slot_hist[slot][1] = eos;
+            continue;
+        }
+
         /* `_shift_right_ignore_eos`: an EOS token starts a fresh segment for subsequent tokens */
         sh0[t] = cur;
         sh1[t] = (prev1 == eos) ? eos : prev1;
@@ -389,9 +400,13 @@ static void q4_ple_lookup_host_cb(
 
     #pragma omp parallel for schedule(static) if (T >= 4)
     for (int t = 0; t < T; t++) {
+        float *dst_t = out_ple_emb + (size_t)t * Q4_D;
+        if (sh0[t] < 0) {
+            memset(dst_t, 0, Q4_D * sizeof(float));
+            continue;
+        }
         int64_t m2 = (sh0[t] * P->layer_mult[0]) ^ (sh1[t] * P->layer_mult[1]);
         int64_t m3 = m2 ^ (sh2[t] * P->layer_mult[2]);
-        float *dst_t = out_ple_emb + (size_t)t * Q4_D;
 
         for (int h = 0; h < 16; h++) {
             int64_t mixed = (h < 8) ? m2 : m3;
@@ -659,7 +674,7 @@ static void q4_cpu_step_ple_masked(
     int *slots = (int *)calloc((size_t)T, sizeof(int));
     int *pos   = (int *)malloc((size_t)T * sizeof(int));
     for (int t = 0; t < T; t++) {
-        safe_ids[t] = (is_soft && is_soft[t]) ? 0 : (ids ? ids[t] : 0);
+        safe_ids[t] = (is_soft && is_soft[t]) ? -1 : (ids ? ids[t] : 0);
         pos[t] = pos_off + t;
     }
     float *emb = (float *)malloc((size_t)T * Q4_D * sizeof(float));
@@ -1240,6 +1255,7 @@ Q4_API void qwen4_hg4_cache_reset(void) {
         g_q4.ple.slot_hist[s][0] = g_q4.eos_token_id;
         g_q4.ple.slot_hist[s][1] = g_q4.eos_token_id;
     }
+    memset(g_q4.cpu_last_hidden, 0, sizeof(g_q4.cpu_last_hidden));
     if (g_q4.gpu_ctx) {
         hg_cuda_dispatch_engine_reset(g_q4.gpu_ctx);
         return;
@@ -1457,6 +1473,7 @@ Q4_API int qwen4_hg4_cache_feed(
 
     float h_last[Q4_D];
     q4_cpu_hc_forward(x_hc + (size_t)(n_tokens - 1) * Q4_HC_D, &g_q4.final_hc, h_last, NULL, 1);
+    memcpy(g_q4.cpu_last_hidden, h_last, Q4_D * sizeof(float));
     if (out_last_hidden) memcpy(out_last_hidden, h_last, Q4_D * sizeof(float));
     if (out_last_logits) q4_cpu_matmul(&g_q4.lm_mat, h_last, out_last_logits, 1, 0);
     free(x_hc);
@@ -1469,13 +1486,192 @@ Q4_API int qwen4_hg4_embed_lookup_row(int token_id, float *out_emb) {
     return Q4_D;
 }
 
+Q4_API int qwen4_hg4_get_last_hidden(float *out_hidden_2048) {
+    if (!g_q4.ready || !out_hidden_2048) return -1;
+    if (g_q4.gpu_ctx != NULL) {
+        return hg_cuda_dispatch_engine_get_last_hidden(g_q4.gpu_ctx, out_hidden_2048) ? Q4_D : -2;
+    }
+    memcpy(out_hidden_2048, g_q4.cpu_last_hidden, Q4_D * sizeof(float));
+    return Q4_D;
+}
+
+/*
+ * GPU + CPU Mixed Discrete-ID + Continuous Soft-Embedding + Optional 3D M-RoPE Prefill:
+ *   - On GPU (`g_q4.gpu_ctx != NULL`), packs soft vectors (`is_soft[t] != 0` or `token_ids[t] < 0`)
+ *     into `C->d_soft_in`, substitutes negative sentinel IDs `-1 - s_idx`, optionally binds
+ *     `mrope_pos3` (`[n_tokens, 3]` `[pos_t, pos_h, pos_w]`) + `post_rope_delta`, and executes
+ *     at full Tensor-Core prefill speed!
+ */
+Q4_API int qwen4_hg4_cache_feed_mixed_mrope(
+    const int *token_ids,
+    const float *soft_embeds,
+    const unsigned char *is_soft,
+    int n_soft_packed,
+    const int *mrope_pos3,
+    int post_rope_delta,
+    int n_tokens,
+    int *out_best_tok,
+    float *out_last_hidden,
+    float *out_last_logits
+) {
+    if (!g_q4.ready || n_tokens <= 0 || g_q4.cache_len + n_tokens > g_q4.max_seq) return -1;
+    g_q4.mtp.has_bonus_pending = 0;
+
+    if (g_q4.gpu_ctx != NULL) {
+        int *eff_ids = (int *)malloc((size_t)n_tokens * sizeof(int));
+        int *slots   = (int *)calloc((size_t)n_tokens, sizeof(int));
+        int *pos     = (int *)malloc((size_t)n_tokens * sizeof(int));
+        if (!eff_ids || !slots || !pos) {
+            free(eff_ids); free(slots); free(pos);
+            return -2;
+        }
+        float *packed_soft = NULL;
+        int n_soft_upload = 0;
+        if (n_soft_packed > 0 && soft_embeds != NULL && is_soft == NULL) {
+            /* Caller already encoded negative sentinel IDs `-1 - s_idx` into `token_ids`! */
+            for (int t = 0; t < n_tokens; t++) {
+                eff_ids[t] = token_ids ? token_ids[t] : 0;
+                pos[t]     = g_q4.cache_len + t;
+            }
+            n_soft_upload = n_soft_packed;
+            if (!hg_cuda_dispatch_engine_set_soft_inputs(g_q4.gpu_ctx, soft_embeds, n_soft_upload)) {
+                free(eff_ids); free(slots); free(pos);
+                return -2;
+            }
+        } else {
+            int s_cnt = 0;
+            if (is_soft && soft_embeds) {
+                for (int t = 0; t < n_tokens; t++) {
+                    if (is_soft[t]) s_cnt++;
+                }
+            }
+            if (s_cnt > 0) {
+                if (s_cnt > 4096) {
+                    free(eff_ids); free(slots); free(pos);
+                    return -3;
+                }
+                packed_soft = (float *)malloc((size_t)s_cnt * Q4_D * sizeof(float));
+                if (!packed_soft) {
+                    free(eff_ids); free(slots); free(pos);
+                    return -2;
+                }
+            }
+            int cur_s = 0;
+            for (int t = 0; t < n_tokens; t++) {
+                pos[t] = g_q4.cache_len + t;
+                if (is_soft && is_soft[t] && soft_embeds) {
+                    memcpy(packed_soft + (size_t)cur_s * Q4_D, soft_embeds + (size_t)t * Q4_D, Q4_D * sizeof(float));
+                    eff_ids[t] = -1 - cur_s;
+                    cur_s++;
+                } else {
+                    eff_ids[t] = token_ids ? token_ids[t] : 0;
+                }
+            }
+            n_soft_upload = cur_s;
+            if (n_soft_upload > 0 &&
+                !hg_cuda_dispatch_engine_set_soft_inputs(g_q4.gpu_ctx, packed_soft, n_soft_upload)) {
+                free(packed_soft); free(eff_ids); free(slots); free(pos);
+                return -2;
+            }
+            free(packed_soft);
+        }
+
+        if (mrope_pos3 != NULL || post_rope_delta != 0) {
+            (void)hg_cuda_dispatch_engine_set_mrope_pos3(g_q4.gpu_ctx, mrope_pos3, n_tokens, post_rope_delta);
+        }
+
+        int out_r = n_tokens - 1;
+        int want_arg = (out_best_tok != NULL && out_last_logits == NULL) ? 1 : 0;
+        int n_out = (want_arg || out_last_hidden || out_last_logits) ? 1 : 0;
+        int best_local = 0;
+        int ok = hg_cuda_dispatch_engine_step_slotted(
+            g_q4.gpu_ctx, eff_ids, slots, pos, n_tokens, g_q4.max_seq,
+            n_out ? &out_r : NULL, n_out,
+            want_arg ? &best_local : NULL,
+            out_last_hidden,
+            out_last_logits
+        );
+        free(eff_ids); free(slots); free(pos);
+        if (!ok) return -2;
+        if (want_arg && out_best_tok) *out_best_tok = best_local;
+        g_q4.cache_len += n_tokens;
+        return g_q4.cache_len;
+    }
+
+    /* Pure CPU fallback */
+    unsigned char *local_mask = NULL;
+    float *expanded_soft = NULL;
+    const unsigned char *mask_use = is_soft;
+    const float *soft_use = soft_embeds;
+    if (n_soft_packed > 0 && soft_embeds != NULL && is_soft == NULL && token_ids != NULL) {
+        local_mask = (unsigned char *)calloc((size_t)n_tokens, 1);
+        expanded_soft = (float *)calloc((size_t)n_tokens * Q4_D, sizeof(float));
+        for (int t = 0; t < n_tokens; t++) {
+            if (token_ids[t] < 0) {
+                int s_idx = -1 - token_ids[t];
+                local_mask[t] = 1;
+                if (s_idx >= 0 && s_idx < n_soft_packed) {
+                    memcpy(expanded_soft + (size_t)t * Q4_D, soft_embeds + (size_t)s_idx * Q4_D, Q4_D * sizeof(float));
+                }
+            }
+        }
+        mask_use = local_mask;
+        soft_use = expanded_soft;
+    }
+    int any_soft = 0;
+    if (mask_use && soft_use) {
+        for (int t = 0; t < n_tokens; t++) {
+            if (mask_use[t]) { any_soft = 1; break; }
+        }
+    }
+    float *lg_tmp = (out_best_tok != NULL && out_last_logits == NULL) ? (float *)malloc((size_t)Q4_VOCAB * sizeof(float)) : NULL;
+    float *lg_dst = out_last_logits ? out_last_logits : lg_tmp;
+    if (!any_soft) {
+        int rc = qwen4_hg4_cache_feed(token_ids, n_tokens, out_last_hidden, lg_dst);
+        if (rc >= 0 && out_best_tok && lg_dst) {
+            int bi = 0; float bv = lg_dst[0];
+            for (int v = 1; v < Q4_VOCAB; v++) if (lg_dst[v] > bv) { bv = lg_dst[v]; bi = v; }
+            *out_best_tok = bi;
+        }
+        free(lg_tmp); free(local_mask); free(expanded_soft);
+        return rc;
+    }
+
+    float *x_hc = (float *)malloc((size_t)n_tokens * Q4_HC_D * sizeof(float));
+    for (int t = 0; t < n_tokens; t++) {
+        float e_row[Q4_D];
+        if (mask_use && mask_use[t] && soft_use) {
+            memcpy(e_row, soft_use + (size_t)t * Q4_D, Q4_D * sizeof(float));
+        } else {
+            q4_embed_lookup_row_cpu(token_ids ? token_ids[t] : 0, e_row);
+        }
+        for (int s = 0; s < Q4_HC; s++) {
+            memcpy(x_hc + ((size_t)t * Q4_HC + s) * Q4_D, e_row, Q4_D * sizeof(float));
+        }
+    }
+    for (int l = 0; l < g_q4.n_layers; l++) {
+        if (l == 1) q4_cpu_step_ple_masked(token_ids, mask_use, g_q4.cache_len, n_tokens, x_hc);
+        q4_cpu_forward_layer(&g_q4.layers[l], x_hc, g_q4.cache_len, n_tokens);
+    }
+    g_q4.cache_len += n_tokens;
+
+    float h_last[Q4_D];
+    q4_cpu_hc_forward(x_hc + (size_t)(n_tokens - 1) * Q4_HC_D, &g_q4.final_hc, h_last, NULL, 1);
+    memcpy(g_q4.cpu_last_hidden, h_last, Q4_D * sizeof(float));
+    if (out_last_hidden) memcpy(out_last_hidden, h_last, Q4_D * sizeof(float));
+    if (lg_dst) q4_cpu_matmul(&g_q4.lm_mat, h_last, lg_dst, 1, 0);
+    if (out_best_tok && lg_dst) {
+        int bi = 0; float bv = lg_dst[0];
+        for (int v = 1; v < Q4_VOCAB; v++) if (lg_dst[v] > bv) { bv = lg_dst[v]; bi = v; }
+        *out_best_tok = bi;
+    }
+    free(lg_tmp); free(local_mask); free(expanded_soft); free(x_hc);
+    return g_q4.cache_len;
+}
+
 /*
  * Mixed Discrete-ID + Continuous Soft-Embedding Prefill (`qwen4_hg4_cache_feed_mixed_embeds`):
- *   - Broadcasts each `Q4_D=2048` soft vector (`is_soft[t] != 0`) across all `Q4_HC` hyper-connection
- *     residual streams (`x_hc`), while using exact `HG4` dequantized `embed_tokens[token_ids[t]]`
- *     where `is_soft[t] == 0`.
- *   - Masks Layer-1 Per-Layer Embeddings (`PLE`) and clears PLE lag-3/6/9 history on soft frames.
- *   - Bit-exact parity with `qwen4_hg4_cache_feed` whenever `is_soft` is all zeros!
+ *   - Unified GPU + CPU implementation (prevents GPU NULL-cache segfault and preserves exact CPU parity!).
  */
 Q4_API int qwen4_hg4_cache_feed_mixed_embeds(
     const int *token_ids,
@@ -1485,41 +1681,56 @@ Q4_API int qwen4_hg4_cache_feed_mixed_embeds(
     float *out_last_hidden,
     float *out_last_logits
 ) {
-    if (!g_q4.ready || n_tokens <= 0 || g_q4.cache_len + n_tokens > g_q4.max_seq) return -1;
-    int any_soft = 0;
-    if (is_soft && soft_embeds) {
-        for (int t = 0; t < n_tokens; t++) {
-            if (is_soft[t]) { any_soft = 1; break; }
-        }
-    }
-    if (!any_soft) {
-        return qwen4_hg4_cache_feed(token_ids, n_tokens, out_last_hidden, out_last_logits);
-    }
+    return qwen4_hg4_cache_feed_mixed_mrope(
+        token_ids, soft_embeds, is_soft, 0, NULL, 0, n_tokens, NULL, out_last_hidden, out_last_logits
+    );
+}
 
-    float *x_hc = (float *)malloc((size_t)n_tokens * Q4_HC_D * sizeof(float));
-    for (int t = 0; t < n_tokens; t++) {
-        float e_row[Q4_D];
-        if (is_soft && is_soft[t] && soft_embeds) {
-            memcpy(e_row, soft_embeds + (size_t)t * Q4_D, Q4_D * sizeof(float));
-        } else {
-            q4_embed_lookup_row_cpu(token_ids ? token_ids[t] : 0, e_row);
-        }
-        for (int s = 0; s < Q4_HC; s++) {
-            memcpy(x_hc + ((size_t)t * Q4_HC + s) * Q4_D, e_row, Q4_D * sizeof(float));
-        }
-    }
-    for (int l = 0; l < g_q4.n_layers; l++) {
-        if (l == 1) q4_cpu_step_ple_masked(token_ids, is_soft, g_q4.cache_len, n_tokens, x_hc);
-        q4_cpu_forward_layer(&g_q4.layers[l], x_hc, g_q4.cache_len, n_tokens);
-    }
-    g_q4.cache_len += n_tokens;
+static int q4_cpu_sample_top64_top_p(
+    const float *lg, int V, float temperature, float top_p, uint64_t seed
+);
 
-    float h_last[Q4_D];
-    q4_cpu_hc_forward(x_hc + (size_t)(n_tokens - 1) * Q4_HC_D, &g_q4.final_hc, h_last, NULL, 1);
-    if (out_last_hidden) memcpy(out_last_hidden, h_last, Q4_D * sizeof(float));
-    if (out_last_logits) q4_cpu_matmul(&g_q4.lm_mat, h_last, out_last_logits, 1, 0);
-    free(x_hc);
-    return g_q4.cache_len;
+Q4_API int qwen4_hg4_cache_feed_mixed_sample(
+    const int *token_ids,
+    const float *soft_embeds,
+    int n_soft_packed,
+    const int *mrope_pos3,
+    int post_rope_delta,
+    int n_tokens,
+    float temperature,
+    float top_p,
+    uint64_t seed,
+    int *out_token
+) {
+    if (!g_q4.ready || !token_ids || n_tokens <= 0 || !out_token) return -1;
+    if (temperature <= 1e-5f || top_p <= 0.0f) {
+        return qwen4_hg4_cache_feed_mixed_mrope(
+            token_ids, soft_embeds, NULL, n_soft_packed, mrope_pos3, post_rope_delta,
+            n_tokens, out_token, NULL, NULL
+        );
+    }
+    if (g_q4.gpu_ctx != NULL &&
+        hg_cuda_dispatch_engine_set_sample_params(g_q4.gpu_ctx, temperature, top_p, seed)) {
+        int rc = qwen4_hg4_cache_feed_mixed_mrope(
+            token_ids, soft_embeds, NULL, n_soft_packed, mrope_pos3, post_rope_delta,
+            n_tokens, out_token, NULL, NULL
+        );
+        if (rc < 0) {
+            (void)hg_cuda_dispatch_engine_set_sample_params(g_q4.gpu_ctx, 0.0f, 1.0f, 0ULL);
+        }
+        return rc;
+    }
+    float *lg = (float *)malloc((size_t)Q4_VOCAB * sizeof(float));
+    if (!lg) return -2;
+    int rc = qwen4_hg4_cache_feed_mixed_mrope(
+        token_ids, soft_embeds, NULL, n_soft_packed, mrope_pos3, post_rope_delta,
+        n_tokens, NULL, NULL, lg
+    );
+    if (rc >= 0) {
+        *out_token = q4_cpu_sample_top64_top_p(lg, Q4_VOCAB, temperature, top_p, seed);
+    }
+    free(lg);
+    return rc;
 }
 
 Q4_API int qwen4_hg4_cache_feed_argmax(const int *token_ids, int n_tokens, int *out_best_tok) {

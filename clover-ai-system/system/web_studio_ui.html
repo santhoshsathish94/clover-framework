@@ -8,46 +8,46 @@
 <link rel="stylesheet" href="/assets/vendor/xterm.min.css">
 <style>
   :root {
-    /* Authentic cloverframework.com Botanical Design System v6.0.0 */
-    --bg: #faf8f2;
-    --surface: #fffefb;
-    --surface-soft: #f2eee4;
-    --surface-deep: #e7e1d3;
-    --surface-tint: #f6f3ea;
-    --glass: rgba(250, 248, 242, 0.88);
-    --ink: #132018;
-    --ink-2: #2d3e34;
-    --muted: #596a5f;
-    --subtle: #7c8c81;
-    --line: #dfd8c8;
-    --line-2: #c9c0ad;
-    --emerald: #1b5e46;
-    --green: #1b5e46;
-    --green-dark: #124331;
-    --green-mid: #297a5d;
-    --green-bg: #e3efe8;
-    --green-tint: #eef6f1;
-    --green-border: #8bb7a4;
+    /* Authentic Clover v6.0.0 Calm Cream & Sage Design System (app.html unified) */
+    --cream: #F7F3E9;
+    --rail: #F1ECDF;
+    --leaf: #83B83D;
+    --bg: #F7F3E9;
+    --surface: #FFFDF8;
+    --surface-soft: #ECE6D7;
+    --surface-deep: #E2DBCA;
+    --surface-tint: #F1ECDF;
+    --glass: rgba(247, 243, 233, 0.92);
+    --ink: #1B271F;
+    --ink-2: #39473D;
+    --muted: #687469;
+    --subtle: #98A198;
+    --line: rgba(27, 39, 31, 0.09);
+    --line-2: rgba(27, 39, 31, 0.16);
+    --emerald: #176B2C;
+    --green: #176B2C;
+    --green-dark: #0D4D20;
+    --green-mid: #1F7F38;
+    --green-bg: #E3EEDA;
+    --green-tint: #EEF4E6;
+    --green-border: rgba(23, 107, 44, 0.24);
     --blue: #1e4d6b;
     --blue-bg: #eaf2f7;
-    --amber: #7d5312;
-    --amber-bg: #fbf3e2;
-    --amber-line: #dfc48d;
-    --red: #9e2a22;
-    --red-bg: #fdf1ef;
-    --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, "ITC Charter", Georgia, serif;
-    --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --amber: #85540F;
+    --amber-bg: #FBF2DF;
+    --amber-line: #E9D2A6;
+    --red: #B3261E;
+    --red-bg: #FBEAE7;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --serif: var(--font);
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, Menlo, monospace;
     --radius: 14px;
-    --shadow-sm: 0 6px 20px -4px rgba(18, 32, 24, 0.055), 0 2px 6px -1px rgba(18, 32, 24, 0.03);
+    --shadow-sm: 0 1px 2px rgba(22, 38, 26, 0.07);
+    --shadow-md: 0 6px 24px rgba(22, 38, 26, 0.08), 0 1px 3px rgba(22, 38, 26, 0.05);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     background-color: var(--bg);
-    background-image:
-      radial-gradient(ellipse 88% 52% at 50% -8%, rgba(41, 122, 93, 0.075), transparent 70%),
-      radial-gradient(ellipse 60% 42% at 92% 16%, rgba(196, 143, 59, 0.045), transparent 65%),
-      radial-gradient(ellipse 68% 48% at 6% 68%, rgba(27, 94, 70, 0.04), transparent 70%);
     color: var(--ink);
     font-family: var(--font);
     line-height: 1.55;
@@ -57,7 +57,74 @@
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
   }
-  h1, h2, h3 { font-family: var(--serif); letter-spacing: -0.018em; color: var(--ink); }
+  h1, h2, h3 { font-family: var(--font); font-weight: 700; letter-spacing: -0.022em; color: var(--ink); }
+  .v6-ic {
+    width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor;
+    stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+  }
+  button svg { pointer-events: none; }
+  .v6-rail-nav { display: flex; flex-direction: column; gap: 2px; }
+  .v6-rail-btn {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    border: 1px solid transparent; background: none; border-radius: 10px;
+    padding: 8px 11px; font-size: 14px; font-weight: 560; color: var(--ink-2);
+    text-align: left; cursor: pointer; transition: background 0.14s, color 0.14s, border-color 0.14s;
+  }
+  .v6-rail-btn .v6-ic { width: 18px; height: 18px; color: var(--muted); }
+  .v6-rail-btn .v6-chev { width: 14px; height: 14px; margin-left: auto; color: var(--subtle); transition: transform 0.16s; }
+  .v6-rail-btn.is-open .v6-chev { transform: rotate(90deg); }
+  .v6-rail-btn:hover { background: rgba(255, 253, 248, 0.78); color: var(--ink); }
+  .v6-rail-btn:hover .v6-ic { color: var(--green); }
+  .v6-rail-btn.is-on {
+    background: var(--surface); border-color: rgba(23, 107, 44, 0.18);
+    color: var(--green-dark); font-weight: 650; box-shadow: var(--shadow-sm);
+  }
+  .v6-rail-btn.is-on .v6-ic { color: var(--green); }
+  .v6-rail-sub {
+    display: flex; flex-direction: column; gap: 4px;
+    margin: 2px 0 6px 10px; padding: 4px 0 4px 8px; border-left: 1.5px solid var(--line-2);
+  }
+  .v6-sub-item {
+    width: 100%; border: none; background: none; border-radius: 8px;
+    padding: 6px 9px; font-size: 13px; font-weight: 540; color: var(--ink-2);
+    display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer;
+  }
+  .v6-sub-item:hover { background: rgba(255, 253, 248, 0.78); color: var(--green-dark); }
+  .v6-sub-item .v6-ic { width: 15px; height: 15px; color: var(--muted); }
+  .v6-cycle-wrap {
+    width: calc(100% - 36px); max-width: 820px; align-self: center;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 8px; padding-bottom: 10px;
+  }
+  .v6-cycle-strip {
+    width: 100%; background: var(--surface); border: 1px solid var(--line-2); border-radius: 16px;
+    box-shadow: var(--shadow-sm); padding: 8px 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 4px; overflow-x: auto;
+  }
+  .v6-cycle-step {
+    flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px;
+    padding: 5px 6px; border-radius: 11px; border: none; background: none; text-align: left; cursor: pointer;
+    transition: background 0.15s;
+  }
+  .v6-cycle-step:hover, .v6-cycle-step.is-lit { background: var(--green-tint); }
+  .v6-cycle-ic {
+    width: 29px; height: 29px; border-radius: 8px; background: var(--green-bg); color: var(--green);
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+  }
+  .v6-cycle-ic .v6-ic { width: 16px; height: 16px; }
+  .v6-cycle-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.22; }
+  .v6-cycle-txt b { font-size: 12.6px; font-weight: 650; color: var(--ink); white-space: nowrap; }
+  .v6-cycle-txt small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .v6-cycle-arr { width: 13px; height: 13px; color: var(--subtle); flex: none; }
+  .v6-collab-pill {
+    display: inline-flex; align-items: center; gap: 7px; background: var(--surface);
+    border: 1px solid var(--line-2); border-radius: 999px; padding: 5px 14px;
+    font-size: 12.5px; font-weight: 600; color: var(--ink-2); box-shadow: var(--shadow-sm);
+  }
+  .v6-collab-pill .v6-ic { width: 15px; height: 15px; color: var(--green); }
+  @media (max-width: 720px) {
+    .v6-cycle-txt small { display: none; }
+    .v6-cycle-strip { padding: 6px 7px; gap: 2px; }
+  }
   code, .mono { font-family: var(--mono); }
   .topbar {
     background: var(--glass) !important;
@@ -161,10 +228,10 @@
   .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; white-space: nowrap; }
   .brand svg { width: 20px; height: 20px; color: var(--green); flex-shrink: 0; }
   .conv-title-pill {
-    font-size: 13px; color: var(--muted); white-space: nowrap;
+    font-size: 13.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; max-width: 280px;
-    padding-left: 8px; border-left: 1px solid var(--line);
   }
+  body.is-empty-welcome .conv-title-pill { opacity: 0; pointer-events: none; }
   @media (max-width: 680px) { .conv-title-pill { display: none; } }
 
   .top-right { display: flex; align-items: center; gap: 8px; }
@@ -702,18 +769,24 @@
     .tree-row { padding-top: 6px; padding-bottom: 6px; }
   }
 
-  /* Slide-out Right Conversation Drawer (anchored over the Right Chat pane!) */
+  /* Calm v6.0.0 Left Slide-Out Navigation Rail (Chat, Workspaces, Memory, Tools, Learning, Settings) */
   .conv-backdrop {
-    position: fixed; inset: 54px 0 0 0; background: rgba(15, 23, 42, 0.24); z-index: 35;
+    position: fixed; inset: 0; background: rgba(22, 38, 26, 0.22); z-index: 48;
   }
   .conv-drawer {
-    position: fixed; top: 54px; bottom: 0; right: 0; width: 290px;
-    background: var(--surface); border-left: 1px solid var(--line);
-    z-index: 40; display: flex; flex-direction: column; padding: 14px; gap: 10px;
-    transform: translateX(100%); transition: transform 0.2s ease;
-    box-shadow: -10px 0 28px rgba(18, 32, 24, 0.08);
+    position: fixed; top: 0; bottom: 0; left: 0; width: 274px;
+    background: var(--rail); border-right: 1px solid var(--line);
+    z-index: 52; display: flex; flex-direction: column; padding: 12px 10px 14px; gap: 8px;
+    transform: translateX(-104%); transition: transform 0.22s cubic-bezier(.22, 1, .36, 1);
+    box-shadow: 12px 0 32px rgba(22, 38, 26, 0.08);
   }
   .conv-drawer.is-open { transform: translateX(0); }
+  @media (min-width: 960px) {
+    body.v6-rail-open .conv-backdrop { display: none !important; }
+    body.v6-rail-open .topbar,
+    body.v6-rail-open .app-shell { margin-left: 274px; transition: margin-left 0.22s cubic-bezier(.22, 1, .36, 1); }
+    .conv-drawer { box-shadow: none; }
+  }
   .conv-search-inp {
     width: 100%; padding: 6px 10px; border-radius: 8px;
     border: 1px solid var(--line); background: var(--surface-tint);
@@ -767,10 +840,10 @@
     50% { transform: translateY(-5px); }
   }
   .empty-state h1 {
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: 28px; font-weight: 600; letter-spacing: -0.02em; color: var(--ink);
+    font-family: var(--font);
+    font-size: 31px; font-weight: 700; letter-spacing: -0.025em; color: var(--ink);
   }
-  .empty-state p { font-size: 14px; color: var(--muted); max-width: 520px; }
+  .empty-state p { font-size: 15px; font-weight: 500; color: var(--ink-2); max-width: 520px; }
 
   /* Live Voice (+ Camera / Screen) Conversation Overlay */
   .live-overlay {
@@ -1432,8 +1505,33 @@
     <path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/>
     <path id="clover-vein" d="M45.9 23.4C47.6 25 48.9 26.1 50 26.8C51.1 26.1 52.4 25 54.1 23.4"/>
     <linearGradient id="leaf-grad" x1="0.18" y1="0.05" x2="0.8" y2="1">
-      <stop offset="0" stop-color="#32946f"/><stop offset="0.55" stop-color="#1b5e46"/><stop offset="1" stop-color="#0e3929"/>
+      <stop offset="0" stop-color="#83B83D"/><stop offset="0.55" stop-color="#176B2C"/><stop offset="1" stop-color="#0D4D20"/>
     </linearGradient>
+    <!-- Unified v6.0.0 1.8px Monochrome Stroke Icon Pack (from studio/clover/web/app.html) -->
+    <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9.5 4v16"/></symbol>
+    <symbol id="i-compose" viewBox="0 0 24 24"><path d="M12 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V12"/><path d="M17.6 3.6a2 2 0 0 1 2.8 2.8L12 14.8l-3.6.8.8-3.6z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v12H9l-5 4z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v11H3z"/></symbol>
+    <symbol id="i-models" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-2-13-4 16"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5a7 7 0 0 0 0-3l2-1.5-2-3.5-2.4 1a8 8 0 0 0-2.6-1.5L13.5 2h-4L9 5a8 8 0 0 0-2.6 1.5l-2.4-1-2 3.5L4 10.5a7 7 0 0 0 0 3l-2 1.5 2 3.5 2.4-1A8 8 0 0 0 9 19l.5 3h4l.5-3a8 8 0 0 0 2.6-1.5l2.4 1 2-3.5z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-success" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m7 12 3 3 7-7"/></symbol>
+    <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="18" r="2"/><path d="m7 6 9-1M6 8l5 8m6-9-4 9"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15H17"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10a2 2 0 0 0 2 2h8m2-2V9a4 4 0 0 0-4-4h-2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 18 6-5 3 3 3-4 4 4"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5l-8.4 8.4a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5 9a7 7 0 0 1 12-3l3 3M4 15l3 3a7 7 0 0 0 12-3"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
   </defs>
 </svg>
 
@@ -1447,42 +1545,63 @@
 
 <header class="topbar">
   <div class="top-left">
-    <button id="btn-toggle-workbench" class="sym-btn" type="button" aria-label="Workspace and visuals" title="Toggle Workspace & Visuals" style="width:auto;padding:0 6px;gap:5px;">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    <button id="btn-drawer" class="sym-btn" type="button" aria-label="Navigation sidebar" title="Clover Studio Sidebar">
+      <svg class="v6-ic" aria-hidden="true"><use href="#i-sidebar"/></svg>
+    </button>
+    <button id="btn-top-new-chat" class="sym-btn" type="button" aria-label="New conversation" title="New Conversation">
+      <svg class="v6-ic" aria-hidden="true"><use href="#i-compose"/></svg>
+    </button>
+    <button id="btn-toggle-workbench" class="sym-btn hidden" type="button" aria-label="Workspace and visuals" title="Toggle Workspace & Visuals" style="width:auto;padding:0 6px;gap:5px;">
+      <svg class="v6-ic" aria-hidden="true"><use href="#i-folder"/></svg>
       <span id="stage-count-badge" class="badge-count hidden">0</span>
     </button>
-    <div class="brand">
-      <svg width="26" height="26" viewBox="0 0 100 100" aria-hidden="true">
-        <path d="M50 48C50 68 50 80 50 94" stroke="#8bb7a4" stroke-width="4" stroke-linecap="round" fill="none"/>
+    <div class="brand" style="display:none;">
+      <svg width="24" height="24" viewBox="0 0 100 100" aria-hidden="true">
         <use id="leaf-svg-see" href="#clover-leaf" fill="url(#leaf-grad)"/>
         <use id="leaf-svg-hear" href="#clover-leaf" transform="rotate(72 50 44)" fill="url(#leaf-grad)"/>
         <use id="leaf-svg-speak" href="#clover-leaf" transform="rotate(144 50 44)" fill="url(#leaf-grad)"/>
         <use id="leaf-svg-act" href="#clover-leaf" transform="rotate(216 50 44)" fill="url(#leaf-grad)"/>
         <use id="leaf-svg-judge" href="#clover-leaf" transform="rotate(288 50 44)" fill="url(#leaf-grad)"/>
       </svg>
-      <span><span class="brand-title">Clover</span></span>
     </div>
+  </div>
+
+  <div style="flex:1;min-width:0;text-align:center;">
+    <span id="active-conv-title" class="conv-title-pill" style="cursor:pointer;" title="Switch or start a conversation">New Conversation</span>
   </div>
 
   <div class="top-right">
     <button id="btn-stop-audio" class="sym-btn is-recording hidden" type="button" title="Stop speech" aria-label="Stop speech">
       <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
     </button>
-    <span id="active-conv-title" class="conv-title-pill" style="cursor:pointer;" title="Switch or start a conversation">New Conversation</span>
-    <button id="btn-drawer" class="sym-btn" type="button" aria-label="Conversation history" title="Conversation History">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+    <button id="btn-top-voice" class="sym-btn" type="button" title="Live Voice Mode (Zero-Button Auditory Attention)" aria-label="Voice mode">
+      <img src="/assets/robo-clover.png" alt="" width="22" height="22" style="border-radius:6px;object-fit:contain;pointer-events:none;">
     </button>
-    <button id="btn-host-modal" class="host-pill-btn" type="button" title="Configure Compute Host & View Telemetry">
+    <button id="btn-host-modal" class="host-pill-btn" type="button" title="Settings, Group Rooms & Compute Host">
       <span class="host-dot"></span>
       <span id="host-pill-text">Connect Host</span>
       <span id="host-pill-prog" class="pill-prog"></span>
+      <svg class="v6-ic" style="width:15px;height:15px;margin-left:2px;" aria-hidden="true"><use href="#i-settings"/></svg>
     </button>
   </div>
 </header>
 
 <div id="conv-backdrop" class="conv-backdrop hidden"></div>
-<aside id="conv-drawer" class="conv-drawer" aria-label="Navigation and conversation history">
-  <div id="mobile-drawer-views" class="mobile-drawer-views" aria-label="Mobile Workspace Views">
+<aside id="conv-drawer" class="conv-drawer" aria-label="Clover AI Studio Navigation">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 6px;border-bottom:1px solid var(--line);">
+    <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+      <img src="/assets/robo-clover.png" alt="Clover" width="32" height="32" style="border-radius:8px;object-fit:contain;flex:none;">
+      <div style="display:flex;flex-direction:column;line-height:1.2;min-width:0;">
+        <span style="font-weight:700;font-size:14.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Clover AI Studio</span>
+        <span style="font-size:11.5px;font-weight:500;color:var(--muted);">v6.0.0 &middot; Unified System</span>
+      </div>
+    </div>
+    <button id="btn-new-conv" class="sym-btn" type="button" title="New Conversation" aria-label="New conversation" style="width:32px;height:32px;">
+      <svg class="v6-ic" aria-hidden="true"><use href="#i-compose"/></svg>
+    </button>
+  </div>
+
+  <div id="mobile-drawer-views" class="mobile-drawer-views hidden" aria-label="Mobile Workspace Views">
     <button id="mob-chip-chat" class="mob-view-chip is-active" type="button">Chat</button>
     <button id="mob-chip-files" class="mob-view-chip" type="button">Files</button>
     <button id="mob-chip-stage" class="mob-view-chip" type="button">Viewer</button>
@@ -1490,43 +1609,77 @@
     <button id="mob-chip-browser" class="mob-view-chip" type="button">Browser</button>
     <button id="mob-chip-term" class="mob-view-chip" type="button">Terminal</button>
   </div>
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-    <b style="font-size:13px;">Conversations</b>
-    <button id="btn-new-conv" class="sym-btn" type="button" title="New Conversation" aria-label="New conversation" style="width:32px;height:32px;">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+
+  <nav class="v6-rail-nav" style="flex:1;min-height:0;overflow-y:auto;padding-right:2px;">
+    <button type="button" class="v6-rail-btn is-on is-open" id="v6-nav-chat">
+      <svg class="v6-ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Chat</span><svg class="v6-ic v6-chev" aria-hidden="true"><use href="#i-chev-r"/></svg>
     </button>
-  </div>
-  <input id="inp-conv-search" class="conv-search-inp" type="search" placeholder="Search conversations…" autocomplete="off" aria-label="Search conversations">
-  <div id="conv-list" class="conv-list"></div>
-  <div style="border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px;">
-    <div style="font-size: 10.8px; font-weight: 700; color: var(--muted); letter-spacing: 0.05em;">PERSONAL CONTEXT</div>
-    <button id="btn-memory-pill" class="loc-pill-btn" type="button" title="What Clover knows about you (no account required)" aria-label="What Clover knows about you">
-      <span class="loc-pill-main">
-        <span id="mem-pill-text">Memory &amp; Context</span>
-      </span>
-      <span class="loc-pill-chev" aria-hidden="true">›</span>
+    <div id="v6-sub-chat" class="v6-rail-sub" style="flex:1;min-height:120px;">
+      <input id="inp-conv-search" class="conv-search-inp" type="search" placeholder="Search conversations…" autocomplete="off" aria-label="Search conversations">
+      <div id="conv-list" class="conv-list"></div>
+      <div style="display:flex;gap:6px;padding-top:4px;">
+        <button id="btn-clear-conv" class="btn btn--sm" type="button" style="flex:1;" title="Clear messages in active chat">Clear</button>
+        <button id="btn-delete-all-conv" class="btn btn--danger btn--sm" type="button" style="flex:1;" title="Delete all conversations">Delete All</button>
+      </div>
+    </div>
+
+    <button type="button" class="v6-rail-btn" id="v6-nav-workspaces">
+      <svg class="v6-ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Workspaces</span><svg class="v6-ic v6-chev" aria-hidden="true"><use href="#i-chev-r"/></svg>
     </button>
-    <button id="btn-location-pill" class="loc-pill-btn" type="button" title="Share GPS location for nearby answers (opt-in)" aria-label="Toggle GPS location" aria-pressed="false">
-      <span class="loc-pill-main">
-        <span id="loc-pill-text">GPS Location: Off</span>
-      </span>
+    <div id="v6-sub-workspaces" class="v6-rail-sub hidden">
+      <button type="button" class="v6-sub-item" id="v6-ws-files"><svg class="v6-ic" aria-hidden="true"><use href="#i-folder"/></svg><span>Explorer &amp; Files</span></button>
+      <button type="button" class="v6-sub-item" id="v6-ws-diff"><svg class="v6-ic" aria-hidden="true"><use href="#i-branch"/></svg><span>Git Changes &amp; Diff</span></button>
+      <button type="button" class="v6-sub-item" id="v6-ws-logs"><svg class="v6-ic" aria-hidden="true"><use href="#i-success"/></svg><span>Cycle Context &amp; Todos</span></button>
+    </div>
+
+    <button type="button" class="v6-rail-btn" id="v6-nav-memory">
+      <svg class="v6-ic" aria-hidden="true"><use href="#i-models"/></svg><span>Memory</span><svg class="v6-ic v6-chev" aria-hidden="true"><use href="#i-chev-r"/></svg>
     </button>
-    <button id="btn-peers-pill" class="drawer-ctx-btn" type="button" title="Mint Bearer tokens so external AIs can talk &amp; spar with Clover" aria-label="AI Peers token manager">
-      <span class="loc-pill-main">
-        <span id="peers-pill-text">AI Peers</span>
-      </span>
-      <span class="loc-pill-chev" aria-hidden="true">›</span>
+    <div id="v6-sub-memory" class="v6-rail-sub hidden">
+      <button id="btn-memory-pill" class="v6-sub-item" type="button">
+        <svg class="v6-ic" aria-hidden="true"><use href="#i-database"/></svg><span id="mem-pill-text">Memory &amp; Git Sync</span>
+      </button>
+      <button id="btn-location-pill" class="v6-sub-item" type="button" aria-pressed="false">
+        <svg class="v6-ic" aria-hidden="true"><use href="#i-globe"/></svg><span id="loc-pill-text">GPS Location: Off</span>
+      </button>
+      <button id="btn-peers-pill" class="v6-sub-item" type="button">
+        <svg class="v6-ic" aria-hidden="true"><use href="#i-models"/></svg><span id="peers-pill-text">AI Peers</span>
+      </button>
+    </div>
+
+    <button type="button" class="v6-rail-btn" id="v6-nav-tools">
+      <svg class="v6-ic" aria-hidden="true"><use href="#i-code"/></svg><span>Tools</span><svg class="v6-ic v6-chev" aria-hidden="true"><use href="#i-chev-r"/></svg>
     </button>
-  </div>
-  <div style="display:flex;gap:6px;">
-    <button id="btn-clear-conv" class="btn btn--sm" type="button" style="flex:1;" title="Clear messages in active chat">Clear Chat</button>
-    <button id="btn-delete-all-conv" class="btn btn--danger btn--sm" type="button" style="flex:1;" title="Delete all conversations">Delete All</button>
+    <div id="v6-sub-tools" class="v6-rail-sub hidden">
+      <button type="button" class="v6-sub-item" id="v6-tool-terminal"><svg class="v6-ic" aria-hidden="true"><use href="#i-terminal"/></svg><span>Terminal (PTY)</span></button>
+      <button type="button" class="v6-sub-item" id="v6-tool-browser"><svg class="v6-ic" aria-hidden="true"><use href="#i-globe"/></svg><span>Integrated Browser</span></button>
+      <button type="button" class="v6-sub-item" id="v6-tool-bridge"><svg class="v6-ic" aria-hidden="true"><use href="#i-image"/></svg><span>Screen &amp; Tab Bridge</span></button>
+      <button type="button" class="v6-sub-item" id="v6-tool-cam"><svg class="v6-ic" aria-hidden="true"><use href="#i-plus"/></svg><span>Live Camera &amp; Screen</span></button>
+    </div>
+
+    <button type="button" class="v6-rail-btn" id="v6-nav-learning">
+      <svg class="v6-ic" aria-hidden="true"><use href="#i-spark"/></svg><span>Learning</span><svg class="v6-ic v6-chev" aria-hidden="true"><use href="#i-chev-r"/></svg>
+    </button>
+    <div id="v6-sub-learning" class="v6-rail-sub hidden">
+      <button type="button" class="v6-sub-item" id="v6-open-growth-rem"><svg class="v6-ic" aria-hidden="true"><use href="#i-spark"/></svg><span>Nightly REM (23:30 IST)</span></button>
+      <button type="button" class="v6-sub-item" id="v6-open-growth-q"><svg class="v6-ic" aria-hidden="true"><use href="#i-search"/></svg><span>Open Questions &amp; Curiosity</span></button>
+      <button type="button" class="v6-sub-item" id="v6-open-growth-spokes"><svg class="v6-ic" aria-hidden="true"><use href="#i-graph"/></svg><span>7/7 R²⁰⁴⁸ Spokes &amp; Conscience</span></button>
+    </div>
+
+    <button type="button" class="v6-rail-btn" id="v6-nav-settings">
+      <svg class="v6-ic" aria-hidden="true"><use href="#i-settings"/></svg><span>Settings</span><svg class="v6-ic v6-chev" aria-hidden="true"><use href="#i-chev-r"/></svg>
+    </button>
+  </nav>
+
+  <div style="border-top:1px solid var(--line);padding-top:8px;display:flex;align-items:center;gap:8px;font-size:12.2px;font-weight:600;color:var(--ink-2);">
+    <span style="width:8px;height:8px;border-radius:50%;background:var(--leaf);box-shadow:0 0 0 3px rgba(131,184,61,.2);"></span>
+    <span id="v6-rail-status-lbl">Clover Ready &middot; 23:30 IST REM</span>
   </div>
 </aside>
 
 <div id="app-shell" class="app-shell" data-mobile-pane="chat">
-  <!-- 1. FAR-LEFT MODE RAIL (5 Crisp Engineering Modes — Media & Docs Live Directly in Files!) -->
-  <nav id="activity-bar" class="activity-bar" aria-label="Workspace Modes">
+  <!-- 1. FAR-LEFT MODE RAIL (Hidden by default in v6.0.0 calm mode; kept for workbench switching!) -->
+  <nav id="activity-bar" class="activity-bar hidden" aria-label="Workspace Modes">
     <button id="act-explorer" class="act-btn" type="button" title="Files — Workspace Folders, Media, Docs & File Viewer" aria-label="Files">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
     </button>
@@ -1571,8 +1724,8 @@
         <button id="btn-refresh-tree" class="sym-btn" type="button" title="Refresh" aria-label="Refresh">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
         </button>
-        <button id="btn-max-explorer" class="sym-btn" type="button" title="Expand Left Pane Full Screen" aria-label="Expand Left Pane">⤢</button>
-        <button id="btn-close-explorer" class="sym-btn" type="button" title="Hide List" aria-label="Hide List">✕</button>
+        <button id="btn-max-explorer" class="sym-btn" type="button" title="Expand Left Pane Full Screen" aria-label="Expand Left Pane"><svg class="v6-ic" style="width:15px;height:15px;" aria-hidden="true"><use href="#i-expand"/></svg></button>
+        <button id="btn-close-explorer" class="sym-btn" type="button" title="Hide List" aria-label="Hide List"><svg class="v6-ic" style="width:15px;height:15px;" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
     </div>
     <div id="explorer-quick-bar" class="explorer-quick-bar hidden">
@@ -1609,8 +1762,8 @@
       </div>
       <div style="display:flex;gap:2px;align-items:center;flex-shrink:0;">
         <div id="stage-file-actions" style="display:inline-flex;gap:2px;align-items:center;"></div>
-        <button id="btn-max-stage" class="sym-btn" type="button" title="Expand Center Pane Full Screen" aria-label="Expand Center Pane">⤢</button>
-        <button id="btn-close-stage" class="sym-btn" type="button" title="Close Center View" aria-label="Close Center View">✕</button>
+        <button id="btn-max-stage" class="sym-btn" type="button" title="Expand Center Pane Full Screen" aria-label="Expand Center Pane"><svg class="v6-ic" style="width:15px;height:15px;" aria-hidden="true"><use href="#i-expand"/></svg></button>
+        <button id="btn-close-stage" class="sym-btn" type="button" title="Close Center View" aria-label="Close Center View"><svg class="v6-ic" style="width:15px;height:15px;" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
     </div>
 
@@ -1678,9 +1831,9 @@
         </span>
         <span class="live-mini-controls">
           <button id="btn-live-mini-mute" class="live-mini-act" type="button" title="Mute / Unmute microphone" aria-label="Mute or unmute microphone">Mute</button>
-          <button id="btn-live-mini-flip" class="live-mini-act hidden" type="button" title="Switch front / back camera" aria-label="Switch front or back camera">🔄</button>
-          <button id="btn-live-mini-expand" class="live-mini-act" type="button" title="Expand full Live Voice view" aria-label="Expand full Live Voice view">⤢</button>
-          <button id="btn-live-mini-end" class="live-mini-act live-mini-act--end" type="button" title="End Live conversation" aria-label="End Live conversation">✕</button>
+          <button id="btn-live-mini-flip" class="live-mini-act hidden" type="button" title="Switch front / back camera" aria-label="Switch front or back camera"><svg class="v6-ic" style="width:13px;height:13px;" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          <button id="btn-live-mini-expand" class="live-mini-act" type="button" title="Expand full Live Voice view" aria-label="Expand full Live Voice view"><svg class="v6-ic" style="width:13px;height:13px;" aria-hidden="true"><use href="#i-expand"/></svg></button>
+          <button id="btn-live-mini-end" class="live-mini-act live-mini-act--end" type="button" title="End Live conversation" aria-label="End Live conversation"><svg class="v6-ic" style="width:13px;height:13px;" aria-hidden="true"><use href="#i-x"/></svg></button>
         </span>
       </div>
       <div id="chat-feed" class="feed" role="log" aria-live="polite"></div>
@@ -1688,23 +1841,25 @@
       <form id="composer-form" class="composer">
         <div id="slash-menu" class="slash-menu hidden" aria-label="Quick 0B & Sense Commands"></div>
         <div id="queue-bar" class="queue-bar hidden"></div>
-        <textarea id="inp-goal" rows="2" placeholder="Ask anything, or describe what you want to build…"></textarea>
+        <textarea id="inp-goal" rows="2" placeholder="What would you like to do?"></textarea>
         <div class="composer-bar">
           <div class="composer-tools">
             <input id="file-see" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.html,.htm,.wav,.txt,.md,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.log,.py,.js,.ts,.tsx,.jsx,.css,.sql,.sh,.c,.cpp,.rs,.go,.java" multiple class="hidden">
             <input id="file-cam-snap" type="file" accept="image/*" capture="environment" class="hidden">
-            <button id="btn-attach" class="sym-btn" type="button" title="Attach file or image (Ctrl+V)" aria-label="Attach file">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19" stroke-width="2.4"/><line x1="5" y1="12" x2="19" y2="12" stroke-width="2.4"/></svg>
+            <button id="btn-slash-toggle" class="sym-btn" type="button" title="Quick senses &amp; commands (/)" aria-label="Quick tools">
+              <svg class="v6-ic" aria-hidden="true"><use href="#i-plus"/></svg>
             </button>
-            <button id="btn-slash-toggle" class="sym-btn" type="button" title="Quick commands (/)" aria-label="Quick tools" style="font-family:var(--mono);font-size:17px;font-weight:800;">/</button>
             <button id="btn-open-cam" class="sym-btn" type="button" title="Share live camera" aria-label="Share camera">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <svg class="v6-ic" aria-hidden="true"><use href="#i-image"/></svg>
+            </button>
+            <button id="btn-attach" class="sym-btn" type="button" title="Attach file, chart, or document (Ctrl+V)" aria-label="Attach file">
+              <svg class="v6-ic" aria-hidden="true"><use href="#i-clip"/></svg>
             </button>
             <button id="btn-open-screen" class="sym-btn" type="button" title="Share screen" aria-label="Share screen">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             </button>
             <button id="btn-mic" class="sym-btn" type="button" title="Dictate to text" aria-label="Dictate to text">
-              <svg id="mic-svg-idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+              <svg id="mic-svg-idle" class="v6-ic" aria-hidden="true"><use href="#i-mic"/></svg>
               <svg id="mic-svg-stop" class="hidden" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
             </button>
             <button id="btn-exec-mode" class="mode-pill-btn" type="button" title="Auto Mode (Allow All workspace actions) — click to switch to Ask Mode">Auto</button>
@@ -1715,12 +1870,45 @@
             <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
               <button id="btn-live-voice" class="live-sym-btn" type="button" title="Live Talkback — speak &amp; listen hands-free" aria-label="Start Live Talkback Conversation">Live</button>
               <button id="btn-send" class="send-sym-btn" type="submit" title="Send (Enter)" aria-label="Send">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                <svg class="v6-ic" style="stroke-width:2.3;" aria-hidden="true"><use href="#i-up"/></svg>
               </button>
             </div>
           </div>
         </div>
       </form>
+
+      <div id="v6-hero-below" class="v6-cycle-wrap">
+        <div class="v6-cycle-strip" role="group" aria-label="Clover 5-stage operating cycle">
+          <button type="button" class="v6-cycle-step" id="v6-step-context" title="Context — Understand systems, vision, audio, and memory">
+            <span class="v6-cycle-ic"><svg class="v6-ic" aria-hidden="true"><use href="#i-search"/></svg></span>
+            <span class="v6-cycle-txt"><b>Context</b><small>Understand</small></span>
+          </button>
+          <svg class="v6-ic v6-cycle-arr" aria-hidden="true"><use href="#i-chev-r"/></svg>
+          <button type="button" class="v6-cycle-step" id="v6-step-direction" title="Direction — Plan together in your workspace">
+            <span class="v6-cycle-ic"><svg class="v6-ic" aria-hidden="true"><use href="#i-models"/></svg></span>
+            <span class="v6-cycle-txt"><b>Direction</b><small>Plan together</small></span>
+          </button>
+          <svg class="v6-ic v6-cycle-arr" aria-hidden="true"><use href="#i-chev-r"/></svg>
+          <button type="button" class="v6-cycle-step" id="v6-step-execution" title="Execution — Run verified tools, Python, Browser &amp; Terminal">
+            <span class="v6-cycle-ic"><svg class="v6-ic" aria-hidden="true"><use href="#i-code"/></svg></span>
+            <span class="v6-cycle-txt"><b>Execution</b><small>Do the work</small></span>
+          </button>
+          <svg class="v6-ic v6-cycle-arr" aria-hidden="true"><use href="#i-chev-r"/></svg>
+          <button type="button" class="v6-cycle-step" id="v6-step-outcome" title="Outcome — Check and verify reality">
+            <span class="v6-cycle-ic"><svg class="v6-ic" aria-hidden="true"><use href="#i-success"/></svg></span>
+            <span class="v6-cycle-txt"><b>Outcome</b><small>Check the result</small></span>
+          </button>
+          <svg class="v6-ic v6-cycle-arr" aria-hidden="true"><use href="#i-chev-r"/></svg>
+          <button type="button" class="v6-cycle-step" id="v6-step-growth" title="Growth — Nightly REM, Open Questions &amp; 7/7 Spokes">
+            <span class="v6-cycle-ic"><svg class="v6-ic" aria-hidden="true"><use href="#i-graph"/></svg></span>
+            <span class="v6-cycle-txt"><b>Growth</b><small>Learn and improve</small></span>
+          </button>
+        </div>
+        <div class="v6-collab-pill">
+          <svg class="v6-ic" aria-hidden="true"><use href="#i-success"/></svg>
+          <span>System &middot; Human &middot; AI working together</span>
+        </div>
+      </div>
     </div>
   </main>
 </div>
@@ -2147,6 +2335,33 @@
   </div>
 </div>
 
+<!-- LEARNING, NIGHTLY REM (23:30 IST) & 7/7 THALAMIC SPOKES MODAL -->
+<div id="growth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="growth-modal-title">
+  <div class="modal-card" style="max-width:760px;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+      <div>
+        <h2 id="growth-modal-title" style="font-size:20px;">Learning, Nightly REM &amp; Thalamic Organs</h2>
+        <p style="font-size:12.8px;color:var(--muted);margin-top:3px;">Live 3-Speed Lifelong Growth (<code>OPEN_QUESTIONS.md</code> &rarr; Idle Curiosity &rarr; <code>23:30 IST</code> Nightly REM) &amp; Unified <code>R²⁰⁴⁸</code> Organ Spokes.</p>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="btn-refresh-growth" class="btn btn--sm" type="button">Refresh</button>
+        <button id="btn-close-growth-modal" class="btn btn--sm" type="button">Close</button>
+      </div>
+    </div>
+    <div id="growth-summary-cards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+      <div class="oui-card" style="display:flex;flex-direction:column;gap:6px;">
+        <b style="font-size:13px;">Open Questions &amp; Idle Curiosity</b>
+        <pre id="growth-open-questions" class="log-box" style="max-height:230px;background:var(--surface-soft);color:var(--ink);border:1px solid var(--line);margin:0;">Loading…</pre>
+      </div>
+      <div class="oui-card" style="display:flex;flex-direction:column;gap:6px;">
+        <b style="font-size:13px;">Growth Journal &amp; Nightly Reflection</b>
+        <pre id="growth-journal-box" class="log-box" style="max-height:230px;background:var(--surface-soft);color:var(--ink);border:1px solid var(--line);margin:0;">Loading…</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script nonce="__CLOVER_CSP_NONCE__" src="/assets/vendor/xterm.min.js"></script>
 <script nonce="__CLOVER_CSP_NONCE__" src="/assets/vendor/xterm-addon-fit.min.js"></script>
 <script nonce="__CLOVER_CSP_NONCE__">
@@ -2503,13 +2718,14 @@
             rowBtn.classList.add('is-active');
           }
           const leftWrap = mk('span', 'loc-pill-main');
-          const iconSpan = mk('span', '', /index\.md$/i.test(fPath) ? '🗂️' : '📄');
-          iconSpan.setAttribute('aria-hidden', 'true');
+          const iconSvg = mkSvg('svg', { class: 'v6-ic', style: 'width:15px;height:15px;', 'aria-hidden': 'true' });
+          iconSvg.appendChild(mkSvg('use', { href: /index\.md$/i.test(fPath) ? '#i-folder' : '#i-code' }));
+          leftWrap.append(iconSvg);
           const lblSpan = mk('span', '', fTitle);
           lblSpan.style.overflow = 'hidden';
           lblSpan.style.textOverflow = 'ellipsis';
           lblSpan.style.whiteSpace = 'nowrap';
-          leftWrap.append(iconSpan, lblSpan);
+          leftWrap.appendChild(lblSpan);
           if (fTitle !== fPath) {
             const pathHint = mk('span', '', fPath);
             pathHint.style.fontFamily = 'var(--mono)';
@@ -9534,9 +9750,11 @@
     mascot.src = '/assets/robo-clover.png';
     mascot.alt = 'Robo Clover';
     box.appendChild(mascot);
-    box.appendChild(mk('h1', '', "Hi, I'm Clover — what should we do today?"));
-    box.appendChild(mk('p', '', "Let's build things! I can write code, test, research — pretty much anything you instruct!"));
+    box.appendChild(mk('h1', '', 'Clover'));
+    box.appendChild(mk('p', '', 'Work \u00B7 Create \u00B7 Learn \u00B7 Grow'));
     feed.appendChild(box);
+    document.body.classList.add('is-empty-welcome');
+    el('v6-hero-below')?.classList.remove('hidden');
   }
 
   function isFeedNearBottom(feedEl, thresholdPx = 95) {
@@ -9592,6 +9810,8 @@
     const feed = el('chat-feed');
     const empty = feed.querySelector('.empty-state');
     if (empty) empty.remove();
+    document.body.classList.remove('is-empty-welcome');
+    el('v6-hero-below')?.classList.add('hidden');
 
     const msg = mk('div', 'msg msg--user');
     if (attachments && attachments.length) {
@@ -10922,6 +11142,7 @@
   function toggleDrawer(open) {
     el('conv-drawer').classList.toggle('is-open', open);
     el('conv-backdrop').classList.toggle('hidden', !open);
+    document.body.classList.toggle('v6-rail-open', Boolean(open));
   }
 
   // --- Submit Prompt (Awaits In-Flight Uploads, Clears Queue Immediately, Preserves Memory!) ---
@@ -11387,6 +11608,114 @@
     if (isMobileViewport()) setMobilePane('chat');
   };
   el('btn-new-conv').onclick = createFreshConvAndClose;
+  if (el('btn-top-new-chat')) el('btn-top-new-chat').onclick = createFreshConvAndClose;
+  if (el('btn-top-voice')) el('btn-top-voice').onclick = () => el('btn-live-voice')?.click();
+
+  // --- Calm v6.0.0 Rail Accordion & Live Learning (/api/growth) Wiring ---
+  function toggleV6RailSection(btnId, subId) {
+    const btn = el(btnId);
+    const sub = subId ? el(subId) : null;
+    if (!btn) return;
+    const willOpen = sub ? sub.classList.contains('hidden') : true;
+    for (const [bId, sId] of [
+      ['v6-nav-chat', 'v6-sub-chat'],
+      ['v6-nav-workspaces', 'v6-sub-workspaces'],
+      ['v6-nav-memory', 'v6-sub-memory'],
+      ['v6-nav-tools', 'v6-sub-tools'],
+      ['v6-nav-learning', 'v6-sub-learning'],
+      ['v6-nav-settings', ''],
+    ]) {
+      const bEl = el(bId);
+      const sEl = sId ? el(sId) : null;
+      if (bEl) bEl.classList.toggle('is-on', bId === btnId);
+      if (bEl) bEl.classList.toggle('is-open', bId === btnId && willOpen);
+      if (sEl) sEl.classList.toggle('hidden', !(bId === btnId && willOpen));
+    }
+  }
+
+  async function refreshGrowthModal() {
+    const cardsEl = el('growth-summary-cards');
+    const oqEl = el('growth-open-questions');
+    const gjEl = el('growth-journal-box');
+    try {
+      const r = await csrfFetch('/api/growth', { method: 'GET', cache: 'no-store' });
+      const d = await r.json();
+      if (!d || d.ok === false) return;
+      const life = d.lifelong || {};
+      const cs = d.conscience_and_spokes || {};
+      const organs = d.sense_organs || {};
+      if (cardsEl) {
+        cardsEl.textContent = '';
+        const items = [
+          ['Nightly REM Schedule', life.next_nightly_rem_ist || life.nightly_rem_schedule || '23:30 IST daily'],
+          ['Curiosity Ledger', `${life.open_questions_pending ?? 0} pending / ${life.open_questions_total ?? 0} total`],
+          ['Conscience & Spokes', `${organs.thalamic_spokes_count ?? cs.spokes_count ?? 7}/7 Gate-L R²⁰⁴⁸ · ${cs.hub_version || 'v1'}`],
+          ['Native Vision HG8', organs.qwen4_vision_hg8_ready ? 'Mounted on GPU 2 (83 HG8 TC)' : 'Ready on demand'],
+        ];
+        for (const [lbl, val] of items) {
+          const c = mk('div', 'oui-card');
+          c.style.padding = '10px 12px';
+          const t = mk('div', '', lbl);
+          t.style.fontSize = '11px';
+          t.style.fontWeight = '700';
+          t.style.color = 'var(--muted)';
+          const v = mk('div', '', String(val));
+          v.style.fontSize = '13.5px';
+          v.style.fontWeight = '700';
+          v.style.marginTop = '3px';
+          c.append(t, v);
+          cardsEl.appendChild(c);
+        }
+      }
+      if (oqEl) oqEl.textContent = d.open_questions_markdown || 'No open questions queued — Idle Curiosity explored all pending items.';
+      if (gjEl) gjEl.textContent = d.growth_journal_markdown || 'Growth reflections accumulate here during Idle Curiosity and 23:30 IST Nightly REM.';
+      const stLbl = el('v6-rail-status-lbl');
+      if (stLbl && life.next_nightly_rem_ist) {
+        stLbl.textContent = `Clover Ready · REM ${life.next_nightly_rem_ist}`;
+      }
+    } catch (_) {}
+  }
+
+  function openGrowthModal() {
+    toggleDrawer(false);
+    el('growth-modal')?.classList.remove('hidden');
+    refreshGrowthModal();
+  }
+  function closeGrowthModal() {
+    el('growth-modal')?.classList.add('hidden');
+  }
+
+  if (el('v6-nav-chat')) el('v6-nav-chat').onclick = () => toggleV6RailSection('v6-nav-chat', 'v6-sub-chat');
+  if (el('v6-nav-workspaces')) el('v6-nav-workspaces').onclick = () => toggleV6RailSection('v6-nav-workspaces', 'v6-sub-workspaces');
+  if (el('v6-nav-memory')) el('v6-nav-memory').onclick = () => toggleV6RailSection('v6-nav-memory', 'v6-sub-memory');
+  if (el('v6-nav-tools')) el('v6-nav-tools').onclick = () => toggleV6RailSection('v6-nav-tools', 'v6-sub-tools');
+  if (el('v6-nav-learning')) el('v6-nav-learning').onclick = () => toggleV6RailSection('v6-nav-learning', 'v6-sub-learning');
+  if (el('v6-nav-settings')) el('v6-nav-settings').onclick = () => { toggleDrawer(false); el('btn-host-modal')?.click(); };
+
+  if (el('v6-ws-files')) el('v6-ws-files').onclick = () => { toggleDrawer(false); el('act-explorer')?.click(); };
+  if (el('v6-ws-diff')) el('v6-ws-diff').onclick = () => { toggleDrawer(false); el('act-diff')?.click(); };
+  if (el('v6-ws-logs')) el('v6-ws-logs').onclick = () => { toggleDrawer(false); el('act-context')?.click(); };
+  if (el('v6-tool-terminal')) el('v6-tool-terminal').onclick = () => { toggleDrawer(false); el('act-terminal')?.click(); };
+  if (el('v6-tool-browser')) el('v6-tool-browser').onclick = () => { toggleDrawer(false); el('act-browser')?.click(); };
+  if (el('v6-tool-bridge')) el('v6-tool-bridge').onclick = () => { toggleDrawer(false); el('btn-screen-bridges')?.click(); };
+  if (el('v6-tool-cam')) el('v6-tool-cam').onclick = () => { toggleDrawer(false); el('btn-open-cam')?.click(); };
+  for (const gid of ['v6-open-growth-rem', 'v6-open-growth-q', 'v6-open-growth-spokes']) {
+    if (el(gid)) el(gid).onclick = openGrowthModal;
+  }
+  if (el('btn-close-growth-modal')) el('btn-close-growth-modal').onclick = closeGrowthModal;
+  if (el('btn-refresh-growth')) el('btn-refresh-growth').onclick = refreshGrowthModal;
+  if (el('growth-modal')) {
+    el('growth-modal').addEventListener('click', (ev) => {
+      if (ev.target === el('growth-modal')) closeGrowthModal();
+    });
+  }
+
+  // 5-Stage AGENTS.md Cycle Strip shortcuts
+  if (el('v6-step-context')) el('v6-step-context').onclick = () => openMemoryModal();
+  if (el('v6-step-direction')) el('v6-step-direction').onclick = () => el('act-explorer')?.click();
+  if (el('v6-step-execution')) el('v6-step-execution').onclick = () => el('act-terminal')?.click();
+  if (el('v6-step-outcome')) el('v6-step-outcome').onclick = () => el('act-context')?.click();
+  if (el('v6-step-growth')) el('v6-step-growth').onclick = () => openGrowthModal();
   el('inp-conv-search').addEventListener('input', (ev) => {
     convSearchQuery = String(ev.target.value || '');
     renderConversationDrawerList(cachedConversationsList, activeConvId);

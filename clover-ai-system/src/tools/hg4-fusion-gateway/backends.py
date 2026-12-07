@@ -59,6 +59,8 @@ class GenParams:
     top_p: float = 1.0
     stop: list[str] = field(default_factory=list)
     seed: int = 0
+    reasoning_effort: str | None = None
+    l0_packets: list[dict[str, Any]] | None = None
 
 
 @dataclass
@@ -778,6 +780,27 @@ class Qwen4_35bEngine(_FeedEngine):
             lib.qwen4_hg4_restore_prefix.argtypes = [ctypes.c_int]
             lib.qwen4_hg4_restore_prefix.restype = ctypes.c_int
             self._has_prefix_snap = True
+        self._has_mixed_mrope = False
+        if hasattr(lib, "qwen4_hg4_cache_feed_mixed_mrope"):
+            lib.qwen4_hg4_cache_feed_mixed_mrope.argtypes = [
+                _c_int_p, _c_flt_p, ctypes.POINTER(ctypes.c_ubyte), ctypes.c_int,
+                _c_int_p, ctypes.c_int, ctypes.c_int, _c_int_p, _c_flt_p, _c_flt_p,
+            ]
+            lib.qwen4_hg4_cache_feed_mixed_mrope.restype = ctypes.c_int
+            self._has_mixed_mrope = True
+        self._has_mixed_sample = False
+        if hasattr(lib, "qwen4_hg4_cache_feed_mixed_sample"):
+            lib.qwen4_hg4_cache_feed_mixed_sample.argtypes = [
+                _c_int_p, _c_flt_p, ctypes.c_int, _c_int_p, ctypes.c_int,
+                ctypes.c_int, ctypes.c_float, ctypes.c_float, ctypes.c_uint64, _c_int_p,
+            ]
+            lib.qwen4_hg4_cache_feed_mixed_sample.restype = ctypes.c_int
+            self._has_mixed_sample = True
+        self._has_get_l39 = False
+        if hasattr(lib, "qwen4_hg4_get_last_hidden"):
+            lib.qwen4_hg4_get_last_hidden.argtypes = [_c_flt_p]
+            lib.qwen4_hg4_get_last_hidden.restype = ctypes.c_int
+            self._has_get_l39 = True
         lib.qwen4_hg4_generate.argtypes = [
             _c_int_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, _c_int_p, _c_dbl_p, _c_dbl_p
         ]
@@ -837,6 +860,58 @@ class Qwen4_35bEngine(_FeedEngine):
             return int(chosen.value)
         logits = self.feed(ids)
         return _sample(logits, temperature, top_p, np.random.default_rng(int(seed) & 0xFFFFFFFFFFFFFFFF))
+
+    def feed_mixed_sample(
+        self,
+        ids: list[int],
+        soft_embeds_f32: np.ndarray,
+        mrope_pos3: np.ndarray | None,
+        post_rope_delta: int,
+        temperature: float = 0.0,
+        top_p: float = 1.0,
+        seed: int = 0,
+    ) -> int:
+        soft_c = np.ascontiguousarray(soft_embeds_f32, dtype=np.float32)
+        n_soft = int(soft_c.shape[0]) if soft_c.ndim == 2 else 0
+        arr_ids = (ctypes.c_int * len(ids))(*ids)
+        p_soft = soft_c.ctypes.data_as(_c_flt_p) if n_soft > 0 else _c_flt_p()
+        p_pos3 = _c_int_p()
+        pos3_c: np.ndarray | None = None
+        if mrope_pos3 is not None and mrope_pos3.size == len(ids) * 3:
+            pos3_c = np.ascontiguousarray(mrope_pos3, dtype=np.int32)
+            p_pos3 = pos3_c.ctypes.data_as(_c_int_p)
+        chosen = ctypes.c_int(0)
+        if self._has_mixed_sample:
+            rc = self.lib.qwen4_hg4_cache_feed_mixed_sample(
+                arr_ids, p_soft, ctypes.c_int(n_soft), p_pos3, ctypes.c_int(int(post_rope_delta)),
+                ctypes.c_int(len(ids)),
+                ctypes.c_float(float(temperature)), ctypes.c_float(float(top_p)),
+                ctypes.c_uint64(int(seed) & 0xFFFFFFFFFFFFFFFF),
+                ctypes.byref(chosen),
+            )
+            if rc < 0:
+                raise RuntimeError(f"qwen4_hg4_cache_feed_mixed_sample rc={rc}")
+            return int(chosen.value)
+        if self._has_mixed_mrope:
+            logits = np.zeros(self.vocab, dtype=np.float32)
+            rc = self.lib.qwen4_hg4_cache_feed_mixed_mrope(
+                arr_ids, p_soft, None, ctypes.c_int(n_soft), p_pos3, ctypes.c_int(int(post_rope_delta)),
+                ctypes.c_int(len(ids)), None, None, logits.ctypes.data_as(_c_flt_p),
+            )
+            if rc < 0:
+                raise RuntimeError(f"qwen4_hg4_cache_feed_mixed_mrope rc={rc}")
+            return _sample(logits, temperature, top_p, np.random.default_rng(int(seed) & 0xFFFFFFFFFFFFFFFF))
+        safe_ids = [max(0, int(x)) for x in ids]
+        return self.feed_sample(safe_ids, temperature, top_p, seed)
+
+    def get_last_hidden(self) -> np.ndarray | None:
+        if not self._has_get_l39:
+            return None
+        out = np.zeros(self.hidden, dtype=np.float32)
+        rc = self.lib.qwen4_hg4_get_last_hidden(out.ctypes.data_as(_c_flt_p))
+        if rc <= 0:
+            return None
+        return out
 
     def has_mtp(self) -> bool:
         mtp_env = (os.environ.get("CLOVER_QWEN4_MTP") or "1").strip().lower()
@@ -1659,6 +1734,19 @@ class StatefulBackend(BackendBase):
             if mtp_drafted > 0:
                 res.extra["mtp_drafted"] = mtp_drafted
                 res.extra["mtp_accepted"] = mtp_accepted
+            if hasattr(self.engine, "get_last_hidden"):
+                try:
+                    l39_vec = self.engine.get_last_hidden()  # type: ignore[attr-defined]
+                    if isinstance(l39_vec, np.ndarray) and l39_vec.size == 2048 and np.all(np.isfinite(l39_vec)):
+                        l39_rms = float(np.sqrt(np.mean(l39_vec.astype(np.float64) ** 2)))
+                        if l39_rms > 1e-8:
+                            import base64 as _b64
+                            res.extra["l39_out_f16_b64"] = _b64.b64encode(
+                                l39_vec.astype(np.float16).tobytes()
+                            ).decode("ascii")
+                            res.extra["l39_rms"] = round(l39_rms, 5)
+                except Exception:
+                    pass
             self._account(res)
             yield "done", res
 
@@ -1749,10 +1837,272 @@ class StatefulBackend(BackendBase):
 
 
 class Qwen4Backend(StatefulBackend):
-    """Stateful Qwen4 backend using `encoding_qwen4.Qwen4ChatEncoder` with System+Tools-ONLY GPU prefix snapshot & 32-slot clubbing."""
+    """Stateful Qwen4 backend using `encoding_qwen4.Qwen4ChatEncoder` with System+Tools-ONLY GPU prefix snapshot,
+    native `vision_encoder.hg8` + Thalamic `L0_in` soft-embedding prefill, 3D Interleaved `M-RoPE`, & 32-slot clubbing."""
     system_prefix_cache_only = True
+    _tls = threading.local()
 
-    def build_sys_prefix_ids(self, messages, tools, tool_choice) -> list[int]:
+    def _resolve_effort(self, params: GenParams | None = None) -> str:
+        raw = ""
+        if params is not None and params.reasoning_effort:
+            raw = str(params.reasoning_effort).strip().lower()
+        if not raw:
+            tls_eff = getattr(self._tls, "effort", "")
+            if tls_eff:
+                raw = str(tls_eff).strip().lower()
+        if not raw:
+            raw = (os.environ.get("CLOVER_QWEN4_REASONING_EFFORT") or "off").strip().lower()
+        if raw in ("medium", "auto", "on", "true", "1"):
+            return "low"
+        if raw in ("off", "low", "high", "xhigh"):
+            return raw
+        return "off"
+
+    @staticmethod
+    def _invoke_local_sense_vision_hg8(image_b64: str) -> dict[str, Any] | None:
+        """Encode `image_b64` through GPU 2's co-trained `Qwen4` `vision_encoder.hg8` (`:8794`)."""
+        import urllib.request
+        sense_port = int(os.environ.get("CLOVER_LOCAL_SENSE_PORT") or "8794")
+        sense_key = (os.environ.get("CLOVER_SENSE_API_KEY") or "").strip()
+        if not sense_key:
+            for kp in ("/root/.clover/sense_key", os.path.expanduser("~/.clover/sense_key")):
+                if os.path.isfile(kp):
+                    try:
+                        sense_key = open(kp, "r", encoding="utf-8").read().strip()
+                        break
+                    except Exception:
+                        pass
+        body = json.dumps({"op": "encode_qwen4_vision", "payload": {"image_base64": image_b64}}).encode("utf-8")
+        hdrs = {"Content-Type": "application/json"}
+        if sense_key:
+            hdrs["X-Clover-Sense-Key"] = sense_key
+            hdrs["Authorization"] = f"Bearer {sense_key}"
+        req = urllib.request.Request(f"http://127.0.0.1:{sense_port}/sense", data=body, headers=hdrs, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=25.0) as resp:
+                out = json.loads(resp.read().decode("utf-8"))
+                if isinstance(out, dict) and out.get("ok") and out.get("states_f16_b64"):
+                    return out
+        except Exception:
+            return None
+        return None
+
+    @staticmethod
+    def _decode_packet_states(pkt: dict[str, Any]) -> np.ndarray | None:
+        import base64 as _b64
+        b64_f16 = pkt.get("states_f16_b64")
+        b64_f32 = pkt.get("states_f32_b64")
+        if isinstance(b64_f16, str) and b64_f16:
+            arr = np.frombuffer(_b64.b64decode(b64_f16), dtype=np.float16).astype(np.float32)
+        elif isinstance(b64_f32, str) and b64_f32:
+            arr = np.frombuffer(_b64.b64decode(b64_f32), dtype=np.float32).copy()
+        else:
+            return None
+        if arr.size == 0 or arr.size % 2048 != 0 or not np.all(np.isfinite(arr)):
+            return None
+        return np.ascontiguousarray(arr.reshape(-1, 2048), dtype=np.float32)
+
+    def _prepare_multimodal_and_l0(
+        self, messages: list[dict[str, Any]], tools: Any, tool_choice: Any, params: GenParams
+    ) -> tuple[list[int], np.ndarray, np.ndarray | None, int, int] | None:
+        """Build `(expanded_ids, soft_embeds_f32, mrope_pos3, post_rope_delta, n_soft)` when images or L0 packets exist."""
+        enc = getattr(self.tok, "chat_encoder", None)
+        if enc is None:
+            return None
+
+        raw_img_b64s: list[str] = []
+        norm_msgs: list[dict[str, Any]] = []
+        for m in messages or []:
+            if not isinstance(m, dict):
+                continue
+            role = str(m.get("role") or "user")
+            if role == "developer":
+                role = "system"
+            elif role == "function":
+                role = "tool"
+            raw_c = m.get("content")
+            if role == "user" and isinstance(raw_c, list):
+                parts_out: list[dict[str, Any]] = []
+                for p in raw_c:
+                    if isinstance(p, dict):
+                        ptype = str(p.get("type") or "")
+                        if ptype in ("text", "input_text"):
+                            parts_out.append({"type": "text", "text": str(p.get("text") or "")})
+                        elif ptype in ("image_url", "image"):
+                            url_s = ""
+                            if isinstance(p.get("image_url"), dict):
+                                url_s = str(p["image_url"].get("url") or "")
+                            elif isinstance(p.get("image"), str):
+                                url_s = str(p["image"])
+                            b64_s = url_s.split("base64,", 1)[1].strip() if "base64," in url_s else url_s.strip()
+                            if b64_s:
+                                raw_img_b64s.append(b64_s)
+                                parts_out.append({"type": "image", "image": f"img_{len(raw_img_b64s) - 1}"})
+                    elif isinstance(p, str):
+                        parts_out.append({"type": "text", "text": p})
+                cm: dict[str, Any] = {"role": role, "content": parts_out if parts_out else ""}
+            else:
+                cm = {"role": role, "content": _content_text(raw_c)}
+            if role == "assistant" and m.get("tool_calls"):
+                cm["tool_calls"] = m["tool_calls"]
+            if role == "tool" and m.get("tool_call_id"):
+                cm["tool_call_id"] = str(m["tool_call_id"])
+            norm_msgs.append(cm)
+
+        l0_pkts = [p for p in (params.l0_packets or []) if isinstance(p, dict)]
+        if not raw_img_b64s and not l0_pkts:
+            return None
+
+        # Partition `l0_pkts` into pre-encoded `qwen4_vision_hg8` packets (matched to `<|image_pad|>`)
+        # vs auxiliary Thalamic `L0_in` packets (`spoke1`, `spoke3`, `spoke4` focal zoom)!
+        pre_vis_pkts: list[dict[str, Any]] = []
+        aux_pkts: list[dict[str, Any]] = []
+        for pkt in l0_pkts:
+            mod_id = str(pkt.get("modality_id") or "")
+            if mod_id == "qwen4_vision_hg8" and raw_img_b64s and len(pre_vis_pkts) < len(raw_img_b64s):
+                pre_vis_pkts.append(pkt)
+            else:
+                aux_pkts.append(pkt)
+
+        vis_encoded: list[tuple[np.ndarray, tuple[int, int, int]]] = []
+        for idx_im, b64_im in enumerate(raw_img_b64s):
+            pkt_use = pre_vis_pkts[idx_im] if idx_im < len(pre_vis_pkts) else self._invoke_local_sense_vision_hg8(b64_im)
+            if pkt_use is None:
+                continue
+            st_arr = self._decode_packet_states(pkt_use)
+            if st_arr is None:
+                continue
+            g_raw = pkt_use.get("grid_thw") or [1, int(round(np.sqrt(st_arr.shape[0]))) * 2, int(round(np.sqrt(st_arr.shape[0]))) * 2]
+            gt, gh, gw = int(g_raw[0]), int(g_raw[1]), int(g_raw[2])
+            vis_encoded.append((st_arr, (gt, max(2, gh), max(2, gw))))
+
+        # If `qwen4_vision_hg8` packets were passed WITHOUT `image_url` blocks in `messages`, inject `<|vision_start|><|image_pad|><|vision_end|>`
+        extra_vis_pkts = [p for p in aux_pkts if str(p.get("modality_id") or "") == "qwen4_vision_hg8"]
+        if extra_vis_pkts:
+            aux_pkts = [p for p in aux_pkts if str(p.get("modality_id") or "") != "qwen4_vision_hg8"]
+            for ep in extra_vis_pkts:
+                st_arr = self._decode_packet_states(ep)
+                if st_arr is not None:
+                    g_raw = ep.get("grid_thw") or [1, int(round(np.sqrt(st_arr.shape[0]))) * 2, int(round(np.sqrt(st_arr.shape[0]))) * 2]
+                    vis_encoded.append((st_arr, (int(g_raw[0]), max(2, int(g_raw[1])), max(2, int(g_raw[2])))))
+                    # Prepend image placeholder to last user message
+                    for nm in reversed(norm_msgs):
+                        if nm.get("role") == "user":
+                            cur_c = nm.get("content")
+                            if isinstance(cur_c, list):
+                                cur_c.insert(0, {"type": "image", "image": f"ext_{len(vis_encoded)}"})
+                            else:
+                                nm["content"] = [{"type": "image", "image": f"ext_{len(vis_encoded)}"}, {"type": "text", "text": str(cur_c or "")}]
+                            break
+
+        if not vis_encoded and not aux_pkts:
+            return None
+
+        effort = self._resolve_effort(params)
+        effective_tools = None if tool_choice == "none" else tools
+        base_ids = list(
+            enc.render_tokens(
+                norm_msgs,
+                tools=effective_tools,
+                add_generation_prompt=True,
+                reasoning_effort=effort,
+            )
+        )
+
+        img_pad_id = int(self.tok.token_to_id("<|image_pad|>") or 248056)
+        vis_start_id = int(self.tok.token_to_id("<|vision_start|>") or 248053)
+        vis_end_id = int(self.tok.token_to_id("<|vision_end|>") or 248054)
+        aud_start_id = int(self.tok.token_to_id("<|audio_start|>") or vis_start_id)
+        aud_end_id = int(self.tok.token_to_id("<|audio_end|>") or vis_end_id)
+        im_end_id = int(self.tok.token_to_id("<|im_end|>") or 248046)
+
+        # Locate the last user `<|im_end|>` so auxiliary Thalamic `L0_in` packets splice cleanly inside the user turn
+        last_user_end = -1
+        for k in range(len(base_ids) - 1, -1, -1):
+            if base_ids[k] == im_end_id:
+                last_user_end = k
+                break
+
+        soft_rows: list[np.ndarray] = []
+        total_soft = 0
+        out_ids: list[int] = []
+        pos3_rows: list[tuple[int, int, int]] = []
+        rope_cur = 0
+        vis_cursor = 0
+
+        def _append_1d_tok(tid: int) -> None:
+            nonlocal rope_cur
+            out_ids.append(int(tid))
+            pos3_rows.append((rope_cur, rope_cur, rope_cur))
+            rope_cur += 1
+
+        def _append_aux_packets() -> None:
+            nonlocal rope_cur, total_soft
+            for apkt in aux_pkts:
+                st_a = self._decode_packet_states(apkt)
+                if st_a is None:
+                    continue
+                if st_a.shape[0] > 256:
+                    st_a = st_a[:256]
+                if total_soft + st_a.shape[0] > 4096:
+                    break
+                mod_a = str(apkt.get("modality_id") or "")
+                is_vis_spoke = ("vl" in mod_a or "vision" in mod_a or "spoke4" in mod_a)
+                _append_1d_tok(vis_start_id if is_vis_spoke else aud_start_id)
+                g_a = apkt.get("grid_thw")
+                if is_vis_spoke and isinstance(g_a, (list, tuple)) and len(g_a) == 3 and (int(g_a[1]) // 2) * (int(g_a[2]) // 2) == st_a.shape[0]:
+                    hm, wm = int(g_a[1]) // 2, int(g_a[2]) // 2
+                    for r_i in range(hm):
+                        for c_i in range(wm):
+                            out_ids.append(-1 - total_soft)
+                            pos3_rows.append((rope_cur, rope_cur + r_i, rope_cur + c_i))
+                            total_soft += 1
+                    soft_rows.append(st_a)
+                    rope_cur += max(hm, wm)
+                else:
+                    for _ in range(st_a.shape[0]):
+                        out_ids.append(-1 - total_soft)
+                        pos3_rows.append((rope_cur, rope_cur, rope_cur))
+                        total_soft += 1
+                        rope_cur += 1
+                    soft_rows.append(st_a)
+                _append_1d_tok(vis_end_id if is_vis_spoke else aud_end_id)
+
+        for idx_t, tid in enumerate(base_ids):
+            if idx_t == last_user_end and aux_pkts:
+                _append_aux_packets()
+            if tid == img_pad_id and vis_cursor < len(vis_encoded):
+                st_v, (gt, gh, gw) = vis_encoded[vis_cursor]
+                vis_cursor += 1
+                hm, wm = max(1, gh // 2), max(1, gw // 2)
+                n_v = st_v.shape[0]
+                if total_soft + n_v <= 4096:
+                    if gt * hm * wm == n_v:
+                        for t_f in range(gt):
+                            for r_i in range(hm):
+                                for c_i in range(wm):
+                                    out_ids.append(-1 - total_soft)
+                                    pos3_rows.append((rope_cur + t_f, rope_cur + r_i, rope_cur + c_i))
+                                    total_soft += 1
+                        rope_cur += max(gt, hm, wm)
+                    else:
+                        for _ in range(n_v):
+                            out_ids.append(-1 - total_soft)
+                            pos3_rows.append((rope_cur, rope_cur, rope_cur))
+                            total_soft += 1
+                            rope_cur += 1
+                    soft_rows.append(st_v)
+                    continue
+            _append_1d_tok(tid)
+
+        if total_soft == 0 or not soft_rows:
+            return None
+        soft_cat = np.concatenate(soft_rows, axis=0).astype(np.float32, copy=False)
+        pos3_arr = np.asarray(pos3_rows, dtype=np.int32)
+        post_rope_delta = int(rope_cur - len(out_ids))
+        return out_ids, soft_cat, pos3_arr, post_rope_delta, total_soft
+
+    def build_sys_prefix_ids(self, messages, tools, tool_choice, effort_override: str | None = None) -> list[int]:
         enc = getattr(self.tok, "chat_encoder", None)
         if enc is None:
             return super().build_sys_prefix_ids(messages, tools, tool_choice)
@@ -1766,9 +2116,7 @@ class Qwen4Backend(StatefulBackend):
         norm_sys: list[dict[str, Any]] = []
         for m in msgs[:n_sys]:
             norm_sys.append({"role": "system", "content": _content_text(m.get("content"))})
-        effort = (os.environ.get("CLOVER_QWEN4_REASONING_EFFORT") or "off").strip().lower()
-        if effort not in ("off", "low", "high", "xhigh"):
-            effort = "off"
+        effort = effort_override or self._resolve_effort(None)
         try:
             return list(
                 enc.render_tokens(
@@ -1781,13 +2129,11 @@ class Qwen4Backend(StatefulBackend):
         except Exception:
             return super().build_sys_prefix_ids(messages, tools, tool_choice)
 
-    def build_prompt_ids(self, messages, tools, tool_choice) -> list[int]:
+    def build_prompt_ids(self, messages, tools, tool_choice, effort_override: str | None = None) -> list[int]:
         enc = getattr(self.tok, "chat_encoder", None)
         if enc is None:
             return super().build_prompt_ids(messages, tools, tool_choice)
-        effort = (os.environ.get("CLOVER_QWEN4_REASONING_EFFORT") or "off").strip().lower()
-        if effort not in ("off", "low", "high", "xhigh"):
-            effort = "off"
+        effort = effort_override or self._resolve_effort(None)
         norm_msgs: list[dict[str, Any]] = []
         for m in messages or []:
             if not isinstance(m, dict):
@@ -1816,11 +2162,184 @@ class Qwen4Backend(StatefulBackend):
         except Exception:
             return super().build_prompt_ids(messages, tools, tool_choice)
 
+    def _stream_multimodal_l0(
+        self,
+        mm_pack: tuple[list[int], np.ndarray, np.ndarray | None, int, int],
+        params: GenParams,
+    ) -> Iterator[tuple[str, Any]]:
+        ids, soft_cat, pos3_arr, post_rope_delta, n_soft = mm_pack
+        with self._lock:
+            max_new = max(1, min(int(params.max_tokens), self.engine.max_seq - len(ids) - 1))
+            base_seed = int(params.seed) if params.seed else (time.time_ns() & 0x7FFFFFFFFFFFFFFF)
+            is_greedy = (params.temperature <= 1e-5 or params.top_p <= 0.0)
+            mtp_max_temp = float(os.environ.get("CLOVER_QWEN4_MTP_MAX_TEMP", "0.75"))
+            use_mtp_decode = bool(
+                (is_greedy or params.temperature <= mtp_max_temp)
+                and hasattr(self.engine, "has_mtp")
+                and self.engine.has_mtp()  # type: ignore[attr-defined]
+                and hasattr(self.engine, "decode_step_mtp")
+            )
+            # Reset cache so multi-stream GDN + QSA + M-RoPE delta start from clean state
+            self.engine.reset()
+            self.last_cached_ids = []
+            self._saved_sys_prefix_ids = []
+            self._last_logits = None
+
+            t0 = time.perf_counter()
+            tok0 = int(
+                self.engine.feed_mixed_sample(  # type: ignore[attr-defined]
+                    ids, soft_cat, pos3_arr, post_rope_delta,
+                    0.0 if is_greedy else params.temperature,
+                    1.0 if is_greedy else params.top_p,
+                    base_seed,
+                )
+            )
+            prefill_ms = (time.perf_counter() - t0) * 1000.0
+            res = GenResult(
+                model=self.model_id,
+                prompt_tokens=len(ids),
+                cached_tokens=0,
+                prefill_tokens=len(ids),
+                prefill_ms=prefill_ms,
+                backend_kind=self.kind,
+                extra={"l0_soft_tokens_fed": int(n_soft), "mrope_delta": int(post_rope_delta)},
+            )
+            pending_toks: collections.deque[int] = collections.deque([tok0])
+            stops = [s for s in (params.stop or []) if s]
+            markers = list(self.template.stop_markers)
+            hold = max([len(s) for s in stops + markers] + [1]) - 1
+            gen: list[int] = []
+            text = ""
+            confirmed_text = ""
+            confirmed_tok_idx = 0
+            emitted = 0
+            finish = "length"
+            mtp_drafted = 0
+            mtp_accepted = 0
+            t1 = time.perf_counter()
+            while len(gen) < max_new:
+                tok = pending_toks.popleft()
+                if tok in self.eos_ids:
+                    if pending_toks and hasattr(self.engine, "rollback_mtp_bonus"):
+                        self.engine.rollback_mtp_bonus()  # type: ignore[attr-defined]
+                        pending_toks.clear()
+                    finish = "stop"
+                    break
+                gen.append(tok)
+                if len(gen) - confirmed_tok_idx >= 24:
+                    head_s = self.tok.decode(gen[confirmed_tok_idx:-8])
+                    if not head_s.endswith("\ufffd"):
+                        confirmed_text += head_s
+                        confirmed_tok_idx = len(gen) - 8
+                text = confirmed_text + self.tok.decode(gen[confirmed_tok_idx:])
+                cut = -1
+                for s in markers + stops:
+                    k = text.find(s, max(0, emitted - len(s)))
+                    if k >= 0 and (cut < 0 or k < cut):
+                        cut = k
+                if cut >= 0:
+                    if pending_toks and hasattr(self.engine, "rollback_mtp_bonus"):
+                        self.engine.rollback_mtp_bonus()  # type: ignore[attr-defined]
+                        pending_toks.clear()
+                    if cut > emitted:
+                        yield "delta", text[emitted:cut]
+                    text = text[:cut]
+                    emitted = cut
+                    finish = "stop"
+                    break
+                safe = len(text) - hold
+                if text.endswith("\ufffd"):
+                    safe = min(safe, len(text) - 1)
+                if safe > emitted:
+                    yield "delta", text[emitted:safe]
+                    emitted = safe
+                if len(gen) >= max_new:
+                    if pending_toks and hasattr(self.engine, "rollback_mtp_bonus"):
+                        self.engine.rollback_mtp_bonus()  # type: ignore[attr-defined]
+                        pending_toks.clear()
+                    break
+                if pending_toks:
+                    continue
+                step_seed = (base_seed + len(gen)) & 0xFFFFFFFFFFFFFFFF
+                if use_mtp_decode and (max_new - len(gen)) >= 2:
+                    step_temp = 0.0 if is_greedy else params.temperature
+                    step_out = list(self.engine.decode_step_mtp(tok, step_temp, params.top_p, step_seed))  # type: ignore[attr-defined]
+                    mtp_drafted += 1
+                    if len(step_out) >= 2:
+                        mtp_accepted += 1
+                    pending_toks.extend(step_out)
+                elif is_greedy:
+                    pending_toks.append(int(self.engine.feed_argmax([tok])))  # type: ignore[attr-defined]
+                else:
+                    pending_toks.append(int(self.engine.feed_sample([tok], params.temperature, params.top_p, step_seed)))  # type: ignore[attr-defined]
+            # Reset cache after multimodal turn so subsequent pure-text turns start with rope_delta=0
+            self.engine.reset()
+            self._saved_sys_prefix_ids = []
+            if len(text) > emitted:
+                tail = text[emitted:].replace("\ufffd", "")
+                if tail:
+                    yield "delta", tail
+            res.text = text
+            res.finish_reason = finish
+            res.completion_tokens = len(gen)
+            res.decode_ms = (time.perf_counter() - t1) * 1000.0
+            res.gen_ids = []
+            if mtp_drafted > 0:
+                res.extra["mtp_drafted"] = mtp_drafted
+                res.extra["mtp_accepted"] = mtp_accepted
+            if hasattr(self.engine, "get_last_hidden"):
+                try:
+                    l39_vec = self.engine.get_last_hidden()  # type: ignore[attr-defined]
+                    if isinstance(l39_vec, np.ndarray) and l39_vec.size == 2048 and np.all(np.isfinite(l39_vec)):
+                        l39_rms = float(np.sqrt(np.mean(l39_vec.astype(np.float64) ** 2)))
+                        if l39_rms > 1e-8:
+                            import base64 as _b64
+                            res.extra["l39_out_f16_b64"] = _b64.b64encode(
+                                l39_vec.astype(np.float16).tobytes()
+                            ).decode("ascii")
+                            res.extra["l39_rms"] = round(l39_rms, 5)
+                except Exception:
+                    pass
+            self._account(res)
+            yield "done", res
+
     def stream(self, messages, tools, tool_choice, params: GenParams):
-        for ev, payload in super().stream(messages, tools, tool_choice, params):
-            if ev == "done" and isinstance(payload, GenResult) and "</think>" in payload.text:
-                payload.text = payload.text.split("</think>", 1)[1].lstrip()
-            yield ev, payload
+        effort = self._resolve_effort(params)
+        mm_pack = None
+        if hasattr(self.engine, "feed_mixed_sample"):
+            try:
+                mm_pack = self._prepare_multimodal_and_l0(messages, tools, tool_choice, params)
+            except Exception as exc_mm:
+                sys.stderr.write(f"[qwen4-mm] warning: multimodal/L0 prefill prep failed ({type(exc_mm).__name__}: {exc_mm})\n")
+                mm_pack = None
+
+        prev_tls_eff = getattr(self._tls, "effort", "")
+        self._tls.effort = effort
+        try:
+            raw_iter = self._stream_multimodal_l0(mm_pack, params) if mm_pack is not None else super().stream(messages, tools, tool_choice, params)
+            hold_think = (effort != "off")
+            think_buf = ""
+            think_closed = not hold_think
+            for ev, payload in raw_iter:
+                if ev == "delta":
+                    if not think_closed:
+                        think_buf += str(payload)
+                        if "</think>" in think_buf:
+                            _, after_t = think_buf.split("</think>", 1)
+                            think_closed = True
+                            after_s = after_t.lstrip()
+                            if after_s:
+                                yield "delta", after_s
+                        continue
+                    yield ev, payload
+                else:
+                    if isinstance(payload, GenResult) and "</think>" in payload.text:
+                        th_txt, body_txt = payload.text.split("</think>", 1)
+                        payload.extra["reasoning_content"] = th_txt.replace("<think>", "", 1).strip()
+                        payload.text = body_txt.lstrip()
+                    yield ev, payload
+        finally:
+            self._tls.effort = prev_tls_eff
 
 
 class NemotronBackend(StatefulBackend):
