@@ -3960,6 +3960,14 @@ typedef struct hg_engine_gpu_ctx_s {
     float          *d_conscience_ln_b;
     float          *d_conscience_a;
     float          *d_conscience_b;
+    float          *d_soft_in;           /* [4096 * d_model] Thalamic L0_in / native vision soft embeddings */
+    int             n_soft_in;
+    int            *d_mrope_pos3;        /* [tok_cap * 3] per-wave 3D M-RoPE [pos_t, pos_h, pos_w] */
+    int            *d_slot_rope_delta;   /* [max_slots] persistent post-image RoPE offset */
+    int            *h_mrope_user_pos3;   /* optional host staging [h_mrope_user_len * 3] for multi-wave prefill */
+    int             h_mrope_user_len;
+    int             snap_rope_delta;
+    float          *d_l39_last;          /* [d_model] CUDA-Graph-safe last L39_out (C->d_u) state */
 #ifndef __HIP_PLATFORM_AMD__
     hg_graph_slot_t graphs[8];
 #endif
@@ -4017,13 +4025,23 @@ __global__ void k_hg_int32_rot_quant(
 __global__ void k_hg_embed_generic(
     const int * __restrict__ d_ids, int T,
     const uint8_t * __restrict__ d_tiles, const uint16_t * __restrict__ d_scales, const float * __restrict__ d_pre_diag,
+    const float * __restrict__ d_soft_in, int n_soft_in,
     uint32_t vocab_size, uint32_t D, uint32_t bits, int bf16_round, float * __restrict__ out_x
 ) {
     int b = blockIdx.x, t = blockIdx.y, tid = threadIdx.x;
     int nb = (int)(D >> 7);
     if (b >= nb || t >= T) return;
     int id = d_ids[t];
-    if (id < 0 || (uint32_t)id >= vocab_size) id = 0;
+    if (id < 0) {
+        int s_idx = -1 - id;
+        float sv = (d_soft_in != NULL && s_idx >= 0 && s_idx < n_soft_in)
+            ? d_soft_in[(size_t)s_idx * D + b * 128 + tid]
+            : 0.0f;
+        if (bf16_round) sv = d_bf16_round(sv);
+        out_x[(size_t)t * D + b * 128 + tid] = sv;
+        return;
+    }
+    if ((uint32_t)id >= vocab_size) id = 0;
     int rg = id >> 4, r = id & 15;
     size_t bstride = (bits == 8u) ? 2048u : ((bits == 2u) ? 512u : 1024u);
     const uint8_t *wb = d_tiles + ((size_t)rg * (size_t)nb + (size_t)b) * bstride;
@@ -4695,15 +4713,20 @@ __global__ void k_hg_gather_rows_strided(
 
 __global__ void k_hg_ple_gate_value(
     const float * __restrict__ k_normed, const float * __restrict__ q_normed, const float * __restrict__ val,
+    const int * __restrict__ d_ids,
     int T, int hc_count, int D, float * __restrict__ out_gated_val
 ) {
     int s = blockIdx.x, t = blockIdx.y, tid = threadIdx.x;
     if (s >= hc_count || t >= T) return;
     size_t base = ((size_t)t * hc_count + s) * (size_t)D;
+    float *gv = out_gated_val + base;
+    if (d_ids != NULL && d_ids[t] < 0) {
+        for (int d = tid; d < D; d += 256) gv[d] = 0.0f;
+        return;
+    }
     const float *ks = k_normed + base;
     const float *qs = q_normed + base;
     const float *vt = val + (size_t)t * D;
-    float *gv = out_gated_val + base;
     __shared__ float s_wsum[8];
     float dot = 0.0f;
     for (int d = tid; d < D; d += 256) dot += ks[d] * qs[d];
@@ -4715,15 +4738,28 @@ __global__ void k_hg_ple_gate_value(
     for (int d = tid; d < D; d += 256) gv[d] = sig * vt[d];
 }
 
+__global__ void k_hg_ple_zero_soft_rows(
+    float * __restrict__ gv_normed, const int * __restrict__ d_ids, int T, int ch_tot
+) {
+    int c = blockIdx.x * 256 + threadIdx.x;
+    int t = blockIdx.y;
+    if (c >= ch_tot || t >= T) return;
+    if (d_ids != NULL && d_ids[t] < 0) {
+        gv_normed[(size_t)t * ch_tot + c] = 0.0f;
+    }
+}
+
 __global__ void k_hg_ple_dilated_conv_add(
     const float * __restrict__ gv_normed, const float * __restrict__ gated_val,
     const float * __restrict__ conv_w, const float * __restrict__ conv_hist,
+    const int * __restrict__ d_ids,
     const int * __restrict__ d_slots, const int * __restrict__ d_pos,
     int T, int ch_tot, int dilation, float * __restrict__ d_x_hc
 ) {
     int c = blockIdx.x * 256 + threadIdx.x;
     int t = blockIdx.y;
     if (c >= ch_tot || t >= T) return;
+    if (d_ids != NULL && d_ids[t] < 0) return;
     int slot = d_slots[t], pos_i = d_pos[t];
     int hist_len = 3 * dilation; /* 9 */
     const float *cw = conv_w + (size_t)c * 4;
@@ -4786,9 +4822,29 @@ __device__ __forceinline__ float d_block_sum128(float v, int tid, float *s_wsum)
     return s_wsum[0] + s_wsum[1] + s_wsum[2] + s_wsum[3];
 }
 
+__device__ __forceinline__ int d_mrope_freq_pos(
+    int freq_idx, int half, int slot_i, int pos_i,
+    const int * __restrict__ d_mrope_pos3, int t,
+    const int * __restrict__ d_slot_rope_delta
+) {
+    if (d_mrope_pos3 != NULL) {
+        int pt = d_mrope_pos3[3 * t + 0];
+        int ph = d_mrope_pos3[3 * t + 1];
+        int pw = d_mrope_pos3[3 * t + 2];
+        if (half == 32) {
+            if ((freq_idx % 3) == 1 && freq_idx < 33) return ph;
+            if ((freq_idx % 3) == 2 && freq_idx < 30) return pw;
+        }
+        return pt;
+    }
+    return pos_i + (d_slot_rope_delta != NULL ? d_slot_rope_delta[slot_i] : 0);
+}
+
 __global__ void k_hg_qsa_prep_q(
     float * __restrict__ qsa_qk, const float * __restrict__ qsa_qn, const float * __restrict__ inv_freq,
-    const int * __restrict__ d_pos, int T, int n_q_heads, int hd, int rot_dim, float eps
+    const int * __restrict__ d_slots, const int * __restrict__ d_pos,
+    const int * __restrict__ d_mrope_pos3, const int * __restrict__ d_slot_rope_delta,
+    int T, int n_q_heads, int hd, int rot_dim, float eps
 ) {
     int h = blockIdx.x, t = blockIdx.y, tid = threadIdx.x; /* 128 threads */
     if (h >= n_q_heads || t >= T || tid >= hd) return;
@@ -4802,7 +4858,8 @@ __global__ void k_hg_qsa_prep_q(
     __syncthreads();
     int half = rot_dim >> 1;
     if (tid < half && inv_freq) {
-        float ang = (float)d_pos[t] * inv_freq[tid];
+        int r_pos = d_mrope_freq_pos(tid, half, d_slots[t], d_pos[t], d_mrope_pos3, t, d_slot_rope_delta);
+        float ang = (float)r_pos * inv_freq[tid];
         float cs = cosf(ang), sn = sinf(ang);
         float f1 = qh[tid], f2 = qh[half + tid];
         qh[tid]        = f1 * cs - f2 * sn;
@@ -5214,7 +5271,9 @@ __global__ void k_hg_gqa_prep_slotted(
     float * __restrict__ q_buf, float * __restrict__ k_buf, const float * __restrict__ v_buf,
     const float * __restrict__ qn, const float * __restrict__ kn, const float * __restrict__ inv_freq,
     uint16_t * __restrict__ k_cache, uint16_t * __restrict__ v_cache,
-    const int * __restrict__ d_slots, const int * __restrict__ d_pos, int slot_stride,
+    const int * __restrict__ d_slots, const int * __restrict__ d_pos,
+    const int * __restrict__ d_mrope_pos3, const int * __restrict__ d_slot_rope_delta,
+    int slot_stride,
     int Hq, int Hkv, int hd, int rot_dim, int has_gate, float eps
 ) {
     int h_all = blockIdx.x, t = blockIdx.y, tid = threadIdx.x; /* 256 threads */
@@ -5235,11 +5294,13 @@ __global__ void k_hg_gqa_prep_slotted(
         __syncthreads();
     }
 
-    int pos_i = d_pos[t];
-    int half = rot_dim >> 1;
+    int slot_i = d_slots[t];
+    int pos_i  = d_pos[t];
+    int half   = rot_dim >> 1;
     if (half > 0 && inv_freq) {
         for (int i = tid; i < half; i += 256) {
-            float ang = (float)pos_i * inv_freq[i];
+            int r_pos = d_mrope_freq_pos(i, half, slot_i, pos_i, d_mrope_pos3, t, d_slot_rope_delta);
+            float ang = (float)r_pos * inv_freq[i];
             float cs = cosf(ang), sn = sinf(ang);
             float f1 = vh[i], f2 = vh[half + i];
             vh[i]        = f1 * cs - f2 * sn;
@@ -5249,7 +5310,6 @@ __global__ void k_hg_gqa_prep_slotted(
     }
 
     if (is_k) {
-        int slot_i = d_slots[t];
         int kv_dim = Hkv * hd;
         size_t kv_row = (size_t)slot_i * (size_t)slot_stride + (size_t)pos_i;
         uint16_t *kc = k_cache + kv_row * (size_t)kv_dim + h * hd;
@@ -5857,6 +5917,11 @@ static void free_hg_engine_ctx_locked(hg_engine_gpu_ctx_t *C) {
     if (C->d_conscience_ln_b) cudaFree(C->d_conscience_ln_b);
     if (C->d_conscience_a) cudaFree(C->d_conscience_a);
     if (C->d_conscience_b) cudaFree(C->d_conscience_b);
+    if (C->d_soft_in) cudaFree(C->d_soft_in);
+    if (C->d_mrope_pos3) cudaFree(C->d_mrope_pos3);
+    if (C->d_slot_rope_delta) cudaFree(C->d_slot_rope_delta);
+    if (C->h_mrope_user_pos3) free(C->h_mrope_user_pos3);
+    if (C->d_l39_last) cudaFree(C->d_l39_last);
     if (C->d_step_meta) cudaFree(C->d_step_meta);
     if (C->h_step_pin) cudaFreeHost(C->h_step_pin);
     if (C->d_sample_params) cudaFree(C->d_sample_params);
@@ -5947,6 +6012,11 @@ extern "C" void hg_engine_gpu_reset(void *raw_ctx) {
     }
     C->multi_slot_dirty = 0;
     C->has_pending_sample = 0;
+    C->n_soft_in = 0;
+    C->h_mrope_user_len = 0;
+    if (C->d_slot_rope_delta) {
+        cudaMemsetAsync(C->d_slot_rope_delta, 0, (size_t)C->max_slots * sizeof(int), st);
+    }
     C->next_sample.temperature = 0.0f;
     C->next_sample.top_p       = 1.0f;
     C->next_sample.rng_seed    = 0ULL;
@@ -6098,6 +6168,10 @@ extern "C" int hg_engine_gpu_save_prefix(void *raw_ctx, int prefix_len) {
     }
     C->snap_kv_cap = need_cap;
     C->snap_len = prefix_len;
+    C->snap_rope_delta = 0;
+    if (C->d_slot_rope_delta) {
+        cudaMemcpy(&C->snap_rope_delta, C->d_slot_rope_delta, sizeof(int), cudaMemcpyDeviceToHost);
+    }
     pthread_mutex_unlock(&g_dev_mu[dev]);
     return 1;
 }
@@ -6120,6 +6194,10 @@ extern "C" int hg_engine_gpu_restore_prefix(void *raw_ctx, int prefix_len) {
     }
     cudaSetDevice(dev);
     cudaStream_t st = g_st[dev];
+    C->h_mrope_user_len = 0;
+    if (C->d_slot_rope_delta) {
+        cudaMemcpyAsync(C->d_slot_rope_delta, &C->snap_rope_delta, sizeof(int), cudaMemcpyHostToDevice, st);
+    }
     for (int l = 0; l < C->n_layers; l++) {
         dev_hg_layer_t *L = &C->layers[l];
         if (L->d_rec_state && L->d_snap_rec) {
@@ -6519,6 +6597,10 @@ static hg_engine_gpu_ctx_t *hg_engine_gpu_init_dev(
         cudaMalloc(&C->d_sh_out,    tcap * D * sizeof(float)) != cudaSuccess ||
         cudaMalloc(&C->d_attn_split, 8u * 64u * HG_FLASH_SPLITS * HG_FLASH_STRIDE * sizeof(float)) != cudaSuccess ||
         (has_head && cudaMalloc(&C->d_logits, ocap * C->vocab_size * sizeof(float)) != cudaSuccess) ||
+        (has_emb && cudaMalloc(&C->d_soft_in, 4096u * D * sizeof(float)) != cudaSuccess) ||
+        cudaMalloc(&C->d_mrope_pos3, tcap * 3u * sizeof(int)) != cudaSuccess ||
+        cudaMalloc(&C->d_slot_rope_delta, (size_t)C->max_slots * sizeof(int)) != cudaSuccess ||
+        (has_head && cudaMalloc(&C->d_l39_last, D * sizeof(float)) != cudaSuccess) ||
         cudaMalloc(&C->d_xq,        tcap * C->max_k) != cudaSuccess ||
         cudaMalloc(&C->d_xsc,       tcap * ((C->max_k + 127u) >> 7) * sizeof(float)) != cudaSuccess ||
         cudaMalloc(&C->d_zq,        pcap * max_moe_ffn) != cudaSuccess ||
@@ -6527,6 +6609,12 @@ static hg_engine_gpu_ctx_t *hg_engine_gpu_init_dev(
         free_hg_engine_ctx_locked(C);
         pthread_mutex_unlock(&g_dev_mu[dev]);
         return NULL;
+    }
+    if (C->d_slot_rope_delta) {
+        cudaMemset(C->d_slot_rope_delta, 0, (size_t)C->max_slots * sizeof(int));
+    }
+    if (C->d_l39_last) {
+        cudaMemset(C->d_l39_last, 0, D * sizeof(float));
     }
     C->tok_cap   = tcap;
     C->out_cap   = ocap;
@@ -6743,12 +6831,19 @@ static void emit_final_head_norm(hg_engine_gpu_ctx_t *C, const int *d_rows, int 
         );
     }
     emit_conscience_residual_lora_if_present(C, cnt, st);
+    if (C->d_l39_last && cnt > 0 && !C->in_mtp_verify) {
+        cudaMemcpyAsync(
+            C->d_l39_last, C->d_u + (size_t)(cnt - 1) * (size_t)D,
+            (size_t)D * sizeof(float), cudaMemcpyDeviceToDevice, st
+        );
+    }
 }
 
 static void emit_single_hg_layer_ops(
     hg_engine_gpu_ctx_t *C, dev_hg_layer_t *L,
     int T, int n_runs, int slot_stride,
     const int *d_slots, const int *d_pos, const hg_slot_run_t *d_runs,
+    const int *d_mrope_wave_pos3,
     int save_t0, cudaStream_t st
 ) {
     int D  = (int)C->d_model;
@@ -6757,6 +6852,7 @@ static void emit_single_hg_layer_ops(
     int td_elems   = T * D;
     int thcd_elems = T * hc_D;
     int lin_act    = C->bf16_round ? 4 : 0;
+    const int *d_ids = C->d_step_meta;
 
     if (L->has_ple && C->d_ple_in) {
         hg_dev_matmul(C, &L->ple_key_proj, C->d_ple_in, C->d_qkv_buf, T, 0, st);
@@ -6768,15 +6864,18 @@ static void emit_single_hg_layer_ops(
             C->d_x, L->d_ple_norm_query, C->d_hc_normed, T, hc, D, C->rms_eps
         );
         k_hg_ple_gate_value<<<dim3((unsigned int)hc, (unsigned int)T), 256, 0, st>>>(
-            C->d_qkv_buf, C->d_hc_normed, C->d_u, T, hc, D, C->d_hc_up_out
+            C->d_qkv_buf, C->d_hc_normed, C->d_u, d_ids, T, hc, D, C->d_hc_up_out
         );
         k_hg_group_rmsnorm<<<dim3((unsigned int)hc, (unsigned int)T), 256, 0, st>>>(
             C->d_hc_up_out, L->d_ple_norm_conv, C->d_hc_normed, T, hc, D, C->rms_eps
         );
         int p_blocks = (hc_D + 255) / 256;
+        k_hg_ple_zero_soft_rows<<<dim3((unsigned int)p_blocks, (unsigned int)T), 256, 0, st>>>(
+            C->d_hc_normed, d_ids, T, hc_D
+        );
         k_hg_ple_dilated_conv_add<<<dim3((unsigned int)p_blocks, (unsigned int)T), 256, 0, st>>>(
             C->d_hc_normed, C->d_hc_up_out, L->d_ple_conv_w, L->d_ple_conv_hist,
-            d_slots, d_pos, T, hc_D, (int)L->ple_conv_dilation, C->d_x
+            d_ids, d_slots, d_pos, T, hc_D, (int)L->ple_conv_dilation, C->d_x
         );
         if (save_t0 && L->d_ver_ple_t0) {
             size_t hist_len = (size_t)(3u * L->ple_conv_dilation);
@@ -6861,14 +6960,17 @@ static void emit_single_hg_layer_ops(
             hg_dev_matmul(C, &L->v, C->d_u, C->d_v_buf,   T, lin_act, st);
             k_hg_gqa_prep_slotted<<<dim3(L->n_heads + L->n_kv_heads, (unsigned int)T), 256, 0, st>>>(
                 C->d_qkv_buf, C->d_k_buf, C->d_v_buf, L->d_qn, L->d_kn, C->d_inv_freq,
-                L->d_k_cache, L->d_v_cache, d_slots, d_pos, slot_stride,
+                L->d_k_cache, L->d_v_cache, d_slots, d_pos,
+                d_mrope_wave_pos3, C->d_slot_rope_delta,
+                slot_stride,
                 (int)L->n_heads, (int)L->n_kv_heads, (int)L->head_dim, (int)L->rot_dim,
                 L->has_attn_gate, C->rms_eps
             );
             if (L->has_qsa_indexer) {
                 hg_dev_matmul(C, &L->qsa_qk_proj, C->d_u, C->d_qsa_qk_buf, T, 0, st);
                 k_hg_qsa_prep_q<<<dim3(L->qsa_n_heads, (unsigned int)T), 128, 0, st>>>(
-                    C->d_qsa_qk_buf, L->d_qsa_qn, C->d_inv_freq, d_pos, T,
+                    C->d_qsa_qk_buf, L->d_qsa_qn, C->d_inv_freq, d_slots, d_pos,
+                    d_mrope_wave_pos3, C->d_slot_rope_delta, T,
                     (int)L->qsa_n_heads, (int)L->qsa_head_dim, (int)L->rot_dim, C->rms_eps
                 );
                 k_hg_qsa_compress_k_runs<<<(unsigned int)n_runs, 128, 0, st>>>(
@@ -7017,7 +7119,8 @@ static void emit_single_hg_layer_ops(
 }
 
 static void emit_hg_engine_slotted_ops(
-    hg_engine_gpu_ctx_t *C, int T, int n_runs, int slot_stride, int n_out, int do_lm_mode, cudaStream_t st
+    hg_engine_gpu_ctx_t *C, int T, int n_runs, int slot_stride, int n_out, int do_lm_mode,
+    const int *d_mrope_wave_pos3, cudaStream_t st
 ) {
     int D  = (int)C->d_model;
     int hc = (C->hc_count > 1u) ? (int)C->hc_count : 1;
@@ -7041,6 +7144,7 @@ static void emit_hg_engine_slotted_ops(
         float *emb_dst = (hc > 1) ? C->d_u : C->d_x;
         k_hg_embed_generic<<<dim3(C->d_model >> 7, (unsigned int)T), 128, 0, st>>>(
             d_ids, T, C->emb_mat.d_tiles, C->emb_mat.d_scales, C->emb_mat.d_pre_diag,
+            C->d_soft_in, C->n_soft_in,
             C->vocab_size, C->d_model, C->emb_mat.bits, C->bf16_round, emb_dst
         );
         if (hc > 1) {
@@ -7055,7 +7159,7 @@ static void emit_hg_engine_slotted_ops(
     int save_t0 = (C->mtp.present && T == 2 && n_runs == 1) ? 1 : 0;
 
     for (int l = 0; l < C->n_layers; l++) {
-        emit_single_hg_layer_ops(C, &C->layers[l], T, n_runs, slot_stride, d_slots, d_pos, d_runs, save_t0, st);
+        emit_single_hg_layer_ops(C, &C->layers[l], T, n_runs, slot_stride, d_slots, d_pos, d_runs, d_mrope_wave_pos3, save_t0, st);
     }
 
     if (C->mtp.present && C->mtp.d_prev_x_hc && T <= 2 && n_runs == 1) {
@@ -7100,6 +7204,7 @@ static void emit_hg_mtp_ops(
     /* 1. Token embedding -> pre_fc_norm_embedding [2048] -> fc_embedding [2048, 2048] -> d_branch_o */
     k_hg_embed_generic<<<dim3(C->d_model >> 7, (unsigned int)T_mtp), 128, 0, st>>>(
         d_ids, T_mtp, C->emb_mat.d_tiles, C->emb_mat.d_scales, C->emb_mat.d_pre_diag,
+        NULL, 0,
         C->vocab_size, C->d_model, C->emb_mat.bits, C->bf16_round, C->d_branch_o
     );
     k_hg_rmsnorm_generic<<<T_mtp, 256, 0, st>>>(
@@ -7118,7 +7223,7 @@ static void emit_hg_mtp_ops(
     k_hg_hc_broadcast_add<<<(tot_hc + 255) / 256, 256, 0, st>>>(C->d_x, C->d_branch_o, T_mtp, hc, D);
 
     /* 4. MTP Layer 0 (QSA + 256-expert MoE + 4-stream Hyper-Connections) */
-    emit_single_hg_layer_ops(C, &C->mtp.layer, T_mtp, 1, slot_stride, d_slots, d_pos, d_runs, 0, st);
+    emit_single_hg_layer_ops(C, &C->mtp.layer, T_mtp, 1, slot_stride, d_slots, d_pos, d_runs, NULL, 0, st);
 
     /* 5. Optional draft head on the last token (`T_mtp - 1`) -> `mtp.hyper_connection_mixer` -> shared `lm_head` */
     if (do_lm) {
@@ -7210,15 +7315,27 @@ static void restore_target_ver_t0_locked(hg_engine_gpu_ctx_t *C, cudaStream_t st
 
 static int hg_engine_gpu_step_wave_single_locked(
     hg_engine_gpu_ctx_t *C,
-    const int *h_ids, const int *h_slots, const int *h_pos, int T, int slot_stride,
+    const int *h_ids, const int *h_slots, const int *h_pos, const int *h_wave_mrope_pos3,
+    int T, int slot_stride,
     const int *h_out_rows, int n_out, int *h_out_argmax, float *h_out_hidden, float *h_out_logits
 ) {
     cudaStream_t st = g_st[C->dev];
     uint32_t hc_mult = (C->hc_count > 1u) ? C->hc_count : 1u;
     size_t hc_D = (size_t)hc_mult * C->d_model;
 
+    int any_soft = 0;
+    for (int t = 0; t < T; t++) {
+        if (h_ids[t] < 0) { any_soft = 1; break; }
+    }
+
+    const int *d_mrope_wave = NULL;
+    if (h_wave_mrope_pos3 != NULL && C->d_mrope_pos3 != NULL) {
+        cudaMemcpyAsync(C->d_mrope_pos3, h_wave_mrope_pos3, (size_t)T * 3u * sizeof(int), cudaMemcpyHostToDevice, st);
+        d_mrope_wave = C->d_mrope_pos3;
+    }
+
     /* Pre-check whether this wave is a contiguous single-run on slot 0 for MTP synchronization */
-    int single_slot0_contig = (T > 0 && h_slots[0] == 0);
+    int single_slot0_contig = (T > 0 && h_slots[0] == 0 && !any_soft);
     for (int t = 1; t < T && single_slot0_contig; t++) {
         if (h_slots[t] != 0 || h_pos[t] != h_pos[0] + t) single_slot0_contig = 0;
     }
@@ -7306,7 +7423,7 @@ static int hg_engine_gpu_step_wave_single_locked(
 
 #ifndef __HIP_PLATFORM_AMD__
     int qsa_sparse_active = ((C->d_qsa_sel_idx != NULL && max_p >= 32768) ? 1 : 0) | (C->in_mtp_verify ? 2 : 0);
-    int can_graph = C->use_cuda_graphs && (n_runs == T || n_runs == 1) && T <= (int)C->out_cap &&
+    int can_graph = C->use_cuda_graphs && !any_soft && (d_mrope_wave == NULL) && (n_runs == T || n_runs == 1) && T <= (int)C->out_cap &&
                     ((!C->has_head && n_out == 0) || (C->has_head && do_lm_mode == 1 && !h_out_hidden && !h_out_logits && T == n_out));
     if (can_graph) {
         hg_graph_slot_t *gs = NULL;
@@ -7329,12 +7446,12 @@ static int hg_engine_gpu_step_wave_single_locked(
                 cudaGraphLaunch(gs->exec, st);
                 used_graph = 1;
             } else if (!gs->warmup_done) {
-                emit_hg_engine_slotted_ops(C, T, n_runs, slot_stride, n_out, g_lm, st);
+                emit_hg_engine_slotted_ops(C, T, n_runs, slot_stride, n_out, g_lm, NULL, st);
                 gs->warmup_done = 1;
                 used_graph = 1;
             } else {
                 if (cudaStreamBeginCapture(st, cudaStreamCaptureModeRelaxed) == cudaSuccess) {
-                    emit_hg_engine_slotted_ops(C, T, n_runs, slot_stride, n_out, g_lm, st);
+                    emit_hg_engine_slotted_ops(C, T, n_runs, slot_stride, n_out, g_lm, NULL, st);
                     if (cudaStreamEndCapture(st, &gs->graph) == cudaSuccess &&
                         cudaGraphInstantiate(&gs->exec, gs->graph, NULL, NULL, 0) == cudaSuccess) {
                         gs->ready = 1;
@@ -7353,7 +7470,7 @@ static int hg_engine_gpu_step_wave_single_locked(
 #endif
 
     if (!used_graph) {
-        emit_hg_engine_slotted_ops(C, T, n_runs, slot_stride, n_out, do_lm_mode, st);
+        emit_hg_engine_slotted_ops(C, T, n_runs, slot_stride, n_out, do_lm_mode, d_mrope_wave, st);
         if (C->has_head && h_out_hidden && n_out > 0) {
             cudaMemcpyAsync(h_out_hidden, C->d_u, (size_t)n_out * C->d_model * sizeof(float), cudaMemcpyDeviceToHost, st);
         }
@@ -7413,14 +7530,15 @@ static int hg_engine_gpu_step_wave_single_locked(
 
 static int hg_engine_gpu_step_wave_single(
     hg_engine_gpu_ctx_t *C,
-    const int *h_ids, const int *h_slots, const int *h_pos, int T, int slot_stride,
+    const int *h_ids, const int *h_slots, const int *h_pos, const int *h_wave_mrope_pos3,
+    int T, int slot_stride,
     const int *h_out_rows, int n_out, int *h_out_argmax, float *h_out_hidden, float *h_out_logits
 ) {
     int dev = C->dev;
     pthread_mutex_lock(&g_dev_mu[dev]);
     cudaSetDevice(dev);
     int ok = hg_engine_gpu_step_wave_single_locked(
-        C, h_ids, h_slots, h_pos, T, slot_stride, h_out_rows, n_out, h_out_argmax, h_out_hidden, h_out_logits
+        C, h_ids, h_slots, h_pos, h_wave_mrope_pos3, T, slot_stride, h_out_rows, n_out, h_out_argmax, h_out_hidden, h_out_logits
     );
     pthread_mutex_unlock(&g_dev_mu[dev]);
     return ok;
@@ -7428,11 +7546,12 @@ static int hg_engine_gpu_step_wave_single(
 
 static int hg_engine_gpu_step_wave(
     hg_engine_gpu_ctx_t *C,
-    const int *h_ids, const int *h_slots, const int *h_pos, int T, int slot_stride,
+    const int *h_ids, const int *h_slots, const int *h_pos, const int *h_wave_mrope_pos3,
+    int T, int slot_stride,
     const int *h_out_rows, int n_out, int *h_out_argmax, float *h_out_hidden, float *h_out_logits
 ) {
     if (C->n_stages <= 1) {
-        return hg_engine_gpu_step_wave_single(C, h_ids, h_slots, h_pos, T, slot_stride, h_out_rows, n_out, h_out_argmax, h_out_hidden, h_out_logits);
+        return hg_engine_gpu_step_wave_single(C, h_ids, h_slots, h_pos, h_wave_mrope_pos3, T, slot_stride, h_out_rows, n_out, h_out_argmax, h_out_hidden, h_out_logits);
     }
     size_t hc_mult = (C->hc_count > 1u) ? (size_t)C->hc_count : 1u;
     size_t act_b = (size_t)T * hc_mult * (size_t)C->d_model * sizeof(float);
@@ -7443,7 +7562,7 @@ static int hg_engine_gpu_step_wave(
         }
         int is_last = (s == C->n_stages - 1) ? 1 : 0;
         if (!hg_engine_gpu_step_wave_single(
-                stg, h_ids, h_slots, h_pos, T, slot_stride,
+                stg, h_ids, h_slots, h_pos, h_wave_mrope_pos3, T, slot_stride,
                 is_last ? h_out_rows : NULL, is_last ? n_out : 0,
                 is_last ? h_out_argmax : NULL, is_last ? h_out_hidden : NULL, is_last ? h_out_logits : NULL)) {
             return 0;
@@ -7461,10 +7580,13 @@ extern "C" int hg_engine_gpu_step_slotted(
     if (!C || !C->active || !h_ids || !h_slots || !h_pos || T <= 0 || slot_stride <= 0) return 0;
     if (n_out < 0 || (n_out > 0 && !h_out_rows)) return 0;
 
+    const int *mrope_all = (C->h_mrope_user_pos3 != NULL && C->h_mrope_user_len == T) ? C->h_mrope_user_pos3 : NULL;
+    C->h_mrope_user_len = 0; /* one-shot per prefill call */
+
     int chunk = (int)C->tok_cap;
     int ocap  = (int)C->out_cap;
     if (T <= chunk && n_out <= ocap) {
-        return hg_engine_gpu_step_wave(C, h_ids, h_slots, h_pos, T, slot_stride, h_out_rows, n_out, h_out_argmax, h_out_hidden, h_out_logits);
+        return hg_engine_gpu_step_wave(C, h_ids, h_slots, h_pos, mrope_all, T, slot_stride, h_out_rows, n_out, h_out_argmax, h_out_hidden, h_out_logits);
     }
 
     int alloc_o = ocap > 0 ? ocap : 1;
@@ -7483,8 +7605,9 @@ extern "C" int hg_engine_gpu_step_slotted(
 
     for (int off = 0; off < T; off += chunk) {
         int cur = (off + chunk <= T) ? chunk : (T - off);
+        const int *mrope_sub = mrope_all ? (mrope_all + 3 * off) : NULL;
         if (n_out <= 0) {
-            if (!hg_engine_gpu_step_wave(C, h_ids + off, h_slots + off, h_pos + off, cur, slot_stride, NULL, 0, NULL, NULL, NULL)) {
+            if (!hg_engine_gpu_step_wave(C, h_ids + off, h_slots + off, h_pos + off, mrope_sub, cur, slot_stride, NULL, 0, NULL, NULL, NULL)) {
                 free(sub_rows); free(sub_map); free(sub_arg); free(sub_hd); free(sub_lg);
                 return 0;
             }
@@ -7505,7 +7628,7 @@ extern "C" int hg_engine_gpu_step_slotted(
             }
             if (cnt == 0) {
                 if (!wave_ran && u_cursor >= n_out) {
-                    if (!hg_engine_gpu_step_wave(C, h_ids + off, h_slots + off, h_pos + off, cur, slot_stride, NULL, 0, NULL, NULL, NULL)) {
+                    if (!hg_engine_gpu_step_wave(C, h_ids + off, h_slots + off, h_pos + off, mrope_sub, cur, slot_stride, NULL, 0, NULL, NULL, NULL)) {
                         free(sub_rows); free(sub_map); free(sub_arg); free(sub_hd); free(sub_lg);
                         return 0;
                     }
@@ -7514,7 +7637,7 @@ extern "C" int hg_engine_gpu_step_slotted(
                 break;
             }
             if (!wave_ran) {
-                if (!hg_engine_gpu_step_wave(C, h_ids + off, h_slots + off, h_pos + off, cur, slot_stride,
+                if (!hg_engine_gpu_step_wave(C, h_ids + off, h_slots + off, h_pos + off, mrope_sub, cur, slot_stride,
                                              sub_rows, cnt, sub_arg, sub_hd, sub_lg)) {
                     free(sub_rows); free(sub_map); free(sub_arg); free(sub_hd); free(sub_lg);
                     return 0;
@@ -7587,6 +7710,78 @@ extern "C" int hg_engine_gpu_set_sample_params(
     H->has_pending_sample      = 1;
     pthread_mutex_unlock(&g_dev_mu[dev]);
     return 1;
+}
+
+extern "C" int hg_engine_gpu_set_soft_inputs(
+    void *raw_ctx, const float *h_soft, int n_soft
+) {
+    hg_engine_gpu_ctx_t *C = (hg_engine_gpu_ctx_t *)raw_ctx;
+    if (!C || !C->active || n_soft < 0 || n_soft > 4096) return 0;
+    hg_engine_gpu_ctx_t *E = (C->n_stages > 1) ? C->stages[0] : C;
+    if (!E || !E->has_emb || !E->d_soft_in) return 0;
+    int dev = E->dev;
+    pthread_mutex_lock(&g_dev_mu[dev]);
+    cudaSetDevice(dev);
+    cudaStream_t st = g_st[dev];
+    if (n_soft > 0 && h_soft != NULL) {
+        size_t nb = (size_t)n_soft * (size_t)E->d_model * sizeof(float);
+        if (cudaMemcpyAsync(E->d_soft_in, h_soft, nb, cudaMemcpyHostToDevice, st) != cudaSuccess ||
+            cudaStreamSynchronize(st) != cudaSuccess) {
+            cudaGetLastError();
+            pthread_mutex_unlock(&g_dev_mu[dev]);
+            return 0;
+        }
+    }
+    E->n_soft_in = n_soft;
+    pthread_mutex_unlock(&g_dev_mu[dev]);
+    return 1;
+}
+
+extern "C" int hg_engine_gpu_set_mrope_pos3(
+    void *raw_ctx, const int *h_pos3, int n_tokens, int slot0_rope_delta
+) {
+    hg_engine_gpu_ctx_t *C = (hg_engine_gpu_ctx_t *)raw_ctx;
+    if (!C || !C->active || n_tokens < 0) return 0;
+    free(C->h_mrope_user_pos3);
+    C->h_mrope_user_pos3 = NULL;
+    C->h_mrope_user_len  = 0;
+    if (h_pos3 != NULL && n_tokens > 0) {
+        size_t nb = (size_t)n_tokens * 3u * sizeof(int);
+        C->h_mrope_user_pos3 = (int *)malloc(nb);
+        if (!C->h_mrope_user_pos3) return 0;
+        memcpy(C->h_mrope_user_pos3, h_pos3, nb);
+        C->h_mrope_user_len = n_tokens;
+    }
+    int n_stg = (C->n_stages > 1) ? C->n_stages : 1;
+    for (int s = 0; s < n_stg; s++) {
+        hg_engine_gpu_ctx_t *stg = (C->n_stages > 1) ? C->stages[s] : C;
+        if (!stg || !stg->d_slot_rope_delta) continue;
+        int dev = stg->dev;
+        pthread_mutex_lock(&g_dev_mu[dev]);
+        cudaSetDevice(dev);
+        cudaMemcpyAsync(stg->d_slot_rope_delta, &slot0_rope_delta, sizeof(int), cudaMemcpyHostToDevice, g_st[dev]);
+        cudaStreamSynchronize(g_st[dev]);
+        pthread_mutex_unlock(&g_dev_mu[dev]);
+    }
+    return 1;
+}
+
+extern "C" int hg_engine_gpu_get_last_hidden(
+    void *raw_ctx, float *h_out_hidden
+) {
+    hg_engine_gpu_ctx_t *C = (hg_engine_gpu_ctx_t *)raw_ctx;
+    if (!C || !C->active || !h_out_hidden) return 0;
+    hg_engine_gpu_ctx_t *H = (C->n_stages > 1) ? C->stages[C->n_stages - 1] : C;
+    if (!H || !H->has_head || !H->d_l39_last) return 0;
+    int dev = H->dev;
+    pthread_mutex_lock(&g_dev_mu[dev]);
+    cudaSetDevice(dev);
+    cudaStream_t st = g_st[dev];
+    cudaMemcpyAsync(h_out_hidden, H->d_l39_last, (size_t)H->d_model * sizeof(float), cudaMemcpyDeviceToHost, st);
+    int ok = (cudaStreamSynchronize(st) == cudaSuccess) ? 1 : 0;
+    if (!ok) cudaGetLastError();
+    pthread_mutex_unlock(&g_dev_mu[dev]);
+    return ok;
 }
 
 extern "C" int hg_engine_gpu_init_mtp(
@@ -7819,7 +8014,7 @@ extern "C" int hg_engine_gpu_step_mtp_verify(
     C->has_pending_sample = 0;
     C->in_mtp_verify      = 1;
     int ok = hg_engine_gpu_step_wave_single_locked(
-        C, ver_ids, ver_slots, ver_pos, 2, slot_stride, ver_rows, 2, ver_out, NULL, NULL
+        C, ver_ids, ver_slots, ver_pos, NULL, 2, slot_stride, ver_rows, 2, ver_out, NULL, NULL
     );
     C->in_mtp_verify = 0;
     if (C->h_sample_pin) {

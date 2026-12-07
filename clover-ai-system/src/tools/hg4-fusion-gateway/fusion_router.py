@@ -137,12 +137,16 @@ def parse_params(body: dict[str, Any], cap: int | None = None) -> GenParams:
         stop = []
     temp = body.get("temperature")
     top_p = body.get("top_p")
+    eff_raw = body.get("reasoning_effort") or body.get("x_clover_reasoning_effort")
+    l0_pkts = body.get("x_clover_l0_packets")
     return GenParams(
         max_tokens=mt,
         temperature=float(temp) if isinstance(temp, (int, float)) else 0.0,
         top_p=float(top_p) if isinstance(top_p, (int, float)) else 1.0,
         stop=[str(s) for s in stop if s][:4],
         seed=int(body.get("seed") or 0),
+        reasoning_effort=str(eff_raw).strip().lower() if isinstance(eff_raw, str) and eff_raw.strip() else None,
+        l0_packets=list(l0_pkts) if isinstance(l0_pkts, list) and l0_pkts else None,
     )
 
 
@@ -820,6 +824,14 @@ class FusionRouter:
         cached = sum(r["cached_tokens"] for r in step_rows)
         dec_ms = sum(r["decode_ms"] for r in step_rows)
         wall_ms = (time.perf_counter() - t0) * 1000.0
+        if final.result.extra.get("l39_out_f16_b64"):
+            telem["x_clover_l39_f16_b64"] = final.result.extra["l39_out_f16_b64"]
+            telem["x_clover_l39_rms"] = final.result.extra.get("l39_rms", 0.0)
+        if final.result.extra.get("l0_soft_tokens_fed"):
+            telem["x_clover_l0_soft_tokens"] = final.result.extra["l0_soft_tokens_fed"]
+            telem["x_clover_mrope_delta"] = final.result.extra.get("mrope_delta", 0)
+        if final.result.extra.get("reasoning_content"):
+            telem["reasoning_content"] = final.result.extra["reasoning_content"]
         telem.update({
             "requested_model": requested,
             "served_by": final.model,
@@ -857,6 +869,12 @@ class FusionRouter:
                 return None
             if float(body.get("temperature") or 0.0) > 0.0:
                 return None
+            if body.get("x_clover_l0_packets") or body.get("reasoning_effort") or body.get("x_clover_reasoning_effort"):
+                return None
+            for m_chk in (body.get("messages") or []):
+                if isinstance(m_chk, dict) and isinstance(m_chk.get("content"), list):
+                    if any(isinstance(p, dict) and p.get("type") in ("image_url", "image") for p in m_chk["content"]):
+                        return None
             req_tc = body.get("tool_choice")
             if req_tc == "required" or isinstance(req_tc, dict):
                 return None

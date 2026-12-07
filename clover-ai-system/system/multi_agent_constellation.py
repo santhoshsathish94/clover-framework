@@ -450,6 +450,9 @@ class MultiAgentConstellation:
                 parse_errors=r.parse_errors,
                 gpu_worker=gpu_idx if r.gpu_worker < 0 else r.gpu_worker,
                 endpoint_used=r.endpoint_used,
+                l39_out_f16_b64=r.l39_out_f16_b64,
+                l39_rms=r.l39_rms,
+                l0_soft_tokens_fed=r.l0_soft_tokens_fed,
             )
 
         return _wrapped
@@ -513,6 +516,9 @@ class MultiAgentConstellation:
         conversation_history: Sequence[dict[str, str]] = (),
         grounding_sources: Sequence[str] = (),
         multimodal_images: Sequence[dict[str, str]] = (),
+        l0_packets: Sequence[dict[str, Any]] = (),
+        reasoning_effort: str = "",
+        on_l39_cb: Callable[[str], None] | None = None,
         preferred_worker_idx: int = 0,
         human_approved: bool = False,
         pr_auto_approved: bool = False,
@@ -705,6 +711,9 @@ class MultiAgentConstellation:
             conversation_history=conversation_history,
             grounding_sources=grounding_sources,
             multimodal_images=multimodal_images,
+            l0_packets=l0_packets,
+            reasoning_effort=reasoning_effort,
+            on_l39_cb=on_l39_cb,
             self_state=self_state,
             cancel_event=cancel_event,
             event_cb=event_cb,

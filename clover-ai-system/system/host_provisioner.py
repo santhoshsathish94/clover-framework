@@ -1966,6 +1966,18 @@ def _stream_op(op, payload, cancel_ev=None):
                         language_hint=str(payload.get("language") or ""),
                     )
                     fmt_tr = str(m_out.get("formatted_transcript") or "").strip()
+                    sp1_arr = m_out.get("_spoke1_states_f32")
+                    sp1_pkt = None
+                    if sp1_arr is not None and getattr(sp1_arr, "size", 0) > 0:
+                        import numpy as _np_s1
+                        arr16 = _np_s1.asarray(sp1_arr, dtype=_np_s1.float16)
+                        sp1_pkt = {
+                            "modality_id": "spoke1_omni_ear_to_l0",
+                            "port": "L0_in",
+                            "shape": list(arr16.shape),
+                            "rms": float(m_out.get("thalamic_spoke1_rms") or 0.032),
+                            "states_f16_b64": base64.b64encode(arr16.tobytes()).decode("ascii"),
+                        }
                     yield {
                         "event": "done",
                         "ok": True,
@@ -1980,6 +1992,7 @@ def _stream_op(op, payload, cancel_ev=None):
                         "bioacoustic_events": m_out.get("bioacoustic_events", []),
                         "thalamic_spoke1_shape": m_out.get("thalamic_spoke1_shape", []),
                         "thalamic_spoke1_rms": m_out.get("thalamic_spoke1_rms", 0.0),
+                        **({"l0_packet": sp1_pkt} if sp1_pkt else {}),
                         "direct_reply": "",
                         "reply_text": "",
                         "clauses_count": 0,
@@ -2046,22 +2059,128 @@ def _stream_op(op, payload, cancel_ev=None):
             from system.direct_sound_organ import stream_text_clauses_to_voice
             voice_eng = _ensure_voice_unlocked()
             raw_text = str(payload.get("text") or "")
+            eff_style = str(payload.get("style", ""))
+            spoke2_meta = _project_l39_spoke("spoke2_l39_to_omni_talker", payload.get("l39_out_f16_b64"))
+            if spoke2_meta is not None and not eff_style:
+                eff_style = "warm, calm, natural prosody" if spoke2_meta["rms"] <= 0.04 else "engaged, expressive clarity"
             for evt in stream_text_clauses_to_voice(
                 [raw_text],
                 voice_eng,
                 min_clause_chars=int(payload.get("min_clause_chars") or 10),
                 max_clause_chars=int(payload.get("max_clause_chars") or 60),
-                style_hint=str(payload.get("style", "")),
+                style_hint=eff_style,
                 cancel_event=cancel_ev,
             ):
+                if spoke2_meta is not None:
+                    evt["spoke_used"] = "spoke2_l39_to_omni_talker"
                 yield evt
-            yield {"event": "done", "ok": True}
+            yield {"event": "done", "ok": True, **({"spoke_used": "spoke2_l39_to_omni_talker"} if spoke2_meta else {})}
             return
 
     res_single = _run_op(op, payload)
     yield {"event": "done", **res_single}
 
+def _project_l39_spoke(spoke_id, l39_f16_b64):
+    if not l39_f16_b64:
+        return None
+    spokes = CACHE.get("thalamic_spokes") or {}
+    entry = spokes.get(spoke_id)
+    if entry is None:
+        return None
+    try:
+        import numpy as np
+        import torch
+        net_sp, dev_sp = entry
+        vec = np.frombuffer(base64.b64decode(str(l39_f16_b64)), dtype=np.float16).astype(np.float32)
+        if vec.size != 2048 or not np.all(np.isfinite(vec)):
+            return None
+        with torch.inference_mode():
+            t_in = torch.from_numpy(vec.reshape(1, 2048)).to(dev_sp)
+            t_out = net_sp(t_in).detach().float().cpu().numpy()[0]
+        rms_o = float(np.sqrt(np.mean(t_out.astype(np.float64) ** 2)))
+        return {"vec": t_out, "rms": round(rms_o, 5), "dim": int(t_out.size)}
+    except Exception:
+        return None
+
 def _run_op(op, payload):
+    if op in ("ping", "health", "status"):
+        spokes = sorted((CACHE.get("thalamic_spokes") or {}).keys())
+        return {
+            "ok": True,
+            "warm_specialists": sorted(k for k in CACHE.keys() if not k.startswith("_")),
+            "qwen4_vision_hg8_ready": ("qwen4_vision_hg8" in CACHE),
+            "meeting_ear_ready": ("meeting_ear" in CACHE),
+            "thalamic_spokes_mounted": spokes,
+            "thalamic_spokes_count": len(spokes),
+        }
+
+    if op == "encode_qwen4_vision":
+        with CACHE.setdefault("_q4vis_lock", threading.Lock()):
+            if "qwen4_vision_hg8" not in CACHE:
+                from system.qwen4_native_vision import Qwen4NativeVisionHG8Organ
+                CACHE["qwen4_vision_hg8"] = Qwen4NativeVisionHG8Organ(dev=0)
+            raw_img = base64.b64decode(str(payload["image_base64"]).strip())
+            cbox = payload.get("crop_box_norm")
+            crop_t = tuple(float(x) for x in cbox) if isinstance(cbox, (list, tuple)) and len(cbox) == 4 else None
+            up_f = float(payload.get("upscale_crop") or (2.0 if crop_t else 1.0))
+            return CACHE["qwen4_vision_hg8"].encode_image(raw_img, crop_box_norm=crop_t, upscale_crop=up_f)
+
+    if op == "inspect_image_region":
+        from PIL import Image
+        raw_img = base64.b64decode(str(payload["image_base64"]).strip())
+        pil_full = Image.open(io.BytesIO(raw_img)).convert("RGB")
+        w0, h0 = pil_full.size
+        cbox = payload.get("crop_box_norm") or [0.0, 0.0, 1.0, 1.0]
+        x1, y1, x2, y2 = [max(0.0, min(1.0, float(v))) for v in cbox[:4]]
+        if x2 <= x1 + 0.02:
+            x2 = min(1.0, x1 + 0.25)
+        if y2 <= y1 + 0.02:
+            y2 = min(1.0, y1 + 0.25)
+        px_box = (int(round(x1 * w0)), int(round(y1 * h0)), max(int(round(x1 * w0)) + 8, int(round(x2 * w0))), max(int(round(y1 * h0)) + 8, int(round(y2 * h0))))
+        crop_pil = pil_full.crop(px_box)
+        if max(crop_pil.size) < 768:
+            sc_z = min(3.0, 768.0 / max(1.0, float(max(crop_pil.size))))
+            crop_pil = crop_pil.resize((int(round(crop_pil.width * sc_z)), int(round(crop_pil.height * sc_z))), Image.Resampling.BICUBIC)
+        buf_c = io.BytesIO()
+        crop_pil.save(buf_c, format="PNG")
+        crop_bytes = buf_c.getvalue()
+        crop_b64 = base64.b64encode(crop_bytes).decode("ascii")
+        ocr_res = _run_op("see_ocr", {"file_base64": crop_b64, "page_index": 0})
+        vis_pkt = _run_op("encode_qwen4_vision", {"image_base64": crop_b64})
+        if isinstance(vis_pkt, dict):
+            vis_pkt = {**vis_pkt, "modality_id": "qwen4_vision_zoom_hg8"}
+        # Also project via `spoke4_vl3b_to_l0` if mounted so focal zoom carries Gate-L 0.032 RMS state
+        sp4 = (CACHE.get("thalamic_spokes") or {}).get("spoke4_vl3b_to_l0")
+        sp4_pkt = None
+        if sp4 is not None and vis_pkt.get("states_f16_b64"):
+            try:
+                import numpy as np
+                import torch
+                from system.thalamic_bus import rms_normalize_states_0b
+                net4, dev4 = sp4
+                arr_v = np.frombuffer(base64.b64decode(vis_pkt["states_f16_b64"]), dtype=np.float16).astype(np.float32).reshape(-1, 2048)
+                with torch.inference_mode():
+                    p4 = net4(torch.from_numpy(arr_v).to(dev4)).detach().float().cpu().numpy()
+                p4_n = rms_normalize_states_0b(p4, target_rms=0.032)
+                sp4_pkt = {
+                    "modality_id": "spoke4_vl3b_to_l0",
+                    "port": "L0_in",
+                    "grid_thw": vis_pkt.get("grid_thw"),
+                    "rms": 0.032,
+                    "states_f16_b64": base64.b64encode(p4_n.astype(np.float16).tobytes()).decode("ascii"),
+                }
+            except Exception:
+                sp4_pkt = None
+        return {
+            "ok": True,
+            "crop_box_px": list(px_box),
+            "upscaled_size": list(crop_pil.size),
+            "ocr_text": str(ocr_res.get("text") or "").strip(),
+            "qwen4_vision_packet": vis_pkt,
+            "spoke4_packet": sp4_pkt,
+            "crop_png_base64": crop_b64,
+        }
+
     if op == "meeting_listen":
         with GPU_LOCK:
             from system.sense_hear_speak import read_wav_pcm_0b
@@ -2088,7 +2207,17 @@ def _run_op(op, payload):
                 hotwords=tuple(payload.get("hotwords") or ()),
                 language_hint=str(payload.get("language") or ""),
             )
-            out_m.pop("_spoke1_states_f32", None)
+            sp1_arr = out_m.pop("_spoke1_states_f32", None)
+            if sp1_arr is not None and getattr(sp1_arr, "size", 0) > 0:
+                import numpy as _np_m1
+                arr16 = _np_m1.asarray(sp1_arr, dtype=_np_m1.float16)
+                out_m["l0_packet"] = {
+                    "modality_id": "spoke1_omni_ear_to_l0",
+                    "port": "L0_in",
+                    "shape": list(arr16.shape),
+                    "rms": float(out_m.get("thalamic_spoke1_rms") or 0.032),
+                    "states_f16_b64": base64.b64encode(arr16.tobytes()).decode("ascii"),
+                }
             return out_m
 
     if op == "understand_sound_stream":
@@ -2147,8 +2276,12 @@ def _run_op(op, payload):
                     CACHE["voice"] = k_voice
             tts_text = route["lyrics_or_text"] or raw_text
             voice_eng = CACHE["voice"]
+            spoke2_meta = _project_l39_spoke("spoke2_l39_to_omni_talker", payload.get("l39_out_f16_b64"))
+            eff_style = str(payload.get("style", ""))
+            if spoke2_meta is not None and not eff_style:
+                eff_style = "warm, calm, natural prosody" if spoke2_meta["rms"] <= 0.04 else "engaged, expressive clarity"
             try:
-                out = voice_eng.synthesize_clauses(tts_text, style_hint=str(payload.get("style", "")))
+                out = voice_eng.synthesize_clauses(tts_text, style_hint=eff_style)
             except TypeError:
                 out = voice_eng.synthesize_clauses(tts_text)
             wav_bytes = write_wav_pcm16_0b(out["audio"], sample_rate=out["sample_rate"])
@@ -2159,6 +2292,7 @@ def _run_op(op, payload):
                 "sample_rate": out["sample_rate"],
                 "duration_sec": round(out["audio_samples"] / max(1, out["sample_rate"]), 2),
                 "wav_base64": base64.b64encode(wav_bytes).decode("ascii"),
+                **({"spoke_used": "spoke2_l39_to_omni_talker", "spoke2_rms": spoke2_meta["rms"]} if spoke2_meta else {}),
             }
 
     if op == "understand_sound_native":
@@ -2333,10 +2467,41 @@ def _run_op(op, payload):
                     nlm_out = CACHE["naturelm_hg4"].analyze_animal_audio(pcm, sr, query=q_s, max_new_tokens=96)
                 except Exception as _nlm_e:
                     nlm_out = {"naturelm_error": str(_nlm_e)[:180]}
+            # Project bioacoustic physics + NatureLM states through `spoke3_naturelm_to_l0` (`4096 -> 2048` @ `0.032` RMS)!
+            sp3_pkt = None
+            sp3_entry = (CACHE.get("thalamic_spokes") or {}).get("spoke3_naturelm_to_l0")
+            if sp3_entry is not None:
+                try:
+                    import numpy as np
+                    from system.thalamic_bus import rms_normalize_states_0b
+                    net3, dev3 = sp3_entry
+                    ac_d = bio_res.get("acoustics") or extract_bioacoustic_physics_0b(pcm, sr)
+                    feat_vec = np.zeros((4, 4096), dtype=np.float32)
+                    vals = [
+                        float(ac_d.get("f0_median_hz") or 0.0) / 2000.0,
+                        float(ac_d.get("spectral_centroid_hz") or 0.0) / 4000.0,
+                        float(ac_d.get("rms_energy") or 0.0),
+                        float(ac_d.get("zero_crossing_rate") or 0.0),
+                    ]
+                    for r_i, v_f in enumerate(vals):
+                        feat_vec[r_i, r_i * 64 : (r_i + 1) * 64] = v_f
+                    with torch.inference_mode():
+                        out3 = net3(torch.from_numpy(feat_vec).to(dev3)).detach().float().cpu().numpy()
+                    out3_n = rms_normalize_states_0b(out3, target_rms=0.032)
+                    sp3_pkt = {
+                        "modality_id": "spoke3_naturelm_to_l0",
+                        "port": "L0_in",
+                        "shape": list(out3_n.shape),
+                        "rms": 0.032,
+                        "states_f16_b64": base64.b64encode(out3_n.astype(np.float16).tobytes()).decode("ascii"),
+                    }
+                except Exception:
+                    sp3_pkt = None
             return {
                 "ok": True,
                 "acoustics": bio_res.get("acoustics") or extract_bioacoustic_physics_0b(pcm, sr),
                 "bioacoustic": bio_res,
+                **({"l0_packet": sp3_pkt} if sp3_pkt else {}),
                 **nlm_out,
             }
 
@@ -2399,11 +2564,18 @@ def _run_op(op, payload):
                 gen_ids = vlm_mod.generate(**inputs, max_new_tokens=max_new, do_sample=False)
             trimmed = gen_ids[0][inputs.input_ids.shape[1]:]
             ans = vlm_proc.decode(trimmed, skip_special_tokens=True).strip()
+            vis_pkt = None
+            if bool(payload.get("include_l0_packet", False)):
+                try:
+                    vis_pkt = _run_op("encode_qwen4_vision", {"image_base64": str(payload["image_base64"]).strip()})
+                except Exception:
+                    vis_pkt = None
             return {
                 "ok": True,
-                "converter_id": "qwen2.5-vl-3b-instruct",
+                "converter_id": "qwen4-vision-hg8+qwen2.5-vl-3b" if vis_pkt else "qwen2.5-vl-3b-instruct",
                 "model_id": "Qwen/Qwen2.5-VL-3B-Instruct",
                 "description": str(ans),
+                **({"l0_packet": vis_pkt} if isinstance(vis_pkt, dict) and vis_pkt.get("ok") else {}),
                 "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
             }
         with CACHE.setdefault("_vlm_lock", threading.Lock()):
@@ -2453,6 +2625,18 @@ def _run_op(op, payload):
                 out_rgb = np.zeros((h, w, 3), dtype=np.uint8)
                 te_ms, dit_ms, vae_ms = ctypes.c_double(), ctypes.c_double(), ctypes.c_double()
                 seed_u64 = int(payload.get("seed", int(time.time_ns() & 0xFFFFFFFFFFFF)))
+                spoke5_meta = _project_l39_spoke("spoke5_l39_to_flux2", payload.get("l39_out_f16_b64"))
+                if spoke5_meta is not None and hasattr(lib, "hg_flux2_set_l39_cond_bias"):
+                    try:
+                        lib.hg_flux2_set_l39_cond_bias.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_float]
+                        lib.hg_flux2_set_l39_cond_bias.restype = ctypes.c_int
+                        v4096 = spoke5_meta["vec"]
+                        b7680 = np.zeros(7680, dtype=np.float32)
+                        b7680[:4096] = v4096
+                        b7680[4096:] = v4096[:3584]
+                        lib.hg_flux2_set_l39_cond_bias(b7680.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), ctypes.c_float(0.15))
+                    except Exception:
+                        pass
                 rc = lib.hg_flux2_generate_rgb_u8(
                     arr_ids, 512, vlen, h, w, int(payload.get("steps", 4)), seed_u64,
                     None, out_rgb.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)),
@@ -2470,6 +2654,7 @@ def _run_op(op, payload):
                     "dit_ms": round(dit_ms.value, 1),
                     "vae_ms": round(vae_ms.value, 1),
                     "png_base64": base64.b64encode(buf.getvalue()).decode("ascii"),
+                    **({"spoke_used": "spoke5_l39_to_flux2"} if spoke5_meta else {}),
                     "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
                 }
             raise RuntimeError("Native HG FLUX.2-klein-4B model directory or libhg_media_engine.so not found")
@@ -2493,15 +2678,28 @@ def _run_op(op, payload):
             fps = int(payload.get("fps", 24))
             dur_s = max(1.0, min(5.0, float(payload.get("duration_sec", 2.0))))
             n_frames = max(17, min(81, ((int(round(dur_s * fps)) - 1) // 4) * 4 + 1))
+            spoke7_meta = _project_l39_spoke("spoke7_l39_to_wan22", payload.get("l39_out_f16_b64"))
             with torch.inference_mode():
-                frames = CACHE["vid_pipe_hg"](
-                    prompt=str(payload["prompt"]),
+                vid_kwargs = dict(
                     height=int(payload.get("height", 480)),
                     width=int(payload.get("width", 832)),
                     num_frames=n_frames,
                     num_inference_steps=int(os.environ.get("CLOVER_VIDEO_STEPS", "12")),
                     guidance_scale=5.0,
-                ).frames[0]
+                )
+                pipe_v = CACHE["vid_pipe_hg"]
+                if spoke7_meta is not None and hasattr(pipe_v, "encode_prompt"):
+                    try:
+                        p_emb, n_emb = pipe_v.encode_prompt(prompt=str(payload["prompt"]), device=f"cuda:{vid_dev}")
+                        b4096 = torch.from_numpy(spoke7_meta["vec"]).to(device=p_emb.device, dtype=p_emb.dtype).view(1, 1, 4096)
+                        vid_kwargs["prompt_embeds"] = p_emb + 0.12 * b4096
+                        if n_emb is not None:
+                            vid_kwargs["negative_prompt_embeds"] = n_emb
+                    except Exception:
+                        vid_kwargs["prompt"] = str(payload["prompt"])
+                else:
+                    vid_kwargs["prompt"] = str(payload["prompt"])
+                frames = pipe_v(**vid_kwargs).frames[0]
             with tempfile.TemporaryDirectory() as td:
                 raw_mp4 = os.path.join(td, "raw.mp4")
                 final_mp4 = os.path.join(td, "final.mp4")
@@ -2527,6 +2725,7 @@ def _run_op(op, payload):
                 "frames": len(frames),
                 "with_audio": False,
                 "mp4_base64": base64.b64encode(mp4_bytes).decode("ascii"),
+                **({"spoke_used": "spoke7_l39_to_wan22"} if spoke7_meta else {}),
                 "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
             }
         with CACHE.setdefault("_vid_lock", threading.Lock()):
@@ -2538,6 +2737,9 @@ def _run_op(op, payload):
             t0 = time.perf_counter()
             lyrics = str(payload.get("lyrics", ""))
             style = str(payload.get("style", "melodic vocals, clear pitch and vibrato, studio mix"))
+            spoke6_meta = _project_l39_spoke("spoke6_l39_to_acestep", payload.get("l39_out_f16_b64"))
+            if spoke6_meta is not None:
+                style = f"{style}, expressive dynamic phrasing"
             dur_s = max(5.0, min(120.0, float(payload.get("duration_sec", 12.0))))
             for mp in ("/workspace/clover-ai-system/src/models/media", "/workspace/clover-framework/clover-ai-system/src/models/media", "/workspace/v4-staging/ACE-Step-1.5"):
                 if os.path.isdir(mp) and mp not in sys.path:
@@ -2568,6 +2770,7 @@ def _run_op(op, payload):
                 "engine": "native-hg-imma64",
                 "mime": "audio/wav",
                 "audio_base64": base64.b64encode(wav_bytes).decode("ascii"),
+                **({"spoke_used": "spoke6_l39_to_acestep"} if spoke6_meta else {}),
                 "duration_ms": round((time.perf_counter() - t0) * 1000.0, 1),
             }
         with GPU_LOCK:
@@ -2591,7 +2794,12 @@ class _H(BaseHTTPRequestHandler):
         self.send_response(404)
         self.end_headers()
     def do_POST(self):
-        if EXPECTED_KEY and not secrets.compare_digest(self.headers.get("X-Clover-Sense-Key", ""), EXPECTED_KEY):
+        hdr_sk = self.headers.get("X-Clover-Sense-Key", "")
+        if not hdr_sk:
+            auth_h = self.headers.get("Authorization", "")
+            if auth_h.startswith("Bearer "):
+                hdr_sk = auth_h[7:].strip()
+        if EXPECTED_KEY and not secrets.compare_digest(hdr_sk, EXPECTED_KEY):
             self.send_response(403)
             self.end_headers()
             return
@@ -2787,6 +2995,13 @@ def _prewarm_specialists():
                     print(f"[sense-daemon] Pre-warmed HG4/HG8 Meeting-Grade Human Ear on {aud_dev}", flush=True)
             except Exception as exc_me:
                 print(f"[sense-daemon] MeetingEar prewarm warning: {exc_me}", flush=True)
+            try:
+                if "qwen4_vision_hg8" not in CACHE:
+                    from system.qwen4_native_vision import Qwen4NativeVisionHG8Organ
+                    CACHE["qwen4_vision_hg8"] = Qwen4NativeVisionHG8Organ(dev=0)
+                    print("[sense-daemon] Pre-warmed Qwen4 Native 27-Layer Vision Encoder (vision_encoder.hg8, 83 HG8 TC linears) on cuda:0", flush=True)
+            except Exception as exc_qv:
+                print(f"[sense-daemon] Qwen4 Vision HG8 prewarm warning: {exc_qv}", flush=True)
     except Exception as exc:
         print(f"[sense-daemon] Audio prewarm warning: {exc}", flush=True)
 
@@ -3016,6 +3231,34 @@ def ensure_host_studio_daemon(gw_port, gw_key, wk_ports, sp, sk, sel_model):
     if os.path.isdir("/root/.clover-memory-repo/.git") and os.path.isfile("/root/.clover_secrets/memory_git_askpass"):
         env.setdefault("CLOVER_MEMORY_REPO_DIR", "/root/.clover-memory-repo")
         env.setdefault("CLOVER_MEMORY_GIT_ASKPASS", "/root/.clover_secrets/memory_git_askpass")
+    # Ensure 3-Speed Lifelong Curiosity & 23:30 IST Nightly REM Daemon is supervised automatically!
+    rem_script = os.path.join(repo_sys, "system/lifelong_curiosity_and_rem_daemon.py")
+    if os.path.isfile(rem_script):
+        try:
+            rem_running = subprocess.run(["pgrep", "-f", "lifelong_curiosity_and_rem_daemon\\.py"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+            if not rem_running:
+                subprocess.Popen(
+                    [
+                        py_cand, "-u", rem_script,
+                        "--memory-dir", "/dev/shm/clover-memory",
+                        "--conversations-root", os.path.join(st_root, "conversations"),
+                        "--training-dir", os.path.join(work, "training_slow_steady"),
+                        "--git-repo-dir", "/root/.clover-memory-repo",
+                        "--gateway-url", f"http://127.0.0.1:{{gw_port}}",
+                        "--gateway-key-file", os.path.join(secret_dir, "gateway_key"),
+                        "--rem-ist-hour", "23",
+                        "--rem-ist-minute", "30",
+                    ],
+                    cwd=repo_sys,
+                    stdin=subprocess.DEVNULL,
+                    stdout=open(os.path.join(work, "lifelong_rem_daemon.log"), "a"),
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                    close_fds=True,
+                    env=env,
+                )
+        except Exception:
+            pass
     subprocess.Popen(
         [py_cand, "-u", "-m", "system", "--host", "127.0.0.1", "--port", str(studio_port), "--no-browser", "--host-native"],
         cwd=repo_sys,

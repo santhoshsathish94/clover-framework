@@ -428,6 +428,7 @@ class AttachmentRecord:
     preview_b64: str = ""
     workspace_path: str = ""
     line_count: int = 0
+    l0_packet: dict[str, Any] = field(default_factory=dict)
     created_at: float = field(default_factory=time.time)
 
     def to_client_dict(self, *, include_preview: bool = True) -> dict[str, Any]:
@@ -743,6 +744,7 @@ RELAY_ALLOWED_GET_PATHS = frozenset(
         "/api/screen-control/download/clover_desktop_control.py",
         "/api/companion/memory",
         "/api/body/state",
+        "/api/growth",
         "/api/peers",
         "/api/jobs/status",
     }
@@ -778,6 +780,7 @@ RELAY_ALLOWED_POST_PATHS = frozenset(
         "/api/terminal/ensure-runtime",
         "/api/browser/navigate",
         "/api/browser/interact",
+        "/api/system/run_cycle",
         "/api/browser/share",
         "/api/client-context",
         "/api/solve",
@@ -3868,7 +3871,7 @@ class CloverStudioRuntime:
                                     "wav_base64": wav_b64_saved,
                                     "context_hint": ctx_hint_s,
                                     "hear_mode": eff_hear_mode,
-                                    "generate_speech": False,
+                                    "generate_speech": eff_hear_mode not in (HEAR_MODE_AUTO, HEAR_MODE_MEETING),
                                 },
                             )
                         except Exception:
@@ -4957,6 +4960,9 @@ class CloverStudioRuntime:
         stream_live_tts: bool = False,
         client_context: dict[str, Any] | None = None,
         sound_perception: dict[str, Any] | None = None,
+        quarantine_memory: bool = False,
+        reasoning_effort: str = "",
+        oracle_fn: Callable[[str, list[dict[str, Any]]], tuple[bool, str]] | None = None,
         cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
         webrtc_session: CloverWebRTCSession | None = None,
@@ -4974,7 +4980,7 @@ class CloverStudioRuntime:
         peer_init_title = f"🤝 Peer · {peer_id}" if (is_ai_peer and peer_id) else "New Conversation"
         conv = self.get_or_create_conversation(
             conversation_id,
-            activate=(not is_ai_peer),
+            activate=(not is_ai_peer and not quarantine_memory),
             initial_title=peer_init_title,
         )
         if isinstance(client_context, dict) and client_context and not is_ai_peer:
@@ -5100,6 +5106,102 @@ class CloverStudioRuntime:
             for r in turn_attachments
             if r.kind == "image" and r.preview_b64
         ]
+        turn_l0_packets: list[dict[str, Any]] = []
+        for r_att in turn_attachments:
+            if isinstance(getattr(r_att, "l0_packet", None), dict) and r_att.l0_packet.get("states_f16_b64"):
+                turn_l0_packets.append(dict(r_att.l0_packet))
+        # Co-trained `qwen4_vision_hg8` is always active; external organ `spoke1/spoke3` soft-token L0_in
+        # activates when `CLOVER_ENABLE_SPOKE_L0_SOFT=1` (preserving 0.3ms GPU prefix cache on fast voice turns).
+        if os.environ.get("CLOVER_ENABLE_SPOKE_L0_SOFT", "0") == "1":
+            if isinstance(sound_perception, dict) and isinstance(sound_perception.get("l0_packet"), dict):
+                sp_l0 = sound_perception["l0_packet"]
+                if sp_l0.get("states_f16_b64") or sp_l0.get("states_f32_b64"):
+                    turn_l0_packets.append(dict(sp_l0))
+        if isinstance(lvs.get("l0_packet"), dict) and fresh_scene_ok and not multimodal_imgs:
+            turn_l0_packets.append(dict(lvs["l0_packet"]))
+
+        def _inspect_image_region(args_z: dict[str, Any]) -> dict[str, Any]:
+            """Zoom into `[x1, y1, x2, y2]` (`0..1` normalized box) of an attached image or live frame, run OCR, and project high-res `Qwen4` `vision_encoder.hg8` + `spoke4` `L0_in` tokens directly into the Brain!"""
+            x1 = float((args_z or {}).get("x1", 0.0))
+            y1 = float((args_z or {}).get("y1", 0.0))
+            x2 = float((args_z or {}).get("x2", 1.0))
+            y2 = float((args_z or {}).get("y2", 1.0))
+            attachment_id = str((args_z or {}).get("attachment_id") or "").strip()
+            target_b64 = ""
+            target_lbl = ""
+            for rec_i in [*turn_attachments, *reversed(vault_snapshot)]:
+                if rec_i.kind == "image" and rec_i.preview_b64:
+                    if not attachment_id or rec_i.attachment_id == attachment_id or rec_i.filename == attachment_id:
+                        target_b64 = rec_i.preview_b64
+                        target_lbl = rec_i.filename
+                        break
+            if not target_b64:
+                with self._conv_lock:
+                    target_b64 = str(conv.live_visual_state.get("latest_jpeg_b64") or "")
+                    target_lbl = "live_frame"
+            if not target_b64:
+                return {"ok": False, "error": "No attached image or live frame available to zoom.", "provenance": "sandbox_observation"}
+            z_out = self._invoke_sense(
+                "inspect_image_region",
+                {"image_base64": target_b64, "crop_box_norm": [float(x1), float(y1), float(x2), float(y2)]},
+            )
+            if isinstance(z_out, dict) and z_out.get("ok"):
+                ocr_z = str(z_out.get("ocr_text") or "").strip()
+                if ocr_z:
+                    grounding_sources.append(ocr_z)
+                return {
+                    "ok": True,
+                    "target": target_lbl,
+                    "crop_box_px": z_out.get("crop_box_px", []),
+                    "upscaled_size": z_out.get("upscaled_size", []),
+                    "ocr_text": ocr_z or "(no text detected in zoomed region; continuous visual tokens injected into L0_in)",
+                    "_l0_packet": z_out.get("qwen4_vision_packet") or z_out.get("spoke4_packet"),
+                    "provenance": "sandbox_observation",
+                }
+            # Local Pillow fallback if sense daemon is offline
+            raw_b = base64.b64decode(target_b64)
+            pil_z = Image.open(io.BytesIO(raw_b)).convert("RGB")
+            w_z, h_z = pil_z.size
+            bx = (
+                max(0, min(w_z - 4, int(round(float(x1) * w_z)))),
+                max(0, min(h_z - 4, int(round(float(y1) * h_z)))),
+                max(4, min(w_z, int(round(float(x2) * w_z)))),
+                max(4, min(h_z, int(round(float(y2) * h_z)))),
+            )
+            crop_z = pil_z.crop(bx)
+            return {
+                "ok": True,
+                "target": target_lbl,
+                "crop_box_px": list(bx),
+                "upscaled_size": list(crop_z.size),
+                "ocr_text": "",
+                "provenance": "sandbox_observation",
+            }
+
+        inspect_region_spec = ToolSpec(
+            name="inspect_image_region",
+            description=(
+                "Zoom at 2x-3x resolution into a normalized `[x1, y1, x2, y2]` (`0.0..1.0`) region of an attached chart, diagram, "
+                "table, map, or photo, extracting crisp OCR text and injecting high-resolution Qwen4 visual tokens into L0_in."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "x1": {"type": "number", "default": 0.0},
+                    "y1": {"type": "number", "default": 0.0},
+                    "x2": {"type": "number", "default": 0.5},
+                    "y2": {"type": "number", "default": 0.5},
+                    "attachment_id": {"type": "string", "default": ""},
+                },
+                "required": ["x1", "y1", "x2", "y2"],
+            },
+            tags=("image", "chart", "diagram", "zoom", "crop", "ocr", "see", "vision", "count", "read"),
+            is_0b_component=False,
+            risk_tier="read_only",
+            grounds_factual_claims=True,
+            executes_commands=False,
+            handler=_inspect_image_region,
+        )
 
         def _sense_look_camera(question: str = "", *, preferred_source: str = "any") -> dict[str, Any]:
             """Actively pull a fresh camera/screen frame over `/ws` (if >1.5s old) and run GPU Vision Sense!"""
@@ -5372,8 +5474,19 @@ class CloverStudioRuntime:
                 pcm_f, sr_f = read_wav_pcm_0b(base64.b64decode(wav_b64_m))
                 local_m = MeetingEarHG4Organ(gallery_path=sb_m.state_root / "voiceprints.json", lazy_gpu_load=False)
                 m_res = local_m.listen(pcm_f, sr_f, hear_mode=m_req["hear_mode"], participant_stream_label=m_req["participant_label"], language_hint=m_req["language"])
-                m_res.pop("_spoke1_states_f32", None)
-            grounding_sources.append(json.dumps(m_res, ensure_ascii=False))
+                sp1_local = m_res.pop("_spoke1_states_f32", None)
+                if sp1_local is not None and getattr(sp1_local, "size", 0) > 0:
+                    arr16_l = np.asarray(sp1_local, dtype=np.float16)
+                    m_res["_l0_packet"] = {
+                        "modality_id": "spoke1_omni_ear_to_l0",
+                        "port": "L0_in",
+                        "shape": list(arr16_l.shape),
+                        "rms": float(m_res.get("thalamic_spoke1_rms") or 0.032),
+                        "states_f16_b64": base64.b64encode(arr16_l.tobytes()).decode("ascii"),
+                    }
+            elif isinstance(m_res.get("l0_packet"), dict):
+                m_res["_l0_packet"] = m_res.pop("l0_packet")
+            grounding_sources.append(json.dumps({k: v for k, v in m_res.items() if not str(k).startswith("_")}, ensure_ascii=False))
             return {**m_res, "provenance": "sandbox_observation"}
 
         meeting_listen_spec = ToolSpec(
@@ -5414,6 +5527,12 @@ class CloverStudioRuntime:
             else:
                 self.jobs.publish({"conversation_id": conv.conversation_id, **ev})
 
+        latest_turn_l39: dict[str, str] = {"b64": ""}
+
+        def _on_brain_l39(b64_s: str) -> None:
+            if b64_s:
+                latest_turn_l39["b64"] = b64_s
+
         def _tts_streamer_worker() -> None:
             while True:
                 with tts_cond:
@@ -5429,7 +5548,7 @@ class CloverStudioRuntime:
                         cancel_event.set()
                     break
                 try:
-                    spk = self.synthesize_speak(c_txt)
+                    spk = self.synthesize_speak(c_txt, l39_out_f16_b64=latest_turn_l39["b64"])
                     raw_wav_b64 = str(spk.get("wav_base64", "") or "")
                     if webrtc_session is not None and raw_wav_b64:
                         webrtc_session.push_wav_base64(raw_wav_b64)
@@ -5564,7 +5683,7 @@ class CloverStudioRuntime:
         companion_mem_hdr = ""
         curiosity_hdr = ""
         social_cal_block = ""
-        if conv.owner_id != "_sys_warmup":
+        if conv.owner_id != "_sys_warmup" and not quarantine_memory:
             prev_asst_turn = next(
                 (t for t in reversed(turns_snapshot) if isinstance(t, dict) and t.get("role") == "assistant"),
                 None,
@@ -5754,11 +5873,17 @@ class CloverStudioRuntime:
             cancel_event=cancel_event,
         )
         mount_cb = lambda repo_id, m_role, g_idx: self._port_and_mount_hf_model(repo_id, m_role, g_idx)
-        media_cb = lambda m_op, m_pay: (self._invoke_sense(m_op, m_pay) or {"ok": False, "error": "GPU media sense offline"})
+        media_cb = lambda m_op, m_pay: (
+            self._invoke_sense(
+                m_op,
+                {**dict(m_pay or {}), **({"l39_out_f16_b64": latest_turn_l39["b64"]} if latest_turn_l39["b64"] else {})},
+            )
+            or {"ok": False, "error": "GPU media sense offline"}
+        )
 
         mem_recall_cb = (
-            (lambda q_s="", f_s="", m_tok=650: {"ok": False, "error": PEER_TOOL_DENIED_ERROR})
-            if is_ai_peer
+            (lambda q_s="", f_s="", m_tok=650: {"ok": False, "error": PEER_TOOL_DENIED_ERROR if is_ai_peer else "Quarantined benchmark run: personal memory isolated."})
+            if (is_ai_peer or quarantine_memory)
             else (
                 lambda q_s="", f_s="", m_tok=650, _o=conv.owner_id, _c=comp_id: self.companion_memory.recall_context(
                     _o, _c, query=q_s, file_rel_path=f_s, max_tokens=m_tok
@@ -5766,8 +5891,8 @@ class CloverStudioRuntime:
             )
         )
         mem_evolve_cb = (
-            (lambda _ev_args: {"ok": False, "failure_kind": "boundary", "error": PEER_TOOL_DENIED_ERROR})
-            if is_ai_peer
+            (lambda _ev_args: {"ok": False, "failure_kind": "boundary", "error": PEER_TOOL_DENIED_ERROR if is_ai_peer else "Quarantined benchmark run: personal memory isolated."})
+            if (is_ai_peer or quarantine_memory)
             else (
                 lambda ev_args, _o=conv.owner_id, _c=comp_id: self.companion_memory.evolve_skill_or_topic(
                     _o,
@@ -5816,17 +5941,21 @@ class CloverStudioRuntime:
                         custom_tools=self.custom_tools,
                         scope_id=conv.conversation_id,
                         feature_slug=feature_slug,
-                        persist_task_files=bool(feature_slug),
+                        persist_task_files=bool(feature_slug) and not quarantine_memory,
                         conversation_history=history_msgs,
                         grounding_sources=grounding_sources if has_media_sources else (),
                         multimodal_images=multimodal_imgs,
+                        l0_packets=turn_l0_packets,
+                        reasoning_effort=reasoning_effort,
+                        on_l39_cb=_on_brain_l39,
+                        oracle_fn=oracle_fn,
                         preferred_worker_idx=pref_worker,
                         human_approved=is_auto,
                         pr_auto_approved=pr_grant_from_user,
                         subagent_runner_cb=sub_cb,
                         model_mount_cb=mount_cb,
                         media_gen_cb=media_cb,
-                        extra_tools=(sense_look_spec, sense_look_screen_spec, screen_act_spec, bioacoustic_spec, meeting_listen_spec),
+                        extra_tools=(sense_look_spec, sense_look_screen_spec, screen_act_spec, bioacoustic_spec, meeting_listen_spec, inspect_region_spec),
                         brain_first_core_toolbelt=True,
                         self_state=self_state,
                         cancel_event=cancel_event,
@@ -5882,6 +6011,7 @@ class CloverStudioRuntime:
                     solve_brain.register_tool(screen_act_spec)
                     solve_brain.register_tool(bioacoustic_spec)
                     solve_brain.register_tool(meeting_listen_spec)
+                    solve_brain.register_tool(inspect_region_spec)
                 if is_ai_peer:
                     # Keep tool schemas 100% identical (preserving 0.32 ms GPU prefix snapshot!)
                     # while hard-blocking all non-allowlisted handlers for external AI peers.
@@ -5900,11 +6030,15 @@ class CloverStudioRuntime:
                         effective_goal,
                         scope=conv.conversation_id,
                         human_approved=is_auto,
+                        oracle_fn=oracle_fn,
                         feature_slug=feature_slug,
-                        persist_task_files=bool(feature_slug) and not is_ai_peer,
+                        persist_task_files=bool(feature_slug) and not is_ai_peer and not quarantine_memory,
                         conversation_history=history_msgs,
                         grounding_sources=grounding_sources if has_media_sources else (),
                         multimodal_images=multimodal_imgs,
+                        l0_packets=turn_l0_packets,
+                        reasoning_effort=reasoning_effort,
+                        on_l39_cb=_on_brain_l39,
                         self_state=self_state,
                         cancel_event=cancel_event,
                         event_cb=_bridge_ev,
@@ -6177,25 +6311,29 @@ class CloverStudioRuntime:
                 "errors": result.get("errors", []),
                 "ts": round(time.time(), 3),
             }
-            if result.get("status") == "CANCELLED" and len(conv.turns) > initial_turn_idx:
-                insert_at = min(initial_turn_idx, len(conv.turns))
-                conv.turns[insert_at:insert_at] = [u_turn, a_turn]
-            else:
-                conv.turns.extend([u_turn, a_turn])
+            if not quarantine_memory:
+                if result.get("status") == "CANCELLED" and len(conv.turns) > initial_turn_idx:
+                    insert_at = min(initial_turn_idx, len(conv.turns))
+                    conv.turns[insert_at:insert_at] = [u_turn, a_turn]
+                else:
+                    conv.turns.extend([u_turn, a_turn])
             turns_after_snap = list(conv.turns)
-            if result.get("pause_id"):
+            if result.get("pause_id") and not quarantine_memory:
                 pid_str = str(result["pause_id"])
                 self._pause_to_conv[pid_str] = conv.conversation_id
                 if paused_entry is not None:
                     self._paused_brains[pid_str] = paused_entry
 
-        self.checkpoint_store.append_turns(
-            conv.owner_id, conv.conversation_id, [u_turn, a_turn], len(turns_after_snap)
-        )
-        post_pack = self.checkpoint_store.assemble_conversation_context(
-            conv.owner_id, conv.conversation_id, turns_after_snap
-        )
-        if ctx_pack["needs_bg_compaction"] or post_pack["needs_bg_compaction"]:
+        if not quarantine_memory:
+            self.checkpoint_store.append_turns(
+                conv.owner_id, conv.conversation_id, [u_turn, a_turn], len(turns_after_snap)
+            )
+            post_pack = self.checkpoint_store.assemble_conversation_context(
+                conv.owner_id, conv.conversation_id, turns_after_snap
+            )
+        else:
+            post_pack = {"needs_bg_compaction": False}
+        if not quarantine_memory and (ctx_pack["needs_bg_compaction"] or post_pack["needs_bg_compaction"]):
             should_spawn_bg = False
             with self._conv_lock:
                 if not getattr(conv, "compaction_busy", False):
@@ -6260,7 +6398,7 @@ class CloverStudioRuntime:
                     f"Verified peer exchange deterministically via {', '.join(ep_tools)}.",
                 )
 
-        if result.get("status") == "VERIFIED" and conv.owner_id != "_sys_warmup" and not is_ai_peer:
+        if not quarantine_memory and result.get("status") == "VERIFIED" and conv.owner_id != "_sys_warmup" and not is_ai_peer:
             # Automatically learn verified cross-dimensional hand-switches (`obstacle` -> alternative tool on later cycle)
             obs_list = list(result.get("observations") or [])
             recorded_pairs_this_turn: set[tuple[str, str]] = set()
@@ -6795,6 +6933,7 @@ class CloverStudioRuntime:
             )
 
         ocr_text = ""
+        vis_l0_pkt: dict[str, Any] = {}
         eng_summary = f"0b_regions(skip={reg['skipped_patch_ratio']:.0%})"
         if self._local_sense_port > 0 or self._preferred_sense_mgr() is not None:
             self.jobs.publish(
@@ -6805,21 +6944,37 @@ class CloverStudioRuntime:
                 }
             )
             try:
+                img_b64_use = jpeg_b64 if is_gif else data_base64
                 ocr_out = self._invoke_sense(
-                    "see_ocr", {"file_base64": jpeg_b64 if is_gif else data_base64, "page_index": 0}
+                    "see_ocr", {"file_base64": img_b64_use, "page_index": 0}
                 ) or {}
                 ocr_text = str(ocr_out.get("text", "")).strip()
+                # Encode native `Qwen4` `vision_encoder.hg8` `[N_patches, 2048]` `L0_in` tokens (`~29 ms` on GPU 2)
+                # regardless of OCR character count so charts & diagrams NEVER lose visual structure!
+                try:
+                    q4v = self._invoke_sense("encode_qwen4_vision", {"image_base64": jpeg_b64 or data_base64}) or {}
+                    if q4v.get("ok") and q4v.get("states_f16_b64"):
+                        vis_l0_pkt = dict(q4v)
+                except Exception:
+                    vis_l0_pkt = {}
                 vlm_desc = ""
                 if len(ocr_text) < 40:
                     vlm_out = self._invoke_sense(
                         "see_describe", {"image_base64": jpeg_b64 or data_base64}
                     ) or {}
                     vlm_desc = str(vlm_out.get("description") or "").strip()
+                    if not vis_l0_pkt and isinstance(vlm_out.get("l0_packet"), dict) and vlm_out["l0_packet"].get("states_f16_b64"):
+                        vis_l0_pkt = dict(vlm_out["l0_packet"])
                 if vlm_desc and ocr_text:
                     ocr_text = f"Scene: {vlm_desc}\nText: {ocr_text}"
                 elif vlm_desc:
                     ocr_text = vlm_desc
-                eng_summary = f"0b_regions(skip={reg['skipped_patch_ratio']:.0%})+{vlm_out.get('converter_id') if vlm_desc else ocr_out.get('converter_id')}"
+                conv_tag = (
+                    f"qwen4_vision_hg8({vis_l0_pkt.get('n_patches')}tok)"
+                    if vis_l0_pkt
+                    else (vlm_out.get("converter_id") if vlm_desc else ocr_out.get("converter_id"))
+                )
+                eng_summary = f"0b_regions(skip={reg['skipped_patch_ratio']:.0%})+{conv_tag}"
             except Exception as exc:
                 eng_summary = f"0b_regions_only(ocr_warn:{str(exc)[:40]})"
 
@@ -6838,6 +6993,7 @@ class CloverStudioRuntime:
             dominant_colors=dom_colors,
             regions=norm_regions,
             preview_b64=prev_b64,
+            l0_packet=vis_l0_pkt,
         )
         return _store(rec)
 
@@ -6864,7 +7020,7 @@ class CloverStudioRuntime:
             "prosody": prosody,
         }
 
-    def synthesize_speak(self, text: str, *, plan_only: bool = False) -> dict[str, Any]:
+    def synthesize_speak(self, text: str, *, plan_only: bool = False, l39_out_f16_b64: str = "") -> dict[str, Any]:
         clauses = normalize_tts_text_0b(text, max_chunk_chars=135)
         neural_ready = bool(self._local_sense_port > 0 or self._preferred_sense_mgr() is not None)
         if plan_only:
@@ -6874,7 +7030,10 @@ class CloverStudioRuntime:
                 "neural_tts_ready": neural_ready,
             }
         clean_clause = " ".join(clauses) if clauses else text.strip()
-        rem = self._invoke_sense("speak", {"text": clean_clause}) if clean_clause else None
+        spk_payload: dict[str, Any] = {"text": clean_clause}
+        if l39_out_f16_b64:
+            spk_payload["l39_out_f16_b64"] = l39_out_f16_b64
+        rem = self._invoke_sense("speak", spk_payload) if clean_clause else None
         if rem is not None and rem.get("wav_base64"):
             return {
                 **rem,
@@ -6889,6 +7048,129 @@ class CloverStudioRuntime:
             "clauses": clauses,
             "converter_id": "browser_web_speech_fallback",
         }
+
+    def get_growth_status(self) -> dict[str, Any]:
+        """Return live Lifelong Curiosity, `23:30 IST` Nightly REM, `OPEN_QUESTIONS.md`, `GROWTH_JOURNAL.md`, and `7/7` Thalamic Spoke status."""
+        mem_dirs = [Path("/dev/shm/clover-memory"), Path("/root/.clover-memory-repo"), self.state_root / "memory"]
+        lifelong_status: dict[str, Any] = {}
+        open_questions_md = ""
+        growth_journal_md = ""
+        for md in mem_dirs:
+            if not lifelong_status and (md / "LIFELONG_STATUS.json").is_file():
+                try:
+                    lifelong_status = json.loads((md / "LIFELONG_STATUS.json").read_text(encoding="utf-8"))
+                except Exception:
+                    pass
+            if not open_questions_md and (md / "OPEN_QUESTIONS.md").is_file():
+                try:
+                    open_questions_md = (md / "OPEN_QUESTIONS.md").read_text(encoding="utf-8")[-6000:]
+                except Exception:
+                    pass
+            if not growth_journal_md and (md / "GROWTH_JOURNAL.md").is_file():
+                try:
+                    growth_journal_md = (md / "GROWTH_JOURNAL.md").read_text(encoding="utf-8")[-8000:]
+                except Exception:
+                    pass
+        train_summary: dict[str, Any] = {}
+        ts_path = Path("/workspace/training_slow_steady/training_summary.json")
+        if ts_path.is_file():
+            try:
+                train_summary = json.loads(ts_path.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        sense_status: dict[str, Any] = {}
+        if self._local_sense_port > 0 or self._preferred_sense_mgr() is not None:
+            try:
+                sense_status = self._invoke_sense("ping", {}) or {}
+            except Exception:
+                sense_status = {}
+        return {
+            "ok": True,
+            "lifelong": lifelong_status,
+            "open_questions_markdown": open_questions_md,
+            "growth_journal_markdown": growth_journal_md,
+            "conscience_and_spokes": {
+                "hub_version": train_summary.get("hub_version", "qwen4-35b-conscience-v1"),
+                "all_gate_l_passed": bool(train_summary.get("all_gate_l_passed", False)),
+                "spokes_count": len(train_summary.get("spokes") or {}),
+            },
+            "sense_organs": sense_status,
+            "telemetry": self.metrics.summary(),
+        }
+
+    def run_system_cycle(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Unified Full-System `AGENTS.md` Execution API (`/api/system/run_cycle`).
+
+        Runs the complete Clover AI System end-to-end (`Sense See/Hear` -> `qwen4_vision_hg8` & `spoke1..4` `L0_in`
+        soft-token prefill -> `ExactSymbolTape` + `DefeasibleRuleBook` + `LiveProprioceptionState` -> `Qwen4-35B`
+        Brain `<think>` + `AgentWorkspace` Python/math/`inspect_image_region` tools -> `Outcome` verifier -> `L39_out`
+        readout), with optional `quarantine_memory=True` so benchmarks leave zero footprint in personal memory.
+        """
+        goal = str(body.get("goal") or "").strip()
+        if not goal:
+            raise ValueError("Missing non-empty 'goal' for /api/system/run_cycle")
+        quarantine = bool(body.get("quarantine_memory", True))
+        exec_mode = str(body.get("execution_mode") or "auto").strip().lower()
+        effort = str(body.get("reasoning_effort") or "low").strip().lower()
+        temp_cid = f"conv_{secrets.token_hex(6)}" if quarantine else str(body.get("conversation_id") or "")
+        if quarantine and temp_cid:
+            self.get_or_create_conversation(temp_cid, activate=False, initial_title="Quarantined System Cycle")
+
+        att_ids: list[str] = list(body.get("attachment_ids") or [])
+        for idx_im, raw_att in enumerate(body.get("attachments") or []):
+            if not isinstance(raw_att, dict):
+                continue
+            fname = str(raw_att.get("filename") or f"attach_{idx_im}.png")
+            b64_d = str(raw_att.get("data_base64") or "").strip()
+            if b64_d:
+                ing = self.inspect_see_upload(fname, b64_d, conversation_id=temp_cid)
+                aid_new = str(ing.get("attachment_id") or (ing.get("attachment") or {}).get("attachment_id") or "")
+                if aid_new:
+                    att_ids.append(aid_new)
+
+        try:
+            out = self.solve(
+                goal,
+                conversation_id=temp_cid,
+                attachment_ids=att_ids,
+                origin="user",
+                execution_mode=exec_mode,
+                quarantine_memory=quarantine,
+                reasoning_effort=effort,
+            )
+            res = out.get("result") or {}
+            registered_models = ["qwen4-35b-a3b+conscience-lora", "qwen4-vision-hg8", "meeting-ear-hg4", "naturelm-hg4", "kokoro-82m", "flux2-klein-4b-hg"]
+            used_m = set(res.get("models_used") or ["qwen4-35b-a3b"])
+            if int(res.get("l0_soft_tokens_fed") or 0) > 0:
+                used_m.add("qwen4-vision-hg8")
+            unused_m = sorted(set(registered_models) - used_m)
+            used_t = list(res.get("tools_invoked") or [])
+            all_core_t = set(BRAIN_FIRST_CORE_TOOL_NAMES) | {"inspect_image_region", "sense_look_camera", "meeting_listen_notes", "bioacoustic_listen"}
+            return {
+                "ok": True,
+                "status": res.get("status"),
+                "discernment_state": res.get("discernment_state"),
+                "final_answer": res.get("final_answer", ""),
+                "structured_telemetry": {
+                    "models_used": sorted(used_m),
+                    "models_unused": unused_m,
+                    "tools_used": used_t,
+                    "tools_unused": sorted(all_core_t - set(used_t)),
+                    "decode_tok_s": res.get("decode_tok_s", 0.0),
+                    "parallel_instances": max(int(res.get("parallel_instances") or 1), len(self._worker_brain_fns) or 1),
+                    "cycles": res.get("cycles", 1),
+                    "l0_soft_tokens_fed": res.get("l0_soft_tokens_fed", 0),
+                    "l39_rms": res.get("l39_rms", 0.0),
+                    "components_used": res.get("components_used", []),
+                    "wall_ms": res.get("wall_ms", 0.0),
+                    "quarantine_memory": quarantine,
+                },
+                "result": res,
+            }
+        finally:
+            if quarantine and temp_cid:
+                with self._conv_lock:
+                    self._conversations.pop(temp_cid, None)
 
 
 def _resolve_local_github_credentials() -> tuple[str, str]:
@@ -8308,6 +8590,9 @@ def create_web_studio_server(
                     body_out = runtime.body_awareness.inspect(section=sec_q, heal_autonomous=False)
                     self._send_json(200 if body_out.get("ok") else 400, body_out)
                     return
+                if path == "/api/growth":
+                    self._send_json(200, runtime.get_growth_status())
+                    return
                 if path == "/api/peers":
                     self._send_json(
                         200,
@@ -9684,8 +9969,13 @@ def create_web_studio_server(
                         origin=str(body.get("origin", "user")),
                         execution_mode=str(body.get("execution_mode", "ask")),
                         client_context=c_ctx_api,
+                        quarantine_memory=bool(body.get("quarantine_memory", False)),
+                        reasoning_effort=str(body.get("reasoning_effort", "")),
                     )
                     self._send_json(200, out)
+                elif path == "/api/system/run_cycle":
+                    out_cyc = runtime.run_system_cycle(body)
+                    self._send_json(200, out_cyc)
                 elif path == "/api/solve/resume":
                     out = runtime.resume(
                         str(body.get("pause_id", "")),

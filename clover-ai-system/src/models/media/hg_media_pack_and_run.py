@@ -119,7 +119,10 @@ class HGNativeLinear(nn.Module):
         )
         if not ok:
             raise RuntimeError(f"hg_cuda_media_gemm_stream failed (T={T}, in={self.in_features}, out={self.out_features}, bits={self.bits})")
-        return y.view(*orig_shape[:-1], self.out_features)
+        out_y = y.view(*orig_shape[:-1], self.out_features)
+        if self.bias is not None:
+            out_y = out_y + self.bias.to(dtype=out_y.dtype, device=out_y.device)
+        return out_y
 
     def __del__(self) -> None:
         h = getattr(self, "_handle", 0)

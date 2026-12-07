@@ -202,6 +202,8 @@ class BrainStepRequest:
     prior_verification_errors: tuple[str, ...] = ()
     conversation_history: tuple[dict[str, str], ...] = ()
     multimodal_images: tuple[dict[str, str], ...] = ()
+    l0_packets: tuple[dict[str, Any], ...] = ()
+    reasoning_effort: str = ""
     tail_context_note: str = ""
     tape_legend: tuple[tuple[str, str, str], ...] = ()
     seed: int = 0
@@ -224,6 +226,9 @@ class BrainStepResponse:
     parse_errors: tuple[str, ...] = ()
     gpu_worker: int = -1
     endpoint_used: str = ""
+    l39_out_f16_b64: str = ""
+    l39_rms: float = 0.0
+    l0_soft_tokens_fed: int = 0
 
 
 _INLINE_TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
@@ -871,6 +876,10 @@ def make_http_hg_brain_callable(
             payload_dict["seed"] = int(req.seed)
         if openai_tools:
             payload_dict["tools"] = openai_tools
+        if req.l0_packets:
+            payload_dict["x_clover_l0_packets"] = [dict(p) for p in req.l0_packets if isinstance(p, dict)]
+        if req.reasoning_effort:
+            payload_dict["reasoning_effort"] = str(req.reasoning_effort)
 
         headers = {"Content-Type": "application/json; charset=utf-8"}
         resolved_key = api_key if api_key is not None else os.environ.get("CLOVER_GATEWAY_API_KEY", "")
@@ -1074,7 +1083,7 @@ def make_http_hg_brain_callable(
             parse_errors.append("Unparsed <tool_call> / <function=> markup detected; emit valid JSON tool arguments.")
 
         thought_parts: list[str] = []
-        raw_reasoning = msg.get("reasoning_content") or msg.get("reasoning") or ""
+        raw_reasoning = msg.get("reasoning_content") or msg.get("reasoning") or tel.get("reasoning_content") or ""
         if isinstance(raw_reasoning, str) and raw_reasoning.strip():
             thought_parts.append(raw_reasoning.strip())
         for m_th in _THINK_BLOCK_RE.finditer(content):
@@ -1098,6 +1107,9 @@ def make_http_hg_brain_callable(
             parse_errors=tuple(parse_errors),
             gpu_worker=gpu_w,
             endpoint_used=endpoint_url,
+            l39_out_f16_b64=str(tel.get("x_clover_l39_f16_b64") or ""),
+            l39_rms=float(tel.get("x_clover_l39_rms") or 0.0),
+            l0_soft_tokens_fed=int(tel.get("x_clover_l0_soft_tokens") or 0),
         )
 
     return _call
@@ -1972,6 +1984,9 @@ class CloverCoordinatorBrain:
         conversation_history: Sequence[dict[str, str]] = (),
         grounding_sources: Sequence[str] = (),
         multimodal_images: Sequence[dict[str, str]] = (),
+        l0_packets: Sequence[dict[str, Any]] = (),
+        reasoning_effort: str = "",
+        on_l39_cb: Callable[[str], None] | None = None,
         feature_slug: str = "",
         persist_task_files: bool = True,
         self_state: Any = None,
@@ -1990,6 +2005,9 @@ class CloverCoordinatorBrain:
             conversation_history=tuple(conversation_history),
             grounding_sources=tuple(grounding_sources),
             multimodal_images=tuple(multimodal_images),
+            l0_packets=tuple(l0_packets),
+            reasoning_effort=reasoning_effort,
+            on_l39_cb=on_l39_cb,
             feature_slug=feature_slug,
             persist_task_files=persist_task_files,
             self_state=self_state,
@@ -2011,6 +2029,9 @@ class CloverCoordinatorBrain:
         conversation_history: tuple[dict[str, str], ...] = (),
         grounding_sources: tuple[str, ...] = (),
         multimodal_images: tuple[dict[str, str], ...] = (),
+        l0_packets: tuple[dict[str, Any], ...] = (),
+        reasoning_effort: str = "",
+        on_l39_cb: Callable[[str], None] | None = None,
         feature_slug: str = "",
         persist_task_files: bool = True,
         self_state: Any = None,
@@ -2018,6 +2039,10 @@ class CloverCoordinatorBrain:
         event_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
+        active_l0_packets: list[dict[str, Any]] = [dict(p) for p in l0_packets if isinstance(p, dict)]
+        last_l39_b64: str = ""
+        last_l39_rms: float = 0.0
+        total_l0_soft_tokens: int = 0
 
         timeline_events: list[dict[str, Any]] = []
 
@@ -2143,6 +2168,8 @@ class CloverCoordinatorBrain:
                 for core_name in BRAIN_FIRST_CORE_TOOL_NAMES:
                     if core_name in self.router._tools:
                         exposed_map[core_name] = self.router._tools[core_name]
+                if (multimodal_images or active_l0_packets) and "inspect_image_region" in self.router._tools:
+                    exposed_map["inspect_image_region"] = self.router._tools["inspect_image_region"]
             elif turn_intent == "direct_conversational" and oracle_fn is None:
                 # Pass-by conversation / direct knowledge / small primes: omit built-in & workspace tools
                 # so the 35B Brain answers directly in 1 fast pass (keeping only caller-added custom test tools if any)!
@@ -2333,6 +2360,8 @@ class CloverCoordinatorBrain:
                         prior_verification_errors=tuple(prior_errors),
                         conversation_history=encoded_history,
                         multimodal_images=multimodal_images,
+                        l0_packets=tuple(active_l0_packets),
+                        reasoning_effort=reasoning_effort,
                         tail_context_note=tail_digest,
                         tape_legend=tuple((k, v.kind, v.value) for k, v in task_tape.entries.items()),
                         seed=self.seed,
@@ -2346,6 +2375,18 @@ class CloverCoordinatorBrain:
                         role=self.brain_role,
                     )
                     resp = self.brain_fn(step_req)
+                    if resp.l0_soft_tokens_fed > 0:
+                        total_l0_soft_tokens += resp.l0_soft_tokens_fed
+                        components_used.add("thalamic_l0_soft_prefill")
+                    if resp.l39_out_f16_b64:
+                        last_l39_b64 = resp.l39_out_f16_b64
+                        last_l39_rms = resp.l39_rms
+                        components_used.add("thalamic_l39_readout")
+                        if on_l39_cb is not None:
+                            try:
+                                on_l39_cb(last_l39_b64)
+                            except Exception:
+                                pass
                     models_used.add(resp.model_id)
                     if resp.decode_tok_s > 0:
                         tok_rates.append(resp.decode_tok_s)
@@ -2728,6 +2769,21 @@ class CloverCoordinatorBrain:
                         if not is_peer_restricted:
                             components_used.add(tc.name)
                             invoked_tools.add(tc.name)
+                        # Harvest any `_l0_packet` / `l0_packet` emitted by Sensory/Zoom tools for the next Brain step
+                        # while keeping bulky base64 tensors out of text JSON observations!
+                        if isinstance(inv["output"], dict):
+                            clean_obs_out = dict(inv["output"])
+                            for pkt_key in ("_l0_packet", "l0_packet", "qwen4_vision_packet", "spoke4_packet"):
+                                cand_p = clean_obs_out.pop(pkt_key, None)
+                                if isinstance(cand_p, dict) and (cand_p.get("states_f16_b64") or cand_p.get("states_f32_b64")):
+                                    p_sha = str(cand_p.get("sha256_16") or cand_p.get("states_f16_b64", "")[:32])
+                                    if not any(str(ep.get("sha256_16") or ep.get("states_f16_b64", "")[:32]) == p_sha for ep in active_l0_packets):
+                                        if len(active_l0_packets) >= 4:
+                                            active_l0_packets.pop(1)  # Keep primary image [0] + latest 3 zoom/sense packets
+                                        active_l0_packets.append(cand_p)
+                            clean_obs_out.pop("crop_png_base64", None)
+                            inv = {**inv, "output": clean_obs_out}
+                            out_dict = clean_obs_out
                         obs_json = json.dumps(inv["output"], ensure_ascii=False, sort_keys=True, default=str)
                         obs_hash = hashlib.sha256(obs_json.encode("utf-8")).hexdigest()[:16]
                         if obs_hash not in seen_observation_hashes:
@@ -3173,6 +3229,10 @@ class CloverCoordinatorBrain:
             "tool_ms": round(total_tool_ms, 2),
             "parallel_instances": max_instances,
             "tools_invoked": sorted(invoked_tools),
+            "l0_soft_tokens_fed": total_l0_soft_tokens,
+            "l39_out_f16_b64": last_l39_b64,
+            "l39_rms": last_l39_rms,
+            "models_used": sorted(models_used),
             "wall_ms": wall_ms,
             "errors": prior_errors if (not verified and final_status != "CANCELLED") else [],
         }
