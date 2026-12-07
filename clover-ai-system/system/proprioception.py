@@ -178,10 +178,14 @@ class LiveProprioceptionState:
                 )
             else:
                 lines.append(
-                    f"[Screen-Share PASS CONTROL ACTIVE ({sc_clean}) — the user handed you live click/type control of their shared tab/desktop! "
-                    "Call `screen_act(op='observe' | 'click' | 'type' | 'key' | 'scroll' | 'wait_reply_settle', ...)` directly to act on their shared screen "
-                    "(when chatting with an AI tab like ChatGPT, run `screen_act(op='observe')` -> `screen_act(op='type', text=..., submit=True)` -> `screen_act(op='wait_reply_settle')`, NEVER `browser_navigate('chatgpt.com')`)!]"
+                    f"[Clover Browser Bridge / Screen PASS CONTROL ACTIVE ({sc_clean}) — the user ALREADY bound their live browser tab/desktop to you! "
+                    "Call `screen_act(op='observe')` FIRST to read the live bound tab, then `screen_act(op='type', text=..., submit=True)` -> `screen_act(op='wait_reply_settle')` to converse with it directly! "
+                    "NEVER use `browser_navigate` for the user's bound tab and NEVER claim the browser/Playwright connection closed unless `screen_act` returned an error in THIS turn!]"
                 )
+        elif sc_clean.startswith("bridge_ready"):
+            lines.append(
+                "[Clover Browser Bridge extension is installed (`bridge_ready`) — if the user wants you to talk to their open ChatGPT/browser tab, ask them to click `Bind Tab` in `Control Setup` (or click the Clover Browser Bridge toolbar icon on that tab); NEVER claim Playwright crashed!]"
+            )
         voice_ac_clean = str(self.voice_acoustic_note or "").strip()
         if voice_ac_clean:
             lines.append(voice_ac_clean)

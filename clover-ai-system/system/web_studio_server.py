@@ -9349,6 +9349,8 @@ def create_web_studio_server(
                             req_tid,
                             connected=bool(body.get("connected", True)),
                             target_label=str(body.get("target_label") or ""),
+                            attached=bool(body.get("attached", False)),
+                            lease_id=str(body.get("lease_id") or ""),
                         )
                         self._send_json(200, out_sc)
                     elif act_sc == "result":

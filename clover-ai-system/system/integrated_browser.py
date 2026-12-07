@@ -914,6 +914,37 @@ class IntegratedBrowserManager:
                             pass
                     self._pw_ctx = ctx
                     self._pw_page = page
+
+                    def _switch_to_popup_page(new_pg: Any) -> None:
+                        try:
+                            new_pg.set_viewport_size({"width": VIEWPORT_W, "height": VIEWPORT_H})
+                        except Exception:
+                            pass
+                        self._pw_page = new_pg
+                        try:
+                            self._attach_cdp_screencast_on_thread(ctx, new_pg)
+                        except Exception:
+                            pass
+
+                        def _on_popup_closed(_p: Any = None) -> None:
+                            try:
+                                open_pages = [p for p in list(ctx.pages) if not p.is_closed()]
+                                if open_pages and self._pw_page not in open_pages:
+                                    self._pw_page = open_pages[-1]
+                                    self._attach_cdp_screencast_on_thread(ctx, self._pw_page)
+                            except Exception:
+                                pass
+
+                        try:
+                            new_pg.on("close", _on_popup_closed)
+                        except Exception:
+                            pass
+
+                    try:
+                        ctx.on("page", _switch_to_popup_page)
+                    except Exception:
+                        pass
+
                     self._attach_cdp_screencast_on_thread(ctx, page)
                     ready_q.put((True, None))
 
@@ -1185,12 +1216,15 @@ class IntegratedBrowserManager:
         kind = str(payload.get("kind") or "refresh")
 
         def _do(page: Any) -> dict[str, Any]:
+            with self._meta_lock:
+                seq0 = self._screencast_frame_seq
             if kind == "click":
                 x = max(0, min(VIEWPORT_W - 1, int(payload.get("x", 0))))
                 y = max(0, min(VIEWPORT_H - 1, int(payload.get("y", 0))))
                 page.mouse.move(x, y, steps=6)
                 page.mouse.click(x, y)
                 page.wait_for_timeout(350)
+                page = self._pw_page or page
             elif kind == "type":
                 txt = str(payload.get("text") or "")
                 if txt:
@@ -1213,17 +1247,21 @@ class IntegratedBrowserManager:
                 if key_name:
                     page.keyboard.press(key_name)
                     page.wait_for_timeout(140)
+                    page = self._pw_page or page
             elif kind == "wheel":
                 dy = max(-1200, min(1200, int(payload.get("delta_y", 240))))
                 page.mouse.wheel(0, dy)
                 page.wait_for_timeout(120)
             elif kind == "back":
-                page.go_back(wait_until="domcontentloaded", timeout=10000)
+                prev_u = str(page.url or "")
+                res_b = page.go_back(wait_until="domcontentloaded", timeout=10000)
+                if res_b is not None and str(page.url or "") == prev_u:
+                    page.go_back(wait_until="domcontentloaded", timeout=10000)
             elif kind == "forward":
                 page.go_forward(wait_until="domcontentloaded", timeout=10000)
             elif kind == "reload":
                 page.reload(wait_until="domcontentloaded", timeout=15000)
-            return self._capture_state_on_thread(page, mask_passwords=False)
+            return self._capture_state_on_thread(page, mask_passwords=False, min_screencast_seq=seq0)
 
         if kind in ("click", "back", "forward", "reload"):
             self._log_action("human", f"interact_{kind}", str(self._last_url)[:120])

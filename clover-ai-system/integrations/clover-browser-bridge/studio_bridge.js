@@ -310,12 +310,19 @@
     }
   });
 
-  // Physical Escape pressed on Clover Studio tab immediately removes ghost cursor & revokes active lease.
+  // Physical Escape pressed on Clover Studio tab immediately removes ghost cursor & revokes active lease
+  // (unless the user is merely closing an open Studio modal dialog like Control Setup!).
   window.addEventListener(
     "keydown",
     (ev) => {
       if (!ev || !ev.isTrusted || ev.key !== "Escape") {
         return;
+      }
+      for (const modalId of ["screen-ctrl-modal", "peers-modal", "memory-modal", "host-modal", "slash-menu"]) {
+        const m = document.getElementById(modalId);
+        if (m && !m.classList.contains("hidden")) {
+          return;
+        }
       }
       const hadGhostDom = Boolean(document.getElementById("__clover_ghost_cursor__"));
       removeGhostCursorOverlay();

@@ -869,3 +869,39 @@ def test_p0_owner_only_pty_auth_k3_relay_secret_redaction_and_bridge_queue_isola
         rt_host.close()
 
 
+def test_popup_bound_extension_auto_activates_lease_and_respects_manual_revoke() -> None:
+    mgr = ScreenControlLeaseManager()
+
+    # 1. Extension merely installed (no bound tab yet) stays unleased (`bridge_ready(unleased)`)
+    st0 = mgr.register_browser_extension("grp_popup", connected=True, target_label="", attached=False)
+    assert st0["active"] is False
+    assert mgr.format_proprioception_status("grp_popup") == "bridge_ready(unleased)"
+
+    # 2. User binds ChatGPT tab ("Greeting exchange") via Chrome Extension popup -> immediately active!
+    st1 = mgr.register_browser_extension(
+        "grp_popup",
+        connected=True,
+        target_label="Greeting exchange",
+        attached=True,
+        lease_id="lease_popup_123",
+    )
+    assert st1["active"] is True
+    assert st1["bridge_kind"] == "browser_extension"
+    assert st1["target_label"] == "Greeting exchange"
+    assert st1["lease_id"] == "lease_popup_123"
+    assert mgr.format_proprioception_status("grp_popup") == "active(browser_extension:Greeting exchange,rem=8)"
+
+    # 3. Manual human revoke (`human_clicked_take_back`) is strictly honored and not auto-overridden without new attach
+    mgr.revoke_lease("grp_popup", reason="human_clicked_take_back")
+    st2 = mgr.register_browser_extension(
+        "grp_popup",
+        connected=True,
+        target_label="Greeting exchange",
+        attached=False,
+    )
+    assert st2["active"] is False
+    blocked = mgr.execute_agent_action("grp_popup", "observe", {})
+    assert blocked["ok"] is False and blocked["failure_kind"] == "boundary"
+
+
+

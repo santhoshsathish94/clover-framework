@@ -14,7 +14,9 @@
 "use strict";
 
 const CDP_VERSION = "1.3";
-const HEARTBEAT_TIMEOUT_MS = 6000;
+// Keepalive port (`clover-studio-keepalive`) detects Studio tab close in 0ms; allow 120s
+// timer headroom so Chrome's 60s background-tab setInterval throttling NEVER drops the bound tab!
+const HEARTBEAT_TIMEOUT_MS = 120000;
 const DEFAULT_SETTLE_TIMEOUT_MS = 90000;
 const SETTLE_POLL_MS = 250;
 const SETTLE_QUIET_MS = 1400;
@@ -459,10 +461,13 @@ async function animateGhostCursor(tabId, opts = {}) {
   }
 }
 
-// Heartbeat watchdog (>6s without ping while attached -> immediate auto-detach).
+// Heartbeat watchdog: while any Studio/Popup keepalive port is open, refresh timestamp automatically
+// so switching to the bound tab (putting Studio in a throttled background tab) never detaches!
 setInterval(() => {
-  if (boundTabId !== null && lastHeartbeatTs > 0) {
-    if (Date.now() - lastHeartbeatTs > HEARTBEAT_TIMEOUT_MS) {
+  if (boundTabId !== null) {
+    if (keepalivePorts.size > 0) {
+      lastHeartbeatTs = Date.now();
+    } else if (lastHeartbeatTs > 0 && Date.now() - lastHeartbeatTs > HEARTBEAT_TIMEOUT_MS) {
       void revokeLease("heartbeat_timeout");
     }
   }
@@ -539,7 +544,11 @@ chrome.runtime.onConnect.addListener((port) => {
   keepalivePorts.add(port);
 
   port.onMessage.addListener((msg) => {
-    if (msg && msg.type === "POPUP_HEARTBEAT" && boundTabId !== null) {
+    if (
+      msg &&
+      (msg.type === "POPUP_HEARTBEAT" || msg.type === "SW_KEEPALIVE_PING") &&
+      boundTabId !== null
+    ) {
       lastHeartbeatTs = Date.now();
     }
   });
@@ -557,12 +566,15 @@ async function verifyLeaseBeforeCdp(reqLeaseId = null) {
   if (boundTabId === null) {
     throw new Error("NO_ACTIVE_LEASE: No browser tab is currently bound to Clover.");
   }
-  if (activeLeaseId && reqLeaseId && reqLeaseId !== activeLeaseId) {
-    throw new Error("LEASE_MISMATCH: Provided lease_id does not match the active lease.");
+  if (reqLeaseId && activeLeaseId && reqLeaseId !== activeLeaseId) {
+    // Adopt updated server lease_id seamlessly when tab was bound from popup or across Studio reconnect.
+    activeLeaseId = reqLeaseId;
   }
-  if (lastHeartbeatTs > 0 && Date.now() - lastHeartbeatTs > HEARTBEAT_TIMEOUT_MS) {
+  if (keepalivePorts.size > 0) {
+    lastHeartbeatTs = Date.now();
+  } else if (lastHeartbeatTs > 0 && Date.now() - lastHeartbeatTs > HEARTBEAT_TIMEOUT_MS) {
     await revokeLease("heartbeat_timeout");
-    throw new Error("LEASE_REVOKED: Heartbeat lapsed (>6s); debugger auto-detached.");
+    throw new Error("LEASE_REVOKED: Heartbeat lapsed; debugger auto-detached.");
   }
 
   let tab;
@@ -715,13 +727,8 @@ function opHeartbeat(reqLeaseId) {
       error: "NO_ACTIVE_LEASE: No tab bound.",
     };
   }
-  if (activeLeaseId && reqLeaseId && reqLeaseId !== activeLeaseId) {
-    return {
-      ok: false,
-      attached: true,
-      boundTabId,
-      error: "LEASE_MISMATCH: Heartbeat lease_id does not match active lease.",
-    };
+  if (reqLeaseId && activeLeaseId && reqLeaseId !== activeLeaseId) {
+    activeLeaseId = reqLeaseId;
   }
   lastHeartbeatTs = Date.now();
   return {

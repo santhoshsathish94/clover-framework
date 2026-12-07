@@ -1439,7 +1439,10 @@
 
 <div id="screen-ctrl-banner" class="screen-ctrl-banner hidden" role="status" aria-live="polite">
   <span id="screen-ctrl-banner-text">Clover Controlling: Shared Screen — Press Esc to Take Back</span>
-  <button id="btn-take-back-ctrl" class="screen-ctrl-rev-btn" type="button">Take Back Control</button>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <button id="btn-banner-peer-tab-loop" class="screen-ctrl-rev-btn hidden" type="button" style="background:#ffffff;color:#065f46;font-weight:700;">Start 8-Turn Peer Chat</button>
+    <button id="btn-take-back-ctrl" class="screen-ctrl-rev-btn" type="button">Take Back Control</button>
+  </div>
 </div>
 
 <header class="topbar">
@@ -2868,8 +2871,10 @@
     lastTierCText: '',
   };
   const extRpcWaiters = new Map();
+  const handledScreenCtrlReqIds = new Set();
   let extReqSeq = 0;
   let extHeartbeatTimer = null;
+  let extCmdPollRunning = false;
   let tierCSpotlight = null;
 
   function setScreenCtrlModalStatus(msg, isErr = false) {
@@ -2880,14 +2885,22 @@
   }
 
   function syncScreenControlUI() {
-    const isActive = Boolean(screenControlState.active);
-    const lbl = String(screenControlState.targetLabel || 'Shared Screen').trim() || 'Shared Screen';
+    const hasBoundExtTab = Boolean(screenControlState.extensionBoundTabId);
+    const isActive = Boolean(screenControlState.active || hasBoundExtTab);
+    const lbl = String(
+      (hasBoundExtTab ? (screenControlState.extensionTargetLabel || screenControlState.targetLabel) : screenControlState.targetLabel)
+      || 'Shared Screen'
+    ).trim() || 'Shared Screen';
     const banner = el('screen-ctrl-banner');
     const bannerTxt = el('screen-ctrl-banner-text');
-    const isVideoOnlyFallback = isActive && screenControlState.bridgeKind === 'web_capture_controller';
+    const bannerPeerBtn = el('btn-banner-peer-tab-loop');
+    const isVideoOnlyFallback = isActive && !hasBoundExtTab && screenControlState.bridgeKind === 'web_capture_controller';
     if (banner) {
       banner.classList.toggle('hidden', !isActive);
       banner.style.background = isVideoOnlyFallback ? '#7c4a0a' : '';
+    }
+    if (bannerPeerBtn) {
+      bannerPeerBtn.classList.toggle('hidden', !(hasBoundExtTab || screenControlState.bridgeKind === 'browser_extension'));
     }
     if (bannerTxt) {
       bannerTxt.textContent = isVideoOnlyFallback
@@ -2995,6 +3008,39 @@
     } else if (!needHb && extHeartbeatTimer) {
       clearInterval(extHeartbeatTimer);
       extHeartbeatTimer = null;
+    }
+    if (needHb && !extCmdPollRunning) {
+      void runExtensionCommandPollLoop();
+    }
+  }
+
+  async function runExtensionCommandPollLoop() {
+    if (extCmdPollRunning) return;
+    extCmdPollRunning = true;
+    try {
+      while (
+        screenControlState.extensionInstalled
+        && (screenControlState.extensionBoundTabId || (screenControlState.active && screenControlState.bridgeKind === 'browser_extension'))
+      ) {
+        try {
+          const r = await fetch('/api/screen-control?wait_ms=10000&bridge_kind=browser_extension', {
+            credentials: 'same-origin',
+            cache: 'no-store',
+          });
+          if (!r.ok) {
+            await new Promise((res) => setTimeout(res, 1200));
+            continue;
+          }
+          const d = await r.json();
+          if (d && d.command && d.command.req_id) {
+            void handleScreenControlCmd(d.command);
+          }
+        } catch (_) {
+          await new Promise((res) => setTimeout(res, 1200));
+        }
+      }
+    } finally {
+      extCmdPollRunning = false;
     }
   }
 
@@ -3161,13 +3207,15 @@
   let peerTabLoopStopReq = false;
 
   function syncPeerLoopButtons(labelOverride = '') {
-    const lbl = labelOverride || (peerTabLoopActive ? 'Stop Peer Chat' : 'Chat With Bound Tab (8 Turns)');
-    for (const id of ['btn-peer-tab-loop', 'btn-modal-peer-tab-loop']) {
+    const lbl = labelOverride || (peerTabLoopActive ? 'Stop Peer Chat' : 'Start 8-Turn Peer Chat');
+    for (const id of ['btn-peer-tab-loop', 'btn-modal-peer-tab-loop', 'btn-banner-peer-tab-loop']) {
       const b = el(id);
       if (!b) continue;
       b.textContent = lbl;
-      b.classList.toggle('btn--danger', peerTabLoopActive);
-      b.classList.toggle('btn--primary', !peerTabLoopActive);
+      if (id !== 'btn-banner-peer-tab-loop') {
+        b.classList.toggle('btn--danger', peerTabLoopActive);
+        b.classList.toggle('btn--primary', !peerTabLoopActive);
+      }
     }
   }
 
@@ -3356,6 +3404,13 @@
 
   async function handleScreenControlCmd(ev) {
     if (!ev || !ev.req_id) return;
+    const cmdReqKey = String(ev.req_id);
+    if (handledScreenCtrlReqIds.has(cmdReqKey)) return;
+    handledScreenCtrlReqIds.add(cmdReqKey);
+    if (handledScreenCtrlReqIds.size > 128) {
+      const oldestK = handledScreenCtrlReqIds.values().next().value;
+      handledScreenCtrlReqIds.delete(oldestK);
+    }
     if (ev.bridge_kind === 'desktop_agent') {
       // Handled directly by clover_desktop_control.py polling /api/screen-control/agent/poll
       return;
@@ -3489,12 +3544,15 @@
       const targetLbl = String(msg.target_label || msg.title || msg.origin || '').trim();
       if (targetLbl) screenControlState.extensionTargetLabel = targetLbl;
 
-      const syncKey = `${Boolean(msg.attached)}:${targetLbl}`;
+      const isAttachedNow = Boolean(msg.attached && msg.boundTabId);
+      const syncKey = `${isAttachedNow}:${targetLbl}:${msg.lease_id || ''}`;
       if (msg.type === 'BRIDGE_READY' || syncKey !== screenControlState.lastExtSyncKey) {
         screenControlState.lastExtSyncKey = syncKey;
         void apiPost('/api/screen-control', {
           action: 'extension_status',
           connected: true,
+          attached: isAttachedNow,
+          lease_id: msg.lease_id || '',
           target_label: targetLbl,
         }).then((st) => applyScreenControlStatusPayload(st)).catch(() => {});
       }
@@ -3505,8 +3563,7 @@
       }
 
       const wasRevoked = Boolean(
-        msg.revoked
-        || msg.lease_active === false
+        msg.revoked === true
         || msg.status === 'LEASE_REVOKED'
         || msg.event === 'LEASE_REVOKED'
       );
@@ -11871,6 +11928,7 @@
   el('btn-ext-bind-tab').onclick = () => { void bindSelectedExtensionTab(); };
   if (el('btn-peer-tab-loop')) el('btn-peer-tab-loop').onclick = () => { void toggleBoundTabPeerChatLoop(); };
   if (el('btn-modal-peer-tab-loop')) el('btn-modal-peer-tab-loop').onclick = () => { void toggleBoundTabPeerChatLoop(); };
+  if (el('btn-banner-peer-tab-loop')) el('btn-banner-peer-tab-loop').onclick = () => { void toggleBoundTabPeerChatLoop(); };
   el('btn-gen-pair-code').onclick = () => { void generateDesktopPairCode(); };
   el('btn-copy-pair-cmd').onclick = () => {
     if (screenControlState.lastPairCommand) {
@@ -11947,19 +12005,23 @@
   el('screen-ctrl-modal').addEventListener('click', (ev) => {
     if (ev.target === el('screen-ctrl-modal')) closeScreenCtrlModal();
   });
+  const hasOpenOverlayModal = () => (
+    !el('slash-menu').classList.contains('hidden')
+    || !el('explorer-quick-bar').classList.contains('hidden')
+    || el('conv-drawer').classList.contains('is-open')
+    || !el('screen-ctrl-modal').classList.contains('hidden')
+    || !el('peers-modal').classList.contains('hidden')
+    || !el('memory-modal').classList.contains('hidden')
+    || !el('host-modal').classList.contains('hidden')
+  );
   window.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && screenControlState.active === true) {
+    if (ev.key === 'Escape' && screenControlState.active === true && !hasOpenOverlayModal()) {
       ev.preventDefault();
       void revokeScreenControl('human_pressed_esc');
     }
   }, true);
   window.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
-      if (screenControlState.active === true) {
-        ev.preventDefault();
-        void revokeScreenControl('human_pressed_esc');
-        return;
-      }
       if (!el('slash-menu').classList.contains('hidden')) el('slash-menu').classList.add('hidden');
       else if (!el('explorer-quick-bar').classList.contains('hidden')) el('explorer-quick-bar').classList.add('hidden');
       else if (el('conv-drawer').classList.contains('is-open')) toggleDrawer(false);
@@ -11967,6 +12029,10 @@
       else if (!el('peers-modal').classList.contains('hidden')) closePeersModal();
       else if (!el('memory-modal').classList.contains('hidden')) closeMemoryModal();
       else if (!el('host-modal').classList.contains('hidden')) el('host-modal').classList.add('hidden');
+      else if (screenControlState.active === true) {
+        ev.preventDefault();
+        void revokeScreenControl('human_pressed_esc');
+      }
       else if (liveSession.open && !liveSession.minimized) stopLiveConversation();
       else if (activeChatJobId) { ev.preventDefault(); cancelActiveChatTurn(); }
       else if (liveSession.open) stopLiveConversation();

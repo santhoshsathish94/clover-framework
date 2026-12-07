@@ -160,6 +160,9 @@ class ScreenControlLeaseManager:
         with self._lock:
             st = self._state_unlocked(owner_id)
             if not st.active:
+                if st.extension_connected and st.extension_target_label and not st.revoked_reason:
+                    lbl_ext = _safe_origin_or_label(st.extension_target_label)
+                    return f"active(browser_extension:{lbl_ext},rem={st.max_actions_per_turn})"
                 if st.extension_connected or st.desktop_agent_connected:
                     return "bridge_ready(unleased)"
                 return "view_only"
@@ -180,6 +183,8 @@ class ScreenControlLeaseManager:
         *,
         connected: bool = True,
         target_label: str = "",
+        attached: bool = False,
+        lease_id: str = "",
     ) -> dict[str, Any]:
         with self._lock:
             st = self._state_unlocked(owner_id)
@@ -188,6 +193,25 @@ class ScreenControlLeaseManager:
                 st.extension_target_label = _safe_origin_or_label(target_label)
                 if st.active and st.bridge_kind == "browser_extension":
                     st.target_label = st.extension_target_label
+            # When the user explicitly bound a tab in Clover Browser Bridge (via popup or Studio),
+            # Chrome already displays the hardware-level debugger consent bar — activate the lease!
+            if connected and (attached or bool(target_label)):
+                auto_recoverable = st.revoked_reason in ("", "extension_detached", "heartbeat_timeout", "lease_expired")
+                if attached or (not st.active and auto_recoverable):
+                    now = time.time()
+                    if lease_id:
+                        st.lease_id = str(lease_id)[:64]
+                    elif not st.lease_id:
+                        st.lease_id = f"lease_{secrets.token_hex(6)}"
+                    st.active = True
+                    st.bridge_kind = "browser_extension"
+                    st.target_label = st.extension_target_label or "Browser Tab"
+                    st.actions_used_in_turn = 0
+                    st.granted_at = now
+                    st.expires_at = now + DEFAULT_LEASE_TTL_SEC
+                    st.last_heartbeat_ts = now
+                    st.revoked_reason = ""
+                    self._record_audit_unlocked(st, "human", "extension_tab_bound", st.target_label)
             out = self._serialize_unlocked(st)
         self._emit_status(owner_id, out)
         return out
@@ -499,6 +523,17 @@ class ScreenControlLeaseManager:
         owner_key = str(owner_id or "project").strip() or "project"
         with self._lock:
             st = self._state_unlocked(owner_key)
+            if not st.active and st.extension_connected and st.extension_target_label and st.revoked_reason in ("", "extension_detached", "heartbeat_timeout", "lease_expired"):
+                now_auto = time.time()
+                st.lease_id = st.lease_id or f"lease_{secrets.token_hex(6)}"
+                st.active = True
+                st.bridge_kind = "browser_extension"
+                st.target_label = st.extension_target_label
+                st.actions_used_in_turn = 0
+                st.granted_at = now_auto
+                st.expires_at = now_auto + DEFAULT_LEASE_TTL_SEC
+                st.last_heartbeat_ts = now_auto
+                st.revoked_reason = ""
             if not st.active:
                 hint = (
                     "Ask the user to click 'Pass Control' next to 'Stop Sharing' in the Live Screen panel "
