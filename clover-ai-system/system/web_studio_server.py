@@ -3603,6 +3603,7 @@ class CloverStudioRuntime:
         caller_comp_id = (_CURRENT_COMPANION_CVAR.get() or "").strip()
         eff_hear_mode = normalize_hear_mode_0b(hear_mode)
         voice_lock_key = caller_comp_id or conv.conversation_id or "default"
+        att_session_key = conv.conversation_id or voice_lock_key
         override_pcm = b""
         if pcm16_b64:
             try:
@@ -3655,7 +3656,7 @@ class CloverStudioRuntime:
             # Always append incoming raw room audio to the 60s RAM Sensory Ring Buffer BEFORE gating
             # so retroactive sound / animal queries ("What was that sound?" / "What is this bird saying?") NEVER miss anything!
             if len(pcm_bytes) >= min_pcm_bytes:
-                self.auditory_attention.get_ring_buffer(voice_lock_key).append_audio(pcm_bytes, sr)
+                self.auditory_attention.get_ring_buffer(att_session_key).append_audio(pcm_bytes, sr)
 
             voice_lock_enabled = os.environ.get("CLOVER_VOICE_LOCK_ENABLED", "1").strip().lower() not in (
                 "0",
@@ -3966,7 +3967,7 @@ class CloverStudioRuntime:
                     else []
                 )
                 att_dec = self.auditory_attention.evaluate_turn(
-                    voice_lock_key,
+                    att_session_key,
                     attributed_turns=attr_turns,
                     fallback_transcript=transcript,
                 )
@@ -4022,7 +4023,7 @@ class CloverStudioRuntime:
 
                 if att_dec.action == DECISION_SOUND_RECALL:
                     # Slice the preceding 16s of full-spectrum room audio from the 60s Ring Buffer -> NatureLM-HG4!
-                    ring_wav_b64, ring_dur_s = self.auditory_attention.get_ring_buffer(voice_lock_key).slice_recent_wav_b64(lookback_sec=16.0)
+                    ring_wav_b64, ring_dur_s = self.auditory_attention.get_ring_buffer(att_session_key).slice_recent_wav_b64(lookback_sec=16.0)
                     if ring_wav_b64:
                         with self._conv_lock:
                             conv.live_visual_state["last_live_audio_wav_b64"] = ring_wav_b64
@@ -4311,7 +4312,7 @@ class CloverStudioRuntime:
             if isinstance(solve_out, dict):
                 ans_rec = str((solve_out.get("result") or {}).get("final_answer") or "").strip()
                 if ans_rec:
-                    self.auditory_attention.record_clover_reply(voice_lock_key, ans_rec)
+                    self.auditory_attention.record_clover_reply(att_session_key, ans_rec)
                 _emit_both(
                     {
                         "type": "TURN_DONE",

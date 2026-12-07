@@ -106,6 +106,11 @@ def ensure_open_questions_ledger(
                 qs = re.findall(r"([A-Z][^?.!]{25,200}\?)", txt)
                 for q in qs[-1:]:
                     q_clean = re.sub(r"\s+", " ", q).strip()
+                    if re.search(
+                        r"(?i)\b(?:want\s+me\s+to|how\s+can\s+i\s+(?:assist|help)|shall\s+i\s+terminate|would\s+you\s+prefer|what\s+do\s+you\s+think\s+it\s+might\s+be)\b",
+                        q_clean,
+                    ):
+                        continue
                     qid = "cur_" + hashlib.sha1(q_clean.encode("utf-8")).hexdigest()[:8]
                     if qid not in known_ids and len(known_ids) < 24:
                         known_ids.add(qid)
