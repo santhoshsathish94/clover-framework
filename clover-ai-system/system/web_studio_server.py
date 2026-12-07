@@ -5228,6 +5228,68 @@ class CloverStudioRuntime:
             handler=_bioacoustic_listen,
         )
 
+        def _meeting_listen_notes(args_m: dict[str, Any]) -> dict[str, Any]:
+            if is_ai_peer:
+                return {"ok": False, "error": PEER_TOOL_DENIED_ERROR}
+            wav_b64_m = ""
+            rel_m_aud = str(args_m.get("audio_path") or "").strip()
+            sb_m = self.get_project_sandbox("project")
+            if rel_m_aud:
+                p_maud = sb_m.guard.resolve_inside_workspace(rel_m_aud)
+                if not p_maud.is_file():
+                    return {"ok": False, "error": f"Audio file not found: {rel_m_aud}", "provenance": "sandbox_observation"}
+                wav_b64_m = base64.b64encode(p_maud.read_bytes()).decode("ascii")
+            else:
+                for rec_a in reversed([*turn_attachments, *vault_snapshot]):
+                    if rec_a.kind == "audio" and rec_a.raw_bytes_b64:
+                        wav_b64_m = rec_a.raw_bytes_b64
+                        break
+                if not wav_b64_m:
+                    with self._conv_lock:
+                        wav_b64_m = str(conv.live_visual_state.get("last_live_audio_wav_b64") or "")
+            if not wav_b64_m:
+                return {"ok": False, "error": "No meeting audio attached or buffered yet.", "provenance": "sandbox_observation"}
+            m_req = {
+                "wav_base64": wav_b64_m,
+                "hear_mode": str(args_m.get("hear_mode") or "meeting_room"),
+                "participant_label": str(args_m.get("participant_label") or ""),
+                "language": str(args_m.get("language") or ""),
+            }
+            m_res = self._invoke_sense("meeting_listen", m_req) or {}
+            if not m_res.get("ok"):
+                from .meeting_ear_organ import MeetingEarHG4Organ
+                from .sense_hear_speak import read_wav_pcm_0b
+                pcm_f, sr_f = read_wav_pcm_0b(base64.b64decode(wav_b64_m))
+                local_m = MeetingEarHG4Organ(gallery_path=sb_m.state_root / "voiceprints.json", lazy_gpu_load=False)
+                m_res = local_m.listen(pcm_f, sr_f, hear_mode=m_req["hear_mode"], participant_stream_label=m_req["participant_label"], language_hint=m_req["language"])
+                m_res.pop("_spoke1_states_f32", None)
+            grounding_sources.append(json.dumps(m_res, ensure_ascii=False))
+            return {**m_res, "provenance": "sandbox_observation"}
+
+        meeting_listen_spec = ToolSpec(
+            name="meeting_listen_notes",
+            description=(
+                "Diarize and transcribe multi-speaker room, Zoom, or Teams audio (up to 8 speakers, overlap-separated, "
+                "persistent voiceprint recognition for Santhosh + auto-named guests, Tamil/Tanglish + English via HG4/HG8 "
+                "Tensor-Core Meeting Ear + spoke1 R^2048 tone states + structured action items)."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "audio_path": {"type": "string", "default": "", "description": "Optional workspace .wav audio path."},
+                    "hear_mode": {"type": "string", "default": "meeting_room", "enum": ["my_voice", "meeting_room", "all_sounds"]},
+                    "participant_label": {"type": "string", "default": "", "description": "Optional Zoom/Teams stream speaker label."},
+                    "language": {"type": "string", "default": "", "description": "Optional language hint ('ta', 'tanglish', 'en')."},
+                },
+            },
+            tags=("meeting", "zoom", "teams", "diarize", "speakers", "notes", "minutes", "tamil", "tanglish", "hear"),
+            is_0b_component=False,
+            risk_tier="read_only",
+            grounds_factual_claims=True,
+            executes_commands=False,
+            handler=_meeting_listen_notes,
+        )
+
         task_id = f"ui-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
 
         tts_spoken_chars = 0
@@ -5654,7 +5716,7 @@ class CloverStudioRuntime:
                         subagent_runner_cb=sub_cb,
                         model_mount_cb=mount_cb,
                         media_gen_cb=media_cb,
-                        extra_tools=(sense_look_spec, sense_look_screen_spec, screen_act_spec, bioacoustic_spec),
+                        extra_tools=(sense_look_spec, sense_look_screen_spec, screen_act_spec, bioacoustic_spec, meeting_listen_spec),
                         brain_first_core_toolbelt=True,
                         self_state=self_state,
                         cancel_event=cancel_event,
@@ -5709,6 +5771,7 @@ class CloverStudioRuntime:
                     solve_brain.register_tool(sense_look_screen_spec)
                     solve_brain.register_tool(screen_act_spec)
                     solve_brain.register_tool(bioacoustic_spec)
+                    solve_brain.register_tool(meeting_listen_spec)
                 if is_ai_peer:
                     # Keep tool schemas 100% identical (preserving 0.32 ms GPU prefix snapshot!)
                     # while hard-blocking all non-allowlisted handlers for external AI peers.

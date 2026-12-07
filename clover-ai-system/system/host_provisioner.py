@@ -1952,6 +1952,44 @@ def _stream_op(op, payload, cancel_ev=None):
             max_cl = int(payload.get("max_clause_chars") or 60)
             max_tok = int(payload.get("max_new_tokens") or 160)
             voice_eng = _ensure_voice_unlocked()
+            # Meeting-Grade Multi-Speaker Human Ear (Nemotron-3-Diarization-HG8 + WavLM-SV-HG8 + Tamil-Qwen3-HG4 + Whisper-Turbo-HG8 -> spoke1 R^2048)
+            meeting_ear = CACHE.get("meeting_ear")
+            if meeting_ear is not None and hear_mode in ("meeting_room", "meeting", "zoom", "teams"):
+                try:
+                    m_out = meeting_ear.listen(
+                        pcm,
+                        sr,
+                        hear_mode="meeting_room",
+                        participant_stream_label=str(payload.get("participant_label") or ""),
+                        hotwords=tuple(hotwords),
+                        language_hint=str(payload.get("language") or ""),
+                    )
+                    fmt_tr = str(m_out.get("formatted_transcript") or "").strip()
+                    if fmt_tr:
+                        yield {
+                            "event": "done",
+                            "ok": True,
+                            "zero_asr": False,
+                            "hear_mode": "meeting_room",
+                            "needs_tools": True,
+                            "heard_summary": fmt_tr,
+                            "transcript": fmt_tr,
+                            "speakers_present": m_out.get("speakers_present", []),
+                            "action_items": m_out.get("action_items", []),
+                            "thalamic_spoke1_shape": m_out.get("thalamic_spoke1_shape", []),
+                            "thalamic_spoke1_rms": m_out.get("thalamic_spoke1_rms", 0.0),
+                            "direct_reply": "",
+                            "reply_text": "",
+                            "clauses_count": 0,
+                            "coordinator_perception_prompt": (
+                                f"[Multi-Speaker Meeting Ear (spoke1 ℝ²⁰⁴⁸ rms={m_out.get('thalamic_spoke1_rms', 0.0)}, "
+                                f"speakers={m_out.get('speakers_present', [])}):\n{fmt_tr}]\n"
+                                "Respond naturally to the speakers by name and track who said what!"
+                            ),
+                        }
+                        return
+                except Exception:
+                    pass
             # Qwen2.5-Omni lacks Tamil training: check warm Whisper-v3-turbo (`~90 ms`) for Tamil/Indic script
             # so Tamil utterances route cleanly to Qwen4-35B (`105 tok/s` native Tamil) -> `mms-tts-tam`!
             gpu_ear_st = CACHE.get("gpu_ear")
@@ -2027,6 +2065,35 @@ def _stream_op(op, payload, cancel_ev=None):
     yield {"event": "done", **res_single}
 
 def _run_op(op, payload):
+    if op == "meeting_listen":
+        with GPU_LOCK:
+            from system.sense_hear_speak import read_wav_pcm_0b
+            wav_raw = base64.b64decode(payload["wav_base64"])
+            pcm, sr = read_wav_pcm_0b(wav_raw)
+            m_ear = CACHE.get("meeting_ear")
+            if m_ear is None:
+                import torch
+                from system.meeting_ear_organ import MeetingEarHG4Organ
+                aud_idx = 1 if (torch.cuda.is_available() and torch.cuda.device_count() >= 2) else 0
+                sp1 = (CACHE.get("thalamic_spokes") or {}).get("spoke1_omni_ear_to_l0")
+                m_ear = MeetingEarHG4Organ(
+                    bundle_dir=os.path.join(MDIR, "meeting-ear-hg4"),
+                    device=f"cuda:{aud_idx}" if torch.cuda.is_available() else "cpu",
+                    gallery_path=os.path.join(MDIR, "voiceprints.json"),
+                    spoke1_bridge=sp1,
+                )
+                CACHE["meeting_ear"] = m_ear
+            out_m = m_ear.listen(
+                pcm,
+                sr,
+                hear_mode=str(payload.get("hear_mode") or "meeting_room"),
+                participant_stream_label=str(payload.get("participant_label") or ""),
+                hotwords=tuple(payload.get("hotwords") or ()),
+                language_hint=str(payload.get("language") or ""),
+            )
+            out_m.pop("_spoke1_states_f32", None)
+            return out_m
+
     if op == "understand_sound_stream":
         clauses = []
         done_pkt = {"ok": True}

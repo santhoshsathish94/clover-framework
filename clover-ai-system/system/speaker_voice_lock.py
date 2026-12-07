@@ -44,8 +44,9 @@ import numpy as np
 from .sense_hear_speak import read_wav_pcm_0b
 
 HEAR_MODE_MY_VOICE = "my_voice"
+HEAR_MODE_MEETING = "meeting_room"
 HEAR_MODE_ALL_SOUNDS = "all_sounds"
-VALID_HEAR_MODES: frozenset[str] = frozenset({HEAR_MODE_MY_VOICE, HEAR_MODE_ALL_SOUNDS})
+VALID_HEAR_MODES: frozenset[str] = frozenset({HEAR_MODE_MY_VOICE, HEAR_MODE_MEETING, HEAR_MODE_ALL_SOUNDS})
 
 _ALL_SOUNDS_ALIASES: frozenset[str] = frozenset(
     {
@@ -58,6 +59,19 @@ _ALL_SOUNDS_ALIASES: frozenset[str] = frozenset(
         "environment",
         "open_ears",
         "omni",
+    }
+)
+_MEETING_ALIASES: frozenset[str] = frozenset(
+    {
+        "meeting_room",
+        "meetingroom",
+        "meeting",
+        "room",
+        "zoom",
+        "teams",
+        "multi_speaker",
+        "multispeaker",
+        "diarize",
     }
 )
 _MY_VOICE_ALIASES: frozenset[str] = frozenset(
@@ -96,10 +110,12 @@ _LIFTER_Q = 22.0
 
 
 def normalize_hear_mode_0b(mode: str | None) -> str:
-    """Normalize hearing mode string to canonical `'my_voice'` or `'all_sounds'`."""
+    """Normalize hearing mode string to canonical `'my_voice'`, `'meeting_room'`, or `'all_sounds'`."""
     clean = str(mode or "").strip().lower().replace("-", "_").replace(" ", "_")
     if clean in _ALL_SOUNDS_ALIASES:
         return HEAR_MODE_ALL_SOUNDS
+    if clean in _MEETING_ALIASES:
+        return HEAR_MODE_MEETING
     if clean in _MY_VOICE_ALIASES:
         return HEAR_MODE_MY_VOICE
     return HEAR_MODE_MY_VOICE
@@ -1319,6 +1335,34 @@ class SpeakerVoiceLockManager:
                 total_ms=round(total_ms, 3),
                 acoustics=verdict.acoustics,
                 cooldown_remaining_sec=rem_cd,
+            )
+
+        # --- Mode 1.5: "meeting_room" (Zoom/Teams/Room Multi-Speaker Human Speech Only) ---
+        if eff_mode == HEAR_MODE_MEETING:
+            with self._lock:
+                st = self._get_or_create_session(session_key, clock_now)
+                c_count = max((len(v) for v in st.centroids_by_backend.values()), default=0)
+                lock_st = st.lock_status
+            total_ms = (time.perf_counter() - t_start) * 1000.0
+            return HearGateDecision(
+                accepted=bool(verdict.is_human_speech),
+                mode=HEAR_MODE_MEETING,
+                reject_reason="" if verdict.is_human_speech else (verdict.reject_reason or "non_speech_noise"),
+                lock_status=lock_st,
+                is_human_speech=verdict.is_human_speech,
+                is_whisper=verdict.is_whisper,
+                sound_category=verdict.sound_category,
+                speaker_similarity=None,
+                speaker_threshold=None,
+                matched_centroid_slot="meeting_multi_speaker",
+                embedding_backend="meeting_diarizer",
+                centroid_count=c_count,
+                consecutive_rejects=0,
+                suggest_reset=False,
+                reset_hint="",
+                stage_a_ms=round(t_stage_a, 3),
+                total_ms=round(total_ms, 3),
+                acoustics=verdict.acoustics,
             )
 
         # --- Mode 1: "my_voice" ---

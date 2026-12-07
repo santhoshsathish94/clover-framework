@@ -563,6 +563,7 @@ class DirectSoundSenseOrgan:
         eff_speaker = str(speaker or self.speaker or "Chelsie")
         hm_norm = str(hear_mode or "all_sounds").strip().lower().replace("-", "_").replace(" ", "_")
         allow_world_animals = hm_norm in ("all_sounds", "allsounds", "world_audio", "worldaudio", "world", "all", "omni")
+        is_meeting_mode = hm_norm in ("meeting_room", "meetingroom", "meeting", "room", "zoom", "teams", "multi_speaker")
         _ensure_media_models_on_sys_path()
         from convert_omni_audio_hg4 import (  # type: ignore[import-not-found]
             detect_voice_tool_intent_0b,
@@ -714,7 +715,7 @@ class DirectSoundSenseOrgan:
         sound_pkt: dict[str, Any] = {
             "ok": True,
             "zero_asr": True,
-            "hear_mode": "all_sounds" if allow_world_animals else "my_voice",
+            "hear_mode": "all_sounds" if allow_world_animals else ("meeting_room" if is_meeting_mode else "my_voice"),
             "converter_id": converter_id,
             "direct_reply": reply_text,
             "reply_text": reply_text,
@@ -845,6 +846,7 @@ class DirectSoundSenseOrgan:
         t0 = time.perf_counter()
         hm_norm = str(hear_mode or "my_voice").strip().lower().replace("-", "_").replace(" ", "_")
         allow_world_animals = hm_norm in ("all_sounds", "allsounds", "world_audio", "worldaudio", "world", "all", "omni")
+        is_meeting_stream = hm_norm in ("meeting_room", "meetingroom", "meeting", "room", "zoom", "teams", "multi_speaker")
 
         _ensure_media_models_on_sys_path()
         from convert_omni_audio_hg4 import (  # type: ignore[import-not-found]
@@ -1030,7 +1032,7 @@ class DirectSoundSenseOrgan:
                 "event": "done",
                 "ok": True,
                 "zero_asr": True,
-                "hear_mode": "all_sounds" if allow_world_animals else "my_voice",
+                "hear_mode": "all_sounds" if allow_world_animals else ("meeting_room" if is_meeting_stream else "my_voice"),
                 "needs_tools": needs_tools,
                 "sound_events": sound_events,
                 "acoustics": acoustics,
