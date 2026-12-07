@@ -112,12 +112,12 @@ def test_zero_button_attention_state_machine_all_4_scenarios() -> None:
     assert d_bird.action == DECISION_SOUND_RECALL
 
 
-def test_lifelong_open_questions_and_next_03am_ist_schedule(tmp_path: Path) -> None:
-    # At 21:25 IST on Dec 7 -> next REM MUST be 03:00 AM IST on Dec 8 (21:30 UTC Dec 7)!
-    now_ist = dt.datetime(2026, 12, 7, 21, 25, 0, tzinfo=IST_OFFSET)
+def test_lifelong_open_questions_and_next_2330_ist_schedule(tmp_path: Path) -> None:
+    # At 22:08 IST on Dec 7 -> next REM MUST be 23:30 IST tonight on Dec 7 (~1.37h away)!
+    now_ist = dt.datetime(2026, 12, 7, 22, 8, 0, tzinfo=IST_OFFSET)
     nxt = next_nightly_rem_utc(now_ist.astimezone(dt.timezone.utc))
     nxt_ist = nxt.astimezone(IST_OFFSET)
-    assert (nxt_ist.year, nxt_ist.month, nxt_ist.day, nxt_ist.hour, nxt_ist.minute) == (2026, 12, 8, 3, 0)
+    assert (nxt_ist.year, nxt_ist.month, nxt_ist.day, nxt_ist.hour, nxt_ist.minute) == (2026, 12, 7, 23, 30)
 
     mem_d = tmp_path / "clover-memory"
     stats = ensure_open_questions_ledger(mem_d)

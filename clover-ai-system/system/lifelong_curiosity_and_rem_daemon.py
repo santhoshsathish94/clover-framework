@@ -34,8 +34,8 @@ import urllib.request
 from typing import Any
 
 IST_OFFSET = dt.timezone(dt.timedelta(hours=5, minutes=30))
-DEFAULT_REM_IST_HOUR = 3
-DEFAULT_REM_IST_MINUTE = 0
+DEFAULT_REM_IST_HOUR = 23
+DEFAULT_REM_IST_MINUTE = 30
 
 
 def next_nightly_rem_utc(now_utc: dt.datetime | None = None, *, ist_hour: int = DEFAULT_REM_IST_HOUR, ist_minute: int = DEFAULT_REM_IST_MINUTE) -> dt.datetime:
@@ -352,7 +352,9 @@ def run_daemon_loop(args: argparse.Namespace) -> None:
         try:
             now_utc = dt.datetime.now(dt.timezone.utc)
             now_ist = now_utc.astimezone(IST_OFFSET)
-            next_rem = next_nightly_rem_utc(now_utc)
+            rem_h = int(getattr(args, "rem_ist_hour", DEFAULT_REM_IST_HOUR))
+            rem_m = int(getattr(args, "rem_ist_minute", DEFAULT_REM_IST_MINUTE))
+            next_rem = next_nightly_rem_utc(now_utc, ist_hour=rem_h, ist_minute=rem_m)
             oq_stats = ensure_open_questions_ledger(mem_dir, conversations_root=conv_root)
             idle_sec = seconds_since_last_user_activity(conv_root)
 
@@ -364,15 +366,19 @@ def run_daemon_loop(args: argparse.Namespace) -> None:
                 "open_questions_pending": oq_stats["open_count"],
                 "idle_seconds": round(idle_sec, 1),
                 "idle_curiosity_threshold_sec": args.idle_curiosity_sec,
-                "nightly_rem_schedule": "03:00 AM IST daily (21:30 UTC)",
+                "nightly_rem_schedule": f"{rem_h:02d}:{rem_m:02d} IST daily",
                 "next_nightly_rem_ist": next_rem.astimezone(IST_OFFSET).strftime("%Y-%m-%d %H:%M IST"),
                 "hours_until_next_rem": round((next_rem - now_utc).total_seconds() / 3600.0, 2),
                 "last_rem_date_ist": last_rem_date_ist,
             }
 
-            # Loop 3: Nightly 03:00 AM IST REM Sleep Reflection & Consolidation (once per IST date when idle >= 120s)
+            # Loop 3: Nightly REM Sleep Reflection & Consolidation (once per IST date at rem_h:rem_m when idle >= 120s)
             today_ist_str = now_ist.strftime("%Y-%m-%d")
-            if now_ist.hour == DEFAULT_REM_IST_HOUR and last_rem_date_ist != today_ist_str and idle_sec >= 120.0:
+            if (
+                (now_ist.hour > rem_h or (now_ist.hour == rem_h and now_ist.minute >= rem_m))
+                and last_rem_date_ist != today_ist_str
+                and idle_sec >= 120.0
+            ):
                 rem_res = run_nightly_rem_consolidation(
                     mem_dir,
                     conversations_root=conv_root,
@@ -419,6 +425,8 @@ def main() -> None:
     ap.add_argument("--gateway-key-file", default="/root/.clover/gateway_key")
     ap.add_argument("--hf-token-file", default="/root/.clover/hf_write_token")
     ap.add_argument("--idle-curiosity-sec", type=float, default=900.0)
+    ap.add_argument("--rem-ist-hour", type=int, default=DEFAULT_REM_IST_HOUR)
+    ap.add_argument("--rem-ist-minute", type=int, default=DEFAULT_REM_IST_MINUTE)
     ap.add_argument("--poll-sec", type=float, default=60.0)
     args = ap.parse_args()
     run_daemon_loop(args)
