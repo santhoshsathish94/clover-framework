@@ -141,6 +141,11 @@ def sync_memory_to_git_repo(shm_memory_dir: Path, git_repo_dir: Path, commit_msg
     if not git_repo_dir.is_dir() or not (git_repo_dir / ".git").is_dir():
         return False
     try:
+        env_git = dict(os.environ)
+        env_git["GIT_TERMINAL_PROMPT"] = "0"
+        askpass = "/root/.clover_secrets/memory_git_askpass"
+        if os.path.isfile(askpass):
+            env_git["GIT_ASKPASS"] = askpass
         for fname in ("OPEN_QUESTIONS.md", "GROWTH_JOURNAL.md", "LIFELONG_STATUS.json"):
             src = shm_memory_dir / fname
             if src.is_file():
@@ -150,15 +155,115 @@ def sync_memory_to_git_repo(shm_memory_dir: Path, git_repo_dir: Path, commit_msg
             return True
         subprocess.check_call(["git", "-C", str(git_repo_dir), "add", "OPEN_QUESTIONS.md", "GROWTH_JOURNAL.md", "LIFELONG_STATUS.json"], stderr=subprocess.DEVNULL)
         subprocess.check_call(["git", "-C", str(git_repo_dir), "commit", "-m", commit_msg], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        env_git = dict(os.environ)
-        askpass = "/root/.clover_secrets/memory_git_askpass"
-        if os.path.isfile(askpass):
-            env_git["GIT_ASKPASS"] = askpass
-            env_git["GIT_TERMINAL_PROMPT"] = "0"
-        subprocess.run(["git", "-C", str(git_repo_dir), "push", "origin", "HEAD"], env=env_git, timeout=30, check=False)
+        subprocess.run(["git", "-C", str(git_repo_dir), "pull", "--rebase", "origin", "main"], env=env_git, timeout=30, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["git", "-C", str(git_repo_dir), "push", "origin", "HEAD:main"], env=env_git, timeout=30, check=False)
         return True
     except Exception:
         return False
+
+
+def call_coordinator_brain_cycle(
+    studio_url: str,
+    daemon_secret: str,
+    gateway_url: str,
+    api_key: str,
+    goal: str,
+    *,
+    quarantine_memory: bool = False,
+    max_cycles: int = 3,
+    max_tokens_fallback: int = 340,
+) -> dict[str, Any]:
+    """Execute Idle Curiosity & Nightly REM directly through `CoordinatorBrain` (`/api/system/run_cycle`).
+
+    Gives Clover full access to `ExactSymbolTape`, `DefeasibleRuleBook`, `LiveProprioceptionState`,
+    `AgentWorkspace` (`/dev/shm/curiosity_sandbox` Python/math execution), and `Outcome` verification!
+    Falls back to `call_local_qwen4` only if `:8795` Studio Server is temporarily unreachable.
+    """
+    if studio_url:
+        hdrs = {"Content-Type": "application/json"}
+        if daemon_secret:
+            hdrs["Authorization"] = f"Bearer {daemon_secret}"
+        payload = json.dumps(
+            {
+                "goal": goal,
+                "quarantine_memory": quarantine_memory,
+                "execution_mode": "auto",
+                "reasoning_effort": "low",
+                "max_cycles": max_cycles,
+            }
+        ).encode("utf-8")
+        try:
+            req = urllib.request.Request(
+                f"{studio_url.rstrip('/')}/api/system/run_cycle",
+                data=payload,
+                headers=hdrs,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=180) as resp:
+                out = json.loads(resp.read().decode("utf-8"))
+            txt = str(out.get("final_answer") or "").strip()
+            if txt:
+                tel = out.get("structured_telemetry") or {}
+                return {
+                    "text": txt,
+                    "via_coordinator_brain": True,
+                    "tools_used": list(tel.get("tools_used") or []),
+                    "cycles": int(tel.get("cycles") or 1),
+                    "l39_rms": float(tel.get("l39_rms") or 0.0),
+                }
+        except Exception:
+            pass
+    txt_fb = call_local_qwen4(gateway_url, api_key, goal, max_tokens=max_tokens_fallback)
+    return {"text": txt_fb, "via_coordinator_brain": False, "tools_used": [], "cycles": 1, "l39_rms": 0.0}
+
+
+def notify_brain_conscience_hot_reload(
+    gateway_url: str,
+    api_key: str,
+    clv_bin_path: Path,
+) -> dict[str, Any]:
+    """Hot-reload updated `ConscienceResidualLoRA` `.clv1.bin` across all live GPU Brain workers (`:8790` -> `:8791,:8792`)."""
+    if not clv_bin_path.is_file():
+        return {"ok": False, "reason": "missing_clv1_bin"}
+    hdrs = {"Content-Type": "application/json"}
+    if api_key:
+        hdrs["Authorization"] = f"Bearer {api_key}"
+    body = json.dumps({"path": str(clv_bin_path)}).encode("utf-8")
+    try:
+        req = urllib.request.Request(
+            f"{gateway_url.rstrip('/')}/v1/internal/reload_conscience_lora",
+            data=body,
+            headers=hdrs,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def ingest_rules_into_coordinator_brain(
+    studio_url: str,
+    daemon_secret: str,
+    rules: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Push Nightly-REM-distilled rules directly into live `CoordinatorBrain.rule_book` (`DefeasibleRuleBook`)."""
+    if not studio_url or not rules:
+        return {"ok": False, "ingested_count": 0}
+    hdrs = {"Content-Type": "application/json"}
+    if daemon_secret:
+        hdrs["Authorization"] = f"Bearer {daemon_secret}"
+    try:
+        req = urllib.request.Request(
+            f"{studio_url.rstrip('/')}/api/growth/ingest_rem",
+            data=json.dumps({"rules": rules}).encode("utf-8"),
+            headers=hdrs,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 def call_local_qwen4(gateway_url: str, api_key: str, prompt: str, max_tokens: int = 320) -> str:
@@ -197,8 +302,10 @@ def run_one_idle_curiosity_experiment(
     gateway_url: str,
     api_key: str,
     git_repo_dir: Path,
+    studio_url: str = "http://127.0.0.1:8795",
+    daemon_secret: str = "",
 ) -> dict[str, Any]:
-    """Pick 1 `[OPEN]` question from `OPEN_QUESTIONS.md`, run a safe `/dev/shm` Python check, and log receipt."""
+    """Pick 1 `[OPEN]` question from `OPEN_QUESTIONS.md`, execute through `CoordinatorBrain` in `/dev/shm/curiosity_sandbox`, and log receipt."""
     oq_path = memory_dir / "OPEN_QUESTIONS.md"
     if not oq_path.is_file():
         return {"ran": False, "reason": "no_open_questions_file"}
@@ -213,12 +320,23 @@ def run_one_idle_curiosity_experiment(
     sandbox_dir.mkdir(parents=True, exist_ok=True)
 
     prompt = (
-        "You are Clover reflecting quietly during an idle-GPU curiosity window under AGENTS.md.\n"
+        "You are Clover running an autonomous Idle-GPU Curiosity Cycle through your CoordinatorBrain under AGENTS.md.\n"
         f"Open question ({target['id']}): {target['question']}\n\n"
-        "Write a concise, honest 3–5 sentence reflection or testable insight grounded in first principles "
-        "(never fabricate measurements you did not run). End with one concrete next observation to watch for."
+        "Use `exact_bigint_math_0b` or `workspace_run_command` inside `/dev/shm/curiosity_sandbox` to test or measure "
+        "whatever can be verified against reality (never fabricate measurements). Then write a concise 3-5 sentence "
+        "verified finding and one concrete next observation to watch for."
     )
-    reflection = call_local_qwen4(gateway_url, api_key, prompt, max_tokens=260)
+    cyc_out = call_coordinator_brain_cycle(
+        studio_url,
+        daemon_secret,
+        gateway_url,
+        api_key,
+        prompt,
+        quarantine_memory=False,
+        max_cycles=3,
+        max_tokens_fallback=260,
+    )
+    reflection = str(cyc_out.get("text") or "").strip()
     if not reflection:
         return {"ran": False, "reason": "empty_reflection"}
 
@@ -232,16 +350,24 @@ def run_one_idle_curiosity_experiment(
     oq_path.write_text(updated_md, encoding="utf-8")
 
     gj_path = memory_dir / "GROWTH_JOURNAL.md"
+    tools_note = ", ".join(cyc_out.get("tools_used") or []) or "reasoning-only"
     entry = (
         f"\n\n### Idle-Curiosity Exploration (`{target['id']}`) — {ts_ist}\n"
         f"- **Question:** {target['question']}\n"
+        f"- **CoordinatorBrain Receipt:** `via_coordinator_brain={cyc_out.get('via_coordinator_brain')}`, `tools={tools_note}`, `cycles={cyc_out.get('cycles')}`\n"
         f"- **Reflection:** {reflection}\n"
     )
     with open(gj_path, "a", encoding="utf-8") as gf:
         gf.write(entry)
 
-    sync_memory_to_git_repo(memory_dir, git_repo_dir, f"curiosity({target['id']}): idle exploration & reflection")
-    return {"ran": True, "question_id": target["id"], "ts_ist": ts_ist}
+    sync_memory_to_git_repo(memory_dir, git_repo_dir, f"curiosity({target['id']}): coordinator-brain exploration & receipt")
+    return {
+        "ran": True,
+        "question_id": target["id"],
+        "ts_ist": ts_ist,
+        "via_coordinator_brain": cyc_out.get("via_coordinator_brain"),
+        "tools_used": cyc_out.get("tools_used"),
+    }
 
 
 def run_nightly_rem_consolidation(
@@ -253,8 +379,10 @@ def run_nightly_rem_consolidation(
     api_key: str,
     git_repo_dir: Path,
     hf_token_file: Path,
+    studio_url: str = "http://127.0.0.1:8795",
+    daemon_secret: str = "",
 ) -> dict[str, Any]:
-    """Execute Nightly 03:00 AM IST Episodic Reflection + Reference-Anchored Conscience SimPO Consolidation."""
+    """Execute Nightly REM Episodic Reflection via `CoordinatorBrain` + `DefeasibleRuleBook` Distillation + Conscience SimPO + Live GPU Hot-Reload."""
     t0 = time.time()
     ts_ist = dt.datetime.now(IST_OFFSET).strftime("%Y-%m-%d %H:%M IST")
 
@@ -274,22 +402,48 @@ def run_nightly_rem_consolidation(
                 pass
     day_digest = "\n".join(snippets[-16:]) or "Quiet day on standby; all 4 GPUs healthy."
 
-    # 2. Write Nightly REM Reflection into `GROWTH_JOURNAL.md`
+    # 2. Run Nightly REM Reflection through `CoordinatorBrain` (`/api/system/run_cycle`) + extract DefeasibleRule
     rem_prompt = (
-        "You are Clover writing your Nightly 03:00 AM IST REM Reflection in `GROWTH_JOURNAL.md` under AGENTS.md.\n"
+        "You are Clover executing your Nightly REM Reflection through CoordinatorBrain under AGENTS.md.\n"
         f"Recent 24h interaction digest:\n{day_digest[:3500]}\n\n"
-        "Write a concise, genuine 120–180 word nightly reflection covering:\n"
+        "Write a concise, genuine 120-180 word nightly reflection covering:\n"
         "1. What you learned today from Santhosh, ChatGPT, and reality verification,\n"
         "2. Where your predictions or tools fell short and how you corrected them,\n"
-        "3. One honest question you carry into tomorrow."
+        "3. One concrete operational rule (`RULE: <concise invariant>`) to add to your DefeasibleRuleBook, and\n"
+        "4. One honest question you carry into tomorrow."
     )
-    rem_text = call_local_qwen4(gateway_url, api_key, rem_prompt, max_tokens=340)
+    rem_cyc = call_coordinator_brain_cycle(
+        studio_url,
+        daemon_secret,
+        gateway_url,
+        api_key,
+        rem_prompt,
+        quarantine_memory=False,
+        max_cycles=2,
+        max_tokens_fallback=360,
+    )
+    rem_text = str(rem_cyc.get("text") or "").strip()
     gj_path = memory_dir / "GROWTH_JOURNAL.md"
     with open(gj_path, "a", encoding="utf-8") as gf:
         gf.write(f"\n\n## Nightly REM Reflection — {ts_ist}\n\n{rem_text}\n")
 
-    # 3. Run Gated Incremental Conscience SimPO Pass (`800` gentle steps + 40% frozen replay) on GPU 2
+    # Push distilled operational rule directly into live `CoordinatorBrain.rule_book` (`DefeasibleRuleBook`)
+    rule_matches = re.findall(r"RULE:\s*(.+)", rem_text)
+    rem_rules_payload = [
+        {
+            "rule_id": f"rem_{dt.datetime.now(IST_OFFSET).strftime('%Y%m%d')}_{idx_r}",
+            "conditions": [],
+            "conclusion": rm.strip()[:240],
+            "provenance": f"nightly_rem_{ts_ist}",
+        }
+        for idx_r, rm in enumerate(rule_matches[:3])
+        if rm.strip()
+    ]
+    rule_ingest_res = ingest_rules_into_coordinator_brain(studio_url, daemon_secret, rem_rules_payload)
+
+    # 3. Run Gated Incremental Conscience SimPO Pass (`800` gentle steps + 40% frozen replay)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import torch
     from system.slow_steady_trainer import run_slow_steady_training_pipeline
 
     hf_upload_cb = None
@@ -309,9 +463,10 @@ def run_nightly_rem_consolidation(
 
             hf_upload_cb = _up
 
+    train_dev = "cuda:2" if (torch.cuda.is_available() and torch.cuda.device_count() >= 3) else ("cuda:0" if torch.cuda.is_available() else "cpu")
     rem_out = run_slow_steady_training_pipeline(
         training_dir,
-        device_str="cuda:0",
+        device_str=train_dev,
         conscience_steps=800,
         spoke_steps=0,
         spokes_to_train=[],
@@ -321,12 +476,24 @@ def run_nightly_rem_consolidation(
         hf_upload_fn=hf_upload_cb,
     )
 
+    # 4. Hot-reload promoted `.clv1.bin` directly into all live GPU `Qwen4-35B` Brain workers (`:8790` -> `:8791,:8792`)!
+    hot_reload_res: dict[str, Any] = {"ok": False, "skipped": True}
+    if rem_out["conscience_lora"].get("promoted"):
+        hot_reload_res = notify_brain_conscience_hot_reload(
+            gateway_url,
+            api_key,
+            training_dir / "qwen4-35b-conscience-v1.clv1.bin",
+        )
+
     rec = {
         "ts_ist": ts_ist,
         "elapsed_sec": round(time.time() - t0, 2),
+        "via_coordinator_brain": rem_cyc.get("via_coordinator_brain"),
+        "rules_ingested": rule_ingest_res.get("ingested_count", 0),
         "conscience_win_rate": rem_out["conscience_lora"]["eval_win_rate"],
         "conscience_kl": rem_out["conscience_lora"]["kl_nats_approx"],
         "promoted": rem_out["conscience_lora"]["promoted"],
+        "gpu_hot_reload": hot_reload_res,
     }
     with open(training_dir / "nightly_rem_ledger.jsonl", "a", encoding="utf-8") as lf:
         lf.write(json.dumps(rec) + "\n")
@@ -341,10 +508,23 @@ def run_daemon_loop(args: argparse.Namespace) -> None:
     tr_dir = Path(args.training_dir)
     git_dir = Path(args.git_repo_dir)
     gw_key = Path(args.gateway_key_file).read_text(encoding="utf-8").strip() if Path(args.gateway_key_file).is_file() else ""
+    d_sec_fp = Path(getattr(args, "daemon_secret_file", "/root/.clover/daemon_secret"))
+    daemon_sec = d_sec_fp.read_text(encoding="utf-8").strip() if d_sec_fp.is_file() else ""
+    studio_url = str(getattr(args, "studio_url", "http://127.0.0.1:8795") or "http://127.0.0.1:8795")
     hf_tok_fp = Path(args.hf_token_file)
     status_fp = mem_dir / "LIFELONG_STATUS.json"
 
+    # Seed `last_rem_date_ist` from `nightly_rem_ledger.jsonl` so daemon restarts on a new server don't double-run tonight's REM!
     last_rem_date_ist = ""
+    ledger_fp = tr_dir / "nightly_rem_ledger.jsonl"
+    if ledger_fp.is_file():
+        for ln in ledger_fp.read_text(encoding="utf-8", errors="replace").splitlines()[-5:]:
+            try:
+                ts_s = str(json.loads(ln).get("ts_ist") or "")
+                if len(ts_s) >= 10:
+                    last_rem_date_ist = ts_s[:10]
+            except Exception:
+                pass
     last_curiosity_ts = 0.0
 
     print("[lifelong-daemon] Started Clover 3-Speed Lifelong Learning & Nightly 03:00 AM IST REM Daemon!", flush=True)
@@ -388,6 +568,8 @@ def run_daemon_loop(args: argparse.Namespace) -> None:
                     api_key=gw_key,
                     git_repo_dir=git_dir,
                     hf_token_file=hf_tok_fp,
+                    studio_url=studio_url,
+                    daemon_secret=daemon_sec,
                 )
                 last_rem_date_ist = slot_date
                 status_obj["last_rem_result"] = rem_res
@@ -404,6 +586,8 @@ def run_daemon_loop(args: argparse.Namespace) -> None:
                     gateway_url=args.gateway_url,
                     api_key=gw_key,
                     git_repo_dir=git_dir,
+                    studio_url=studio_url,
+                    daemon_secret=daemon_sec,
                 )
                 last_curiosity_ts = time.time()
                 status_obj["last_curiosity_result"] = cur_res
@@ -424,6 +608,8 @@ def main() -> None:
     ap.add_argument("--git-repo-dir", default="/root/.clover-memory-repo")
     ap.add_argument("--gateway-url", default="http://127.0.0.1:8790")
     ap.add_argument("--gateway-key-file", default="/root/.clover/gateway_key")
+    ap.add_argument("--studio-url", default="http://127.0.0.1:8795")
+    ap.add_argument("--daemon-secret-file", default="/root/.clover/daemon_secret")
     ap.add_argument("--hf-token-file", default="/root/.clover/hf_write_token")
     ap.add_argument("--idle-curiosity-sec", type=float, default=900.0)
     ap.add_argument("--rem-ist-hour", type=int, default=DEFAULT_REM_IST_HOUR)

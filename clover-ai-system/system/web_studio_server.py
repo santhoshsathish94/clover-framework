@@ -781,6 +781,7 @@ RELAY_ALLOWED_POST_PATHS = frozenset(
         "/api/browser/navigate",
         "/api/browser/interact",
         "/api/system/run_cycle",
+        "/api/growth/ingest_rem",
         "/api/browser/share",
         "/api/client-context",
         "/api/solve",
@@ -4965,6 +4966,7 @@ class CloverStudioRuntime:
         sound_perception: dict[str, Any] | None = None,
         quarantine_memory: bool = False,
         reasoning_effort: str = "",
+        max_cycles: int = 0,
         oracle_fn: Callable[[str, list[dict[str, Any]]], tuple[bool, str]] | None = None,
         cancel_event: threading.Event | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
@@ -5933,7 +5935,7 @@ class CloverStudioRuntime:
                     worker_brain_fns=worker_fns,
                     metrics=self.metrics,
                     state_root=sandbox.state_root,
-                    max_cycles_per_worker=48 if is_auto else 16,
+                    max_cycles_per_worker=int(max_cycles) if int(max_cycles) > 0 else (48 if is_auto else 16),
                 )
                 keep_open_for_pause = False
                 try:
@@ -5991,7 +5993,7 @@ class CloverStudioRuntime:
                 solve_brain = CloverCoordinatorBrain(
                     brain_fn=self._dispatch_brain_fn,
                     metrics=self.metrics,
-                    max_cycles=8 if is_ai_peer else (48 if is_auto else 16),
+                    max_cycles=int(max_cycles) if int(max_cycles) > 0 else (8 if is_ai_peer else (48 if is_auto else 16)),
                     context_dir=sandbox.state_root,
                     workspace_mirror_dir=None if is_ai_peer else sandbox.workspace_root,
                     scoped_tape_per_task=True,
@@ -7140,8 +7142,40 @@ class CloverStudioRuntime:
                 execution_mode=exec_mode,
                 quarantine_memory=quarantine,
                 reasoning_effort=effort,
+                max_cycles=int(body.get("max_cycles") or 0),
             )
             res = out.get("result") or {}
+            final_ans = str(res.get("final_answer") or "").strip()
+            # If autonomous tool cycles hit `max_cycles` right after executing a tool (e.g. `exact_bigint_math_0b`),
+            # perform 1 concise tool-free synthesis turn so the computed result is stated as a final answer!
+            if final_ans.startswith("Completed ") and "send 'continue'" in final_ans:
+                try:
+                    from system.coordinator_brain import BrainStepRequest
+
+                    trace_summary = final_ans.split("Workspace changes are saved", 1)[0].strip()
+                    raw_trace = tuple(res.get("tool_trace") or ())
+                    syn_req = BrainStepRequest(
+                        task_id="sys_cycle_syn",
+                        cycle=int(res.get("cycles") or 1) + 1,
+                        encoded_goal=(
+                            f"{goal}\n\n"
+                            f"[System Note: Tool execution is complete ({trace_summary}). "
+                            "Do not call any more tools; state the exact final answer clearly now using the verified tool outputs.]"
+                        ),
+                        exposed_tools=(),
+                        tool_observations=raw_trace,
+                        reasoning_effort="low",
+                    )
+                    with self._brain_fn_lock:
+                        b_fn = self._active_brain_fn
+                    if b_fn is not None:
+                        syn_resp = b_fn(syn_req)
+                        cand_ans = str(getattr(syn_resp, "final_answer", "") or getattr(syn_resp, "text", "") or "").strip()
+                        if cand_ans:
+                            final_ans = cand_ans
+                            res["final_answer"] = final_ans
+                except Exception:
+                    pass
             registered_models = ["qwen4-35b-a3b+conscience-lora", "qwen4-vision-hg8", "meeting-ear-hg4", "naturelm-hg4", "kokoro-82m", "flux2-klein-4b-hg"]
             used_m = set(res.get("models_used") or ["qwen4-35b-a3b"])
             if int(res.get("l0_soft_tokens_fed") or 0) > 0:
@@ -7153,7 +7187,7 @@ class CloverStudioRuntime:
                 "ok": True,
                 "status": res.get("status"),
                 "discernment_state": res.get("discernment_state"),
-                "final_answer": res.get("final_answer", ""),
+                "final_answer": final_ans,
                 "structured_telemetry": {
                     "models_used": sorted(used_m),
                     "models_unused": unused_m,
@@ -7174,6 +7208,38 @@ class CloverStudioRuntime:
             if quarantine and temp_cid:
                 with self._conv_lock:
                     self._conversations.pop(temp_cid, None)
+
+    def ingest_rem_rules(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Register Nightly-REM-consolidated lessons directly into `CoordinatorBrain.rule_book` (`DefeasibleRuleBook`)."""
+        from system.defeasible_rules import DefeasibleRule
+
+        raw_rules = body.get("rules") or []
+        added_ids: list[str] = []
+        if isinstance(raw_rules, list):
+            for idx_r, item in enumerate(raw_rules[:16]):
+                if not isinstance(item, dict):
+                    continue
+                rid = str(item.get("rule_id") or f"rem_{int(time.time())}_{idx_r}").strip()
+                conc = str(item.get("conclusion") or item.get("rule") or "").strip()
+                if not conc:
+                    continue
+                conds = frozenset(str(c).strip() for c in (item.get("conditions") or []) if str(c).strip())
+                prov = str(item.get("provenance") or "nightly_rem_consolidation").strip()
+                r_obj = DefeasibleRule(
+                    rule_id=rid,
+                    conditions=conds,
+                    conclusion=conc,
+                    status="active",
+                    provenance=prov,
+                )
+                self.brain.rule_book.add(r_obj)
+                added_ids.append(rid)
+        return {
+            "ok": True,
+            "ingested_count": len(added_ids),
+            "rule_ids": added_ids,
+            "total_rules_in_brain": len(getattr(self.brain.rule_book, "_rules", {})),
+        }
 
 
 def _resolve_local_github_credentials() -> tuple[str, str]:
@@ -9979,6 +10045,9 @@ def create_web_studio_server(
                 elif path == "/api/system/run_cycle":
                     out_cyc = runtime.run_system_cycle(body)
                     self._send_json(200, out_cyc)
+                elif path == "/api/growth/ingest_rem":
+                    out_rem = runtime.ingest_rem_rules(body)
+                    self._send_json(200, out_rem)
                 elif path == "/api/solve/resume":
                     out = runtime.resume(
                         str(body.get("pause_id", "")),

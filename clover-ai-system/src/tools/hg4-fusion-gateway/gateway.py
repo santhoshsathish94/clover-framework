@@ -328,6 +328,23 @@ class GatewayHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._error(500, f"{type(exc).__name__}: {exc}", "server_error")
             return
+        if p == "/v1/internal/reload_conscience_lora":
+            try:
+                n_r = int(self.headers.get("Content-Length") or 0)
+                rbody = json.loads(self.rfile.read(n_r).decode("utf-8")) if n_r > 0 else {}
+                clv_path = str(
+                    (rbody.get("path") if isinstance(rbody, dict) else "")
+                    or os.environ.get("CLOVER_CONSCIENCE_LORA_BIN")
+                    or "/workspace/training_slow_steady/qwen4-35b-conscience-v1.clv1.bin"
+                ).strip()
+                results: dict[str, Any] = {}
+                for m_name, b_inst in (getattr(self.router, "backends", None) or {}).items():
+                    if hasattr(b_inst, "reload_conscience_lora"):
+                        results[str(m_name)] = b_inst.reload_conscience_lora(clv_path)
+                self._send_json({"ok": any(bool(v.get("ok")) for v in results.values()), "results": results})
+            except Exception as exc:
+                self._error(500, f"{type(exc).__name__}: {exc}", "server_error")
+            return
         if p not in ("/v1/chat/completions", "/chat/completions"):
             self._drain_and_error(404, f"unknown endpoint {p}", "not_found")
             return

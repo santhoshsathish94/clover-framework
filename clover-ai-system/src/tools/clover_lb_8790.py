@@ -79,62 +79,108 @@ def make_lb_handler(pool: StickyWorkerPool):
         def _proxy(self, method: str) -> None:
             cl = int(self.headers.get("Content-Length") or "0")
             body = self.rfile.read(cl) if cl > 0 else b""
-            sticky = (self.headers.get("X-Clover-Session") or "").strip() or _extract_sticky_key(body)
-            target_port = pool.acquire(sticky)
-            conn: http.client.HTTPConnection | None = None
-            try:
-                conn = http.client.HTTPConnection("127.0.0.1", target_port, timeout=360.0)
+            if self.path.split("?", 1)[0] == "/v1/internal/reload_conscience_lora":
                 fwd_hdrs = {
                     k: v
                     for k, v in self.headers.items()
                     if k.lower() not in ("host", "connection", "transfer-encoding")
                 }
                 fwd_hdrs["Connection"] = "close"
-                conn.request(method, self.path, body=body if body else None, headers=fwd_hdrs)
-                resp = conn.getresponse()
-                ctype = str(resp.getheader("Content-Type") or "")
-                if "text/event-stream" in ctype.lower():
-                    self.send_response(resp.status)
-                    for hk, hv in resp.getheaders():
-                        if hk.lower() in ("connection", "transfer-encoding", "content-length"):
-                            continue
-                        self.send_header(hk, hv)
-                    self.send_header("X-Clover-Worker-Port", str(target_port))
-                    self.send_header("Connection", "close")
-                    self.end_headers()
-                    self.close_connection = True
-                    while True:
-                        chunk = resp.fp.readline()
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        self.wfile.flush()
-                else:
-                    resp_body = resp.read()
-                    self.send_response(resp.status)
-                    for hk, hv in resp.getheaders():
-                        if hk.lower() in ("connection", "transfer-encoding", "content-length"):
-                            continue
-                        self.send_header(hk, hv)
-                    self.send_header("X-Clover-Worker-Port", str(target_port))
-                    self.send_header("Content-Length", str(len(resp_body)))
-                    self.end_headers()
-                    if resp_body:
-                        self.wfile.write(resp_body)
-            except Exception as exc:
-                err_b = json.dumps({"error": {"message": f"LB upstream :{target_port} error: {exc}"}}).encode("utf-8")
+                worker_results: dict[str, Any] = {}
+                for wp in pool.workers:
+                    c_w: http.client.HTTPConnection | None = None
+                    try:
+                        c_w = http.client.HTTPConnection("127.0.0.1", wp, timeout=30.0)
+                        c_w.request(method, self.path, body=body if body else None, headers=fwd_hdrs)
+                        r_w = c_w.getresponse()
+                        worker_results[str(wp)] = json.loads(r_w.read().decode("utf-8"))
+                    except Exception as exc_w:
+                        worker_results[str(wp)] = {"ok": False, "error": str(exc_w)}
+                    finally:
+                        if c_w is not None:
+                            try:
+                                c_w.close()
+                            except Exception:
+                                pass
+                out_b = json.dumps({
+                    "ok": any(bool(v.get("ok")) for v in worker_results.values()),
+                    "workers": worker_results,
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(out_b)))
+                self.end_headers()
+                self.wfile.write(out_b)
+                return
+            sticky = (self.headers.get("X-Clover-Session") or "").strip() or _extract_sticky_key(body)
+            primary_port = pool.acquire(sticky)
+            candidate_ports = [primary_port] + [p for p in pool.workers if p != primary_port]
+            last_exc: Exception | None = None
+            for idx_p, target_port in enumerate(candidate_ports):
+                if idx_p > 0:
+                    pool.acquire(str(target_port))
+                conn: http.client.HTTPConnection | None = None
+                try:
+                    conn = http.client.HTTPConnection("127.0.0.1", target_port, timeout=360.0)
+                    fwd_hdrs = {
+                        k: v
+                        for k, v in self.headers.items()
+                        if k.lower() not in ("host", "connection", "transfer-encoding")
+                    }
+                    fwd_hdrs["Connection"] = "close"
+                    conn.request(method, self.path, body=body if body else None, headers=fwd_hdrs)
+                    resp = conn.getresponse()
+                    if resp.status >= 500 and idx_p + 1 < len(candidate_ports):
+                        resp.read()
+                        last_exc = RuntimeError(f"HTTP {resp.status} from :{target_port}")
+                        continue
+                    ctype = str(resp.getheader("Content-Type") or "")
+                    if "text/event-stream" in ctype.lower():
+                        self.send_response(resp.status)
+                        for hk, hv in resp.getheaders():
+                            if hk.lower() in ("connection", "transfer-encoding", "content-length"):
+                                continue
+                            self.send_header(hk, hv)
+                        self.send_header("X-Clover-Worker-Port", str(target_port))
+                        self.send_header("Connection", "close")
+                        self.end_headers()
+                        self.close_connection = True
+                        while True:
+                            chunk = resp.fp.readline()
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                            self.wfile.flush()
+                    else:
+                        resp_body = resp.read()
+                        self.send_response(resp.status)
+                        for hk, hv in resp.getheaders():
+                            if hk.lower() in ("connection", "transfer-encoding", "content-length"):
+                                continue
+                            self.send_header(hk, hv)
+                        self.send_header("X-Clover-Worker-Port", str(target_port))
+                        self.send_header("Content-Length", str(len(resp_body)))
+                        self.end_headers()
+                        if resp_body:
+                            self.wfile.write(resp_body)
+                    last_exc = None
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                finally:
+                    pool.release(target_port)
+                    if conn is not None:
+                        try:
+                            conn.close()
+                        except Exception:
+                            pass
+            if last_exc is not None:
+                err_b = json.dumps({"error": {"message": f"LB upstream error: {last_exc}"}}).encode("utf-8")
                 self.send_response(502)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(err_b)))
                 self.end_headers()
                 self.wfile.write(err_b)
-            finally:
-                pool.release(target_port)
-                if conn is not None:
-                    try:
-                        conn.close()
-                    except Exception:
-                        pass
 
         def do_GET(self) -> None:  # noqa: N802
             self._proxy("GET")
