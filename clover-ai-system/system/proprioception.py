@@ -171,11 +171,17 @@ class LiveProprioceptionState:
         if pulse_clean:
             lines.append(f"[Clover GPU-Server Body: {pulse_clean}]")
         if sc_clean.startswith("active("):
-            lines.append(
-                f"[Screen-Share PASS CONTROL ACTIVE ({sc_clean}) — the user handed you live control of their shared tab/desktop! "
-                "Call `screen_act(op='observe' | 'click' | 'type' | 'key' | 'scroll' | 'wait_reply_settle', ...)` directly to act on their shared screen "
-                "(when chatting with an AI tab like ChatGPT, run `screen_act(op='observe')` -> `screen_act(op='type', text=..., submit=True)` -> `screen_act(op='wait_reply_settle')`)!]"
-            )
+            if "web_capture_controller" in sc_clean:
+                lines.append(
+                    f"[Screen-Share PREVIEW ACTIVE ({sc_clean}) — NOTE: browser video-only fallback is active because Clover Browser Bridge extension / Desktop Helper is NOT yet bound! "
+                    "You can SEE their shared screen via `sense_look_screen`, but Chrome blocks cross-tab clicks/typing until the user clicks `Control Setup` -> loads `clover-browser-bridge` in `chrome://extensions` -> clicks `Bind Tab` (do NOT open `chatgpt.com` in `browser_navigate`; guide the user in 2 short lines to click `Control Setup` -> `Bind Tab`!).]"
+                )
+            else:
+                lines.append(
+                    f"[Screen-Share PASS CONTROL ACTIVE ({sc_clean}) — the user handed you live click/type control of their shared tab/desktop! "
+                    "Call `screen_act(op='observe' | 'click' | 'type' | 'key' | 'scroll' | 'wait_reply_settle', ...)` directly to act on their shared screen "
+                    "(when chatting with an AI tab like ChatGPT, run `screen_act(op='observe')` -> `screen_act(op='type', text=..., submit=True)` -> `screen_act(op='wait_reply_settle')`, NEVER `browser_navigate('chatgpt.com')`)!]"
+                )
         voice_ac_clean = str(self.voice_acoustic_note or "").strip()
         if voice_ac_clean:
             lines.append(voice_ac_clean)

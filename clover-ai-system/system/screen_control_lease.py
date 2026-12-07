@@ -543,7 +543,7 @@ class ScreenControlLeaseManager:
 
             eff_timeout = max(3.0, min(40.0, float(timeout_sec)))
             if clean_op == "wait_reply_settle":
-                eff_timeout = max(eff_timeout, min(45.0, float(payload.get("timeout_ms", 25000)) / 1000.0 + 5.0))
+                eff_timeout = max(eff_timeout, min(105.0, float(payload.get("timeout_ms", 90000)) / 1000.0 + 5.0))
             completed = ev.wait(timeout=eff_timeout)
             if not completed:
                 return {

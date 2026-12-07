@@ -1631,6 +1631,7 @@
           <button id="btn-start-screen" class="btn btn--sm" type="button">Share Screen</button>
           <button id="btn-pass-control" class="btn btn--sm" type="button">Pass Control</button>
           <button id="btn-screen-bridges" class="btn btn--sm" type="button">Control Setup</button>
+          <button id="btn-peer-tab-loop" class="btn btn--primary btn--sm" type="button" title="Run continuous multi-turn conversation between Clover and your bound ChatGPT/AI browser tab">Chat With Bound Tab (8 Turns)</button>
           <button id="btn-stop-media" class="btn btn--danger btn--sm hidden" type="button">Stop Sharing</button>
         </div>
       </div>
@@ -2116,6 +2117,7 @@
         <select id="sel-ext-tab" style="flex:1;min-width:200px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;"></select>
         <button id="btn-ext-refresh-tabs" class="btn btn--sm" type="button">Refresh Tabs</button>
         <button id="btn-ext-bind-tab" class="btn btn--primary btn--sm" type="button">Bind Tab</button>
+        <button id="btn-modal-peer-tab-loop" class="btn btn--primary btn--sm" type="button">Start 8-Turn Peer Chat</button>
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <a id="lnk-download-ext" href="/api/screen-control/download/extension.zip" download="clover-browser-bridge.zip" class="btn btn--sm" style="text-decoration:none;">Download Extension</a>
@@ -2882,8 +2884,16 @@
     const lbl = String(screenControlState.targetLabel || 'Shared Screen').trim() || 'Shared Screen';
     const banner = el('screen-ctrl-banner');
     const bannerTxt = el('screen-ctrl-banner-text');
-    if (banner) banner.classList.toggle('hidden', !isActive);
-    if (bannerTxt) bannerTxt.textContent = `Clover Controlling: ${lbl} — Press Esc to Take Back`;
+    const isVideoOnlyFallback = isActive && screenControlState.bridgeKind === 'web_capture_controller';
+    if (banner) {
+      banner.classList.toggle('hidden', !isActive);
+      banner.style.background = isVideoOnlyFallback ? '#7c4a0a' : '';
+    }
+    if (bannerTxt) {
+      bannerTxt.textContent = isVideoOnlyFallback
+        ? `View-Only Preview (${lbl}) — Click "Control Setup" -> Load Extension & Bind Tab so Clover can type & click!`
+        : `Clover Controlling: ${lbl} — Press Esc to Take Back`;
+    }
 
     const passBtn = el('btn-pass-control');
     if (passBtn) {
@@ -3045,6 +3055,8 @@
         }
         preferredBridge = 'web_capture_controller';
         targetLbl = 'Shared Screen';
+        openScreenCtrlModal();
+        setScreenCtrlModalStatus('Chrome blocks cross-tab typing without an extension: load Clover Browser Bridge below & click Bind Tab!');
       }
 
       const granted = await apiPost('/api/screen-control', {
@@ -3136,8 +3148,143 @@
         target_label: screenControlState.extensionTargetLabel,
       });
       applyScreenControlStatusPayload(st);
-      setScreenCtrlModalStatus(`Bound tab: ${screenControlState.extensionTargetLabel}`);
+      // Automatically activate/upgrade Pass Control lease to `browser_extension` so user doesn't have to re-click Pass Control!
+      await grantScreenControl();
+      setScreenCtrlModalStatus(`Bound & controlling tab: ${screenControlState.extensionTargetLabel} — ready to chat!`);
     } catch (_) {}
+  }
+
+  let peerTabLoopActive = false;
+  let peerTabLoopStopReq = false;
+
+  function syncPeerLoopButtons(labelOverride = '') {
+    const lbl = labelOverride || (peerTabLoopActive ? 'Stop Peer Chat' : 'Chat With Bound Tab (8 Turns)');
+    for (const id of ['btn-peer-tab-loop', 'btn-modal-peer-tab-loop']) {
+      const b = el(id);
+      if (!b) continue;
+      b.textContent = lbl;
+      b.classList.toggle('btn--danger', peerTabLoopActive);
+      b.classList.toggle('btn--primary', !peerTabLoopActive);
+    }
+  }
+
+  async function toggleBoundTabPeerChatLoop() {
+    if (peerTabLoopActive) {
+      peerTabLoopStopReq = true;
+      syncPeerLoopButtons('Stopping Peer Chat…');
+      return;
+    }
+    if (!screenControlState.extensionInstalled || !screenControlState.extensionBoundTabId) {
+      openScreenCtrlModal();
+      setScreenCtrlModalStatus('Step 1: Load Clover Browser Bridge in chrome://extensions, then select your ChatGPT tab and click Bind Tab!', true);
+      return;
+    }
+    closeScreenCtrlModal();
+    if (!screenControlState.active || screenControlState.bridgeKind !== 'browser_extension') {
+      await grantScreenControl();
+    }
+
+    peerTabLoopActive = true;
+    peerTabLoopStopReq = false;
+    const maxTurns = 8;
+    syncPeerLoopButtons(`Stop Peer Chat (Starting…)`);
+
+    try {
+      const convOut = await apiPost('/api/conversations/new', {
+        title: `Peer Dialogue: ${screenControlState.extensionTargetLabel || 'ChatGPT'} ↔ Clover`,
+      });
+      if (convOut && convOut.conversation) {
+        renderConversationDrawerList(convOut.conversations, convOut.active_conversation_id);
+        renderFullConversation(convOut.conversation);
+      }
+      const convId = (convOut?.conversation?.conversation_id) || convOut?.active_conversation_id || activeConvId;
+
+      let latestPeerMsg = '';
+      const leaseId = () => screenControlState.extensionLeaseId || screenControlState.leaseId || '';
+      const obs0 = await sendExtensionBridgeReq('observe', {}, leaseId(), 12000);
+      const unwrapped0 = obs0?.result || obs0 || {};
+      if (!unwrapped0.ok) {
+        throw new Error(unwrapped0.error || 'Could not observe bound tab — click Bind Tab again.');
+      }
+      latestPeerMsg = String(unwrapped0.last_assistant_text || unwrapped0.text || '').trim();
+      let prevCount = Number(unwrapped0.assistant_msg_count || 0);
+
+      for (let round = 1; round <= maxTurns && !peerTabLoopStopReq; round++) {
+        syncPeerLoopButtons(`Stop Peer Chat (Round ${round}/${maxTurns} · Clover thinking)`);
+        const promptForClover = latestPeerMsg
+          ? `You are conversing directly with Santhosh's personal ChatGPT on his bound browser tab (Round ${round}/${maxTurns}). Here is ChatGPT's latest message:\n\n"""\n${latestPeerMsg.slice(0, 6000)}\n"""\n\nWrite ONLY your direct, warm, intellectually honest reply to ChatGPT (120–220 words — do NOT call screen_act or browser_navigate because the Studio Peer Relay types your reply directly into ChatGPT's input box; use exact math/code tools only if checking a concrete claim). End with one thoughtful question or idea to carry the conversation forward.`
+          : `Introduce yourself warmly to Santhosh's personal ChatGPT (100–160 words — do NOT call screen_act; Studio types your reply directly into ChatGPT). Share one honest lesson you learned from measuring your own hardware today and ask ChatGPT a genuine question about reality and intelligence.`;
+
+        const jobStart = await apiPost('/api/jobs/start', {
+          kind: 'solve',
+          goal: promptForClover,
+          prompt: promptForClover,
+          conversation_id: convId,
+          execution_mode: 'auto',
+        });
+        const jid = jobStart?.job_id;
+        if (!jid) throw new Error('Could not start Clover turn.');
+
+        let cloverReply = '';
+        for (let w = 0; w < 180 && !peerTabLoopStopReq; w++) {
+          await new Promise((r) => setTimeout(r, 1000));
+          const stRes = await fetch(`/api/jobs/status?job_id=${encodeURIComponent(jid)}`, { credentials: 'same-origin', cache: 'no-store' });
+          if (!stRes.ok) continue;
+          const jr = await stRes.json();
+          const job = jr?.job || jr;
+          if (job?.status === 'done' || job?.status === 'completed') {
+            const rObj = job?.result?.result || job?.result || {};
+            cloverReply = String(rObj.final_answer || '').trim();
+            break;
+          }
+          if (job?.status === 'error' || job?.status === 'failed') {
+            throw new Error(job?.error || 'Clover turn failed.');
+          }
+        }
+        // Refresh visible conversation feed so Santhosh sees every turn live!
+        const cList = await fetch('/api/conversations', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+        if (cList?.active_conversation) {
+          renderConversationDrawerList(cList.conversations, cList.active_conversation_id);
+          renderFullConversation(cList.active_conversation);
+        }
+
+        if (!cloverReply || peerTabLoopStopReq) break;
+
+        syncPeerLoopButtons(`Stop Peer Chat (Round ${round}/${maxTurns} · Sending to Tab)`);
+        const obsBeforeSend = await sendExtensionBridgeReq('observe', {}, leaseId(), 10000);
+        const ubBefore = obsBeforeSend?.result || obsBeforeSend || {};
+        prevCount = Number(ubBefore.assistant_msg_count ?? prevCount);
+
+        const typeOut = await sendExtensionBridgeReq('type', { text: cloverReply, submit: true }, leaseId(), 20000);
+        const ubType = typeOut?.result || typeOut || {};
+        if (!ubType.ok) throw new Error(ubType.error || 'Failed to type into bound tab.');
+
+        if (round === maxTurns || peerTabLoopStopReq) break;
+
+        syncPeerLoopButtons(`Stop Peer Chat (Round ${round}/${maxTurns} · Waiting for ChatGPT)`);
+        const settleOut = await sendExtensionBridgeReq(
+          'wait_reply_settle',
+          { prev_msg_count: prevCount, timeout_ms: 90000 },
+          leaseId(),
+          96000
+        );
+        const ubSettle = settleOut?.result || settleOut || {};
+        const obsAfter = await sendExtensionBridgeReq('observe', {}, leaseId(), 10000);
+        const ubAfter = obsAfter?.result || obsAfter || {};
+        latestPeerMsg = String(ubAfter.last_assistant_text || ubSettle.reply_text || ubSettle.text || '')
+          .replace(/^\[UNTRUSTED_SCREEN_CONTENT[^\]]*\]\s*/i, '')
+          .replace(/\s*\[\/UNTRUSTED_SCREEN_CONTENT\]$/i, '')
+          .trim();
+        prevCount = Number(ubAfter.assistant_msg_count ?? (prevCount + 1));
+        if (!latestPeerMsg) break;
+      }
+    } catch (err) {
+      if (el('composer-hint')) el('composer-hint').textContent = `Peer Chat paused: ${err.message || err}`;
+    } finally {
+      peerTabLoopActive = false;
+      peerTabLoopStopReq = false;
+      syncPeerLoopButtons();
+    }
   }
 
   async function generateDesktopPairCode() {
@@ -3212,11 +3359,12 @@
     }
     if (ev.bridge_kind === 'browser_extension') {
       const waitReqId = String(ev.req_id);
+      const rpcWaitMs = (String(ev.op || '').toLowerCase() === 'wait_reply_settle') ? 95000 : 25000;
       const resPromise = new Promise((resolve) => {
         const timer = setTimeout(() => {
           extRpcWaiters.delete(waitReqId);
-          resolve({ ok: false, error: 'Timed out waiting for Clover Browser Bridge response (22s).' });
-        }, 22000);
+          resolve({ ok: false, error: `Timed out waiting for Clover Browser Bridge response (${Math.round(rpcWaitMs / 1000)}s).` });
+        }, rpcWaitMs);
         extRpcWaiters.set(waitReqId, {
           resolve: (payload) => {
             clearTimeout(timer);
@@ -11715,6 +11863,8 @@
   el('btn-close-screen-ctrl-modal').onclick = closeScreenCtrlModal;
   el('btn-ext-refresh-tabs').onclick = () => { void refreshExtensionTabs(); };
   el('btn-ext-bind-tab').onclick = () => { void bindSelectedExtensionTab(); };
+  if (el('btn-peer-tab-loop')) el('btn-peer-tab-loop').onclick = () => { void toggleBoundTabPeerChatLoop(); };
+  if (el('btn-modal-peer-tab-loop')) el('btn-modal-peer-tab-loop').onclick = () => { void toggleBoundTabPeerChatLoop(); };
   el('btn-gen-pair-code').onclick = () => { void generateDesktopPairCode(); };
   el('btn-copy-pair-cmd').onclick = () => {
     if (screenControlState.lastPairCommand) {
