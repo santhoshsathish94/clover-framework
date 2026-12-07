@@ -59,10 +59,10 @@ MEETING_EAR_SPECS: tuple[dict[str, Any], ...] = (
         "seed_base": 9700,
     },
     {
-        "key": "tamil_qwen3_asr",
-        "repo_id": "lemuralabs/tamil-asr-qwen3",
-        "hgpack_name": "tamil_qwen3_asr_hg4.hgpack",
-        "meta_subdir": "tamil_qwen3_asr_meta",
+        "key": "tamil_whisper_asr",
+        "repo_id": "vasista22/whisper-tamil-medium",
+        "hgpack_name": "tamil_whisper_hg4.hgpack",
+        "meta_subdir": "tamil_whisper_meta",
         "bits": 4,
         "seed_base": 9800,
     },
@@ -222,28 +222,22 @@ def load_hg_wavlm_speaker_encoder(bundle_dir: str | Path, dev: int = 0) -> tuple
     return model, fe
 
 
-def load_hg_tamil_qwen3_asr(bundle_dir: str | Path, dev: int = 0) -> tuple[Any, Any]:
-    """Load `lemuralabs/tamil-asr-qwen3` (`Qwen3ASRForConditionalGeneration`) onto `cuda:{dev}` via `HG4-16R`."""
-    from transformers import AutoConfig, AutoProcessor, Qwen3ASRForConditionalGeneration
+def load_hg_tamil_whisper_asr(bundle_dir: str | Path, dev: int = 0) -> tuple[Any, Any]:
+    """Load `vasista22/whisper-tamil-medium` (IITM Tamil Whisper) onto `cuda:{dev}` via `HG4-16R` (`HGNativeLinear`)."""
+    from transformers import AutoConfig, AutoProcessor, WhisperForConditionalGeneration
 
     bdir = Path(bundle_dir)
-    meta_dir = bdir / "tamil_qwen3_asr_meta"
-    hg_fp = bdir / "tamil_qwen3_asr_hg4.hgpack"
+    meta_dir = bdir / "tamil_whisper_meta"
+    hg_fp = bdir / "tamil_whisper_hg4.hgpack"
     proc = AutoProcessor.from_pretrained(str(meta_dir))
     cfg = AutoConfig.from_pretrained(str(meta_dir))
     with meta_heavy_layers_only():
-        model = Qwen3ASRForConditionalGeneration(cfg)
+        model = WhisperForConditionalGeneration(cfg)
     n_rep = inject_hgpack_into_module(model, hg_fp, dev=dev, target_dtype=torch.bfloat16, force_target_dtype=True)
-    if getattr(cfg, "tie_word_embeddings", False) or (
-        hasattr(model, "thinker")
-        and hasattr(model.thinker, "lm_head")
-        and getattr(model.thinker.lm_head.weight, "is_meta", False)
-    ):
-        model.tie_weights()
-    elif hasattr(model, "lm_head") and getattr(model.lm_head.weight, "is_meta", False):
-        model.tie_weights()
+    if getattr(model.proj_out.weight, "is_meta", False):
+        model.proj_out.weight = model.model.decoder.embed_tokens.weight
     model.eval()
-    print(f"[MeetingEar-HG] Loaded Tamil-Qwen3-ASR-HG4 on cuda:{dev} ({n_rep} HG Tensor-Core Linears)", flush=True)
+    print(f"[MeetingEar-HG] Loaded Tamil-Whisper-Medium-HG4 on cuda:{dev} ({n_rep} HG Tensor-Core Linears)", flush=True)
     return model, proc
 
 

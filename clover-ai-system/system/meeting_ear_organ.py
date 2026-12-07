@@ -446,7 +446,7 @@ class MeetingEarHG4Organ:
                     sys.path.insert(0, str(media_dir))
                 from convert_meeting_ear_hg4 import (
                     load_hg_nemotron_diarizer,
-                    load_hg_tamil_qwen3_asr,
+                    load_hg_tamil_whisper_asr,
                     load_hg_wavlm_speaker_encoder,
                     load_hg_whisper_v3_turbo,
                 )
@@ -455,8 +455,8 @@ class MeetingEarHG4Organ:
                     self.diar_model, self.diar_proc = load_hg_nemotron_diarizer(self.bundle_dir, dev=self.dev_idx)
                 if (self.bundle_dir / "wavlm_sv_hg8.hgpack").is_file():
                     self.sv_model, self.sv_fe = load_hg_wavlm_speaker_encoder(self.bundle_dir, dev=self.dev_idx)
-                if (self.bundle_dir / "tamil_qwen3_asr_hg4.hgpack").is_file():
-                    self.tamil_model, self.tamil_proc = load_hg_tamil_qwen3_asr(self.bundle_dir, dev=self.dev_idx)
+                if (self.bundle_dir / "tamil_whisper_hg4.hgpack").is_file():
+                    self.tamil_model, self.tamil_proc = load_hg_tamil_whisper_asr(self.bundle_dir, dev=self.dev_idx)
                 if (self.bundle_dir / "whisper_v3_turbo_hg8.hgpack").is_file():
                     self.whisper_model, self.whisper_proc = load_hg_whisper_v3_turbo(self.bundle_dir, dev=self.dev_idx)
                 return True
@@ -682,7 +682,7 @@ class MeetingEarHG4Organ:
             except Exception:
                 pass
 
-        # 2. Tamil-Qwen3-ASR-HG4 (`25.27%` FLEURS-Tamil WER): run whenever Tamil script/hint or Indic prosody present!
+        # 2. Tamil-Whisper-Medium-HG4 (IITM Tamil fine-tune): run whenever Tamil script/hint present!
         want_tamil = bool(
             language_hint.lower() in ("ta", "tam", "tamil", "tanglish")
             or has_tamil_script_0b(whisper_txt)
@@ -695,20 +695,14 @@ class MeetingEarHG4Organ:
                 import torch
 
                 with torch.no_grad():
-                    req_inputs = self.tamil_proc.apply_transcription_request(
-                        seg_pcm_16k, sampling_rate=MEETING_SR
-                    )
-                    in_len = int(req_inputs["input_ids"].shape[-1])
-                    gpu_in = {
-                        k: (v.to(self.device, dtype=torch.bfloat16) if v.is_floating_point() else v.to(self.device))
-                        for k, v in req_inputs.items()
-                    }
-                    gen_q3 = self.tamil_model.generate(**gpu_in, max_new_tokens=160)
-                    new_toks = gen_q3[:, in_len:]
-                    tamil_txt = self.tamil_proc.batch_decode(new_toks, skip_special_tokens=True)[0].strip()
+                    t_feats = self.tamil_proc(seg_pcm_16k, sampling_rate=MEETING_SR, return_tensors="pt")
+                    t_in = t_feats.input_features.to(self.device, dtype=torch.bfloat16)
+                    forced_ids = self.tamil_proc.get_decoder_prompt_ids(language="ta", task="transcribe")
+                    gen_ta = self.tamil_model.generate(t_in, forced_decoder_ids=forced_ids, max_new_tokens=160)
+                    tamil_txt = self.tamil_proc.batch_decode(gen_ta, skip_special_tokens=True)[0].strip()
                     if tamil_txt:
                         asr_engine_used = (
-                            "tamil-qwen3-hg4+whisper-turbo-hg8" if whisper_txt else "tamil-qwen3-hg4"
+                            "tamil-whisper-hg4+whisper-turbo-hg8" if whisper_txt else "tamil-whisper-hg4"
                         )
             except Exception:
                 pass
