@@ -216,7 +216,10 @@ def load_hg_wavlm_speaker_encoder(bundle_dir: str | Path, dev: int = 0) -> tuple
     cfg = AutoConfig.from_pretrained(str(meta_dir))
     with meta_heavy_layers_only():
         model = WavLMForXVector(cfg)
-    n_rep = inject_hgpack_into_module(model, hg_fp, dev=dev, target_dtype=torch.float32, force_target_dtype=True)
+    n_rep = inject_hgpack_into_module(model, hg_fp, dev=dev, target_dtype=torch.bfloat16, force_target_dtype=True)
+    for p in model.parameters():
+        if p.is_floating_point() and p.dtype != torch.bfloat16:
+            p.data = p.data.to(torch.bfloat16)
     model.eval()
     print(f"[MeetingEar-HG] Loaded WavLM-SV-HG8 on cuda:{dev} ({n_rep} HG Tensor-Core Linears)", flush=True)
     return model, fe

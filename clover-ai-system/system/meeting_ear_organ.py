@@ -616,7 +616,10 @@ class MeetingEarHG4Organ:
 
                 with torch.no_grad():
                     inp = self.sv_fe(seg_pcm_16k, sampling_rate=MEETING_SR, return_tensors="pt")
-                    inp_gpu = {k: v.to(self.device) for k, v in inp.items()}
+                    inp_gpu = {
+                        k: (v.to(self.device, dtype=torch.bfloat16) if v.is_floating_point() else v.to(self.device))
+                        for k, v in inp.items()
+                    }
                     out = self.sv_model(**inp_gpu)
                     emb = out.embeddings[0].float().detach().cpu().numpy()
                     emb_norm = _l2_normalize(emb)
@@ -676,7 +679,7 @@ class MeetingEarHG4Organ:
                     )
                     tone_frames_2048 = np.stack([project_vec_to_dim_0b(row, THALAMIC_BUS_DIM, seed=512) for row in pooled], axis=0)
 
-                    gen_ids = self.whisper_model.generate(in_f, max_new_tokens=160)
+                    gen_ids = self.whisper_model.generate(input_features=in_f, max_new_tokens=160)
                     whisper_txt = self.whisper_proc.batch_decode(gen_ids, skip_special_tokens=True)[0].strip()
                     asr_engine_used = "whisper-v3-turbo-hg8"
             except Exception:
@@ -697,8 +700,7 @@ class MeetingEarHG4Organ:
                 with torch.no_grad():
                     t_feats = self.tamil_proc(seg_pcm_16k, sampling_rate=MEETING_SR, return_tensors="pt")
                     t_in = t_feats.input_features.to(self.device, dtype=torch.bfloat16)
-                    forced_ids = self.tamil_proc.get_decoder_prompt_ids(language="ta", task="transcribe")
-                    gen_ta = self.tamil_model.generate(t_in, forced_decoder_ids=forced_ids, max_new_tokens=160)
+                    gen_ta = self.tamil_model.generate(input_features=t_in, max_new_tokens=160)
                     tamil_txt = self.tamil_proc.batch_decode(gen_ta, skip_special_tokens=True)[0].strip()
                     if tamil_txt:
                         asr_engine_used = (

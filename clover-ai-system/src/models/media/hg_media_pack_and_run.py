@@ -139,7 +139,7 @@ def _should_pack_hg(name: str, shape: tuple[int, ...]) -> bool:
     if r < 256 or k < 256 or (r % 16) != 0 or (k % 128) != 0:
         return False
     skip_toks = (
-        "embed_tokens", "shared", "lm_head", "patch_embedding", "proj_out",
+        "embed_tokens", "embed_positions", "pos_conv", "shared", "lm_head", "patch_embedding", "proj_out",
         "condition_embedder", "time", "scale_shift", "modulation", "norm",
     )
     low = name.lower()
