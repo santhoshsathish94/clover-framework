@@ -2663,6 +2663,9 @@ class CloverStudioRuntime:
                 parallel_instances=len(pool),
                 parse_errors=resp.parse_errors,
                 endpoint_used=resp.endpoint_used,
+                l39_out_f16_b64=resp.l39_out_f16_b64,
+                l39_rms=resp.l39_rms,
+                l0_soft_tokens_fed=resp.l0_soft_tokens_fed,
             )
         return primary_fn(req)
 
