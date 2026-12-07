@@ -372,13 +372,14 @@ def run_daemon_loop(args: argparse.Namespace) -> None:
                 "last_rem_date_ist": last_rem_date_ist,
             }
 
-            # Loop 3: Nightly REM Sleep Reflection & Consolidation (once per IST date at rem_h:rem_m when idle >= 120s)
-            today_ist_str = now_ist.strftime("%Y-%m-%d")
-            if (
+            # Loop 3: Nightly REM Sleep Reflection & Consolidation (23:30 IST .. 05:30 IST nocturnal window;
+            # keyed by night_slot_id so chatting past midnight NEVER skips that night's reflection!)
+            in_rem_window = (
                 (now_ist.hour > rem_h or (now_ist.hour == rem_h and now_ist.minute >= rem_m))
-                and last_rem_date_ist != today_ist_str
-                and idle_sec >= 120.0
-            ):
+                or (now_ist.hour < 6 and rem_h >= 20)
+            )
+            slot_date = (now_ist - dt.timedelta(days=1)).strftime("%Y-%m-%d") if (now_ist.hour < 6 and rem_h >= 20) else now_ist.strftime("%Y-%m-%d")
+            if in_rem_window and last_rem_date_ist != slot_date and idle_sec >= 120.0:
                 rem_res = run_nightly_rem_consolidation(
                     mem_dir,
                     conversations_root=conv_root,
@@ -388,7 +389,7 @@ def run_daemon_loop(args: argparse.Namespace) -> None:
                     git_repo_dir=git_dir,
                     hf_token_file=hf_tok_fp,
                 )
-                last_rem_date_ist = today_ist_str
+                last_rem_date_ist = slot_date
                 status_obj["last_rem_result"] = rem_res
                 print(f"[lifelong-daemon] Nightly REM complete: {rem_res}", flush=True)
 
