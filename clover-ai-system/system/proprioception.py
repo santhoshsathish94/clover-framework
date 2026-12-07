@@ -179,7 +179,7 @@ class LiveProprioceptionState:
             else:
                 lines.append(
                     f"[Clover Browser Bridge / Screen PASS CONTROL ACTIVE ({sc_clean}) — the user ALREADY bound their live browser tab/desktop to you! "
-                    "Call `screen_act(op='observe')` FIRST to read the live bound tab, then `screen_act(op='type', text=..., submit=True)` -> `screen_act(op='wait_reply_settle')` to converse with it directly! "
+                    "Call `screen_act(op='observe')` to read `aa_latest_reply_on_screen` on their bound tab, and call `screen_act(op='type', text=..., submit=True)` to send your message — `type(submit=True)` AUTOMATICALLY waits for ChatGPT's new answer and returns `aa_latest_reply_on_screen` right in the same tool output! "
                     "NEVER use `browser_navigate` for the user's bound tab and NEVER claim the browser/Playwright connection closed unless `screen_act` returned an error in THIS turn!]"
                 )
         elif sc_clean.startswith("bridge_ready"):

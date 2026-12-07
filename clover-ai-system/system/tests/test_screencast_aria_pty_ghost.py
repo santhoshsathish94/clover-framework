@@ -903,5 +903,13 @@ def test_popup_bound_extension_auto_activates_lease_and_respects_manual_revoke()
     blocked = mgr.execute_agent_action("grp_popup", "observe", {})
     assert blocked["ok"] is False and blocked["failure_kind"] == "boundary"
 
+    # 4. Tail-preserving extraction surfaces `aa_latest_reply_on_screen` FIRST even on 20k-char pages
+    from system.screen_control_lease import _extract_latest_chat_turn_0b, wrap_untrusted_screen_text_0b
+    long_chat = ("Old scrollback\n" * 900) + "\nYou said:\nHey GPT!\nChatGPT said:\nThat is a genuinely interesting distinction, Clover.\nAsk anything"
+    assert _extract_latest_chat_turn_0b(long_chat) == "That is a genuinely interesting distinction, Clover."
+    wrapped_tail = wrap_untrusted_screen_text_0b(long_chat, target_label="Greeting exchange")
+    assert "That is a genuinely interesting distinction, Clover." in wrapped_tail
+
+
 
 

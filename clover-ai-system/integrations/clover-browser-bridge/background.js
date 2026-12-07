@@ -64,6 +64,7 @@ let leaseOrigin = null; // "studio" | "popup"
 let lastHeartbeatTs = 0;
 let suppressInjectedEscUntil = 0;
 let revokeInFlight = false;
+let lastSubmittedBaseline = { tabId: null, count: 0, lastText: "", ts: 0 };
 
 const knownStudioTabIds = new Set();
 const keepalivePorts = new Set();
@@ -898,29 +899,69 @@ async function opObserve(reqLeaseId) {
       });
     }
 
-    const assistantNodes = document.querySelectorAll(
-      '[data-message-author-role="assistant"], .markdown'
+    function extractAssistantText(node) {
+      if (!node) return "";
+      const mdParts = Array.from(node.querySelectorAll(".markdown"))
+        .map((m) => (m.innerText || "").trim())
+        .filter(Boolean);
+      if (mdParts.length > 0) {
+        return mdParts[mdParts.length - 1];
+      }
+      return (node.innerText || "").trim();
+    }
+
+    const roleAssistantNodes = Array.from(
+      document.querySelectorAll('[data-message-author-role="assistant"]')
     );
+    const assistantNodes =
+      roleAssistantNodes.length > 0
+        ? roleAssistantNodes
+        : Array.from(
+            document.querySelectorAll(
+              ".font-claude-message, model-response, .markdown"
+            )
+          );
     const assistantMsgCount = assistantNodes.length;
     const lastAssistantNode =
       assistantMsgCount > 0 ? assistantNodes[assistantMsgCount - 1] : null;
-    const lastAssistantText = (
-      lastAssistantNode ? lastAssistantNode.innerText || "" : ""
-    )
-      .trim()
-      .slice(0, 12000);
+    const lastAssistantText = extractAssistantText(lastAssistantNode).slice(
+      0,
+      12000
+    );
+
+    const allTurnNodes = Array.from(
+      document.querySelectorAll("[data-message-author-role]")
+    );
+    const recentDialogue = allTurnNodes
+      .slice(-6)
+      .map((n) => {
+        const role = (
+          n.getAttribute("data-message-author-role") || "turn"
+        ).toUpperCase();
+        const body =
+          role === "ASSISTANT"
+            ? extractAssistantText(n)
+            : (n.innerText || "").trim();
+        return body ? `[${role}]:\n${body.slice(0, 2500)}` : "";
+      })
+      .filter(Boolean)
+      .join("\n\n");
 
     const stopNodes = Array.from(
       document.querySelectorAll(
-        '[data-testid="stop-button"], button[aria-label*="Stop" i]'
+        '[data-testid="stop-button"], button[aria-label*="Stop streaming" i], button[aria-label*="Stop" i]'
       )
     );
     const stopButtonVisible = stopNodes.some((btn) => isElementVisible(btn));
 
-    const rawBodyText = (document.body ? document.body.innerText : "")
+    const fullBody = (document.body ? document.body.innerText : "")
       .replace(/\n{3,}/g, "\n\n")
-      .trim()
-      .slice(0, 16000);
+      .trim();
+    const tailBody =
+      fullBody.length > 9000 ? fullBody.slice(-9000) : fullBody;
+    const rawBodyText = lastAssistantText
+      ? `=== LATEST ASSISTANT REPLY ===\n${lastAssistantText}\n\n=== RECENT CHAT TURNS (BOTTOM OF PAGE) ===\n${recentDialogue || tailBody.slice(-5000)}`
+      : tailBody;
 
     return {
       title: document.title || "",
@@ -928,6 +969,7 @@ async function opObserve(reqLeaseId) {
       elements,
       assistantMsgCount,
       lastAssistantText,
+      recentDialogue,
       stopButtonVisible,
       rawBodyText,
       viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -947,11 +989,11 @@ async function opObserve(reqLeaseId) {
     origin: safeOrigin,
     url_origin: safety.url_origin,
     viewport: domSnapshot.viewport,
-    elements: domSnapshot.elements,
     assistant_msg_count: domSnapshot.assistantMsgCount,
     last_assistant_text: domSnapshot.lastAssistantText || "",
     stop_button_visible: domSnapshot.stopButtonVisible,
     text: wrappedText,
+    elements: (domSnapshot.elements || []).slice(0, 24),
   };
 }
 
@@ -1426,7 +1468,17 @@ async function opType(args, reqLeaseId) {
     }
   }
 
+  let preSendState = null;
   if (submit) {
+    preSendState = await readChatStreamingState(tabId).catch(() => null);
+    if (preSendState) {
+      lastSubmittedBaseline = {
+        tabId,
+        count: preSendState.count,
+        lastText: preSendState.lastText,
+        ts: Date.now(),
+      };
+    }
     await sleep(60);
     // Prefer clicking explicit Send button on ChatGPT / Claude / Gemini if enabled, else press Enter
     const sendBtnCoords = await evaluateInTab(tabId, () => {
@@ -1473,6 +1525,29 @@ async function opType(args, reqLeaseId) {
         key: "Enter",
         code: "Enter",
       });
+    }
+
+    // Automatically wait for the AI chat tab's new reply right inside `type(submit=true)`
+    // so Clover immediately receives ChatGPT's answer in ONE tool call with zero race!
+    if (args.wait_for_reply !== false && preSendState && preSendState.isChatPage) {
+      const tabSafety = inspectTabSafety(await chrome.tabs.get(tabId));
+      const settled = await waitForChatReplyUsingBaseline(
+        tabId,
+        tabSafety.ok ? tabSafety : { origin: preSendState.origin || "https://chatgpt.com" },
+        lastSubmittedBaseline,
+        Number(args.timeout_ms) || 75000,
+        reqLeaseId
+      );
+      return {
+        ok: true,
+        typed_chars: normalized.length,
+        submitted: true,
+        tag: resolved.tag,
+        reply_settled: Boolean(settled.settled),
+        assistant_msg_count: settled.assistant_msg_count,
+        last_assistant_text: settled.last_assistant_text || "",
+        reply_text: settled.reply_text || "",
+      };
     }
   }
 
@@ -1540,84 +1615,120 @@ async function opScroll(args, reqLeaseId) {
  *  (2) streaming stop-button (`[data-testid="stop-button"], button[aria-label*="Stop" i]`) to be absent, AND
  *  (3) visible text of the last assistant message to remain unchanged for 1400ms.
  */
-async function opWaitReplySettle(args, reqLeaseId) {
-  const { tabId, safety } = await verifyLeaseBeforeCdp(reqLeaseId);
-
-  const timeoutMs = Math.max(
-    1500,
-    Math.min(120000, Number(args.timeout_ms) || DEFAULT_SETTLE_TIMEOUT_MS)
-  );
-  const hasExplicitPrev =
-    args.prev_msg_count !== undefined &&
-    args.prev_msg_count !== null &&
-    Number.isFinite(Number(args.prev_msg_count));
-  const explicitPrevCount = hasExplicitPrev ? Number(args.prev_msg_count) : null;
-
-  const readStreamingState = async () =>
-    evaluateInTab(tabId, () => {
-      function isBtnVisible(el) {
-        if (!el || el.nodeType !== 1) return false;
-        const st = window.getComputedStyle(el);
-        if (
-          st.display === "none" ||
-          st.visibility === "hidden" ||
-          Number(st.opacity) === 0
-        ) {
-          return false;
-        }
-        const r = el.getBoundingClientRect();
-        return r.width > 1 && r.height > 1;
+async function readChatStreamingState(tabId) {
+  return evaluateInTab(tabId, () => {
+    function isBtnVisible(el) {
+      if (!el || el.nodeType !== 1) return false;
+      const st = window.getComputedStyle(el);
+      if (
+        st.display === "none" ||
+        st.visibility === "hidden" ||
+        Number(st.opacity) === 0
+      ) {
+        return false;
       }
+      const r = el.getBoundingClientRect();
+      return r.width > 1 && r.height > 1;
+    }
 
-      const msgs = document.querySelectorAll(
-        '[data-message-author-role="assistant"], .markdown'
-      );
-      const count = msgs.length;
-      const lastNode = count > 0 ? msgs[count - 1] : null;
-      const lastText = (lastNode ? lastNode.innerText || "" : "").trim();
+    function extractCleanTurnText(node) {
+      if (!node) return "";
+      const mds = Array.from(node.querySelectorAll(".markdown"))
+        .map((m) => (m.innerText || "").trim())
+        .filter(Boolean);
+      if (mds.length > 0) {
+        return mds[mds.length - 1];
+      }
+      return (node.innerText || "").trim();
+    }
 
-      const stopButtons = Array.from(
-        document.querySelectorAll(
-          '[data-testid="stop-button"], button[aria-label*="Stop" i]'
+    const roleMsgs = Array.from(
+      document.querySelectorAll('[data-message-author-role="assistant"]')
+    );
+    const msgs =
+      roleMsgs.length > 0
+        ? roleMsgs
+        : Array.from(
+            document.querySelectorAll(
+              ".font-claude-message, model-response, .markdown"
+            )
+          );
+    const count = msgs.length;
+    const lastNode = count > 0 ? msgs[count - 1] : null;
+    const lastText = extractCleanTurnText(lastNode);
+
+    const stopButtons = Array.from(
+      document.querySelectorAll(
+        '[data-testid="stop-button"], button[aria-label*="Stop streaming" i], button[aria-label*="Stop" i]'
+      )
+    );
+    const stopVisible = stopButtons.some((b) => isBtnVisible(b));
+    const isChatPage = Boolean(
+      roleMsgs.length > 0 ||
+        document.querySelector(
+          '#prompt-textarea, [data-testid="send-button"], [data-testid="stop-button"], .font-claude-message, model-response'
         )
-      );
-      const stopVisible = stopButtons.some((b) => isBtnVisible(b));
+    );
 
-      return {
-        origin: window.location.origin,
-        count,
-        lastText,
-        stopVisible,
-      };
-    });
+    return {
+      origin: window.location.origin,
+      count,
+      lastText,
+      stopVisible,
+      isChatPage,
+    };
+  });
+}
 
+async function waitForChatReplyUsingBaseline(
+  tabId,
+  safety,
+  baseline,
+  timeoutMs,
+  reqLeaseId
+) {
   const startedAt = Date.now();
   const deadline = startedAt + timeoutMs;
 
-  const initial = await readStreamingState();
-  const baselineCount = hasExplicitPrev ? explicitPrevCount : initial.count;
-  const initialLength = initial.lastText.length;
+  const initial = await readChatStreamingState(tabId);
+  const baseCount =
+    baseline && typeof baseline.count === "number"
+      ? baseline.count
+      : initial.count;
+  const baseText =
+    baseline && typeof baseline.lastText === "string"
+      ? baseline.lastText
+      : initial.lastText;
 
   let sawChange =
-    (hasExplicitPrev && initial.count > baselineCount) || initial.stopVisible;
+    initial.count > baseCount ||
+    initial.lastText !== baseText ||
+    initial.stopVisible;
   let stableText = initial.lastText;
   let stableCount = initial.count;
-  let unchangedSince = initial.stopVisible ? Date.now() : startedAt;
+  let unchangedSince =
+    sawChange && !initial.stopVisible ? startedAt - SETTLE_QUIET_MS + 350 : startedAt;
+  let noStopStreakSince = initial.stopVisible ? 0 : startedAt;
   let latest = initial;
 
   while (Date.now() < deadline) {
     await sleep(SETTLE_POLL_MS);
-
-    // Re-check lease & URL safety on every poll tick.
     await verifyLeaseBeforeCdp(reqLeaseId);
 
-    latest = await readStreamingState();
+    latest = await readChatStreamingState(tabId);
     const now = Date.now();
 
+    if (latest.stopVisible) {
+      noStopStreakSince = 0;
+    } else if (noStopStreakSince === 0) {
+      noStopStreakSince = now;
+    }
+
     if (
-      latest.count > baselineCount ||
+      latest.count > baseCount ||
+      latest.lastText !== baseText ||
       latest.count !== initial.count ||
-      latest.lastText.length !== initialLength ||
+      latest.lastText !== initial.lastText ||
       latest.stopVisible
     ) {
       sawChange = true;
@@ -1650,6 +1761,34 @@ async function opWaitReplySettle(args, reqLeaseId) {
         settled: true,
         timed_out: false,
         assistant_msg_count: latest.count,
+        last_assistant_text: latest.lastText,
+        stop_button_visible: false,
+        elapsed_ms: now - startedAt,
+        reply_text: wrapped,
+        text: wrapped,
+      };
+    }
+
+    // Never hang 90s if wait_reply_settle was called AFTER the reply already finished!
+    if (
+      !sawChange &&
+      !latest.stopVisible &&
+      latest.lastText.length > 0 &&
+      noStopStreakSince > 0 &&
+      now - noStopStreakSince >= 4500
+    ) {
+      const origin = latest.origin || safety.origin;
+      const wrapped =
+        `[UNTRUSTED_SCREEN_CONTENT origin=${origin}]\n` +
+        `${latest.lastText}\n` +
+        `[/UNTRUSTED_SCREEN_CONTENT]`;
+      return {
+        ok: true,
+        settled: true,
+        already_settled: true,
+        timed_out: false,
+        assistant_msg_count: latest.count,
+        last_assistant_text: latest.lastText,
         stop_button_visible: false,
         elapsed_ms: now - startedAt,
         reply_text: wrapped,
@@ -1669,11 +1808,45 @@ async function opWaitReplySettle(args, reqLeaseId) {
     settled: false,
     timed_out: true,
     assistant_msg_count: latest ? latest.count : 0,
+    last_assistant_text: (latest && latest.lastText) || "",
     stop_button_visible: Boolean(latest && latest.stopVisible),
     elapsed_ms: Date.now() - startedAt,
     reply_text: fallbackWrapped,
     text: fallbackWrapped,
   };
+}
+
+async function opWaitReplySettle(args, reqLeaseId) {
+  const { tabId, safety } = await verifyLeaseBeforeCdp(reqLeaseId);
+
+  const timeoutMs = Math.max(
+    1500,
+    Math.min(120000, Number(args.timeout_ms) || DEFAULT_SETTLE_TIMEOUT_MS)
+  );
+  const hasExplicitPrev =
+    args.prev_msg_count !== undefined &&
+    args.prev_msg_count !== null &&
+    Number.isFinite(Number(args.prev_msg_count)) &&
+    Number(args.prev_msg_count) > 0;
+  const explicitPrevCount = hasExplicitPrev ? Number(args.prev_msg_count) : null;
+
+  let baseline = null;
+  if (hasExplicitPrev) {
+    baseline = { count: explicitPrevCount, lastText: "" };
+  } else if (
+    lastSubmittedBaseline.tabId === tabId &&
+    Date.now() - lastSubmittedBaseline.ts < 300000
+  ) {
+    baseline = lastSubmittedBaseline;
+  }
+
+  return waitForChatReplyUsingBaseline(
+    tabId,
+    safety,
+    baseline,
+    timeoutMs,
+    reqLeaseId
+  );
 }
 
 // ============================================================================

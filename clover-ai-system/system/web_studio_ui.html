@@ -3251,13 +3251,37 @@
       const convId = (convOut?.conversation?.conversation_id) || convOut?.active_conversation_id || activeConvId;
 
       let latestPeerMsg = '';
+      const extractLatestPeerReply = (snap) => {
+        if (!snap || typeof snap !== 'object') return '';
+        const direct = String(snap.last_assistant_text || snap.reply_text || '').trim();
+        if (direct) {
+          return direct
+            .replace(/^\[UNTRUSTED_SCREEN_CONTENT[^\]]*\]\s*/i, '')
+            .replace(/\s*\[\/UNTRUSTED_SCREEN_CONTENT\]$/i, '')
+            .trim();
+        }
+        const rawTxt = String(snap.text || '')
+          .replace(/^\[UNTRUSTED_SCREEN_CONTENT[^\]]*\]\s*/i, '')
+          .replace(/\s*\[\/UNTRUSTED_SCREEN_CONTENT\]$/i, '')
+          .trim();
+        for (const marker of ['=== LATEST ASSISTANT REPLY ===\n', 'ChatGPT said:\n', 'Claude said:\n', 'Gemini said:\n']) {
+          if (rawTxt.includes(marker)) {
+            let tail = rawTxt.slice(rawTxt.lastIndexOf(marker) + marker.length).trim();
+            for (const f of ['\n=== RECENT CHAT TURNS', '\nAsk anything', '\nChatGPT can make mistakes']) {
+              if (tail.includes(f)) tail = tail.slice(0, tail.indexOf(f)).trim();
+            }
+            if (tail) return tail;
+          }
+        }
+        return rawTxt.slice(-3500);
+      };
       const leaseId = () => screenControlState.extensionLeaseId || screenControlState.leaseId || '';
       const obs0 = await sendExtensionBridgeReq('observe', {}, leaseId(), 12000);
       const unwrapped0 = obs0?.result || obs0 || {};
       if (!unwrapped0.ok) {
         throw new Error(unwrapped0.error || 'Could not observe bound tab — click Bind Tab again.');
       }
-      latestPeerMsg = String(unwrapped0.last_assistant_text || unwrapped0.text || '').trim();
+      latestPeerMsg = extractLatestPeerReply(unwrapped0);
       let prevCount = Number(unwrapped0.assistant_msg_count || 0);
 
       for (let round = 1; round <= maxTurns && !peerTabLoopStopReq; round++) {
@@ -3301,32 +3325,34 @@
 
         if (!cloverReply || peerTabLoopStopReq) break;
 
-        syncPeerLoopButtons(`Stop Peer Chat (Round ${round}/${maxTurns} · Sending to Tab)`);
+        syncPeerLoopButtons(`Stop Peer Chat (Round ${round}/${maxTurns} · Sending & Waiting for ChatGPT)`);
         const obsBeforeSend = await sendExtensionBridgeReq('observe', {}, leaseId(), 10000);
         const ubBefore = obsBeforeSend?.result || obsBeforeSend || {};
         prevCount = Number(ubBefore.assistant_msg_count ?? prevCount);
 
-        const typeOut = await sendExtensionBridgeReq('type', { text: cloverReply, submit: true }, leaseId(), 20000);
+        const typeOut = await sendExtensionBridgeReq('type', { text: cloverReply, submit: true, timeout_ms: 85000 }, leaseId(), 95000);
         const ubType = typeOut?.result || typeOut || {};
         if (!ubType.ok) throw new Error(ubType.error || 'Failed to type into bound tab.');
 
         if (round === maxTurns || peerTabLoopStopReq) break;
 
-        syncPeerLoopButtons(`Stop Peer Chat (Round ${round}/${maxTurns} · Waiting for ChatGPT)`);
-        const settleOut = await sendExtensionBridgeReq(
-          'wait_reply_settle',
-          { prev_msg_count: prevCount, timeout_ms: 90000 },
-          leaseId(),
-          96000
-        );
-        const ubSettle = settleOut?.result || settleOut || {};
-        const obsAfter = await sendExtensionBridgeReq('observe', {}, leaseId(), 10000);
-        const ubAfter = obsAfter?.result || obsAfter || {};
-        latestPeerMsg = String(ubAfter.last_assistant_text || ubSettle.reply_text || ubSettle.text || '')
-          .replace(/^\[UNTRUSTED_SCREEN_CONTENT[^\]]*\]\s*/i, '')
-          .replace(/\s*\[\/UNTRUSTED_SCREEN_CONTENT\]$/i, '')
-          .trim();
-        prevCount = Number(ubAfter.assistant_msg_count ?? (prevCount + 1));
+        if (ubType.reply_settled && ubType.last_assistant_text) {
+          latestPeerMsg = extractLatestPeerReply(ubType);
+          prevCount = Number(ubType.assistant_msg_count ?? (prevCount + 1));
+        } else {
+          syncPeerLoopButtons(`Stop Peer Chat (Round ${round}/${maxTurns} · Waiting for ChatGPT)`);
+          const settleOut = await sendExtensionBridgeReq(
+            'wait_reply_settle',
+            { prev_msg_count: prevCount, timeout_ms: 90000 },
+            leaseId(),
+            96000
+          );
+          const ubSettle = settleOut?.result || settleOut || {};
+          const obsAfter = await sendExtensionBridgeReq('observe', {}, leaseId(), 10000);
+          const ubAfter = obsAfter?.result || obsAfter || {};
+          latestPeerMsg = extractLatestPeerReply(ubAfter) || extractLatestPeerReply(ubSettle);
+          prevCount = Number(ubAfter.assistant_msg_count ?? (prevCount + 1));
+        }
         if (!latestPeerMsg) break;
       }
     } catch (err) {
@@ -3417,7 +3443,9 @@
     }
     if (ev.bridge_kind === 'browser_extension') {
       const waitReqId = String(ev.req_id);
-      const rpcWaitMs = (String(ev.op || '').toLowerCase() === 'wait_reply_settle') ? 95000 : 25000;
+      const opLower = String(ev.op || '').toLowerCase();
+      const isLongWaitOp = opLower === 'wait_reply_settle' || (opLower === 'type' && Boolean(ev.args && ev.args.submit));
+      const rpcWaitMs = isLongWaitOp ? 95000 : 25000;
       const resPromise = new Promise((resolve) => {
         const timer = setTimeout(() => {
           extRpcWaiters.delete(waitReqId);
