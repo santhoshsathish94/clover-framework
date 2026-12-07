@@ -7784,6 +7784,85 @@ extern "C" int hg_engine_gpu_get_last_hidden(
     return ok;
 }
 
+extern "C" int hg_engine_gpu_reload_conscience_lora(
+    void *raw_ctx, const char *clv_bin, float *out_scale
+) {
+    hg_engine_gpu_ctx_t *C = (hg_engine_gpu_ctx_t *)raw_ctx;
+    if (!C || !C->active || !clv_bin || !clv_bin[0]) return 0;
+    hg_engine_gpu_ctx_t *H = (C->n_stages > 1) ? C->stages[C->n_stages - 1] : C;
+    if (!H || !H->has_head || H->d_model > 4096u) return 0;
+
+    FILE *cfp = fopen(clv_bin, "rb");
+    if (!cfp) return 0;
+    uint32_t D = H->d_model;
+    uint32_t hdr[3] = {0, 0, 0};
+    float raw_gate = 0.0f;
+    if (fread(hdr, sizeof(uint32_t), 3, cfp) != 3 ||
+        fread(&raw_gate, sizeof(float), 1, cfp) != 1 ||
+        hdr[0] != 0x434C5631u || hdr[1] != D || hdr[2] < 1u || hdr[2] > 64u) {
+        fclose(cfp);
+        return 0;
+    }
+    uint32_t rk = hdr[2];
+    size_t n_floats = (size_t)2u * D + (size_t)2u * rk * D;
+    float *h_buf = (float *)malloc(n_floats * sizeof(float));
+    if (!h_buf || fread(h_buf, sizeof(float), n_floats, cfp) != n_floats) {
+        if (h_buf) free(h_buf);
+        fclose(cfp);
+        return 0;
+    }
+    fclose(cfp);
+
+    int dev = H->dev;
+    pthread_mutex_lock(&g_dev_mu[dev]);
+    cudaSetDevice(dev);
+    cudaStreamSynchronize(g_st[dev]);
+
+    if ((int)rk != H->conscience_rank) {
+        if (H->d_conscience_a) { cudaFree(H->d_conscience_a); H->d_conscience_a = NULL; }
+        if (H->d_conscience_b) { cudaFree(H->d_conscience_b); H->d_conscience_b = NULL; }
+    }
+    if (!H->d_conscience_ln_w) (void)cudaMalloc((void **)&H->d_conscience_ln_w, (size_t)D * sizeof(float));
+    if (!H->d_conscience_ln_b) (void)cudaMalloc((void **)&H->d_conscience_ln_b, (size_t)D * sizeof(float));
+    if (!H->d_conscience_a)    (void)cudaMalloc((void **)&H->d_conscience_a, (size_t)rk * D * sizeof(float));
+    if (!H->d_conscience_b)    (void)cudaMalloc((void **)&H->d_conscience_b, (size_t)D * rk * sizeof(float));
+
+    int ok = 0;
+    if (H->d_conscience_ln_w && H->d_conscience_ln_b && H->d_conscience_a && H->d_conscience_b) {
+        const float *p_lnw = h_buf;
+        const float *p_lnb = p_lnw + D;
+        const float *p_a   = p_lnb + D;
+        const float *p_b   = p_a + (size_t)rk * D;
+        if (cudaMemcpy(H->d_conscience_ln_w, p_lnw, (size_t)D * sizeof(float), cudaMemcpyHostToDevice) == cudaSuccess &&
+            cudaMemcpy(H->d_conscience_ln_b, p_lnb, (size_t)D * sizeof(float), cudaMemcpyHostToDevice) == cudaSuccess &&
+            cudaMemcpy(H->d_conscience_a, p_a, (size_t)rk * D * sizeof(float), cudaMemcpyHostToDevice) == cudaSuccess &&
+            cudaMemcpy(H->d_conscience_b, p_b, (size_t)D * rk * sizeof(float), cudaMemcpyHostToDevice) == cudaSuccess) {
+            H->conscience_rank     = (int)rk;
+            H->conscience_scale    = tanhf(raw_gate);
+            H->has_conscience_lora = 1;
+#ifndef __HIP_PLATFORM_AMD__
+            /* Invalidate captured decode CUDA Graphs so updated conscience_scale is recaptured immediately */
+            for (int g = 0; g < 8; g++) {
+                if (H->graphs[g].exec)  { cudaGraphExecDestroy(H->graphs[g].exec); H->graphs[g].exec = NULL; }
+                if (H->graphs[g].graph) { cudaGraphDestroy(H->graphs[g].graph); H->graphs[g].graph = NULL; }
+                H->graphs[g].ready       = 0;
+                H->graphs[g].warmup_done = 0;
+            }
+#endif
+            if (out_scale) *out_scale = H->conscience_scale;
+            fprintf(stderr,
+                "[hg-cuda] Hot-reloaded Conscience Residual LoRA (gpu=%d, rank=%u, scale=%.5f) from %s\n",
+                dev, rk, H->conscience_scale, clv_bin);
+            ok = 1;
+        } else {
+            cudaGetLastError();
+        }
+    }
+    free(h_buf);
+    pthread_mutex_unlock(&g_dev_mu[dev]);
+    return ok;
+}
+
 extern "C" int hg_engine_gpu_init_mtp(
     void *raw_ctx, const hg_mtp_desc_t *mtp_desc, size_t min_free_vram_bytes
 ) {

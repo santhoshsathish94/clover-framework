@@ -1977,3 +1977,9 @@ Q4_API int qwen4_hg4_generate(
     *out_decode_ms = (omp_get_wtime() - td0) * 1000.0;
     return gen_n;
 }
+
+Q4_API int qwen4_hg4_reload_conscience_lora(const char *clv_bin, float *out_scale) {
+    if (!g_q4.ready || !g_q4.gpu_ctx || !clv_bin || !clv_bin[0]) return 0;
+    return hg_cuda_dispatch_engine_reload_conscience_lora(g_q4.gpu_ctx, clv_bin, out_scale);
+}
+

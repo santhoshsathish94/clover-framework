@@ -289,3 +289,53 @@ def test_sense_daemon_all_spokes_and_v6_ui_invariants() -> None:
     assert 'id="i-sidebar"' in ui_html
     assert 'id="v6-hero-below"' in ui_html
     assert 'id="growth-modal"' in ui_html
+
+
+def test_rem_rule_ingestion_and_exhausted_cycle_answer_synthesis(tmp_path: Path) -> None:
+    rt = CloverStudioRuntime(workspace_root=tmp_path / "ws", state_root=tmp_path / "state", host_native=True)
+
+    # 1. Verify Nightly REM distilled rules register directly in CoordinatorBrain's DefeasibleRuleBook
+    ing = rt.ingest_rem_rules(
+        {
+            "rules": [
+                {
+                    "rule_id": "rem_20261208_0",
+                    "conditions": ["multimodal_chart"],
+                    "conclusion": "Always zoom small axis labels via inspect_image_region before arithmetic.",
+                    "provenance": "nightly_rem_2026-12-08",
+                }
+            ]
+        }
+    )
+    assert ing["ok"] is True
+    assert ing["ingested_count"] == 1
+    resolved = rt.brain.rule_book.resolve(["multimodal_chart"])
+    assert "inspect_image_region" in str(resolved.get("conclusion") or "")
+    assert "rem_20261208_0" in (resolved.get("winning_rules") or [])
+
+    # 2. Verify `run_system_cycle` synthesizes a clean final answer if `max_cycles` ends on a tool call
+    calls_seen = 0
+
+    def _mock_brain_exhaust(req: BrainStepRequest) -> BrainStepResponse:
+        nonlocal calls_seen
+        calls_seen += 1
+        if getattr(req, "exposed_tools", ()):
+            return BrainStepResponse(
+                model_id="qwen4-35b-a3b",
+                tool_calls=(BrainToolCall("exact_bigint_math_0b", {"op": "expr", "a": "95+26"}),),
+                thought_text="Computing 95+26",
+                decode_tok_s=68.0,
+                model_ms=20.0,
+            )
+        return BrainStepResponse(
+            model_id="qwen4-35b-a3b",
+            final_answer="121",
+            decode_tok_s=68.0,
+            model_ms=12.0,
+        )
+
+    rt._active_brain_fn = _mock_brain_exhaust
+    out = rt.run_system_cycle({"goal": "What is 95 + 26?", "quarantine_memory": True, "max_cycles": 1})
+    assert out["ok"] is True
+    assert out["final_answer"] == "121"
+

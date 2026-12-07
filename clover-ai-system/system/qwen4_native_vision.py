@@ -61,18 +61,37 @@ class Qwen4NativeVisionHG8Organ:
             raise FileNotFoundError("Could not locate `vision_encoder.hg8` in Qwen4-35B-HG4 directory")
         self.model_dir = mdir
         self.dev = int(dev)
+        self.use_cuda = bool(torch.cuda.is_available())
+        self.device_str = f"cuda:{self.dev}" if self.use_cuda else "cpu"
 
         for mp in (
             str(Path(__file__).resolve().parents[1] / "src" / "models" / "media"),
+            str(Path(__file__).resolve().parents[1] / "src" / "models" / "qwen4-35b-a3b"),
             "/workspace/clover-framework/clover-ai-system/src/models/media",
+            "/workspace/clover-framework/clover-ai-system/src/models/qwen4-35b-a3b",
             "/workspace/clover-ai-system/src/models/media",
+            "/workspace/clover-ai-system/src/models/qwen4-35b-a3b",
         ):
             if os.path.isdir(mp) and mp not in sys.path:
                 sys.path.insert(0, mp)
-        from hg_media_pack_and_run import HGNativeLinear, get_hg_accel_lib  # type: ignore[import-not-found]
 
-        torch.cuda.set_device(self.dev)
-        lib = get_hg_accel_lib()
+        HGNativeLinear = None
+        lib = None
+        cq_mod = None
+        if self.use_cuda:
+            from hg_media_pack_and_run import HGNativeLinear as _HGLinear, get_hg_accel_lib  # type: ignore[import-not-found]
+
+            HGNativeLinear = _HGLinear
+            torch.cuda.set_device(self.dev)
+            lib = get_hg_accel_lib()
+        else:
+            import convert_qwen4_35b_full_hg4 as _cq_mod  # type: ignore[import-not-found]
+
+            cq_mod = _cq_mod
+            try:
+                torch.set_num_threads(min(32, max(4, (os.cpu_count() or 8) // 2)))
+            except Exception:
+                pass
 
         cfg = json.loads((mdir / "config.json").read_text(encoding="utf-8"))
         vcfg_d = dict(cfg.get("vision_config") or {})
@@ -91,7 +110,40 @@ class Qwen4NativeVisionHG8Organ:
         def _get_fp16(entry: dict[str, Any]):
             b = raw[base + entry["offset"] : base + entry["offset"] + entry["nbytes"]]
             arr = np.frombuffer(b, dtype=np.float16).reshape(entry["shape"])
-            return torch.from_numpy(arr.copy()).to(device=f"cuda:{self.dev}", dtype=torch.bfloat16)
+            return torch.from_numpy(arr.copy()).to(device=self.device_str, dtype=torch.bfloat16)
+
+        def _dequant_hg8_cpu(entry: dict[str, Any]):
+            b = raw[base + entry["offset"] : base + entry["offset"] + entry["nbytes"]]
+            r_orig, k_flag = struct.unpack_from("<II", b, 0)
+            k_orig = int(k_flag & 0x7FFFFFFF)
+            r_pad = ((r_orig + 15) // 16) * 16
+            k_pad = ((k_orig + 127) // 128) * 128
+            nb = k_pad // 128
+            off = 8
+            pre_diag = torch.from_numpy(np.frombuffer(b[off : off + k_pad * 4], dtype=np.float32).copy())
+            off += k_pad * 4
+            sc_bytes = (r_pad // 16) * nb * 16 * 2
+            scales = np.frombuffer(b[off : off + sc_bytes], dtype=np.uint16)
+            off += sc_bytes
+            tiles = np.frombuffer(b[off:], dtype=np.uint8)
+            sc_f32 = (
+                torch.from_numpy(scales.copy())
+                .view(torch.float16)
+                .reshape(r_pad // 16, nb, 16)
+                .permute(0, 2, 1)
+                .reshape(r_pad, nb, 1)
+                .float()
+            )
+            q_s8 = (
+                torch.from_numpy(tiles.copy())
+                .reshape(r_pad // 16, nb, 32, 16, 4)
+                .permute(0, 3, 1, 2, 4)
+                .reshape(r_pad, nb, 128)
+                .float()
+                - 128.0
+            )
+            w_dq = (cq_mod.fwht128(q_s8 * sc_f32).reshape(r_pad, k_pad) * pre_diag.unsqueeze(0))[:r_orig, :k_orig]
+            return w_dq.to(device="cpu", dtype=torch.bfloat16).contiguous()
 
         def _upload_hg8(entry: dict[str, Any], bias_entry: dict[str, Any] | None = None) -> tuple[int, int, int]:
             b = raw[base + entry["offset"] : base + entry["offset"] + entry["nbytes"]]
@@ -136,12 +188,17 @@ class Qwen4NativeVisionHG8Organ:
                 parent = vmod.get_submodule(parent_name) if parent_name else vmod
                 if wk in tmap and tmap[wk]["format"] == "hg8_16r":
                     b_ent = tmap.get(bk)
-                    h_ptr, r_o, k_o = _upload_hg8(tmap[wk], bias_entry=b_ent)
                     consumed_keys.add(wk)
                     if b_ent is not None:
                         consumed_keys.add(bk)
-                    hg_lin = HGNativeLinear(h_ptr, k_o, r_o, 8, dev=self.dev)
-                    setattr(parent, attr, hg_lin)
+                    if self.use_cuda:
+                        h_ptr, r_o, k_o = _upload_hg8(tmap[wk], bias_entry=b_ent)
+                        hg_lin = HGNativeLinear(h_ptr, k_o, r_o, 8, dev=self.dev)
+                        setattr(parent, attr, hg_lin)
+                    else:
+                        mod.weight = nn.Parameter(_dequant_hg8_cpu(tmap[wk]), requires_grad=False)
+                        if b_ent is not None:
+                            mod.bias = nn.Parameter(_get_fp16(b_ent), requires_grad=False)
                     self.hg_linear_count += 1
                 elif wk in tmap:
                     mod.weight = nn.Parameter(_get_fp16(tmap[wk]), requires_grad=False)
@@ -152,10 +209,13 @@ class Qwen4NativeVisionHG8Organ:
             elif isinstance(mod, nn.Embedding):
                 wk = f"{name}.weight"
                 if wk in tmap and tmap[wk]["format"] == "hg8_16r":
-                    h_ptr, r_o, k_o = _upload_hg8(tmap[wk], bias_entry=None)
                     consumed_keys.add(wk)
-                    tmp_lin = HGNativeLinear(h_ptr, k_o, r_o, 8, dev=self.dev)
-                    w_deq = tmp_lin(torch.eye(k_o, device=f"cuda:{self.dev}", dtype=torch.bfloat16)).T.contiguous()
+                    if self.use_cuda:
+                        h_ptr, r_o, k_o = _upload_hg8(tmap[wk], bias_entry=None)
+                        tmp_lin = HGNativeLinear(h_ptr, k_o, r_o, 8, dev=self.dev)
+                        w_deq = tmp_lin(torch.eye(k_o, device=f"cuda:{self.dev}", dtype=torch.bfloat16)).T.contiguous()
+                    else:
+                        w_deq = _dequant_hg8_cpu(tmap[wk])
                     mod.weight = nn.Parameter(w_deq, requires_grad=False)
             elif isinstance(mod, (nn.LayerNorm, nn.Conv3d)):
                 wk, bk = f"{name}.weight", f"{name}.bias"
@@ -170,7 +230,7 @@ class Qwen4NativeVisionHG8Organ:
         if unloaded:
             raise RuntimeError(f"vision_encoder.hg8 had {len(unloaded)} unloaded tensor(s): {unloaded[:5]}")
 
-        self.vmod = vmod.to(f"cuda:{self.dev}").eval()
+        self.vmod = vmod.to(self.device_str).eval()
         p_cfg = json.loads((mdir / "preprocessor_config.json").read_text(encoding="utf-8")) if (mdir / "preprocessor_config.json").is_file() else {}
         # Cap longest_edge cleanly at 1024*1024 (~1024 merged tokens max) so multi-image prompts always fit d_soft_in (4096)
         self.iproc = Qwen2VLImageProcessor(
@@ -213,8 +273,8 @@ class Qwen4NativeVisionHG8Organ:
                 )
 
         bf = self.iproc(images=pil, return_tensors="pt")
-        pv = bf["pixel_values"].to(device=f"cuda:{self.dev}", dtype=torch.bfloat16)
-        gthw = bf["image_grid_thw"].to(device=f"cuda:{self.dev}")
+        pv = bf["pixel_values"].to(device=self.device_str, dtype=torch.bfloat16)
+        gthw = bf["image_grid_thw"].to(device=self.device_str)
         with torch.inference_mode():
             out = self.vmod(pv, grid_thw=gthw)
         out_t = (

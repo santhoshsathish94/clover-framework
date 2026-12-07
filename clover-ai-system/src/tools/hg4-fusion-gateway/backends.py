@@ -801,6 +801,11 @@ class Qwen4_35bEngine(_FeedEngine):
             lib.qwen4_hg4_get_last_hidden.argtypes = [_c_flt_p]
             lib.qwen4_hg4_get_last_hidden.restype = ctypes.c_int
             self._has_get_l39 = True
+        self._has_reload_lora = False
+        if hasattr(lib, "qwen4_hg4_reload_conscience_lora"):
+            lib.qwen4_hg4_reload_conscience_lora.argtypes = [ctypes.c_char_p, _c_flt_p]
+            lib.qwen4_hg4_reload_conscience_lora.restype = ctypes.c_int
+            self._has_reload_lora = True
         lib.qwen4_hg4_generate.argtypes = [
             _c_int_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, _c_int_p, _c_dbl_p, _c_dbl_p
         ]
@@ -912,6 +917,13 @@ class Qwen4_35bEngine(_FeedEngine):
         if rc <= 0:
             return None
         return out
+
+    def reload_conscience_lora(self, clv_bin_path: str) -> dict[str, Any]:
+        if not self._has_reload_lora:
+            return {"ok": False, "error": "qwen4_hg4_reload_conscience_lora symbol unavailable"}
+        out_sc = ctypes.c_float(0.0)
+        rc = int(self.lib.qwen4_hg4_reload_conscience_lora(str(clv_bin_path).encode("utf-8"), ctypes.byref(out_sc)))
+        return {"ok": rc > 0, "scale": round(float(out_sc.value), 6), "path": str(clv_bin_path)}
 
     def has_mtp(self) -> bool:
         mtp_env = (os.environ.get("CLOVER_QWEN4_MTP") or "1").strip().lower()
@@ -1857,6 +1869,12 @@ class Qwen4Backend(StatefulBackend):
         if raw in ("off", "low", "high", "xhigh"):
             return raw
         return "off"
+
+    def reload_conscience_lora(self, clv_bin_path: str) -> dict[str, Any]:
+        with self._lock:
+            if hasattr(self.engine, "reload_conscience_lora"):
+                return self.engine.reload_conscience_lora(clv_bin_path)  # type: ignore[attr-defined]
+            return {"ok": False, "error": "engine lacks reload_conscience_lora"}
 
     @staticmethod
     def _invoke_local_sense_vision_hg8(image_b64: str) -> dict[str, Any] | None:

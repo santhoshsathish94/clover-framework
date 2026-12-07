@@ -2885,8 +2885,20 @@ def _prewarm_specialists():
                 dit_h, llm_h, _ = load_acestep15_hg_handlers(ace_hg_dir=ace_dir, dev=0)
                 CACHE["ace_step_hg"] = (dit_h, llm_h)
                 print("[sense-daemon] Pre-warmed ACE-Step-1.5-HG on media GPU 0", flush=True)
+            try:
+                if "qwen4_vision_hg8" not in CACHE:
+                    from system.qwen4_native_vision import Qwen4NativeVisionHG8Organ
+                    CACHE["qwen4_vision_hg8"] = Qwen4NativeVisionHG8Organ(dev=0)
+                    print("[sense-daemon] Pre-warmed Qwen4 Native 27-Layer Vision Encoder (vision_encoder.hg8, 83 HG8 TC linears) on cuda:0", flush=True)
+            except Exception as exc_qv:
+                print(f"[sense-daemon] Qwen4 Vision HG8 prewarm warning: {exc_qv}", flush=True)
             vlm_dir = os.path.join(MDIR, "qwen2.5-vl-3b")
-            if (os.path.isdir(vlm_dir) or os.environ.get("CLOVER_AUTO_PULL_VLM", "1") == "1") and "vlm" not in CACHE:
+            # Only pre-warm legacy 7.2 GiB Qwen2.5-VL-3B if native Qwen4 vision_encoder.hg8 is unavailable or explicitly requested
+            if (
+                ("qwen4_vision_hg8" not in CACHE or os.environ.get("CLOVER_PREWARM_LEGACY_VLM", "0") == "1")
+                and (os.path.isdir(vlm_dir) or os.environ.get("CLOVER_AUTO_PULL_VLM", "1") == "1")
+                and "vlm" not in CACHE
+            ):
                 import torch
                 from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
                 repo_id = vlm_dir if os.path.isdir(vlm_dir) else "Qwen/Qwen2.5-VL-3B-Instruct"
@@ -2903,7 +2915,8 @@ def _prewarm_specialists():
         wan_dir = os.path.join(MDIR, "wan22-ti2v-5b-hg")
         if os.path.isdir(wan_dir):
             with CACHE.setdefault("_vid_lock", threading.Lock()):
-                if "vid_pipe_hg" not in CACHE:
+                import torch as _tw
+                if "vid_pipe_hg" not in CACHE and (_tw.cuda.device_count() >= 2 or os.environ.get("CLOVER_PREWARM_VIDEO", "0") == "1"):
                     import torch
                     for mp in ("/workspace/clover-ai-system/src/models/media", "/workspace/clover-framework/clover-ai-system/src/models/media"):
                         if os.path.isdir(mp) and mp not in sys.path:
@@ -2970,13 +2983,13 @@ def _prewarm_specialists():
                         d_out = int(sp["hub_dim"]) if port_sp == "L0_in" else int(sp["organ_dim"])
                         ck = os.path.join(spoke_dir, f"{sid}__qwen4-35b-conscience-v1.safetensors")
                         if os.path.isfile(ck):
-                            t_dev = "cuda:0" if sid in ("spoke4_vl3b_to_l0", "spoke5_l39_to_flux2", "spoke7_l39_to_wan22") else aud_dev
+                            t_dev = ("cuda:0" if torch.cuda.is_available() else "cpu") if sid in ("spoke4_vl3b_to_l0", "spoke5_l39_to_flux2", "spoke7_l39_to_wan22") else aud_dev
                             net_sp = DeepOrganSpokeBridge(d_in=d_in, d_out=d_out, hidden_dim=2048).to(t_dev)
                             net_sp.load_state_dict(load_file(ck), strict=True)
                             net_sp.eval()
                             spokes_loaded[sid] = (net_sp, t_dev)
                     CACHE["thalamic_spokes"] = spokes_loaded
-                    print(f"[sense-daemon] Mounted {len(spokes_loaded)}/7 Gate-L R^2048 Spokes across GPUs 2 & 3", flush=True)
+                    print(f"[sense-daemon] Mounted {len(spokes_loaded)}/7 Gate-L R^2048 Spokes", flush=True)
             except Exception as exc_sp:
                 print(f"[sense-daemon] Spoke prewarm warning: {exc_sp}", flush=True)
             try:
@@ -2995,13 +3008,6 @@ def _prewarm_specialists():
                     print(f"[sense-daemon] Pre-warmed HG4/HG8 Meeting-Grade Human Ear on {aud_dev}", flush=True)
             except Exception as exc_me:
                 print(f"[sense-daemon] MeetingEar prewarm warning: {exc_me}", flush=True)
-            try:
-                if "qwen4_vision_hg8" not in CACHE:
-                    from system.qwen4_native_vision import Qwen4NativeVisionHG8Organ
-                    CACHE["qwen4_vision_hg8"] = Qwen4NativeVisionHG8Organ(dev=0)
-                    print("[sense-daemon] Pre-warmed Qwen4 Native 27-Layer Vision Encoder (vision_encoder.hg8, 83 HG8 TC linears) on cuda:0", flush=True)
-            except Exception as exc_qv:
-                print(f"[sense-daemon] Qwen4 Vision HG8 prewarm warning: {exc_qv}", flush=True)
     except Exception as exc:
         print(f"[sense-daemon] Audio prewarm warning: {exc}", flush=True)
 
@@ -3246,6 +3252,8 @@ def ensure_host_studio_daemon(gw_port, gw_key, wk_ports, sp, sk, sel_model):
                         "--git-repo-dir", "/root/.clover-memory-repo",
                         "--gateway-url", f"http://127.0.0.1:{{gw_port}}",
                         "--gateway-key-file", os.path.join(secret_dir, "gateway_key"),
+                        "--studio-url", f"http://127.0.0.1:{{studio_port}}",
+                        "--daemon-secret-file", os.path.join(secret_dir, "daemon_secret"),
                         "--rem-ist-hour", "23",
                         "--rem-ist-minute", "30",
                     ],
