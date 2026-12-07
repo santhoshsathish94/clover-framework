@@ -3953,6 +3953,13 @@ typedef struct hg_engine_gpu_ctx_s {
     float          *d_logits;
     int8_t         *d_xq, *d_zq;
     float          *d_xsc, *d_zsc;
+    int             has_conscience_lora;
+    int             conscience_rank;
+    float           conscience_scale;
+    float          *d_conscience_ln_w;
+    float          *d_conscience_ln_b;
+    float          *d_conscience_a;
+    float          *d_conscience_b;
 #ifndef __HIP_PLATFORM_AMD__
     hg_graph_slot_t graphs[8];
 #endif
@@ -5846,6 +5853,10 @@ static void free_hg_engine_ctx_locked(hg_engine_gpu_ctx_t *C) {
     if (C->d_final_hc_norm) cudaFree(C->d_final_hc_norm);
     if (C->d_norm_w) cudaFree(C->d_norm_w);
     if (C->d_inv_freq) cudaFree(C->d_inv_freq);
+    if (C->d_conscience_ln_w) cudaFree(C->d_conscience_ln_w);
+    if (C->d_conscience_ln_b) cudaFree(C->d_conscience_ln_b);
+    if (C->d_conscience_a) cudaFree(C->d_conscience_a);
+    if (C->d_conscience_b) cudaFree(C->d_conscience_b);
     if (C->d_step_meta) cudaFree(C->d_step_meta);
     if (C->h_step_pin) cudaFreeHost(C->h_step_pin);
     if (C->d_sample_params) cudaFree(C->d_sample_params);
@@ -6223,6 +6234,43 @@ static hg_engine_gpu_ctx_t *hg_engine_gpu_init_dev(
         return NULL;
     }
 
+    if (has_head && D <= 4096u) {
+        const char *clv_bin = getenv("CLOVER_CONSCIENCE_LORA_BIN");
+        if (clv_bin && clv_bin[0]) {
+            FILE *cfp = fopen(clv_bin, "rb");
+            if (cfp) {
+                uint32_t hdr[3] = {0, 0, 0};
+                float raw_gate = 0.0f;
+                if (fread(hdr, sizeof(uint32_t), 3, cfp) == 3 &&
+                    fread(&raw_gate, sizeof(float), 1, cfp) == 1 &&
+                    hdr[0] == 0x434C5631u && hdr[1] == D && hdr[2] >= 1u && hdr[2] <= 64u) {
+                    uint32_t rk = hdr[2];
+                    size_t n_floats = (size_t)2u * D + (size_t)2u * rk * D;
+                    float *h_buf = (float *)malloc(n_floats * sizeof(float));
+                    if (h_buf && fread(h_buf, sizeof(float), n_floats, cfp) == n_floats) {
+                        const float *p_lnw = h_buf;
+                        const float *p_lnb = p_lnw + D;
+                        const float *p_a   = p_lnb + D;
+                        const float *p_b   = p_a + (size_t)rk * D;
+                        if (upload_f32_1d(p_lnw, D, &C->d_conscience_ln_w) &&
+                            upload_f32_1d(p_lnb, D, &C->d_conscience_ln_b) &&
+                            upload_f32_1d(p_a, (size_t)rk * D, &C->d_conscience_a) &&
+                            upload_f32_1d(p_b, (size_t)D * rk, &C->d_conscience_b)) {
+                            C->conscience_rank     = (int)rk;
+                            C->conscience_scale    = tanhf(raw_gate);
+                            C->has_conscience_lora = 1;
+                            fprintf(stderr,
+                                "[hg-cuda] Mounted AGENTS.md Conscience Residual LoRA (gpu=%d, d=%u, rank=%u, scale=%.5f) from %s\n",
+                                dev, D, rk, C->conscience_scale, clv_bin);
+                        }
+                    }
+                    if (h_buf) free(h_buf);
+                }
+                fclose(cfp);
+            }
+        }
+    }
+
     C->layers = (dev_hg_layer_t *)calloc((size_t)n_sub, sizeof(dev_hg_layer_t));
     if (!C->layers) { free_hg_engine_ctx_locked(C); pthread_mutex_unlock(&g_dev_mu[dev]); return NULL; }
 
@@ -6597,6 +6645,91 @@ static void emit_hc_mix_step(
     }
 }
 
+/* Fused CUDA-Graph-Safe AGENTS.md Conscience Residual LoRA:
+ *   u <- u + scale * lora_b(silu(lora_a(LayerNorm(u))))
+ *   1 block (256 threads) per row `r = blockIdx.x`, D <= 4096, rank <= 64 (<5 us on RTX 3090).
+ */
+__global__ void k_hg_conscience_residual_lora(
+    float * __restrict__ d_u,
+    const float * __restrict__ d_ln_w,
+    const float * __restrict__ d_ln_b,
+    const float * __restrict__ d_lora_a, /* [rank, D] */
+    const float * __restrict__ d_lora_b, /* [D, rank] */
+    int D, int rank, float scale
+) {
+    int r   = blockIdx.x;
+    int tid = threadIdx.x;
+    float *u = d_u + (size_t)r * (size_t)D;
+
+    __shared__ float s_sum[256];
+    __shared__ float s_sq[256];
+    __shared__ float s_norm[4096];
+    __shared__ float s_hid[64];
+
+    float l_sum = 0.0f, l_sq = 0.0f;
+    for (int i = tid; i < D; i += 256) {
+        float v = u[i];
+        l_sum += v;
+        l_sq  += v * v;
+    }
+    s_sum[tid] = l_sum;
+    s_sq[tid]  = l_sq;
+    __syncthreads();
+    for (int s = 128; s > 0; s >>= 1) {
+        if (tid < s) {
+            s_sum[tid] += s_sum[tid + s];
+            s_sq[tid]  += s_sq[tid + s];
+        }
+        __syncthreads();
+    }
+    float mean = s_sum[0] / (float)D;
+    float var  = fmaxf(0.0f, s_sq[0] / (float)D - mean * mean);
+    float inv_std = rsqrtf(var + 1e-5f);
+
+    for (int i = tid; i < D; i += 256) {
+        s_norm[i] = (u[i] - mean) * inv_std * d_ln_w[i] + d_ln_b[i];
+    }
+    __syncthreads();
+
+    /* 8 warps per block: each warp reduces rows `k = warp_id; k < rank; k += 8` */
+    int warp_id = tid >> 5;
+    int lane    = tid & 31;
+    for (int k = warp_id; k < rank; k += 8) {
+        const float *a_row = d_lora_a + (size_t)k * (size_t)D;
+        float acc = 0.0f;
+        for (int i = lane; i < D; i += 32) {
+            acc += a_row[i] * s_norm[i];
+        }
+        for (int off = 16; off > 0; off >>= 1) {
+            acc += __shfl_down_sync(0xffffffffu, acc, off);
+        }
+        if (lane == 0) {
+            /* SiLU(z) = z / (1 + exp(-z)) */
+            s_hid[k] = acc / (1.0f + expf(-acc));
+        }
+    }
+    __syncthreads();
+
+    for (int i = tid; i < D; i += 256) {
+        const float *b_row = d_lora_b + (size_t)i * (size_t)rank;
+        float delta = 0.0f;
+        for (int k = 0; k < rank; k++) {
+            delta += b_row[k] * s_hid[k];
+        }
+        u[i] += scale * delta;
+    }
+}
+
+static inline void emit_conscience_residual_lora_if_present(hg_engine_gpu_ctx_t *C, int cnt, cudaStream_t st) {
+    if (C->has_conscience_lora && cnt > 0 && C->conscience_rank > 0) {
+        k_hg_conscience_residual_lora<<<cnt, 256, 0, st>>>(
+            C->d_u, C->d_conscience_ln_w, C->d_conscience_ln_b,
+            C->d_conscience_a, C->d_conscience_b,
+            (int)C->d_model, C->conscience_rank, C->conscience_scale
+        );
+    }
+}
+
 static void emit_final_head_norm(hg_engine_gpu_ctx_t *C, const int *d_rows, int cnt, cudaStream_t st) {
     int D = (int)C->d_model;
     if (C->hc_count > 1u) {
@@ -6609,6 +6742,7 @@ static void emit_final_head_norm(hg_engine_gpu_ctx_t *C, const int *d_rows, int 
             C->d_x, d_rows, C->d_norm_w, C->d_u, D, C->rms_eps, C->bf16_round
         );
     }
+    emit_conscience_residual_lora_if_present(C, cnt, st);
 }
 
 static void emit_single_hg_layer_ops(
@@ -6993,6 +7127,7 @@ static void emit_hg_mtp_ops(
             C, last_x, C->mtp.d_final_hc_norm, &C->mtp.final_hc_dn, &C->mtp.final_hc_up,
             NULL, C->d_u, NULL, 1, st
         );
+        emit_conscience_residual_lora_if_present(C, 1, st);
         hg_dev_matmul(C, &C->lm_mat, C->d_u, C->d_logits, 1, C->bf16_round ? 4 : 0, st);
         emit_hg_sample_or_argmax(C, 1, NULL, st);
         cudaMemcpyAsync(C->h_argmax_pin, C->d_argmax, sizeof(int), cudaMemcpyDeviceToHost, st);

@@ -376,6 +376,40 @@ def save_tensors_checkpoint(path: Path, tensors: dict[str, "torch.Tensor"], meta
     return path
 
 
+def export_conscience_lora_clv1_bin(state_dict: dict[str, Any], out_bin_path: Path | str) -> Path:
+    """Export `ConscienceResidualAdapter` weights to headered `CLV1` binary format for `hg_cuda_accel.cu`."""
+    import struct
+
+    dst = Path(out_bin_path)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+
+    def _to_f32_1d(t: Any) -> np.ndarray:
+        if hasattr(t, "detach"):
+            arr = t.detach().cpu().float().numpy()
+        else:
+            arr = np.asarray(t, dtype=np.float32)
+        return np.ascontiguousarray(arr.reshape(-1), dtype="<f4")
+
+    lora_a = state_dict["lora_a.weight"]
+    shape_a = tuple(lora_a.shape)
+    rank, d_model = int(shape_a[0]), int(shape_a[1])
+    gate_val = float(_to_f32_1d(state_dict["gate"])[0])
+    ln_w = _to_f32_1d(state_dict["norm.weight"])
+    ln_b = _to_f32_1d(state_dict["norm.bias"])
+    a_flat = _to_f32_1d(lora_a)
+    b_flat = _to_f32_1d(state_dict["lora_b.weight"])
+
+    tmp = dst.with_suffix(dst.suffix + ".tmp")
+    with open(tmp, "wb") as fp:
+        fp.write(struct.pack("<IIIf", 0x434C5631, d_model, rank, gate_val))
+        fp.write(ln_w.tobytes())
+        fp.write(ln_b.tobytes())
+        fp.write(a_flat.tobytes())
+        fp.write(b_flat.tobytes())
+    os.replace(tmp, dst)
+    return dst
+
+
 def _run_numpy_fallback_pipeline(
     out_root: Path,
     *,
@@ -622,8 +656,13 @@ def run_slow_steady_training_pipeline(
             "kl_nats_approx": f"{final_kl:.5f}",
         },
     )
+    conscience_bin = export_conscience_lora_clv1_bin(
+        dict(conscience_net.state_dict()),
+        out_root / f"{HUB_VERSION_V1}.clv1.bin",
+    )
     if hf_upload_fn is not None:
         hf_upload_fn(conscience_ckpt)
+        hf_upload_fn(conscience_bin)
 
     # =========================================================================
     # STEPS 1..7: VERSIONED ALL-ORGAN R^2048 SPOKES (One Spoke at a Time + Gate L)

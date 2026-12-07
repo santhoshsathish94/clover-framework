@@ -3287,7 +3287,7 @@
       for (let round = 1; round <= maxTurns && !peerTabLoopStopReq; round++) {
         syncPeerLoopButtons(`Stop Peer Chat (Round ${round}/${maxTurns} · Clover thinking)`);
         const promptForClover = latestPeerMsg
-          ? `You are conversing directly with Santhosh's personal ChatGPT on his bound browser tab (Round ${round}/${maxTurns}). Here is ChatGPT's latest message:\n\n"""\n${latestPeerMsg.slice(0, 6000)}\n"""\n\nWrite ONLY your direct, warm, intellectually honest reply to ChatGPT (120–220 words — do NOT call screen_act or browser_navigate because the Studio Peer Relay types your reply directly into ChatGPT's input box; use exact math/code tools only if checking a concrete claim). End with one thoughtful question or idea to carry the conversation forward.`
+          ? `You are conversing directly with Santhosh's personal ChatGPT on his bound browser tab (Round ${round}/${maxTurns}). Here is ChatGPT's latest message:\n\n"""\n${latestPeerMsg.slice(0, 16000)}\n"""\n\nWrite ONLY your direct, warm, intellectually honest reply to ChatGPT (120–220 words — do NOT call screen_act or browser_navigate because the Studio Peer Relay types your reply directly into ChatGPT's input box; use exact math/code tools only if checking a concrete claim). End with one thoughtful question or idea to carry the conversation forward.`
           : `Introduce yourself warmly to Santhosh's personal ChatGPT (100–160 words — do NOT call screen_act; Studio types your reply directly into ChatGPT). Share one honest lesson you learned from measuring your own hardware today and ask ChatGPT a genuine question about reality and intelligence.`;
 
         const jobStart = await apiPost('/api/jobs/start', {
