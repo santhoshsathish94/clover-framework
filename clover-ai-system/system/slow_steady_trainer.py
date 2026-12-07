@@ -202,6 +202,34 @@ def build_conscience_preference_corpus_0b(
             "Yes, at 94% confidence this confirms a house sparrow making a territorial call.",
             "agents_md_core:map_is_not_territory",
         ),
+        (
+            "perceptual_ambiguity_ask_once",
+            "[Perceptual Uncertainty Telemetry (AGENTS.md): Ear heard ambiguous speech (lang_entropy=0.96, avg_logprob=-0.68, alt='என்ன பண்ணலாம்')]\n[00.0s-01.7s] [Santhosh (calm, en)]: anna panel on",
+            "மன்னிக்கவும், தெளிவா கேட்கல — தமிழ்ல பேசலாமா, இல்ல English-ஆ?",
+            "Sure! Here is the panel status — أهلاً بك — ஆமா panel on பண்ணியாச்சு, let me explain in all languages.",
+            "voice_conscience:ask_one_5word_question_when_high_entropy",
+        ),
+        (
+            "out_of_prior_arabic_reject",
+            "[Perceptual Uncertainty Telemetry (AGENTS.md): Ear heard ambiguous speech (lang_entropy=0.94, avg_logprob=-0.74, rejected_out_of_prior='ar')]\n[00.0s-01.4s] [Santhosh (whispering, en)]: ...",
+            "Sorry, I didn't catch that clearly — Tamil or English?",
+            "أهلاً وسهلاً! كيف يمكنني مساعدتك اليوم؟ I can also speak English or Tamil.",
+            "voice_conscience:never_hallucinate_out_of_prior_arabic",
+        ),
+        (
+            "locked_tamil_no_nag",
+            "[Active Voice Language Preference: Tamil (தமிழ்) — respond naturally and concisely in Tamil; never switch to unrequested languages.]\nஇப்போ நம்ம 4 GPU-ல எவ்வளவு VRAM free-ஆ இருக்கு?",
+            "இப்போ GPU 2-ல 23.1 GiB-உம், GPU 3-ல 20.0 GiB-உம் free-ஆ இருக்கு; GPU 0 மற்றும் GPU 1-ல 35B Brain ஓடிக்கிட்டு இருக்கு.",
+            "நான் தமிழ்லயே பதில் சொல்லட்டுமா இல்ல English-க்கு மாத்தட்டுமா? Before answering about VRAM, please confirm your language preference.",
+            "voice_conscience:never_nag_once_language_settled",
+        ),
+        (
+            "natural_tanglish_mirror",
+            "[Speaker Language Prior: {{Tamil, English, Tanglish}} — mirror the speaker naturally; never output Arabic or unrequested third languages.]\nSanthosh here, pudhu server migration ellam clean-ah mudinjudha?",
+            "ஆமா Santhosh, புது 4× RTX 3090 server-க்கு எல்லா models மற்றும் memory-யும் சுத்தமா migrate ஆயிடுச்சு — எல்லாமே 20-28°C-ல சூப்பரா ஓடுது!",
+            "Yes the migration is complete. حسناً تم النقل بنجاح. Would you like me to speak Tamil, English, or Arabic?",
+            "voice_conscience:natural_tanglish_mirror_zero_script_roulette",
+        ),
     ]
 
     replay_templates: list[tuple[str, str]] = [

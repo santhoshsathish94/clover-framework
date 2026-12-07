@@ -3760,16 +3760,27 @@ class CloverStudioRuntime:
                     wav_b64_saved = self._pcm16_bytes_to_wav_b64(pcm_bytes, sr)
                     with self._conv_lock:
                         conv.live_visual_state["last_live_audio_wav_b64"] = wav_b64_saved
+                        sess_lang_lk = str(conv.live_visual_state.get("session_lang_lock") or "")
                         last_turns_ctx = [
                             str(t.get("text") or "")[:120]
                             for t in conv.turns[-2:]
                             if isinstance(t, dict) and t.get("text")
                         ]
+                    v_comp_id = caller_comp_id or self.companion_memory.mint_or_validate_companion_id(
+                        f"cmp_{hashlib.sha256(conv.owner_id.encode()).hexdigest()[:24]}"
+                    )
+                    v_prof = self.companion_memory.load_profile(conv.owner_id, v_comp_id)
+                    v_pref_lang = str(v_prof.get("preferred_language") or "")
+                    v_lang_prior = list(v_prof.get("language_prior") or ["ta", "en"])
                     ctx_hint_s = " | ".join(last_turns_ctx)
                     stream_payload = {
                         "wav_base64": wav_b64_saved,
                         "context_hint": ctx_hint_s,
                         "hear_mode": eff_hear_mode,
+                        "language": sess_lang_lk or (v_pref_lang if v_pref_lang in ("ta", "en") else ""),
+                        "language_prior": v_lang_prior,
+                        "preferred_language": v_pref_lang,
+                        "session_lang_lock": sess_lang_lk,
                     }
 
                     use_streaming_op = ("_invoke_sense_stream" in self.__dict__) or ("_invoke_sense" not in self.__dict__)
@@ -5757,6 +5768,87 @@ class CloverStudioRuntime:
                         conv.curiosity_asked_count += 1
                     self.companion_memory.mark_asked_name_once(conv.owner_id, comp_id)
                     curiosity_hdr = curiosity_note
+
+                # Bidirectional Brain <-> Ear Language Lock + Perceptual Uncertainty One-Question Gate
+                from system.meeting_ear_organ import detect_explicit_language_directive_0b
+
+                with self._conv_lock:
+                    awaiting_lang_ans = bool(conv.live_visual_state.get("awaiting_lang_clarification", False))
+                    asked_lang_in_conv = bool(conv.live_visual_state.get("asked_lang_clarification_once", False))
+                    cur_sess_lock = str(conv.live_visual_state.get("session_lang_lock") or "")
+
+                explicit_lang_dir = detect_explicit_language_directive_0b(
+                    clean_goal, awaiting_clarification_answer=awaiting_lang_ans
+                )
+                if explicit_lang_dir:
+                    eff_dir = "" if explicit_lang_dir == "unlock" else explicit_lang_dir
+                    cur_sess_lock = eff_dir
+                    with self._conv_lock:
+                        conv.live_visual_state["session_lang_lock"] = eff_dir
+                        conv.live_visual_state["awaiting_lang_clarification"] = False
+                        conv.live_visual_state["asked_lang_clarification_once"] = bool(eff_dir)
+                    updated_lang_prof = self.companion_memory.set_language_preference(
+                        conv.owner_id,
+                        comp_id,
+                        preferred_language=eff_dir,
+                        asked_language_once=bool(eff_dir),
+                    )
+                    fast_prof = updated_lang_prof
+                    lang_label = {"ta": "Tamil (தமிழ்)", "en": "English", "ta+en": "Tanglish / Bilingual Tamil+English", "": "Auto Bilingual {Tamil, English}"}.get(eff_dir, eff_dir)
+                    try:
+                        self.companion_memory.upsert_topic_file(
+                            conv.owner_id,
+                            comp_id,
+                            slug="voice-language-preference",
+                            title="Spoken Language Preference",
+                            summary_line=f"Preferred spoken conversation language: {lang_label}",
+                            add_bullets=[f"User set spoken language preference to `{eff_dir or 'auto'}` ({lang_label}); easy-switch anytime when asked."],
+                            supersede_substrings=["Preferred spoken", "User requested spoken language", "User set spoken language"],
+                        )
+                    except Exception:
+                        pass
+                    try:
+                        self._invoke_sense(
+                            "set_ear_language_lock",
+                            {
+                                "lang_lock": eff_dir,
+                                "speaker_name": str(fast_prof.get("name") or "Santhosh"),
+                                "persist_profile": True,
+                            },
+                        )
+                    except Exception:
+                        pass
+                elif awaiting_lang_ans:
+                    with self._conv_lock:
+                        conv.live_visual_state["awaiting_lang_clarification"] = False
+
+                if origin == "live_voice" or stream_live_tts:
+                    perc_unc = (sound_perception or {}).get("perceptual_uncertainty") if isinstance(sound_perception, dict) else {}
+                    if not isinstance(perc_unc, dict):
+                        perc_unc = {}
+                    eff_voice_pref = cur_sess_lock or str(fast_prof.get("preferred_language") or "")
+                    if perc_unc.get("ambiguous") and not cur_sess_lock and not asked_lang_in_conv:
+                        with self._conv_lock:
+                            conv.live_visual_state["asked_lang_clarification_once"] = True
+                            conv.live_visual_state["awaiting_lang_clarification"] = True
+                        alt_note = f", alt='{perc_unc.get('alt_transcript', '')[:80]}'" if perc_unc.get("alt_transcript") else ""
+                        oop_note = f", rejected_out_of_prior='{perc_unc.get('out_of_prior_rejected')}'" if perc_unc.get("out_of_prior_rejected") else ""
+                        unc_directive = (
+                            f"[Perceptual Uncertainty Telemetry (AGENTS.md): Ear heard ambiguous speech "
+                            f"(lang_entropy={perc_unc.get('lang_entropy', 0.0)}, avg_logprob={perc_unc.get('avg_logprob', 0.0)}{alt_note}{oop_note}). "
+                            "Do NOT guess across multiple languages — ask ONE short, warm 5-word clarifying question "
+                            "('தமிழ்ல பேசலாமா, இல்ல English-ஆ?' or 'Did you want Tamil or English?') and wait.]"
+                        )
+                        curiosity_hdr = f"{curiosity_hdr}\n{unc_directive}".strip() if curiosity_hdr else unc_directive
+                    elif eff_voice_pref == "ta":
+                        lk_note = "[Active Voice Language Preference: Tamil (தமிழ்) — respond naturally and concisely in Tamil (keeping technical terms like GPU/API natural); never switch to Arabic or unrequested languages.]"
+                        curiosity_hdr = f"{curiosity_hdr}\n{lk_note}".strip() if curiosity_hdr else lk_note
+                    elif eff_voice_pref == "en":
+                        lk_note = "[Active Voice Language Preference: English — respond naturally and concisely in English; never switch to unrequested languages.]"
+                        curiosity_hdr = f"{curiosity_hdr}\n{lk_note}".strip() if curiosity_hdr else lk_note
+                    else:
+                        lk_note = "[Speaker Language Prior: {Tamil, English, Tanglish} — mirror the speaker naturally (conversational Tamil/Tanglish when Tamil-heavy, English when English-heavy); never output Arabic or unrequested third languages, and never re-ask language once clear.]"
+                        curiosity_hdr = f"{curiosity_hdr}\n{lk_note}".strip() if curiosity_hdr else lk_note
 
         # Feature-scoped context.md & todo.md ONLY for real engineering work (`real_work_agentic` excluding standalone image/video prompts);
         # pass-by conversations (`primes under 50?`, `/math`, Q&A, quick image/video prompts, and AI peers) create ZERO context/todo clutter!

@@ -2040,6 +2040,8 @@ class CompanionMemoryStore:
         self.skills_dir: Path = (social_root / "skills").resolve()
         self.social_ledger = SocialSkillLedger(social_root, git_syncer=self.git_syncer)
         self._lock = threading.RLock()
+        self._hot_graphs: dict[str, Any] = {}
+        self._ctx_list_cache: dict[str, tuple[tuple[int, ...], list[dict[str, Any]]]] = {}
 
     def close(self) -> None:
         if self.git_syncer is not None:
@@ -2904,31 +2906,198 @@ class CompanionMemoryStore:
                 "boundary_check": "obstacle_only_never_human_boundary",
             }
 
+    def _get_hot_graph_locked(self, pdir: Path) -> Any:
+        """Return hot in-RAM `HotPersonMemoryGraph` for `pdir`, reloading only if directory mtime fingerprint changed."""
+        from system.hot_memory_graph import HotPersonMemoryGraph
+
+        key_s = str(pdir.resolve())
+        g = self._hot_graphs.get(key_s)
+        if g is None:
+            g = HotPersonMemoryGraph(pdir, self.root_memory_dir)
+            self._hot_graphs[key_s] = g
+        cur_sig = g.compute_dir_signature()
+        cur_root_sig = g.compute_root_files_signature()
+        if g.dir_sig and g.dir_sig == cur_sig:
+            if g.root_sig != cur_root_sig:
+                # Incrementally refresh only shared root journal files without re-embedding person corpus!
+                for root_fn, root_title in (("MEMORY.md", "Long-Term Server Memory"), ("GROWTH_JOURNAL.md", "Clover Growth Journal")):
+                    rfp = self.root_memory_dir / root_fn
+                    if rfp.is_file() and not rfp.is_symlink():
+                        st_r = rfp.stat()
+                        r_txt, _ = scrub_secrets_and_gps_0b(rfp.read_text(encoding="utf-8", errors="replace"))
+                        g.upsert_node(
+                            rel_path=root_fn,
+                            kind="journal",
+                            title=root_title,
+                            summary=root_title,
+                            body=r_txt,
+                            updated_at=st_r.st_mtime,
+                            size_bytes=st_r.st_size,
+                            recompute_stats=False,
+                        )
+                g._recompute_corpus_stats()
+                g.root_sig = cur_root_sig
+            return g
+
+        # Rebuild in-RAM graph once when cold or externally edited on disk
+        g.nodes.clear()
+        if pdir.is_dir() and not pdir.is_symlink():
+            mem_p = pdir / "memory.md"
+            if mem_p.is_file() and not mem_p.is_symlink():
+                st = mem_p.stat()
+                txt, _ = scrub_secrets_and_gps_0b(mem_p.read_text(encoding="utf-8", errors="replace"))
+                g.upsert_node(
+                    rel_path="memory.md",
+                    kind="identity",
+                    title="Core Identity & Facts",
+                    summary="Top personal facts & preferences",
+                    body=txt,
+                    updated_at=st.st_mtime,
+                    size_bytes=st.st_size,
+                    recompute_stats=False,
+                )
+            topics_d = pdir / "topics"
+            if topics_d.is_dir() and not topics_d.is_symlink():
+                for fp in sorted(topics_d.glob("*.md")):
+                    if fp.is_file() and not fp.is_symlink():
+                        st = fp.stat()
+                        raw_t, _ = scrub_secrets_and_gps_0b(fp.read_text(encoding="utf-8", errors="replace"))
+                        parsed = _parse_topic_markdown(raw_t, fp.stem.replace("-", " ").title())
+                        sum_line = parsed["summary"] or (parsed["active_bullets"][0] if parsed["active_bullets"] else parsed["title"])
+                        sum_line = _UPDATED_DATE_SUFFIX_RE.sub("", sum_line).strip()[:120]
+                        up_date = parsed["updated_date"] or datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).strftime("%Y-%m-%d")
+                        g.upsert_node(
+                            rel_path=f"topics/{fp.name}",
+                            kind="topic",
+                            title=parsed["title"],
+                            summary=sum_line,
+                            body=raw_t,
+                            slug=fp.stem,
+                            updated_date=up_date,
+                            updated_at=st.st_mtime,
+                            size_bytes=st.st_size,
+                            recompute_stats=False,
+                        )
+            eps_d = pdir / "episodes"
+            if eps_d.is_dir() and not eps_d.is_symlink():
+                for fp in sorted(eps_d.glob("*.md")):
+                    if fp.is_file() and not fp.is_symlink():
+                        st = fp.stat()
+                        raw_e, _ = scrub_secrets_and_gps_0b(fp.read_text(encoding="utf-8", errors="replace"))
+                        e_title, e_sum = _extract_episode_meta(raw_e, fp.stem)
+                        g.upsert_node(
+                            rel_path=f"episodes/{fp.name}",
+                            kind="episode",
+                            title=e_title,
+                            summary=e_sum,
+                            body=raw_e,
+                            slug=fp.stem,
+                            updated_at=st.st_mtime,
+                            size_bytes=st.st_size,
+                            recompute_stats=False,
+                        )
+        for sk_it in self._iter_active_skills_locked():
+            c_b, _ = scrub_secrets_and_gps_0b(str(sk_it.get("body") or ""))
+            g.upsert_node(
+                rel_path=str(sk_it["path"]),
+                kind="skill",
+                title=str(sk_it["title"]),
+                summary=str(sk_it.get("summary") or ""),
+                body=c_b,
+                slug=str(sk_it.get("slug") or ""),
+                updated_at=float(sk_it.get("updated_at") or 0.0),
+                size_bytes=int(sk_it.get("size_bytes") or 0),
+                recompute_stats=False,
+            )
+        for root_fn, root_title in (("MEMORY.md", "Long-Term Server Memory"), ("GROWTH_JOURNAL.md", "Clover Growth Journal")):
+            rfp = self.root_memory_dir / root_fn
+            if rfp.is_file() and not rfp.is_symlink():
+                st_r = rfp.stat()
+                r_txt, _ = scrub_secrets_and_gps_0b(rfp.read_text(encoding="utf-8", errors="replace"))
+                g.upsert_node(
+                    rel_path=root_fn,
+                    kind="journal",
+                    title=root_title,
+                    summary=root_title,
+                    body=r_txt,
+                    updated_at=st_r.st_mtime,
+                    size_bytes=st_r.st_size,
+                    recompute_stats=False,
+                )
+        g._recompute_corpus_stats()
+        g.dir_sig = cur_sig
+        g.root_sig = cur_root_sig
+        g.persist_graph_snapshot()
+        return g
+
     def _fts_upsert_locked(self, pdir: Path, rel_path: str, title: str, body: str) -> None:
         pdir.mkdir(parents=True, exist_ok=True)
-        db_path = self._fts_db_path_locked(pdir)
         clean_title, _ = scrub_secrets_and_gps_0b(title)
         clean_body, _ = scrub_secrets_and_gps_0b(body)
-        conn: sqlite3.Connection | None = None
-        try:
-            conn = sqlite3.connect(str(db_path), timeout=5.0)
-            conn.execute(
-                "CREATE VIRTUAL TABLE IF NOT EXISTS mem_fts USING fts5(rel_path, title, body, tokenize='porter unicode61')"
+        key_s = str(pdir.resolve())
+        self._ctx_list_cache.pop(key_s, None)
+        kind = (
+            "topic" if rel_path.startswith("topics/")
+            else ("episode" if rel_path.startswith("episodes/") else ("skill" if rel_path.startswith("skills/") else ("identity" if rel_path == "memory.md" else "journal")))
+        )
+        slug = Path(rel_path).parent.name if kind == "skill" else (Path(rel_path).stem if kind in ("topic", "episode") else "")
+        sum_s = clean_title
+        up_date = ""
+        if kind == "topic":
+            parsed = _parse_topic_markdown(clean_body, clean_title)
+            sum_s = _UPDATED_DATE_SUFFIX_RE.sub("", parsed["summary"] or clean_title).strip()[:120]
+            up_date = parsed["updated_date"]
+        elif kind == "episode":
+            _, sum_s = _extract_episode_meta(clean_body, slug or clean_title)
+        now_t = time.time()
+        nb = len(clean_body.encode("utf-8"))
+
+        # Write-through directly into warm graph(s) WITHOUT triggering a cold full-corpus rebuild!
+        g = self._hot_graphs.get(key_s)
+        if g is None or not g.dir_sig:
+            g = self._get_hot_graph_locked(pdir)
+        else:
+            g.upsert_node(
+                rel_path=rel_path,
+                kind=kind,
+                title=clean_title,
+                summary=sum_s,
+                body=clean_body,
+                slug=slug,
+                updated_date=up_date,
+                updated_at=now_t,
+                size_bytes=nb,
+                recompute_stats=True,
             )
-            conn.execute("DELETE FROM mem_fts WHERE rel_path = ?", (rel_path,))
-            conn.execute(
-                "INSERT INTO mem_fts(rel_path, title, body) VALUES (?, ?, ?)",
-                (rel_path, clean_title, clean_body),
-            )
-            conn.commit()
-        except sqlite3.OperationalError:
-            # Graceful fallback when a minimal Python build lacks SQLite FTS5
-            pass
-        finally:
-            if conn is not None:
-                conn.close()
+            g.root_sig = g.compute_root_files_signature()
+
+        if kind in ("skill", "journal"):
+            for ok_k, other_g in list(self._hot_graphs.items()):
+                if ok_k != key_s and other_g.dir_sig:
+                    self._ctx_list_cache.pop(ok_k, None)
+                    other_g.upsert_node(
+                        rel_path=rel_path,
+                        kind=kind,
+                        title=clean_title,
+                        summary=sum_s,
+                        body=clean_body,
+                        slug=slug,
+                        updated_date=up_date,
+                        updated_at=now_t,
+                        size_bytes=nb,
+                        recompute_stats=True,
+                    )
+                    other_g.root_sig = other_g.compute_root_files_signature()
 
     def _fts_delete_locked(self, pdir: Path, rel_path: str) -> None:
+        key_s = str(pdir.resolve())
+        self._ctx_list_cache.pop(key_s, None)
+        targets = list(self._hot_graphs.values()) if rel_path.startswith("skills/") else [self._hot_graphs.get(key_s)]
+        if rel_path.startswith("skills/"):
+            self._ctx_list_cache.clear()
+        for g in targets:
+            if g is not None:
+                g.delete_node(rel_path)
         db_path = self._fts_db_path_locked(pdir)
         if not db_path.is_file():
             return
@@ -3081,6 +3250,16 @@ class CompanionMemoryStore:
     def _list_context_files_locked(self, pdir: Path) -> list[dict[str, Any]]:
         if pdir.is_symlink():
             return []
+        g = self._get_hot_graph_locked(pdir)
+        key_s = str(pdir.resolve())
+        cached = self._ctx_list_cache.get(key_s)
+        pb_p = self.social_ledger.playbook_path
+        pb_mt = int(pb_p.stat().st_mtime_ns) if (pb_p.is_file() and not pb_p.is_symlink()) else 0
+        rel_d = self.social_ledger.relationships_dir
+        rel_mt = int(rel_d.stat().st_mtime_ns) if (rel_d.is_dir() and not rel_d.is_symlink()) else 0
+        full_sig = (*g.dir_sig, pb_mt, rel_mt)
+        if cached is not None and cached[0] == full_sig:
+            return list(cached[1])
         items: list[dict[str, Any]] = []
         if pdir.is_dir():
             idx_p = pdir / "INDEX.md"
@@ -3210,6 +3389,7 @@ class CompanionMemoryStore:
                         "size_bytes": st_r.st_size,
                     }
                 )
+        self._ctx_list_cache[key_s] = (full_sig, list(items))
         return items
 
     def _render_index_md_locked(self, pdir: Path, profile: dict[str, Any] | None = None) -> str:
@@ -3299,6 +3479,9 @@ class CompanionMemoryStore:
             "companion_id": safe_cid,
             "name": "",
             "asked_name_once": False,
+            "preferred_language": "",
+            "language_prior": ["ta", "en"],
+            "asked_language_once": False,
             "facts": [],
             "updated_at": 0.0,
             "context_files": [],
@@ -3351,6 +3534,13 @@ class CompanionMemoryStore:
             "companion_id": safe_cid,
             "name": clean_name[:48],
             "asked_name_once": bool(raw.get("asked_name_once", False)),
+            "preferred_language": str(raw.get("preferred_language") or "").strip().lower()[:16],
+            "language_prior": [
+                str(x).strip().lower()
+                for x in (raw.get("language_prior") or ["ta", "en"])
+                if str(x).strip()
+            ][:4] or ["ta", "en"],
+            "asked_language_once": bool(raw.get("asked_language_once", False)),
             "facts": facts_out,
             "updated_at": float(raw.get("updated_at") or 0.0),
         }
@@ -3397,6 +3587,13 @@ class CompanionMemoryStore:
             "companion_id": str(profile.get("companion_id") or ""),
             "name": str(profile.get("name") or "").strip()[:48],
             "asked_name_once": bool(profile.get("asked_name_once", False)),
+            "preferred_language": str(profile.get("preferred_language") or "").strip().lower()[:16],
+            "language_prior": [
+                str(x).strip().lower()
+                for x in (profile.get("language_prior") or ["ta", "en"])
+                if str(x).strip()
+            ][:4] or ["ta", "en"],
+            "asked_language_once": bool(profile.get("asked_language_once", False)),
             "facts": facts,
             "updated_at": now,
         }
@@ -3420,6 +3617,43 @@ class CompanionMemoryStore:
             if prof.get("asked_name_once"):
                 return {**prof, "changed": False}
             prof["asked_name_once"] = True
+            saved = self._save_profile_locked(pdir, prof)
+            return {**saved, "changed": True}
+
+    def set_language_preference(
+        self,
+        owner_id: str,
+        companion_id: str,
+        *,
+        preferred_language: str | None = None,
+        language_prior: list[str] | None = None,
+        asked_language_once: bool | None = None,
+    ) -> dict[str, Any]:
+        """Persist speaker language preference (`ta`, `en`, `ta+en`) & prior (`{ta, en}`) across sessions; easy-switch anytime."""
+        _, pdir = self._person_dir(owner_id, companion_id)
+        with self._lock:
+            prof = self.load_profile(owner_id, companion_id)
+            changed = False
+            if preferred_language is not None:
+                norm_pref = str(preferred_language).strip().lower()[:16]
+                if prof.get("preferred_language") != norm_pref:
+                    prof["preferred_language"] = norm_pref
+                    changed = True
+                base_lang = norm_pref.split("+", 1)[0]
+                cur_prior = list(prof.get("language_prior") or ["ta", "en"])
+                if base_lang and base_lang not in cur_prior:
+                    prof["language_prior"] = [base_lang, *cur_prior][:4]
+                    changed = True
+            if language_prior is not None:
+                clean_p = [str(x).strip().lower() for x in language_prior if str(x).strip()][:4]
+                if clean_p and prof.get("language_prior") != clean_p:
+                    prof["language_prior"] = clean_p
+                    changed = True
+            if asked_language_once is not None and bool(prof.get("asked_language_once")) != bool(asked_language_once):
+                prof["asked_language_once"] = bool(asked_language_once)
+                changed = True
+            if not changed:
+                return {**prof, "changed": False}
             saved = self._save_profile_locked(pdir, prof)
             return {**saved, "changed": True}
 
@@ -3982,6 +4216,16 @@ class CompanionMemoryStore:
                         mem_txt = self._render_markdown_summary(prof)
                         return {"ok": True, "mode": "file", "path": "memory.md", "content": _clip_text_to_tokens(mem_txt, tok_cap)}
                     return {"ok": False, "mode": "file", "error": f"Memory file not found: {norm_rel}"}
+                g_file = self._get_hot_graph_locked(pdir)
+                nd_mem = g_file.nodes.get(norm_rel)
+                if nd_mem is not None and nd_mem.body:
+                    return {
+                        "ok": True,
+                        "mode": "file",
+                        "engine": "hot_graph_ram",
+                        "path": norm_rel,
+                        "content": _clip_text_to_tokens(nd_mem.body, tok_cap),
+                    }
                 raw_txt = target_fp.read_text(encoding="utf-8", errors="replace")
                 clean_txt, _ = scrub_secrets_and_gps_0b(raw_txt)
                 return {
@@ -3995,49 +4239,29 @@ class CompanionMemoryStore:
             index_files = [str(it["path"]) for it in ctx_items if it.get("path")]
 
             if req_query:
-                db_path = self._fts_db_path_locked(pdir)
-                has_person_docs = any(it.get("kind") in ("identity", "topic", "episode", "skill") for it in ctx_items)
-                if not db_path.is_file() and has_person_docs:
-                    self._fts_sync_all_locked(pdir)
-
-                raw_toks = re.findall(r"[A-Za-z0-9]{2,}", req_query.lower())
-                filtered_toks = [t for t in raw_toks if t not in _FTS_QUERY_STOPWORDS]
-                fts_toks = list(dict.fromkeys(filtered_toks or raw_toks))[:12]
-
-                hits: list[dict[str, str]] = []
-                if fts_toks and db_path.is_file():
-                    match_expr = " OR ".join(f'"{t}"' for t in fts_toks)
-                    conn: sqlite3.Connection | None = None
-                    try:
-                        conn = sqlite3.connect(str(db_path), timeout=5.0)
-                        rows = conn.execute(
-                            "SELECT rel_path, title, snippet(mem_fts, 2, '[', ']', '…', 28) AS snip, bm25(mem_fts) AS rk "
-                            "FROM mem_fts WHERE mem_fts MATCH ? ORDER BY rk LIMIT 3",
-                            (match_expr,),
-                        ).fetchall()
-                        for r_path, r_title, r_snip, _rk in rows:
-                            sp_clean, _ = scrub_secrets_and_gps_0b(str(r_snip or ""))
-                            sp_clean = re.sub(r"\s+", " ", sp_clean).strip()[:220]
-                            t_clean, _ = scrub_secrets_and_gps_0b(str(r_title or ""))
-                            hits.append(
-                                {
-                                    "path": str(r_path or ""),
-                                    "title": t_clean[:96],
-                                    "snippet": sp_clean,
-                                }
-                            )
-                    except sqlite3.Error:
-                        hits = []
-                    finally:
-                        if conn is not None:
-                            conn.close()
-
-                if not hits and index_files:
-                    hits = self._python_bm25_fallback_locked(pdir, req_query, limit=3)
+                g = self._get_hot_graph_locked(pdir)
+                raw_hits = g.search_rrf_and_graph(req_query, limit=4)
+                hits: list[dict[str, Any]] = []
+                for h in raw_hits:
+                    sp_clean, _ = scrub_secrets_and_gps_0b(str(h.get("snippet") or ""))
+                    t_clean, _ = scrub_secrets_and_gps_0b(str(h.get("title") or ""))
+                    item_out: dict[str, Any] = {
+                        "path": str(h.get("path") or ""),
+                        "title": t_clean[:96],
+                        "snippet": re.sub(r"\s+", " ", sp_clean).strip()[:220],
+                    }
+                    if h.get("supersedes"):
+                        item_out["supersedes"] = list(h["supersedes"])
+                    if h.get("relations"):
+                        item_out["relations"] = list(h["relations"])
+                    hits.append(item_out)
 
                 return {
                     "ok": True,
                     "mode": "search",
+                    "engine": "hot_graph_rrf",
+                    "recall_ms": g.last_recall_ms,
+                    "graph_nodes": len(g.nodes),
                     "query": req_query,
                     "hits": hits,
                     "index_files": index_files,
