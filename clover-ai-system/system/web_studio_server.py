@@ -2712,6 +2712,10 @@ class CloverStudioRuntime:
         tail = req.encoded_goal.split("User Request:")[-1].strip().lower()
         if any(tail.startswith(p) for p in ("/math ", "/forecast ", "/pi", "/ast ")):
             return _local_0b_fallback_brain(req)
+        if not req.owner_id:
+            cur_owner = _CURRENT_TESTER_CVAR.get()
+            if cur_owner:
+                req = dc_replace(req, owner_id=str(cur_owner))
         with self._brain_fn_lock:
             primary_fn = self._active_brain_fn
             local_workers = list(self._worker_brain_fns)

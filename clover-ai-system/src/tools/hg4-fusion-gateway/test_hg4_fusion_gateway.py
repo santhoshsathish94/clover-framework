@@ -2269,6 +2269,88 @@ class TestRealOmniDLL(unittest.TestCase):
         be.remember_assistant("Hello!", [], [1, 2, 3])
         self.assertEqual(len(be._splice), 0)
 
+    def test_authenticated_session_prompt_end_snapshot_and_tenant_isolation(self):
+        be = B.make_mock_backend("qwen4-35b-a3b")
+        eng = be.engine
+        eng.supports_prefix_snapshot = True
+        eng.supports_session_snapshot = True
+        eng.snap_state = None
+        eng.sess_state = None
+        eng.sess_kv_dirty = False
+        orig_feed = eng.feed
+        orig_reset = eng.reset
+
+        def _reset() -> None:
+            eng.sess_kv_dirty = True
+            orig_reset()
+
+        def _feed(ids_in: list[int]):
+            if eng.sess_state is not None and len(eng.state) < len(eng.sess_state):
+                eng.sess_kv_dirty = True
+            return orig_feed(ids_in)
+
+        def _save_pfx() -> int:
+            eng.snap_state = list(eng.state)
+            return len(eng.snap_state)
+
+        def _rest_pfx(prefix_len: int) -> int:
+            if eng.snap_state is None or len(eng.snap_state) != prefix_len:
+                return 0
+            eng.state = list(eng.snap_state)
+            return prefix_len
+
+        def _save_sess() -> int:
+            eng.sess_state = list(eng.state)
+            eng.sess_kv_dirty = False
+            return len(eng.sess_state)
+
+        def _rest_sess(sess_len: int) -> int:
+            if eng.sess_state is None or len(eng.sess_state) != sess_len or eng.sess_kv_dirty:
+                return 0
+            eng.state = list(eng.sess_state)
+            return sess_len
+
+        eng.reset = _reset
+        eng.feed = _feed
+        eng.save_prefix = _save_pfx
+        eng.restore_prefix = _rest_pfx
+        eng.save_session = _save_sess
+        eng.restore_session = _rest_sess
+
+        sys_msgs = [{"role": "system", "content": "You are Clover Brain. " * 40}]
+        tools = TOOLS
+        t1_msgs = sys_msgs + [{"role": "user", "content": "Read 15K file contents: " + ("line_data " * 200)}]
+        sys_len = len(be.build_sys_prefix_ids(t1_msgs, tools, None))
+
+        # 1) Tenant A Turn 1 saves prompt-end session snapshot at len(t1_ids)
+        p_a = B.GenParams(max_tokens=12, temperature=0.0, session_scope="sha_tenant_A_sess_1")
+        r1 = be.generate(t1_msgs, tools, None, p_a)
+        t1_prompt_len = r1.prompt_tokens
+        self.assertGreater(t1_prompt_len, sys_len + 100)
+
+        # 2) Tenant A Turn 2 (even with <think>-stripped clean assistant text!) hits prompt-end snapshot!
+        t2_msgs = t1_msgs + [
+            {"role": "assistant", "content": "Clean summary without <think> tags."},
+            {"role": "user", "content": "Now explain section 2."},
+        ]
+        r2 = be.generate(t2_msgs, tools, None, p_a)
+        self.assertEqual(r2.cached_tokens, t1_prompt_len)
+        self.assertEqual(r2.prefill_tokens, r2.prompt_tokens - t1_prompt_len)
+
+        # 3) Tenant B with DIFFERENT session_scope sending IDENTICAL prefix gets ZERO user-prompt cache!
+        p_b = B.GenParams(max_tokens=8, temperature=0.0, session_scope="sha_tenant_B_sess_1")
+        r_b = be.generate(t2_msgs + [{"role": "assistant", "content": "ok"}, {"role": "user", "content": "probe"}], tools, None, p_b)
+        self.assertEqual(r_b.cached_tokens, sys_len)
+
+        # 4) After Tenant B overwrote slot 0 below Tenant A's snapshot, Tenant A cleanly falls back to sys_len (no stale KV!)
+        t3_msgs = t2_msgs + [{"role": "assistant", "content": "Section 2 details."}, {"role": "user", "content": "Next?"}]
+        r3 = be.generate(t3_msgs, tools, None, p_a)
+        self.assertEqual(r3.cached_tokens, sys_len)
+        # And Turn 4 for Tenant A immediately re-establishes session continuation at len(t3_msgs)!
+        t4_msgs = t3_msgs + [{"role": "assistant", "content": "Done."}, {"role": "user", "content": "Thanks!"}]
+        r4 = be.generate(t4_msgs, tools, None, p_a)
+        self.assertEqual(r4.cached_tokens, r3.prompt_tokens)
+
 
 if __name__ == "__main__":
     warnings.simplefilter("error")

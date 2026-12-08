@@ -61,6 +61,7 @@ class GenParams:
     seed: int = 0
     reasoning_effort: str | None = None
     l0_packets: list[dict[str, Any]] | None = None
+    session_scope: str | None = None
 
 
 @dataclass
@@ -780,6 +781,13 @@ class Qwen4_35bEngine(_FeedEngine):
             lib.qwen4_hg4_restore_prefix.argtypes = [ctypes.c_int]
             lib.qwen4_hg4_restore_prefix.restype = ctypes.c_int
             self._has_prefix_snap = True
+        self._has_session_snap = False
+        if hasattr(lib, "qwen4_hg4_save_session") and hasattr(lib, "qwen4_hg4_restore_session"):
+            lib.qwen4_hg4_save_session.argtypes = []
+            lib.qwen4_hg4_save_session.restype = ctypes.c_int
+            lib.qwen4_hg4_restore_session.argtypes = [ctypes.c_int]
+            lib.qwen4_hg4_restore_session.restype = ctypes.c_int
+            self._has_session_snap = True
         self._has_mixed_mrope = False
         if hasattr(lib, "qwen4_hg4_cache_feed_mixed_mrope"):
             lib.qwen4_hg4_cache_feed_mixed_mrope.argtypes = [
@@ -829,6 +837,20 @@ class Qwen4_35bEngine(_FeedEngine):
         if not self._has_prefix_snap or prefix_len <= 0:
             return 0
         return int(self.lib.qwen4_hg4_restore_prefix(int(prefix_len)))
+
+    @property
+    def supports_session_snapshot(self) -> bool:
+        return bool(self._has_session_snap)
+
+    def save_session(self) -> int:
+        if not self._has_session_snap:
+            return 0
+        return int(self.lib.qwen4_hg4_save_session())
+
+    def restore_session(self, session_len: int) -> int:
+        if not self._has_session_snap or session_len <= 0:
+            return 0
+        return int(self.lib.qwen4_hg4_restore_session(int(session_len)))
 
     def feed_state_only(self, ids: list[int]) -> int:
         if not ids:
@@ -1279,6 +1301,8 @@ class StatefulBackend(BackendBase):
         self.kind = kind
         self.last_cached_ids: list[int] = []
         self._saved_sys_prefix_ids: list[int] = []
+        self._saved_session_scope: str | None = None
+        self._saved_session_ids: list[int] = []
         self._last_logits: np.ndarray | None = None
         self._seg_cache: collections.OrderedDict[str, list[int]] = collections.OrderedDict()
         self._splice: collections.OrderedDict[str, list[int]] = collections.OrderedDict()
@@ -1380,11 +1404,44 @@ class StatefulBackend(BackendBase):
             self.engine.reset()
             self.last_cached_ids = []
             self._saved_sys_prefix_ids = []
+            self._saved_session_scope = None
+            self._saved_session_ids = []
             self._last_logits = None
             self._splice.clear()
 
-    def _prefill(self, ids: list[int], sys_prefix_ids: list[int] | None = None) -> tuple[np.ndarray, int, int]:
+    def _try_restore_session_prefix(self, ids: list[int], session_scope: str | None) -> int:
+        """Restore prompt-end session snapshot ONLY when `session_scope` matches & `ids` strictly extends it."""
+        if not session_scope or not getattr(self.engine, "supports_session_snapshot", False):
+            return 0
+        s_ids = self._saved_session_ids
+        s_len = len(s_ids)
+        if self._saved_session_scope == session_scope and 0 < s_len < len(ids) and ids[:s_len] == s_ids:
+            if self.engine.restore_session(s_len) == s_len:  # type: ignore[attr-defined]
+                return s_len
+        return 0
+
+    def _finish_sys_or_session_prefill(self, ids: list[int], session_scope: str | None, start_pos: int) -> None:
+        """Advance prompt-end snapshot for authenticated sessions; invalidate stale session state on overwrite."""
+        if start_pos < len(self._saved_session_ids):
+            self._saved_session_scope = None
+            self._saved_session_ids = []
+        if session_scope and getattr(self.engine, "supports_session_snapshot", False):
+            if self.engine.save_session() == len(ids):  # type: ignore[attr-defined]
+                self._saved_session_scope = session_scope
+                self._saved_session_ids = list(ids)
+        self.last_cached_ids = []
+        self._last_logits = None
+
+    def _prefill(
+        self, ids: list[int], sys_prefix_ids: list[int] | None = None, session_scope: str | None = None
+    ) -> tuple[np.ndarray, int, int]:
         if self._sys_prefix_only_mode():
+            sess_hit = self._try_restore_session_prefix(ids, session_scope)
+            if sess_hit > 0:
+                suffix = ids[sess_hit:]
+                logits = self.engine.feed(suffix)
+                self._finish_sys_or_session_prefill(ids, session_scope, sess_hit)
+                return logits, sess_hit, len(suffix)
             sys_p = sys_prefix_ids or []
             sys_len = len(sys_p) if (0 < len(sys_p) < len(ids) and ids[:len(sys_p)] == sys_p) else 0
             if getattr(self.engine, "supports_prefix_snapshot", False):
@@ -1392,8 +1449,7 @@ class StatefulBackend(BackendBase):
                     if self._saved_sys_prefix_ids == sys_p and self.engine.restore_prefix(sys_len) == sys_len:  # type: ignore[attr-defined]
                         suffix = ids[sys_len:]
                         logits = self.engine.feed(suffix)
-                        self.last_cached_ids = []
-                        self._last_logits = None
+                        self._finish_sys_or_session_prefill(ids, session_scope, sys_len)
                         return logits, sys_len, len(suffix)
                     self.engine.reset()
                     if hasattr(self.engine, "feed_state_only"):
@@ -1404,13 +1460,11 @@ class StatefulBackend(BackendBase):
                         self._saved_sys_prefix_ids = list(sys_p)
                     suffix = ids[sys_len:]
                     logits = self.engine.feed(suffix)
-                    self.last_cached_ids = []
-                    self._last_logits = None
+                    self._finish_sys_or_session_prefill(ids, session_scope, 0)
                     return logits, 0, len(ids)
                 self.engine.reset()
                 logits = self.engine.feed(ids)
-                self.last_cached_ids = []
-                self._last_logits = None
+                self._finish_sys_or_session_prefill(ids, session_scope, 0)
                 return logits, 0, len(ids)
             if self.engine.supports_truncate and sys_len > 0:
                 if self.last_cached_ids == sys_p:
@@ -1451,8 +1505,16 @@ class StatefulBackend(BackendBase):
         self._last_logits = logits
         return logits, lcp, len(suffix)
 
-    def _prefill_greedy(self, ids: list[int], sys_prefix_ids: list[int] | None = None) -> tuple[int, int, int]:
+    def _prefill_greedy(
+        self, ids: list[int], sys_prefix_ids: list[int] | None = None, session_scope: str | None = None
+    ) -> tuple[int, int, int]:
         if self._sys_prefix_only_mode():
+            sess_hit = self._try_restore_session_prefix(ids, session_scope)
+            if sess_hit > 0:
+                suffix = ids[sess_hit:]
+                tok0 = int(self.engine.feed_argmax(suffix))  # type: ignore[attr-defined]
+                self._finish_sys_or_session_prefill(ids, session_scope, sess_hit)
+                return tok0, sess_hit, len(suffix)
             sys_p = sys_prefix_ids or []
             sys_len = len(sys_p) if (0 < len(sys_p) < len(ids) and ids[:len(sys_p)] == sys_p) else 0
             if getattr(self.engine, "supports_prefix_snapshot", False):
@@ -1460,8 +1522,7 @@ class StatefulBackend(BackendBase):
                     if self._saved_sys_prefix_ids == sys_p and self.engine.restore_prefix(sys_len) == sys_len:  # type: ignore[attr-defined]
                         suffix = ids[sys_len:]
                         tok0 = int(self.engine.feed_argmax(suffix))  # type: ignore[attr-defined]
-                        self.last_cached_ids = []
-                        self._last_logits = None
+                        self._finish_sys_or_session_prefill(ids, session_scope, sys_len)
                         return tok0, sys_len, len(suffix)
                     self.engine.reset()
                     if hasattr(self.engine, "feed_state_only"):
@@ -1472,13 +1533,11 @@ class StatefulBackend(BackendBase):
                         self._saved_sys_prefix_ids = list(sys_p)
                     suffix = ids[sys_len:]
                     tok0 = int(self.engine.feed_argmax(suffix))  # type: ignore[attr-defined]
-                    self.last_cached_ids = []
-                    self._last_logits = None
+                    self._finish_sys_or_session_prefill(ids, session_scope, 0)
                     return tok0, 0, len(ids)
                 self.engine.reset()
                 tok0 = int(self.engine.feed_argmax(ids))  # type: ignore[attr-defined]
-                self.last_cached_ids = []
-                self._last_logits = None
+                self._finish_sys_or_session_prefill(ids, session_scope, 0)
                 return tok0, 0, len(ids)
             if self.engine.supports_truncate and sys_len > 0:
                 if self.last_cached_ids == sys_p:
@@ -1518,9 +1577,15 @@ class StatefulBackend(BackendBase):
 
     def _prefill_sample(
         self, ids: list[int], temperature: float, top_p: float, seed: int,
-        sys_prefix_ids: list[int] | None = None,
+        sys_prefix_ids: list[int] | None = None, session_scope: str | None = None,
     ) -> tuple[int, int, int]:
         if self._sys_prefix_only_mode():
+            sess_hit = self._try_restore_session_prefix(ids, session_scope)
+            if sess_hit > 0:
+                suffix = ids[sess_hit:]
+                tok0 = int(self.engine.feed_sample(suffix, temperature, top_p, seed))  # type: ignore[attr-defined]
+                self._finish_sys_or_session_prefill(ids, session_scope, sess_hit)
+                return tok0, sess_hit, len(suffix)
             sys_p = sys_prefix_ids or []
             sys_len = len(sys_p) if (0 < len(sys_p) < len(ids) and ids[:len(sys_p)] == sys_p) else 0
             if getattr(self.engine, "supports_prefix_snapshot", False):
@@ -1528,8 +1593,7 @@ class StatefulBackend(BackendBase):
                     if self._saved_sys_prefix_ids == sys_p and self.engine.restore_prefix(sys_len) == sys_len:  # type: ignore[attr-defined]
                         suffix = ids[sys_len:]
                         tok0 = int(self.engine.feed_sample(suffix, temperature, top_p, seed))  # type: ignore[attr-defined]
-                        self.last_cached_ids = []
-                        self._last_logits = None
+                        self._finish_sys_or_session_prefill(ids, session_scope, sys_len)
                         return tok0, sys_len, len(suffix)
                     self.engine.reset()
                     if hasattr(self.engine, "feed_state_only"):
@@ -1540,13 +1604,11 @@ class StatefulBackend(BackendBase):
                         self._saved_sys_prefix_ids = list(sys_p)
                     suffix = ids[sys_len:]
                     tok0 = int(self.engine.feed_sample(suffix, temperature, top_p, seed))  # type: ignore[attr-defined]
-                    self.last_cached_ids = []
-                    self._last_logits = None
+                    self._finish_sys_or_session_prefill(ids, session_scope, 0)
                     return tok0, 0, len(ids)
                 self.engine.reset()
                 tok0 = int(self.engine.feed_sample(ids, temperature, top_p, seed))  # type: ignore[attr-defined]
-                self.last_cached_ids = []
-                self._last_logits = None
+                self._finish_sys_or_session_prefill(ids, session_scope, 0)
                 return tok0, 0, len(ids)
             if self.engine.supports_truncate and sys_len > 0:
                 if self.last_cached_ids == sys_p:
@@ -1616,17 +1678,21 @@ class StatefulBackend(BackendBase):
             pending_toks: collections.deque[int] = collections.deque()
             try:
                 if use_fast_argmax:
-                    tok0, lcp, n_fed = self._prefill_greedy(ids, sys_prefix_ids)
+                    tok0, lcp, n_fed = self._prefill_greedy(ids, sys_prefix_ids, params.session_scope)
                     pending_toks.append(tok0)
                     logits = None
                 elif use_gpu_sample:
-                    tok0, lcp, n_fed = self._prefill_sample(ids, params.temperature, params.top_p, base_seed, sys_prefix_ids)
+                    tok0, lcp, n_fed = self._prefill_sample(
+                        ids, params.temperature, params.top_p, base_seed, sys_prefix_ids, params.session_scope
+                    )
                     pending_toks.append(tok0)
                     logits = None
                 else:
-                    logits, lcp, n_fed = self._prefill(ids, sys_prefix_ids)
+                    logits, lcp, n_fed = self._prefill(ids, sys_prefix_ids, params.session_scope)
             except Exception:
                 self.last_cached_ids = []
+                self._saved_session_scope = None
+                self._saved_session_ids = []
                 self._last_logits = None
                 raise
             prefill_ms = (time.perf_counter() - t0) * 1000.0
@@ -2201,6 +2267,8 @@ class Qwen4Backend(StatefulBackend):
             self.engine.reset()
             self.last_cached_ids = []
             self._saved_sys_prefix_ids = []
+            self._saved_session_scope = None
+            self._saved_session_ids = []
             self._last_logits = None
 
             t0 = time.perf_counter()
@@ -2293,6 +2361,8 @@ class Qwen4Backend(StatefulBackend):
             # Reset cache after multimodal turn so subsequent pure-text turns start with rope_delta=0
             self.engine.reset()
             self._saved_sys_prefix_ids = []
+            self._saved_session_scope = None
+            self._saved_session_ids = []
             if len(text) > emitted:
                 tail = text[emitted:].replace("\ufffd", "")
                 if tail:
