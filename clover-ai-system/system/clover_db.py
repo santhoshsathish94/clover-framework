@@ -261,20 +261,48 @@ class CloverDB:
                         last_obj = json.loads(lines[-1])
                         sid = resolved_t.parent.name
                         owner = _clean_owner(resolved_t.parent.parent.name if resolved_t.parent.parent != croot else own_def)
+                        if owner.startswith("_sys_"):
+                            continue
                         first_txt = str(first_obj.get("text") or first_obj.get("content") or "").strip()
                         title = (first_txt.splitlines()[0][:80] if first_txt else sid) or sid
                         started = _utc_iso(first_obj.get("ts") or first_obj.get("timestamp"))
                         updated = _utc_iso(last_obj.get("ts") or last_obj.get("timestamp"))
-                        participants = {owner}
-                        for raw_ln in lines[:40]:
+                        speaker_turns: dict[str, tuple[str, int]] = {}
+                        for raw_ln in lines:
                             try:
                                 tobj = json.loads(raw_ln)
-                                spk = str(tobj.get("speaker") or tobj.get("peer") or "").strip()
-                                if spk:
-                                    participants.add(spk)
+                                role_t = str(tobj.get("role") or "")
+                                if role_t == "assistant":
+                                    continue
+                                orig_t = str(tobj.get("origin") or "user")
+                                peer_t = str(tobj.get("peer_id") or tobj.get("peer") or "").strip()
+                                spk_t = str(tobj.get("speaker") or "").strip()
+                                if peer_t or orig_t == "ai_peer":
+                                    who_lbl = peer_t or spk_t or "AI Peer"
+                                    kind_t = "ai_peer"
+                                else:
+                                    who_lbl = spk_t if (spk_t and spk_t.lower() not in ("user", "human")) else "Santhosh"
+                                    kind_t = "owner" if who_lbl.lower() == "santhosh" else "human"
+                                prev_k, prev_c = speaker_turns.get(who_lbl, (kind_t, 0))
+                                speaker_turns[who_lbl] = (prev_k, prev_c + 1)
                             except Exception:
                                 continue
-                        part_csv = ",".join(sorted(p for p in participants if p))
+                        if not speaker_turns:
+                            speaker_turns["Santhosh"] = ("owner", max(1, len(lines) // 2))
+                        part_csv = ",".join(sorted(speaker_turns.keys()))
+                        for who_lbl, (kind_t, t_cnt) in speaker_turns.items():
+                            pid_s = re.sub(r"[^a-z0-9_-]", "_", who_lbl.lower())[:64] or "owner"
+                            conn.execute(
+                                """
+                                INSERT INTO people (owner_id, person_id, name, kind, preferred_language, first_seen, last_seen, total_turns)
+                                VALUES (?, ?, ?, ?, 'en', ?, ?, ?)
+                                ON CONFLICT(owner_id, person_id) DO UPDATE SET
+                                    last_seen = MAX(people.last_seen, excluded.last_seen),
+                                    total_turns = MAX(people.total_turns, excluded.total_turns)
+                                """,
+                                (owner, pid_s, who_lbl, kind_t, started, updated, t_cnt),
+                            )
+                            people_synced += 1
                         conn.execute(
                             """
                             INSERT INTO sessions (
@@ -344,6 +372,8 @@ class CloverDB:
         ok: bool = True,
         wall_ms: float = 0.0,
     ) -> None:
+        if record_owner_skip := (owner_id or "").strip().startswith("_sys_"):
+            return
         now = _utc_iso()
         own = _clean_owner(owner_id)
         pid = re.sub(r"[^a-z0-9_-]", "_", (participant_name or "owner").strip().lower())[:64] or "owner"
