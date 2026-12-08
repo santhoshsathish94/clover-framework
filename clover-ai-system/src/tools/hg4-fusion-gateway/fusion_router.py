@@ -550,7 +550,11 @@ class FusionRouter:
         else:
             use_budget = os.environ.get("CLOVER_ENABLE_OUTPUT_BUDGET", "1") != "0"
         if use_budget:
-            messages, trimmed_n = te.budget_tool_outputs(messages)
+            low_m = (model or "").lower()
+            if "qwen4" in low_m or low_m in ("clover-fusion-elephant", "nemotron-3.5-super-vl"):
+                messages, trimmed_n = te.budget_tool_outputs(messages, max_chars=64000, head_chars=48000, tail_chars=12000)
+            else:
+                messages, trimmed_n = te.budget_tool_outputs(messages)
             telem["output_budget_trimmed"] = trimmed_n
 
         if "x_clover_skills_index" in body:
