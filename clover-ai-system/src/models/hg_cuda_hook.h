@@ -210,6 +210,8 @@ typedef void *(*hg_engine_gpu_init_fn)(const hg_model_desc_t *desc);
 typedef void  (*hg_engine_gpu_reset_fn)(void *ctx);
 typedef int   (*hg_engine_gpu_save_prefix_fn)(void *ctx, int prefix_len);
 typedef int   (*hg_engine_gpu_restore_prefix_fn)(void *ctx, int prefix_len);
+typedef int   (*hg_engine_gpu_save_session_fn)(void *ctx, int session_len);
+typedef int   (*hg_engine_gpu_restore_session_fn)(void *ctx, int session_len);
 typedef int   (*hg_engine_gpu_step_slotted_fn)(
     void *ctx,
     const int *h_ids, const int *h_slots, const int *h_pos, int T, int slot_stride,
@@ -278,6 +280,8 @@ static hg_engine_gpu_init_fn          g_fn_hg_engine_init      = NULL;
 static hg_engine_gpu_reset_fn         g_fn_hg_engine_reset     = NULL;
 static hg_engine_gpu_save_prefix_fn   g_fn_hg_engine_save_pfx  = NULL;
 static hg_engine_gpu_restore_prefix_fn g_fn_hg_engine_rest_pfx = NULL;
+static hg_engine_gpu_save_session_fn  g_fn_hg_engine_save_sess = NULL;
+static hg_engine_gpu_restore_session_fn g_fn_hg_engine_rest_sess = NULL;
 static hg_engine_gpu_step_slotted_fn  g_fn_hg_engine_slotted   = NULL;
 static hg_engine_gpu_set_sample_params_fn g_fn_hg_engine_set_sample = NULL;
 static hg_engine_gpu_set_soft_inputs_fn g_fn_hg_engine_set_soft = NULL;
@@ -317,6 +321,8 @@ static void hg_cuda_hook_init_once(void) {
         g_fn_hg_engine_reset     = (hg_engine_gpu_reset_fn)GetProcAddress(h, "hg_engine_gpu_reset");
         g_fn_hg_engine_save_pfx  = (hg_engine_gpu_save_prefix_fn)GetProcAddress(h, "hg_engine_gpu_save_prefix");
         g_fn_hg_engine_rest_pfx  = (hg_engine_gpu_restore_prefix_fn)GetProcAddress(h, "hg_engine_gpu_restore_prefix");
+        g_fn_hg_engine_save_sess = (hg_engine_gpu_save_session_fn)GetProcAddress(h, "hg_engine_gpu_save_session");
+        g_fn_hg_engine_rest_sess = (hg_engine_gpu_restore_session_fn)GetProcAddress(h, "hg_engine_gpu_restore_session");
         g_fn_hg_engine_slotted   = (hg_engine_gpu_step_slotted_fn)GetProcAddress(h, "hg_engine_gpu_step_slotted");
         g_fn_hg_engine_set_sample = (hg_engine_gpu_set_sample_params_fn)GetProcAddress(h, "hg_engine_gpu_set_sample_params");
         g_fn_hg_engine_set_soft  = (hg_engine_gpu_set_soft_inputs_fn)GetProcAddress(h, "hg_engine_gpu_set_soft_inputs");
@@ -372,6 +378,8 @@ static void hg_cuda_hook_init_once(void) {
         g_fn_hg_engine_reset     = (hg_engine_gpu_reset_fn)dlsym(h, "hg_engine_gpu_reset");
         g_fn_hg_engine_save_pfx  = (hg_engine_gpu_save_prefix_fn)dlsym(h, "hg_engine_gpu_save_prefix");
         g_fn_hg_engine_rest_pfx  = (hg_engine_gpu_restore_prefix_fn)dlsym(h, "hg_engine_gpu_restore_prefix");
+        g_fn_hg_engine_save_sess = (hg_engine_gpu_save_session_fn)dlsym(h, "hg_engine_gpu_save_session");
+        g_fn_hg_engine_rest_sess = (hg_engine_gpu_restore_session_fn)dlsym(h, "hg_engine_gpu_restore_session");
         g_fn_hg_engine_slotted   = (hg_engine_gpu_step_slotted_fn)dlsym(h, "hg_engine_gpu_step_slotted");
         g_fn_hg_engine_set_sample = (hg_engine_gpu_set_sample_params_fn)dlsym(h, "hg_engine_gpu_set_sample_params");
         g_fn_hg_engine_set_soft  = (hg_engine_gpu_set_soft_inputs_fn)dlsym(h, "hg_engine_gpu_set_soft_inputs");
@@ -441,6 +449,20 @@ static inline int hg_cuda_dispatch_engine_save_prefix(void *ctx, int prefix_len)
 static inline int hg_cuda_dispatch_engine_restore_prefix(void *ctx, int prefix_len) {
     if (g_hg_cuda_hook_state == 1 && g_fn_hg_engine_rest_pfx && ctx && prefix_len > 0) {
         return g_fn_hg_engine_rest_pfx(ctx, prefix_len);
+    }
+    return 0;
+}
+
+static inline int hg_cuda_dispatch_engine_save_session(void *ctx, int session_len) {
+    if (g_hg_cuda_hook_state == 1 && g_fn_hg_engine_save_sess && ctx && session_len > 0) {
+        return g_fn_hg_engine_save_sess(ctx, session_len);
+    }
+    return 0;
+}
+
+static inline int hg_cuda_dispatch_engine_restore_session(void *ctx, int session_len) {
+    if (g_hg_cuda_hook_state == 1 && g_fn_hg_engine_rest_sess && ctx && session_len > 0) {
+        return g_fn_hg_engine_rest_sess(ctx, session_len);
     }
     return 0;
 }
