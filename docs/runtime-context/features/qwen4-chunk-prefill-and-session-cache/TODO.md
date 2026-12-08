@@ -13,7 +13,7 @@ Governed by `Context -> Direction -> Execution -> Outcome -> Growth` (`Copilot L
 - [x] **3. Worktree 2 (`wt-session-lcp-continuation` / `feat/qwen4-session-lcp-continuation`):**
   - [x] Propagate authenticated SHA-256 `session_scope` (`auth + owner_id + session_id`) through `web_studio_server.py` -> `coordinator_brain.py` -> `clover_lb_8790.py` -> `gateway.py` -> `fusion_router.py` -> `GenParams` -> `Qwen4Backend` (stripping untrusted `_clover_session_scope` across HTTP, batch, and MCP `tasks/create`).
   - [x] Implement prompt-end session snapshot continuation in `Qwen4Backend` while keeping stateless callers 100% `system_prefix_cache_only`.
-- [ ] **4. Verification, Opus 5.5 Final QA Sign-Off & 4-GPU Live Deployment:**
+- [x] **4. Verification, Opus 5.5 Final QA Sign-Off & 4-GPU Live Deployment:**
   - [x] Prove `0 / 248,320` ULP bit parity (`T in {9, 16, 512, 14818}`) + GPU `Finding1`/`Finding2` silicon assertions + `pytest` (`56/56` passing).
-  - [ ] Complete **Claude Opus 5.5** Round-2 Final QA Sign-Off.
-  - [ ] Merge PR to `main`, deploy `.so` + Python across all 4 GPUs on `151.237.25.16`, and capture full before/after `14,818`-token Turn-1 & Turn-2 telemetry.
+  - [x] Complete **Claude Opus 5.5** Round-2 Final QA Sign-Off (`SIGN-OFF APPROVED`).
+  - [x] Merge to `main`, deploy `.so` + Python across all 4 GPUs on `151.237.25.16`, and capture full before/after `14,818`-token Turn-1 & Turn-2 telemetry.
