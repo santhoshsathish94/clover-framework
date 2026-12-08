@@ -1672,10 +1672,11 @@
   </nav>
 
   <div style="border-top:1px solid var(--line);padding-top:8px;display:flex;align-items:center;gap:8px;font-size:12.2px;font-weight:600;color:var(--ink-2);">
-    <span style="width:8px;height:8px;border-radius:50%;background:var(--leaf);box-shadow:0 0 0 3px rgba(131,184,61,.2);"></span>
+    <span id="v6-rail-status-dot" style="width:8px;height:8px;border-radius:50%;background:var(--leaf);box-shadow:0 0 0 3px rgba(131,184,61,.2);transition:background .2s ease;"></span>
     <span id="v6-rail-status-lbl">Clover Ready &middot; 23:30 IST REM</span>
   </div>
 </aside>
+<div id="v6-server-state-banner" style="display:none;position:fixed;top:10px;right:16px;z-index:9999;padding:6px 13px;border-radius:999px;font-size:12px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.08);"></div>
 
 <div id="app-shell" class="app-shell" data-mobile-pane="chat">
   <!-- 1. FAR-LEFT MODE RAIL (Hidden by default in v6.0.0 calm mode; kept for workbench switching!) -->
@@ -11684,6 +11685,63 @@
   function closeGrowthModal() {
     el('growth-modal')?.classList.add('hidden');
   }
+
+  async function pollLiveServerLoad() {
+    const dot = el('v6-rail-status-dot');
+    const lbl = el('v6-rail-status-lbl');
+    const ban = el('v6-server-state-banner');
+    const setOffline = () => {
+      if (dot) { dot.style.background = '#CE2029'; dot.style.boxShadow = '0 0 0 3px rgba(206,32,41,.2)'; }
+      if (lbl) lbl.textContent = 'Server Offline · Reconnecting…';
+      if (ban) {
+        ban.style.display = 'inline-flex';
+        ban.style.background = '#FDECEA';
+        ban.style.color = '#9E2A2B';
+        ban.style.border = '1px solid #F3C4C0';
+        ban.textContent = '● Clover Server Offline — Reconnecting…';
+      }
+    };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setOffline();
+      return;
+    }
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 3500);
+      const r = await fetch('/api/live-load', { credentials: 'same-origin', signal: ctrl.signal });
+      clearTimeout(tid);
+      if (!r.ok) { setOffline(); return; }
+      const d = await r.json();
+      if (!d || d.online === false || d.state === 'offline') {
+        setOffline();
+        return;
+      }
+      const wTot = d.workers_total || 4;
+      const wBusy = d.workers_busy || 0;
+      const inf = d.total_inflight || 0;
+      if (d.state === 'busy' || wBusy > 0 || inf > 0) {
+        if (dot) { dot.style.background = '#D97706'; dot.style.boxShadow = '0 0 0 3px rgba(217,119,6,.22)'; }
+        if (lbl) lbl.textContent = `Server Busy · ${Math.max(1, wBusy)}/${wTot} GPUs Working`;
+        if (ban) {
+          ban.style.display = 'inline-flex';
+          ban.style.background = '#FEF6E2';
+          ban.style.color = '#8A5200';
+          ban.style.border = '1px solid #F0D999';
+          ban.textContent = `● Server Busy · ${Math.max(1, wBusy)}/${wTot} GPUs Active (${Math.max(1, inf)} in flight)`;
+        }
+      } else {
+        if (dot) { dot.style.background = 'var(--leaf)'; dot.style.boxShadow = '0 0 0 3px rgba(131,184,61,.2)'; }
+        if (lbl) lbl.textContent = `Clover Ready · ${wTot}× GPU Online`;
+        if (ban) ban.style.display = 'none';
+      }
+    } catch (_) {
+      setOffline();
+    }
+  }
+  window.addEventListener('offline', pollLiveServerLoad);
+  window.addEventListener('online', pollLiveServerLoad);
+  setTimeout(pollLiveServerLoad, 800);
+  setInterval(() => { if (document.visibilityState !== 'hidden') pollLiveServerLoad(); }, 4500);
 
   if (el('v6-nav-chat')) el('v6-nav-chat').onclick = () => toggleV6RailSection('v6-nav-chat', 'v6-sub-chat');
   if (el('v6-nav-workspaces')) el('v6-nav-workspaces').onclick = () => toggleV6RailSection('v6-nav-workspaces', 'v6-sub-workspaces');
