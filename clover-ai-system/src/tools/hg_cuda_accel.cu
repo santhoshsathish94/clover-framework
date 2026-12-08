@@ -6763,6 +6763,26 @@ extern "C" int hg_engine_gpu_save_prefix(void *raw_ctx, int prefix_len) {
     if (need_cap > C->max_seq) need_cap = C->max_seq;
     int realloc_kv = (need_cap > C->snap_kv_cap) ? 1 : 0;
 
+    /* Preserve >= 96 MiB free VRAM headroom so co-resident vision_encoder (:8794 on GPU 2) never OOMs */
+    size_t add_b = 0u;
+    for (int l = 0; l < C->n_layers; l++) {
+        dev_hg_layer_t *L = &C->layers[l];
+        if (L->d_rec_state && !L->d_snap_rec) add_b += L->rec_elems_per_slot * sizeof(float);
+        if (L->d_conv_hist && !L->d_snap_conv) add_b += L->conv_elems_per_slot * sizeof(float);
+        if (L->d_ple_conv_hist && !L->d_snap_ple) add_b += L->ple_hist_elems_per_slot * sizeof(float);
+        if (L->seq_kind == HG_SEQ_GQA && L->d_k_cache && L->d_v_cache && (realloc_kv || !L->d_snap_k)) {
+            int delta_cap = L->d_snap_k ? (need_cap - C->snap_kv_cap) : need_cap;
+            if (delta_cap > 0) add_b += 2u * (size_t)delta_cap * L->n_kv_heads * L->head_dim * sizeof(uint16_t);
+        }
+    }
+    if (add_b > 0u) {
+        size_t free_b = 0u, tot_mem = 0u;
+        if (cudaMemGetInfo(&free_b, &tot_mem) == cudaSuccess && free_b < add_b + (96ULL << 20)) {
+            pthread_mutex_unlock(&g_dev_mu[dev]);
+            return 0;
+        }
+    }
+
     for (int l = 0; l < C->n_layers; l++) {
         dev_hg_layer_t *L = &C->layers[l];
         if (L->d_rec_state) {
