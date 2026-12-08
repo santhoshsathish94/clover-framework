@@ -127,10 +127,12 @@ class GatewayHandler(BaseHTTPRequestHandler):
         hdr_k = (self.headers.get("api-key") or "").encode("utf-8")
         return hmac.compare_digest(auth, b"Bearer " + key_b) or hmac.compare_digest(hdr_k, key_b)
 
-    def _bind_authenticated_session_scope(self, body: dict[str, Any]) -> None:
+    def _bind_authenticated_session_scope(self, body: dict[str, Any], *, prefer_body_fields: bool = False) -> None:
         """Strip untrusted internal keys and bind `X-Clover-Session` to the authenticated principal + owner."""
         body.pop("_clover_session_scope", None)
-        raw_sid = str(self.headers.get("X-Clover-Session") or body.get("x_clover_session_id") or "").strip()
+        hdr_sid = (self.headers.get("X-Clover-Session") or "").strip()
+        bdy_sid = str(body.get("x_clover_session_id") or "").strip()
+        raw_sid = (bdy_sid or hdr_sid) if prefer_body_fields else (hdr_sid or bdy_sid)
         if not raw_sid or not _SAFE_SESSION_ID_RE.match(raw_sid):
             return
         has_real_auth = bool(self.api_key) and self._authorized()
@@ -138,7 +140,9 @@ class GatewayHandler(BaseHTTPRequestHandler):
         if not (has_real_auth or allow_local):
             return
         auth_mat = (self.headers.get("Authorization") or self.headers.get("api-key") or "local").strip()
-        owner_id = str(self.headers.get("X-Clover-Owner") or body.get("x_clover_owner_id") or "").strip()[:128]
+        hdr_own = (self.headers.get("X-Clover-Owner") or "").strip()
+        bdy_own = str(body.get("x_clover_owner_id") or "").strip()
+        owner_id = ((bdy_own or hdr_own) if prefer_body_fields else (hdr_own or bdy_own))[:128]
         raw_material = f"{auth_mat}\x00{owner_id}\x00{raw_sid}".encode("utf-8")
         body["_clover_session_scope"] = hashlib.sha256(raw_material).hexdigest()[:32]
 
@@ -320,7 +324,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
             is_hop = bool(self.headers.get("X-Clover-Hop"))
             for item_req in reqs:
                 if isinstance(item_req, dict):
-                    self._bind_authenticated_session_scope(item_req)
+                    self._bind_authenticated_session_scope(item_req, prefer_body_fields=True)
             batch_out = self.batch_queue.submit_batch(reqs, priority=prio, local_only_hop=is_hop)
             now_ts = int(time.time())
             for item in batch_out["results"]:

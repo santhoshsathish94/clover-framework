@@ -247,3 +247,13 @@ def test_gateway_session_scope_spoofing_and_owner_isolation() -> None:
     h._bind_authenticated_session_scope(b_bad)
     assert "_clover_session_scope" not in b_bad
 
+    # 4) Batch per-item owner/session isolation (`prefer_body_fields=True`)
+    it1 = {"messages": [], "x_clover_session_id": "s1", "x_clover_owner_id": "owner_one", "_clover_session_scope": "forged"}
+    it2 = {"messages": [], "x_clover_session_id": "s1", "x_clover_owner_id": "owner_two"}
+    h.headers = {"Authorization": "Bearer secret_gw_key", "X-Clover-Owner": "batch_gateway"}
+    h._bind_authenticated_session_scope(it1, prefer_body_fields=True)
+    h._bind_authenticated_session_scope(it2, prefer_body_fields=True)
+    assert it1["_clover_session_scope"] != "forged"
+    assert it1["_clover_session_scope"] != it2["_clover_session_scope"]
+
+

@@ -1625,7 +1625,8 @@ class Mcp2MeshServer:
                     targs = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
                     res = self._invoke_tool(tname, targs)
                 else:
-                    body = params.get("completion") if isinstance(params.get("completion"), dict) else params
+                    raw_b = params.get("completion") if isinstance(params.get("completion"), dict) else params
+                    body = {k: v for k, v in raw_b.items() if k != "_clover_session_scope"}
                     comp, qm = self.queue.submit(body, priority=2)
                     res = {"content": comp.content, "served_by": comp.telemetry.get("served_by"), "queue": qm}
                 with self._tasks_mu:

@@ -1089,6 +1089,7 @@ class FusionRouter:
                 top_p=params.top_p,
                 stop=list(params.stop),
                 seed=params.seed,
+                session_scope=params.session_scope,
             )
             r_tools = None if disable_tools else tools
             r_choice = "none" if disable_tools else tool_choice

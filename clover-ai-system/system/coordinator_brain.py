@@ -890,7 +890,8 @@ def make_http_hg_brain_callable(
         if req.role == "background":
             headers["X-Clover-Priority"] = "background"
         else:
-            eff_sid = re.sub(r"[^A-Za-z0-9._:-]", "_", (req.session_id or req.task_id or "").strip())[:128]
+            raw_sid = (req.session_id or (req.task_id if req.owner_id else "") or "").strip()
+            eff_sid = re.sub(r"[^A-Za-z0-9._:-]", "_", raw_sid)[:128]
             if eff_sid:
                 headers["X-Clover-Session"] = eff_sid
             if req.owner_id:

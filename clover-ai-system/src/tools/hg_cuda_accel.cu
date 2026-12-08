@@ -376,7 +376,7 @@ static inline int hg_no_fast_prefill(void) {
 }
 
 /*
- * Deterministic 1-Block MoE Expert Bucketing (`B_E = 4`, `< 4 us`, CUDA-Graph-invariant):
+ * Deterministic 1-Block MoE Expert Bucketing (`B_E = 4`, 8-warp SMEM scatter, CUDA-Graph-invariant):
  *   Partitions `0..n_pairs-1` stably by `expert_id` (`0..255`) into 4-pair buckets so consecutive
  *   blocks share the `6 MB` L2 cache while each block runs at 100% SM occupancy (`1 KB` SMEM, 64 regs).
  *   Zero-weight / out-of-range padding pairs (`pair_w[p] == 0.0f`) go into trailing `slot = -1` buckets.
@@ -388,44 +388,121 @@ __global__ void k_moe_build_buckets_4(
     int * __restrict__ d_bkt_slot, int * __restrict__ d_bkt_off, int * __restrict__ d_bkt_cnt,
     int * __restrict__ d_num_bkts
 ) {
-    int tid = threadIdx.x; /* 256 threads */
+    int tid = threadIdx.x; /* 256 threads = 8 warps */
+    int wid = tid >> 5;
+    int lane = tid & 31;
     __shared__ int s_cnt[257];
     __shared__ int s_off[257];
     __shared__ int s_bkt_base[257];
+    __shared__ uint16_t s_bin[4096];
+    __shared__ uint16_t s_wcnt[8][257];
+    __shared__ int s_woff[8][257];
 
     s_cnt[tid] = 0;
     if (tid == 0) s_cnt[256] = 0;
-    __syncthreads();
-
-    for (int p = tid; p < n_pairs; p += 256) {
-        int s = pair_slot[p];
-        float w = pair_w[p];
-        int bin = (s >= 0 && s < n_experts && w != 0.0f) ? s : 256;
-        atomicAdd(&s_cnt[bin], 1);
+    for (int idx = tid; idx < 8 * 257; idx += 256) {
+        s_wcnt[idx / 257][idx % 257] = 0u;
     }
     __syncthreads();
 
-    if (tid == 0) {
-        int run_p = 0, run_b = 0;
-        for (int e = 0; e <= 256; e++) {
-            int c = s_cnt[e];
-            s_off[e] = run_p;
-            s_bkt_base[e] = run_b;
-            run_p += c;
-            run_b += (c + 3) >> 2;
+    if (n_pairs <= 4096) {
+        for (int p = tid; p < n_pairs; p += 256) {
+            int s = pair_slot[p];
+            float w = pair_w[p];
+            int bin = (s >= 0 && s < n_experts && w != 0.0f) ? s : 256;
+            s_bin[p] = (uint16_t)bin;
         }
-        *d_num_bkts = run_b;
-    }
-    __syncthreads();
+        __syncthreads();
 
-    int my_cur = s_off[tid];
-    int cur256 = s_off[256];
-    for (int p = 0; p < n_pairs; p++) {
-        int s = pair_slot[p];
-        float w = pair_w[p];
-        int bin = (s >= 0 && s < n_experts && w != 0.0f) ? s : 256;
-        if (bin == tid) d_sorted_p[my_cur++] = p;
-        if (tid == 0 && bin == 256) d_sorted_p[cur256++] = p;
+        int chunk = (n_pairs + 7) >> 3;
+        int p_lo = wid * chunk;
+        int p_hi = p_lo + chunk;
+        if (p_hi > n_pairs) p_hi = n_pairs;
+        if (lane == 0) {
+            for (int p = p_lo; p < p_hi; p++) {
+                s_wcnt[wid][s_bin[p]]++;
+            }
+        }
+        __syncthreads();
+
+        int c_tot = 0;
+        #pragma unroll
+        for (int w = 0; w < 8; w++) c_tot += (int)s_wcnt[w][tid];
+        s_cnt[tid] = c_tot;
+        if (tid == 0) {
+            int c256 = 0;
+            #pragma unroll
+            for (int w = 0; w < 8; w++) c256 += (int)s_wcnt[w][256];
+            s_cnt[256] = c256;
+        }
+        __syncthreads();
+
+        if (tid == 0) {
+            int run_p = 0, run_b = 0;
+            for (int e = 0; e <= 256; e++) {
+                int c = s_cnt[e];
+                s_off[e] = run_p;
+                s_bkt_base[e] = run_b;
+                run_p += c;
+                run_b += (c + 3) >> 2;
+            }
+            *d_num_bkts = run_b;
+        }
+        __syncthreads();
+
+        int r_e = s_off[tid];
+        #pragma unroll
+        for (int w = 0; w < 8; w++) {
+            s_woff[w][tid] = r_e;
+            r_e += (int)s_wcnt[w][tid];
+        }
+        if (tid == 0) {
+            int r_z = s_off[256];
+            #pragma unroll
+            for (int w = 0; w < 8; w++) {
+                s_woff[w][256] = r_z;
+                r_z += (int)s_wcnt[w][256];
+            }
+        }
+        __syncthreads();
+
+        if (lane == 0) {
+            for (int p = p_lo; p < p_hi; p++) {
+                uint16_t bin = s_bin[p];
+                d_sorted_p[s_woff[wid][bin]++] = p;
+            }
+        }
+    } else {
+        for (int p = tid; p < n_pairs; p += 256) {
+            int s = pair_slot[p];
+            float w = pair_w[p];
+            int bin = (s >= 0 && s < n_experts && w != 0.0f) ? s : 256;
+            atomicAdd(&s_cnt[bin], 1);
+        }
+        __syncthreads();
+
+        if (tid == 0) {
+            int run_p = 0, run_b = 0;
+            for (int e = 0; e <= 256; e++) {
+                int c = s_cnt[e];
+                s_off[e] = run_p;
+                s_bkt_base[e] = run_b;
+                run_p += c;
+                run_b += (c + 3) >> 2;
+            }
+            *d_num_bkts = run_b;
+        }
+        __syncthreads();
+
+        int my_cur = s_off[tid];
+        int cur256 = s_off[256];
+        for (int p = 0; p < n_pairs; p++) {
+            int s = pair_slot[p];
+            float w = pair_w[p];
+            int bin = (s >= 0 && s < n_experts && w != 0.0f) ? s : 256;
+            if (bin == tid) d_sorted_p[my_cur++] = p;
+            if (tid == 0 && bin == 256) d_sorted_p[cur256++] = p;
+        }
     }
 
     int c_e = s_cnt[tid];
@@ -454,7 +531,7 @@ __global__ void k_moe_build_buckets_4(
 
 /*
  * High-Occupancy Expert-Grouped HG4 MoE Up-Projection (`B_E <= 4`, `1 KB` SMEM, 64 regs -> 100% SM occupancy,
- * `0 ULP` bit-identical to `k_moe_pairs_up`).
+ * `0 ULP` bit-identical on active pairs; canonical `+0.0f` on zero-weight padding pairs).
  */
 __global__ void k_moe_grouped_up_4(
     const uint8_t * __restrict__ exp_base, size_t exp_stride, size_t up_tiles_off,
@@ -5701,7 +5778,7 @@ __global__ void k_hg_gqa_prefill_grouped_slotted(
         }
     }
 
-    __shared__ union {
+    __shared__ __align__(16) union {
         struct {
             uint16_t k[32][256];
             uint16_t v[32][256];
@@ -6209,7 +6286,7 @@ __global__ void k_moe_pairs_down_det(
 
 /*
  * High-Occupancy Expert-Grouped HG4 MoE Down-Projection (`B_E <= 4`, `1 KB` SMEM, 64 regs -> 100% SM occupancy,
- * `0 ULP` bit-identical to `k_moe_pairs_down_det`).
+ * `0 ULP` bit-identical on active pairs; canonical `+0.0f` on zero-weight padding pairs).
  */
 __global__ void k_moe_grouped_down_det_4(
     const uint8_t * __restrict__ exp_base, size_t exp_stride, size_t dn_blob_off,
@@ -6622,6 +6699,7 @@ extern "C" void hg_engine_gpu_reset(void *raw_ctx) {
     if (!raw_ctx) return;
     hg_engine_gpu_ctx_t *C = (hg_engine_gpu_ctx_t *)raw_ctx;
     if (C->n_stages > 1) {
+        C->sess_kv_dirty = 1;
         for (int s = 0; s < C->n_stages; s++) {
             if (C->stages[s]) hg_engine_gpu_reset(C->stages[s]);
         }
@@ -6811,6 +6889,7 @@ extern "C" int hg_engine_gpu_restore_prefix(void *raw_ctx, int prefix_len) {
     hg_engine_gpu_ctx_t *C = (hg_engine_gpu_ctx_t *)raw_ctx;
     if (C->n_stages > 1) {
         if (C->snap_len != prefix_len) return 0;
+        if (C->sess_snap_len > 0 && prefix_len <= C->sess_snap_len) C->sess_kv_dirty = 1;
         for (int s = 0; s < C->n_stages; s++) {
             if (C->stages[s] && !hg_engine_gpu_restore_prefix(C->stages[s], prefix_len)) return 0;
         }
@@ -6821,6 +6900,9 @@ extern "C" int hg_engine_gpu_restore_prefix(void *raw_ctx, int prefix_len) {
     if (C->snap_len != prefix_len) {
         pthread_mutex_unlock(&g_dev_mu[dev]);
         return 0;
+    }
+    if (C->sess_snap_len > 0 && (prefix_len <= C->sess_snap_len || C->multi_slot_dirty)) {
+        C->sess_kv_dirty = 1;
     }
     cudaSetDevice(dev);
     cudaStream_t st = g_st[dev];
@@ -6926,6 +7008,8 @@ extern "C" int hg_engine_gpu_save_session(void *raw_ctx, int session_len) {
     if (!raw_ctx || session_len <= 0) return 0;
     hg_engine_gpu_ctx_t *C = (hg_engine_gpu_ctx_t *)raw_ctx;
     if (C->n_stages > 1) {
+        C->sess_snap_len = 0;
+        C->sess_kv_dirty = 1;
         for (int s = 0; s < C->n_stages; s++) {
             if (C->stages[s] && !hg_engine_gpu_save_session(C->stages[s], session_len)) return 0;
         }
@@ -6933,9 +7017,11 @@ extern "C" int hg_engine_gpu_save_session(void *raw_ctx, int session_len) {
         C->sess_kv_dirty = 0;
         return 1;
     }
-    if (session_len > C->max_seq || C->multi_slot_dirty) return 0;
+    if (session_len > C->max_seq) return 0;
     int dev = C->dev;
     pthread_mutex_lock(&g_dev_mu[dev]);
+    C->sess_snap_len = 0;
+    C->sess_kv_dirty = 1;
     cudaSetDevice(dev);
     cudaStream_t st = g_st[dev];
 
@@ -7049,13 +7135,16 @@ extern "C" int hg_engine_gpu_restore_session(void *raw_ctx, int session_len) {
     if (C->n_stages > 1) {
         if (C->sess_snap_len != session_len || C->sess_kv_dirty) return 0;
         for (int s = 0; s < C->n_stages; s++) {
-            if (C->stages[s] && !hg_engine_gpu_restore_session(C->stages[s], session_len)) return 0;
+            if (C->stages[s] && !hg_engine_gpu_restore_session(C->stages[s], session_len)) {
+                C->sess_kv_dirty = 1;
+                return 0;
+            }
         }
         return 1;
     }
     int dev = C->dev;
     pthread_mutex_lock(&g_dev_mu[dev]);
-    if (!C->p_sess_buf || C->sess_snap_len != session_len || C->sess_kv_dirty || C->multi_slot_dirty) {
+    if (!C->p_sess_buf || C->sess_snap_len != session_len || C->sess_kv_dirty) {
         pthread_mutex_unlock(&g_dev_mu[dev]);
         return 0;
     }
