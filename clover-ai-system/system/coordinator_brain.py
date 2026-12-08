@@ -2164,7 +2164,6 @@ class CloverCoordinatorBrain:
             exposed_map: dict[str, ToolSpec] = {}
             if self.brain_first_core_toolbelt:
                 # Opus 5.5 Option A: Fixed, byte-identical sorted Core Toolbelt across ALL turns!
-                # Preserves 98%+ GPU KV prefix cache AND guarantees the Brain never loses tools on typos/ASR errors.
                 for core_name in BRAIN_FIRST_CORE_TOOL_NAMES:
                     if core_name in self.router._tools:
                         exposed_map[core_name] = self.router._tools[core_name]

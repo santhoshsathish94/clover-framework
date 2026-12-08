@@ -278,7 +278,11 @@ def call_local_qwen4(gateway_url: str, api_key: str, prompt: str, max_tokens: in
     req = urllib.request.Request(
         f"{gateway_url.rstrip('/')}/v1/chat/completions",
         data=body,
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "X-Clover-Priority": "background",
+        },
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=90) as resp:

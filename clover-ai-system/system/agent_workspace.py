@@ -3133,7 +3133,13 @@ def build_workspace_tool_specs(
             "provenance": "sandbox_observation",
         }
 
-    def _memory_recall_dispatch(query: str = "", file: str = "", max_tokens: int = 650) -> dict[str, Any]:
+    def _memory_recall_dispatch(
+        query: str = "",
+        file: str = "",
+        max_tokens: int = 650,
+        sql: str = "",
+        session_id: str = "",
+    ) -> dict[str, Any]:
         cb = _CURRENT_MEMORY_RECALL_CVAR.get()
         if cb is None:
             return {
@@ -3144,7 +3150,12 @@ def build_workspace_tool_specs(
                 "index_files": [],
                 "provenance": "sandbox_observation",
             }
-        res = cb(str(query or ""), str(file or ""), int(max_tokens or 650))
+        import inspect as _inspect
+        sig = _inspect.signature(cb)
+        if len(sig.parameters) >= 5:
+            res = cb(str(query or ""), str(file or ""), int(max_tokens or 650), str(sql or ""), str(session_id or ""))
+        else:
+            res = cb(str(query or ""), str(file or ""), int(max_tokens or 650))
         if isinstance(res, dict):
             return {**res, "provenance": "sandbox_observation"}
         return {"ok": False, "error": "Invalid memory_recall response", "provenance": "sandbox_observation"}
@@ -3266,6 +3277,16 @@ def build_workspace_tool_specs(
                         "default": 650,
                         "description": "Maximum tokens to return when reading a memory file",
                     },
+                    "sql": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Optional read-only SELECT query over `clover.db` tables: `people(person_id,name,kind,preferred_language,first_seen,last_seen,total_turns)`, `sessions(session_id,title,participants_csv,channel,started_at,updated_at,turn_count,summary_1line,jsonl_path)`, and `events(id,ts,session_id,model,gpu_port,decode_tok_s,cached_tokens,l0_tokens,cycles,retries,tools_csv,ok,wall_ms)`.",
+                    },
+                    "session_id": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Optional `session_id` from `clover.db:sessions` to load that full verbatim session transcript stream.",
+                    },
                 },
             },
             tags=("memory", "recall", "companion", "skills", "topics", "episodes", "context", "history"),
@@ -3276,6 +3297,8 @@ def build_workspace_tool_specs(
                 str(a.get("query") or ""),
                 str(a.get("file") or a.get("file_rel_path") or a.get("path") or ""),
                 int(a.get("max_tokens") or 650),
+                str(a.get("sql") or ""),
+                str(a.get("session_id") or ""),
             ),
         ),
         ToolSpec(

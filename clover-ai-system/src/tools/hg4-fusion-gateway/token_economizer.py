@@ -118,10 +118,13 @@ def prune_tools_for_session(
 
     intent = _extract_initial_intent_text(messages)
     first_user = _extract_first_user_text(messages)
-    is_small_2b = "omni-2b" in model_id or "2b" in model_id
-    want_web = (not is_small_2b) and bool(_WEB_INTENT_RE.search(intent))
-    want_lsp = (not is_small_2b) and bool(_LSP_INTENT_RE.search(intent))
-    want_meta = (not is_small_2b) and bool(_SUBAGENT_INTENT_RE.search(intent))
+    low_model = (model_id or "").lower()
+    is_small_2b = "omni-2b" in low_model or bool(re.search(r"(?:^|[-_])2b(?:$|[-_])", low_model))
+    is_qwen4 = "qwen4" in low_model
+    is_long_ctx_qwen4 = is_qwen4 and len(tools) <= 40
+    want_web = (not is_small_2b) and (is_long_ctx_qwen4 or bool(_WEB_INTENT_RE.search(intent)))
+    want_lsp = (not is_small_2b) and (is_long_ctx_qwen4 or bool(_LSP_INTENT_RE.search(intent)))
+    want_meta = (not is_small_2b) and (is_long_ctx_qwen4 or bool(_SUBAGENT_INTENT_RE.search(intent)))
     want_re = (not is_small_2b) and bool(_RE_INTENT_RE.search(first_user))
 
     kept: list[dict[str, Any]] = []
@@ -158,7 +161,10 @@ def prune_tools_for_session(
         else:
             dropped_names.append(name)
 
-    return kept, {"tools_in": len(tools), "tools_out": len(kept), "dropped": dropped_names}
+    if is_qwen4:
+        kept.sort(key=lambda item: str((item.get("function") or {}).get("name") or ""))
+
+    return kept, {"tools_in": len(tools), "tools_out": len(kept), "dropped": dropped_names, "byte_stable_qwen4": is_long_ctx_qwen4}
 
 
 def _classify_error_signature(content: str) -> str:

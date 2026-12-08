@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
-DEFAULT_EFFECTIVE_CTX_TOKENS: int = 32768
+DEFAULT_EFFECTIVE_CTX_TOKENS: int = int(os.environ.get("CLOVER_EFFECTIVE_CTX_TOKENS") or "32768")
 RESERVED_SYSTEM_AND_OUTPUT_TOKENS: int = 5600
 BG_COMPACT_RATIO: float = 0.75
 HARD_COMPACT_RATIO: float = 0.85

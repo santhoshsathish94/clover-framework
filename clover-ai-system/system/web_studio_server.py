@@ -71,6 +71,7 @@ from .companion_memory import (
     scrub_secrets_and_gps_0b,
 )
 from .context_compactor import ConversationCheckpointStore
+from .clover_db import CloverDB
 from .coordinator_brain import (
     BRAIN_FIRST_CORE_TOOL_NAMES,
     BrainStepRequest,
@@ -1166,6 +1167,27 @@ class CloverStudioRuntime:
             )
         else:
             self.companion_memory = CompanionMemoryStore(self.state_root / "people")
+
+        clover_db_dir = (
+            Path(shm_dir_env).resolve()
+            if shm_dir_env
+            else (
+                Path("/dev/shm/clover-memory")
+                if (self.host_native and use_shm_flag and is_linux_shm_writable("/dev/shm"))
+                else self.state_root
+            )
+        )
+        self.clover_db = CloverDB(
+            clover_db_dir / "clover.db",
+            allowed_conversations_root=self.checkpoint_store.base_dir,
+        )
+        try:
+            self.clover_db.sync_from_disk(
+                memory_dir=Path(mem_repo_env).resolve() if mem_repo_env else (self.state_root / "people"),
+                conversations_root=self.checkpoint_store.base_dir,
+            )
+        except Exception:
+            pass
         self.peer_tokens = PeerTokenRegistry(self.state_root / ".peer_tokens.json")
         self.speaker_voice_lock = SpeakerVoiceLockManager()
         self.auditory_attention = UnifiedAuditoryAttentionManager()
@@ -2437,6 +2459,80 @@ class CloverStudioRuntime:
                     os.close(fd)
             except OSError:
                 pass
+
+        if event_kind == "turn_complete" and getattr(self, "clover_db", None) is not None:
+            try:
+                conv_id_ev = str(fields.get("conversation_id") or "default")
+                owner_ev = str(fields.get("owner_id") or _CURRENT_TESTER_CVAR.get() or "santhosh")
+                orig_ev = str(fields.get("origin") or "user")
+                p_name = str(fields.get("peer_id") or (owner_ev if orig_ev == "user" else orig_ev))
+                p_kind = "ai_peer" if orig_ev == "ai_peer" else "owner"
+                g_ports = fields.get("gpu_workers_used") or []
+                first_port = int(g_ports[0]) if isinstance(g_ports, list) and g_ports and str(g_ports[0]).isdigit() else 0
+                _, conv_dir_ev = self.checkpoint_store._get_lock_and_dir(owner_ev, conv_id_ev)
+                j_path = str(conv_dir_ev / "turns.jsonl")
+                self.clover_db.record_turn_and_event(
+                    session_id=conv_id_ev,
+                    owner_id=owner_ev,
+                    participant_name=p_name,
+                    participant_kind=p_kind,
+                    summary_1line=str(fields.get("goal_preview") or ""),
+                    jsonl_path=j_path,
+                    channel=orig_ev,
+                    event_kind="turn",
+                    model=str(os.environ.get("CLOVER_SELECTED_MODEL") or "qwen4-35b-a3b"),
+                    gpu_port=first_port,
+                    decode_tok_s=float(fields.get("decode_tok_s") or 0.0),
+                    cycles=int(fields.get("cycles") or 1),
+                    retries=int(fields.get("retries") or 0),
+                    tools_used=list(fields.get("tools_invoked") or ()),
+                    tools_unused=list(fields.get("tools_exposed_unused") or ()),
+                    ok=not bool(fields.get("errors")),
+                    wall_ms=float(fields.get("wall_ms") or 0.0),
+                )
+            except Exception:
+                pass
+
+    def _recall_with_clover_db(
+        self,
+        owner_id: str,
+        companion_id: str,
+        query: str = "",
+        file_rel_path: str = "",
+        max_tokens: int = 650,
+        sql: str = "",
+        session_id: str = "",
+    ) -> dict[str, Any]:
+        if session_id.strip() and getattr(self, "clover_db", None) is not None:
+            try:
+                stream = self.clover_db.read_session_stream(session_id.strip(), owner_id=owner_id)
+                return {"ok": True, "mode": "session_stream", **stream}
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)}
+        if sql.strip() and getattr(self, "clover_db", None) is not None:
+            try:
+                qres = self.clover_db.query_readonly(sql.strip(), owner_id=owner_id)
+                return {"ok": True, "mode": "clover_db_sql", **qres}
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)}
+
+        base = self.companion_memory.recall_context(
+            owner_id, companion_id, query=query, file_rel_path=file_rel_path, max_tokens=max_tokens
+        )
+        if getattr(self, "clover_db", None) is not None and isinstance(base, dict):
+            try:
+                ppl = self.clover_db.query_readonly(
+                    "SELECT name, kind, preferred_language, last_seen, total_turns FROM people ORDER BY last_seen DESC LIMIT 12",
+                    owner_id=owner_id,
+                )["rows"]
+                sess = self.clover_db.query_readonly(
+                    "SELECT session_id, title, participants_csv, updated_at, turn_count FROM sessions ORDER BY updated_at DESC LIMIT 8",
+                    owner_id=owner_id,
+                )["rows"]
+                base = {**base, "clover_db_people": ppl, "clover_db_recent_sessions": sess}
+            except Exception:
+                pass
+        return base
 
     def get_admin_telemetry_report(self, limit: int = 100) -> dict[str, Any]:
         """Return aggregated metrics ledger (used vs unused tools/models, tok/s, cycles) + recent JSONL tester events/errors."""
@@ -5979,11 +6075,11 @@ class CloverStudioRuntime:
         )
 
         mem_recall_cb = (
-            (lambda q_s="", f_s="", m_tok=650: {"ok": False, "error": PEER_TOOL_DENIED_ERROR if is_ai_peer else "Quarantined benchmark run: personal memory isolated."})
+            (lambda q_s="", f_s="", m_tok=650, sql_s="", sid_s="": {"ok": False, "error": PEER_TOOL_DENIED_ERROR if is_ai_peer else "Quarantined benchmark run: personal memory isolated."})
             if (is_ai_peer or quarantine_memory)
             else (
-                lambda q_s="", f_s="", m_tok=650, _o=conv.owner_id, _c=comp_id: self.companion_memory.recall_context(
-                    _o, _c, query=q_s, file_rel_path=f_s, max_tokens=m_tok
+                lambda q_s="", f_s="", m_tok=650, sql_s="", sid_s="", _o=conv.owner_id, _c=comp_id: self._recall_with_clover_db(
+                    _o, _c, query=q_s, file_rel_path=f_s, max_tokens=m_tok, sql=sql_s, session_id=sid_s
                 )
             )
         )
@@ -6686,8 +6782,8 @@ class CloverStudioRuntime:
             f"cmp_{hashlib.sha256(conv.owner_id.encode()).hexdigest()[:24]}"
         )
         r_mem_cb = (
-            lambda q_s="", f_s="", m_tok=650, _o=conv.owner_id, _c=r_comp_id: self.companion_memory.recall_context(
-                _o, _c, query=q_s, file_rel_path=f_s, max_tokens=m_tok
+            lambda q_s="", f_s="", m_tok=650, sql_s="", sid_s="", _o=conv.owner_id, _c=r_comp_id: self._recall_with_clover_db(
+                _o, _c, query=q_s, file_rel_path=f_s, max_tokens=m_tok, sql=sql_s, session_id=sid_s
             )
         )
         r_reg_tok = _CURRENT_SEARCH_REGION_CVAR.set(r_reg)
