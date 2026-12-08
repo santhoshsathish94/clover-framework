@@ -211,3 +211,49 @@ def test_watchdog_bounded_restart_circuit_breaker() -> None:
     assert budget.allow_restart("hg_gpu1", now=120.0) is False
     # After 300s window expires, budget recovers cleanly
     assert budget.allow_restart("hg_gpu1", now=410.0) is True
+
+
+def test_gateway_session_scope_spoofing_and_owner_isolation() -> None:
+    import gateway as gw_mod
+
+    class _DummyHandler:
+        api_key = "secret_gw_key"
+        headers: dict[str, str] = {}
+        _authorized = gw_mod.GatewayHandler._authorized
+        _bind_authenticated_session_scope = gw_mod.GatewayHandler._bind_authenticated_session_scope
+
+    h = _DummyHandler()
+    # 1) Untrusted `_clover_session_scope` without valid auth/session is stripped
+    spoof_body = {"_clover_session_scope": "forged_scope", "messages": []}
+    h.headers = {"Authorization": "Bearer secret_gw_key"}
+    h._bind_authenticated_session_scope(spoof_body)
+    assert "_clover_session_scope" not in spoof_body
+
+    # 2) Same X-Clover-Session across two different X-Clover-Owner values produces disjoint SHA-256 scopes
+    b_owner1 = {"messages": []}
+    h.headers = {"Authorization": "Bearer secret_gw_key", "X-Clover-Session": "conv_42", "X-Clover-Owner": "tenant_alpha"}
+    h._bind_authenticated_session_scope(b_owner1)
+
+    b_owner2 = {"messages": []}
+    h.headers = {"Authorization": "Bearer secret_gw_key", "X-Clover-Session": "conv_42", "X-Clover-Owner": "tenant_beta"}
+    h._bind_authenticated_session_scope(b_owner2)
+
+    assert len(b_owner1["_clover_session_scope"]) == 32
+    assert b_owner1["_clover_session_scope"] != b_owner2["_clover_session_scope"]
+
+    # 3) Control characters / oversized session IDs are rejected cleanly
+    b_bad = {"messages": []}
+    h.headers = {"Authorization": "Bearer secret_gw_key", "X-Clover-Session": "bad\nsession"}
+    h._bind_authenticated_session_scope(b_bad)
+    assert "_clover_session_scope" not in b_bad
+
+    # 4) Batch per-item owner/session isolation (`prefer_body_fields=True`)
+    it1 = {"messages": [], "x_clover_session_id": "s1", "x_clover_owner_id": "owner_one", "_clover_session_scope": "forged"}
+    it2 = {"messages": [], "x_clover_session_id": "s1", "x_clover_owner_id": "owner_two"}
+    h.headers = {"Authorization": "Bearer secret_gw_key", "X-Clover-Owner": "batch_gateway"}
+    h._bind_authenticated_session_scope(it1, prefer_body_fields=True)
+    h._bind_authenticated_session_scope(it2, prefer_body_fields=True)
+    assert it1["_clover_session_scope"] != "forged"
+    assert it1["_clover_session_scope"] != it2["_clover_session_scope"]
+
+

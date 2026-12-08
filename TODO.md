@@ -20,6 +20,14 @@ Governed by the canonical Clover Cycle (**`Context → Direction → Execution �
 
 ---
 
+## Shipped in `v6.1` (`2026-12-08`) — `Qwen4` Long-Context Chunk Prefill & Session Continuation
+
+- [x] **Grouped GQA + Expert-Grouped `HG4` MoE CUDA Prefill & Authenticated Session Continuation ([`CONTEXT.md`](docs/runtime-context/features/qwen4-chunk-prefill-and-session-cache/CONTEXT.md), [`TODO.md`](docs/runtime-context/features/qwen4-chunk-prefill-and-session-cache/TODO.md))**
+  - Worktree 1 (`wt-cuda-prefill-kernels`): Bit-exact `16×` KV-reuse grouped GQA prefill (`k_hg_gqa_prefill_grouped_slotted`) + counting-sorted `B_E = 4` `100%`-occupancy expert-grouped `HG4` `dp4a` MoE prefill + VRAM-aware `save_session` / `restore_session` (`0 / 248,320` ULP bit-identical).
+  - Worktree 2 (`wt-session-lcp-continuation`): Owner+session-scoped prompt-end GDN/conv/PLE/MTP continuation cache in `Qwen4Backend` (stateless callers remain strictly `system_prefix_cache_only`); Claude Opus 5.5 Round-2 `SIGN-OFF APPROVED`.
+
+---
+
 ## Active Work in Progress (`WIP`) — Standalone Desktop & Mobile GUI Apps
 
 - [ ] **Standalone Windows (`.exe`) & Android (`.apk` / `.aab`) Clover AI Studio Apps ([`clover-ai-system/studio/`](clover-ai-system/studio/), [`clover-ai-system/mobile/`](clover-ai-system/mobile/), [`download/README.md`](download/README.md))**

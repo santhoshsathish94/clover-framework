@@ -350,7 +350,9 @@ def make_lb_handler(pool: StickyWorkerPool, api_key: str = ""):
                 self.end_headers()
                 self.wfile.write(out_b)
                 return
-            sticky = (self.headers.get("X-Clover-Session") or "").strip() or _extract_sticky_key(body)
+            raw_sticky = (self.headers.get("X-Clover-Session") or "").strip() or _extract_sticky_key(body)
+            owner_hdr = (self.headers.get("X-Clover-Owner") or "").strip()[:128]
+            sticky = f"{owner_hdr}:{raw_sticky}" if (raw_sticky and owner_hdr) else raw_sticky
             prio = (self.headers.get("X-Clover-Priority") or "p0").strip().lower()
             primary_port = pool.acquire(sticky, priority=prio)
             candidate_ports = [primary_port] + [p for p in pool.healthy_workers() if p != primary_port]

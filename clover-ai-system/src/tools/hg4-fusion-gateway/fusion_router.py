@@ -139,6 +139,7 @@ def parse_params(body: dict[str, Any], cap: int | None = None) -> GenParams:
     top_p = body.get("top_p")
     eff_raw = body.get("reasoning_effort") or body.get("x_clover_reasoning_effort")
     l0_pkts = body.get("x_clover_l0_packets")
+    sess_scope = body.get("_clover_session_scope")
     return GenParams(
         max_tokens=mt,
         temperature=float(temp) if isinstance(temp, (int, float)) else 0.0,
@@ -147,6 +148,7 @@ def parse_params(body: dict[str, Any], cap: int | None = None) -> GenParams:
         seed=int(body.get("seed") or 0),
         reasoning_effort=str(eff_raw).strip().lower() if isinstance(eff_raw, str) and eff_raw.strip() else None,
         l0_packets=list(l0_pkts) if isinstance(l0_pkts, list) and l0_pkts else None,
+        session_scope=str(sess_scope) if isinstance(sess_scope, str) and sess_scope else None,
     )
 
 
@@ -1087,6 +1089,7 @@ class FusionRouter:
                 top_p=params.top_p,
                 stop=list(params.stop),
                 seed=params.seed,
+                session_scope=params.session_scope,
             )
             r_tools = None if disable_tools else tools
             r_choice = "none" if disable_tools else tool_choice

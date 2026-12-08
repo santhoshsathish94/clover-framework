@@ -13,9 +13,11 @@ Endpoints:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import hmac
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -45,6 +47,7 @@ from fusion_router import Completion, FusionRouter, RouterError  # noqa: E402
 DEFAULT_PORT = 8790
 MAX_BODY = 64 * 1024 * 1024
 VERSION = "2.0"
+_SAFE_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
 def _completion_json(c: Completion, cid: str, created: int) -> dict[str, Any]:
@@ -85,7 +88,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header(
             "Access-Control-Allow-Headers",
-            "Authorization, Content-Type, OpenAI-Organization, X-Request-Id, X-Clover-Hop, Mcp-Method, Mcp-Name, Mcp-Priority, If-None-Match",
+            "Authorization, Content-Type, OpenAI-Organization, X-Request-Id, X-Clover-Hop, X-Clover-Session, X-Clover-Owner, X-Clover-Priority, Mcp-Method, Mcp-Name, Mcp-Priority, If-None-Match",
         )
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 
@@ -123,6 +126,25 @@ class GatewayHandler(BaseHTTPRequestHandler):
         auth = (self.headers.get("Authorization") or "").encode("utf-8")
         hdr_k = (self.headers.get("api-key") or "").encode("utf-8")
         return hmac.compare_digest(auth, b"Bearer " + key_b) or hmac.compare_digest(hdr_k, key_b)
+
+    def _bind_authenticated_session_scope(self, body: dict[str, Any], *, prefer_body_fields: bool = False) -> None:
+        """Strip untrusted internal keys and bind `X-Clover-Session` to the authenticated principal + owner."""
+        body.pop("_clover_session_scope", None)
+        hdr_sid = (self.headers.get("X-Clover-Session") or "").strip()
+        bdy_sid = str(body.get("x_clover_session_id") or "").strip()
+        raw_sid = (bdy_sid or hdr_sid) if prefer_body_fields else (hdr_sid or bdy_sid)
+        if not raw_sid or not _SAFE_SESSION_ID_RE.match(raw_sid):
+            return
+        has_real_auth = bool(self.api_key) and self._authorized()
+        allow_local = os.environ.get("CLOVER_ALLOW_LOCAL_SESSION_CACHE") == "1"
+        if not (has_real_auth or allow_local):
+            return
+        auth_mat = (self.headers.get("Authorization") or self.headers.get("api-key") or "local").strip()
+        hdr_own = (self.headers.get("X-Clover-Owner") or "").strip()
+        bdy_own = str(body.get("x_clover_owner_id") or "").strip()
+        owner_id = ((bdy_own or hdr_own) if prefer_body_fields else (hdr_own or bdy_own))[:128]
+        raw_material = f"{auth_mat}\x00{owner_id}\x00{raw_sid}".encode("utf-8")
+        body["_clover_session_scope"] = hashlib.sha256(raw_material).hexdigest()[:32]
 
     def _path(self) -> str:
         p = self.path.split("?", 1)[0].rstrip("/")
@@ -300,6 +322,9 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 self._error(400, f"invalid batch JSON: {exc}")
                 return
             is_hop = bool(self.headers.get("X-Clover-Hop"))
+            for item_req in reqs:
+                if isinstance(item_req, dict):
+                    self._bind_authenticated_session_scope(item_req, prefer_body_fields=True)
             batch_out = self.batch_queue.submit_batch(reqs, priority=prio, local_only_hop=is_hop)
             now_ts = int(time.time())
             for item in batch_out["results"]:
@@ -365,6 +390,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
             self._error(400, f"invalid JSON body: {exc}")
             return
         body["x_clover_priority"] = prio_chk
+        self._bind_authenticated_session_scope(body)
         if body.get("n") not in (None, 1):
             self._error(400, "only n=1 is supported")
             return
