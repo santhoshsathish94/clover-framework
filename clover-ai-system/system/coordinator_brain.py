@@ -211,6 +211,8 @@ class BrainStepRequest:
     self_state: Any = None
     cancel_event: threading.Event | None = None
     role: str = "primary"
+    owner_id: str = ""
+    session_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -885,6 +887,14 @@ def make_http_hg_brain_callable(
         resolved_key = api_key if api_key is not None else os.environ.get("CLOVER_GATEWAY_API_KEY", "")
         if resolved_key:
             headers["Authorization"] = f"Bearer {resolved_key}"
+        if req.role == "background":
+            headers["X-Clover-Priority"] = "background"
+        else:
+            eff_sid = re.sub(r"[^A-Za-z0-9._:-]", "_", (req.session_id or req.task_id or "").strip())[:128]
+            if eff_sid:
+                headers["X-Clover-Session"] = eff_sid
+            if req.owner_id:
+                headers["X-Clover-Owner"] = str(req.owner_id).strip()[:128]
 
         def _extract_visible_stream_prefix(raw_acc: str) -> str:
             s = _THINK_BLOCK_RE.sub("", raw_acc)
