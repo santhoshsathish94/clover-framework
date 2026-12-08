@@ -8,11 +8,13 @@ with deterministic sticky prefix hashing + least-inflight failover while preserv
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import threading
+import time
 from typing import Any
 
 
@@ -22,6 +24,26 @@ class StickyWorkerPool:
         self._lock = threading.Lock()
         self._inflight = {p: 0 for p in self.workers}
         self._rr = 0
+        self.total_requests = 0
+        self.clubbed_hits = 0
+        self.batched_requests = 0
+
+    def status_snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            inf = dict(self._inflight)
+            busy = sum(1 for v in inf.values() if v > 0)
+            tot_inf = sum(inf.values())
+            return {
+                "ok": True,
+                "workers_total": len(self.workers),
+                "workers_busy": busy,
+                "total_inflight": tot_inf,
+                "inflight_by_port": {str(k): v for k, v in inf.items()},
+                "total_requests": self.total_requests,
+                "clubbed_hits": self.clubbed_hits,
+                "batched_requests": self.batched_requests,
+                "state": "busy" if busy > 0 else "ready",
+            }
 
     def acquire(self, sticky_key: str = "") -> int:
         with self._lock:
@@ -43,6 +65,7 @@ class StickyWorkerPool:
                     best_load = self._inflight[p]
             self._rr = (self._rr + 1) % len(self.workers)
             self._inflight[best_p] += 1
+            self.total_requests += 1
             return best_p
 
     def release(self, port: int) -> None:
@@ -77,9 +100,133 @@ def make_lb_handler(pool: StickyWorkerPool):
             return
 
         def _proxy(self, method: str) -> None:
+            clean_p = self.path.split("?", 1)[0]
+            if method == "GET" and clean_p == "/v1/lb/status":
+                st_b = json.dumps(pool.status_snapshot()).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(st_b)))
+                self.end_headers()
+                self.wfile.write(st_b)
+                return
+
             cl = int(self.headers.get("Content-Length") or "0")
             body = self.rfile.read(cl) if cl > 0 else b""
-            if self.path.split("?", 1)[0] == "/v1/internal/reload_conscience_lora":
+
+            # 4-GPU Request Clubbing + Parallel Multi-Slot Batch Fanout (`/v1/chat/completions/batch`)
+            if method == "POST" and clean_p in ("/v1/chat/completions/batch", "/chat/completions/batch"):
+                t_b0 = time.perf_counter()
+                try:
+                    req_obj = json.loads(body.decode("utf-8")) if body else {}
+                    raw_reqs = req_obj.get("requests") if isinstance(req_obj, dict) else req_obj
+                    if not isinstance(raw_reqs, list) or not raw_reqs:
+                        raise ValueError("Expected non-empty 'requests' list")
+                except Exception as exc_b:
+                    eb = json.dumps({"error": {"message": f"Invalid batch body: {exc_b}"}}).encode("utf-8")
+                    self.send_response(400)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(eb)))
+                    self.end_headers()
+                    self.wfile.write(eb)
+                    return
+
+                fwd_hdrs = {
+                    k: v
+                    for k, v in self.headers.items()
+                    if k.lower() not in ("host", "connection", "transfer-encoding", "content-length")
+                }
+                fwd_hdrs["Connection"] = "close"
+                fwd_hdrs["Content-Type"] = "application/json"
+
+                # Step 1: Deterministic Request Clubbing (coalesce identical T=0 prompts so duplicate queries run ONCE!)
+                unique_reqs: list[dict[str, Any]] = []
+                club_map: dict[str, int] = {}
+                orig_to_unique: list[int] = []
+                clubbed_saved = 0
+                for r_item in raw_reqs:
+                    temp_v = r_item.get("temperature")
+                    is_det = (temp_v is None or float(temp_v) == 0.0) and not r_item.get("stream")
+                    if is_det:
+                        ck = hashlib.sha256(json.dumps(r_item, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+                        if ck in club_map:
+                            orig_to_unique.append(club_map[ck])
+                            clubbed_saved += 1
+                            continue
+                        club_map[ck] = len(unique_reqs)
+                    orig_to_unique.append(len(unique_reqs))
+                    unique_reqs.append(r_item)
+
+                # Step 2: Shard unique requests evenly across all active GPU workers (`:8791..:8796`) in parallel!
+                n_w = max(1, len(pool.workers))
+                shards: dict[int, list[tuple[int, dict[str, Any]]]] = {wp: [] for wp in pool.workers}
+                for u_idx, u_req in enumerate(unique_reqs):
+                    wp = pool.workers[u_idx % n_w]
+                    shards[wp].append((u_idx, u_req))
+
+                unique_results: list[Any] = [None] * len(unique_reqs)
+                workers_used: list[int] = []
+                with pool._lock:
+                    pool.clubbed_hits += clubbed_saved
+                    pool.batched_requests += len(raw_reqs)
+
+                def _run_worker_shard(wp: int, items: list[tuple[int, dict[str, Any]]]) -> None:
+                    if not items:
+                        return
+                    with pool._lock:
+                        pool._inflight[wp] = pool._inflight.get(wp, 0) + len(items)
+                    try:
+                        sub_payload = json.dumps({"requests": [it[1] for it in items]}).encode("utf-8")
+                        c_s = http.client.HTTPConnection("127.0.0.1", wp, timeout=360.0)
+                        try:
+                            c_s.request("POST", "/v1/chat/completions/batch", body=sub_payload, headers=fwd_hdrs)
+                            r_s = c_s.getresponse()
+                            parsed_s = json.loads(r_s.read().decode("utf-8"))
+                            res_list = parsed_s.get("responses") or parsed_s.get("results") or []
+                            if isinstance(res_list, list) and len(res_list) == len(items):
+                                for (u_i, _), r_val in zip(items, res_list):
+                                    unique_results[u_i] = r_val
+                                return
+                        finally:
+                            c_s.close()
+                        # Fallback to individual completion on that GPU worker if `/batch` returned unexpected shape
+                        for u_i, single_r in items:
+                            c1 = http.client.HTTPConnection("127.0.0.1", wp, timeout=360.0)
+                            try:
+                                c1.request("POST", "/v1/chat/completions", body=json.dumps(single_r).encode("utf-8"), headers=fwd_hdrs)
+                                unique_results[u_i] = json.loads(c1.getresponse().read().decode("utf-8"))
+                            finally:
+                                c1.close()
+                    finally:
+                        with pool._lock:
+                            pool._inflight[wp] = max(0, pool._inflight.get(wp, 0) - len(items))
+
+                active_shards = [(wp, items) for wp, items in shards.items() if items]
+                workers_used = [wp for wp, _ in active_shards]
+                with ThreadPoolExecutor(max_workers=max(1, len(active_shards))) as ex:
+                    futs = [ex.submit(_run_worker_shard, wp, items) for wp, items in active_shards]
+                    for f in futs:
+                        f.result()
+
+                expanded = [unique_results[u_i] for u_i in orig_to_unique]
+                out_batch = json.dumps(
+                    {
+                        "object": "chat.completion.batch",
+                        "total_requests": len(raw_reqs),
+                        "unique_executed": len(unique_reqs),
+                        "clubbed_coalesced": clubbed_saved,
+                        "gpu_workers_used": workers_used,
+                        "wall_ms": round((time.perf_counter() - t_b0) * 1000.0, 2),
+                        "responses": expanded,
+                    }
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(out_batch)))
+                self.end_headers()
+                self.wfile.write(out_batch)
+                return
+
+            if clean_p == "/v1/internal/reload_conscience_lora":
                 fwd_hdrs = {
                     k: v
                     for k, v in self.headers.items()

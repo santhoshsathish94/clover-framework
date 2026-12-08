@@ -8538,6 +8538,39 @@ def create_web_studio_server(
                 self._send_json(200, self._build_current_group_payload(req_tid, is_hosted_unlocked))
                 return
 
+            if path == "/api/live-load":
+                gw_p = int(os.environ.get("CLOVER_LOCAL_GATEWAY_PORT") or "8790")
+                lb_info: dict[str, Any] = {}
+                gw_online = False
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{gw_p}/v1/lb/status", timeout=1.2) as r_lb:
+                        lb_info = json.loads(r_lb.read().decode("utf-8"))
+                        gw_online = True
+                except Exception:
+                    try:
+                        with urllib.request.urlopen(f"http://127.0.0.1:{gw_p}/health", timeout=1.2) as r_h:
+                            if r_h.status == 200:
+                                gw_online = True
+                    except Exception:
+                        gw_online = False
+                w_tot = int(lb_info.get("workers_total") or len(runtime._worker_brain_fns) or 1)
+                w_busy = int(lb_info.get("workers_busy") or 0)
+                t_inf = int(lb_info.get("total_inflight") or 0)
+                j_run = 1 if runtime.jobs.has_running_local_connect() else 0
+                is_busy_now = (w_busy > 0) or (t_inf > 0) or (j_run > 0)
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "online": gw_online,
+                        "state": ("offline" if not gw_online else ("busy" if is_busy_now else "ready")),
+                        "workers_total": w_tot,
+                        "workers_busy": w_busy,
+                        "total_inflight": t_inf,
+                    },
+                )
+                return
+
             if path == "/ws":
                 if self.headers.get("Upgrade", "").lower() != "websocket":
                     self._send_json(400, {"ok": False, "error": "Expected Upgrade: websocket"})
