@@ -1355,8 +1355,8 @@
           <p class="organ-hero__thesis">Asking one monolithic text LLM to transcribe soundwaves, re-read 30 unchanged video frames per second, move a mouse, verify 50-digit arithmetic, and hold lifelong skills in a context window is like asking Broca&rsquo;s area alone to run the entire human body. Clover is built as an <strong>interconnected nervous system</strong> of specialized <code>HG4</code>/<code>HG8</code> neural organs, C11/<code>PTX</code> spinal reflexes, <code>128</code>-thread CPU + <code>238 GiB</code> RAM body proprioception, and RAM-resident living skills &mdash; running sovereignly on consumer <code>24 GB</code> GPUs (<code>$0.94/hr</code> <code>4&times; RTX 3090</code>).</p>
 
           <div class="actions">
-            <a class="btn btn--primary" href="https://api.cloverframework.com/">Open Clover Studio</a>
-            <a class="btn" href="#group-hosting">Connect Your Group GPU</a>
+            <a class="btn btn--primary" href="https://api.cloverframework.com/" hidden style="display:none">Open Clover Studio</a>
+            <a class="btn btn--primary" href="#group-hosting">Self-Host Your Group GPU</a>
           </div>
 
           <div class="clarity-callout" role="note">
@@ -2160,7 +2160,7 @@
               <span class="option-box__tag">Option B &middot; Zero-Touch SSH from Browser</span>
               <h4>Connect Directly Inside Clover Studio</h4>
               <ol style="padding-left:1.2rem;display:grid;gap:0.45rem">
-                <li>Open <a href="https://api.cloverframework.com/"><strong>api.cloverframework.com</strong></a> and click <strong>Create Group Server</strong>.</li>
+                <li>Open your self-hosted Clover Studio URL (or <code>api.cloverframework.com</code> when the public demo cluster is active) and click <strong>Create Group Server</strong>.</li>
                 <li>Copy your Group&rsquo;s isolated <strong>Ed25519 SSH public key</strong> into your Vast.ai, RunPod, or home GPU instance&rsquo;s authorized keys.</li>
                 <li>Enter your instance&rsquo;s SSH endpoint &mdash; Clover provisions and links your dedicated room automatically:</li>
               </ol>
@@ -2235,8 +2235,8 @@
       </div>
 
       <div class="actions" style="margin-top:2rem">
-        <a class="btn btn--primary" href="https://api.cloverframework.com/">Open Clover Studio</a>
-        <a class="btn" href="../hg-format/">Explore HG Engine Benchmarks</a>
+        <a class="btn btn--primary" href="https://api.cloverframework.com/" hidden style="display:none">Open Clover Studio</a>
+        <a class="btn btn--primary" href="../hg-format/">Explore HG Engine Benchmarks</a>
         <a class="btn btn--plain" href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system">View clover-ai-system Source on GitHub &rarr;</a>
       </div>
 
@@ -2261,7 +2261,7 @@
   </div>
 </footer>
 
-<div class="clover-chat-widget" style="position:fixed;right:24px;bottom:24px;z-index:9999;display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
 <script>
 (function () {
   'use strict';
