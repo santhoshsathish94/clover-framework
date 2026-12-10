@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-8P3T0AyNHnQ6K1CPvLa+WGM5GteUuzCJfRwyUxKte/4='; style-src 'self' 'unsafe-inline'; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
 <title>Atlas — Look Without Labels — Clover</title>
 <meta name="description" content="Simple, memorable visual stories showing what things actually do without good or bad labels — with original proof on the final card.">
 <link rel="canonical" href="https://cloverframework.com/atlas/">
@@ -467,11 +468,19 @@ button, input { font-family: inherit; }
 }
 
 .ig-post-title {
-  margin: 0 0 6px;
+  margin: 0 0 5px;
   font-family: var(--serif);
   font-size: 1.14rem;
   line-height: 1.32;
   color: var(--ink);
+}
+
+.ig-real-paper-title {
+  margin: 0 0 6px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.38;
 }
 
 .ig-post-hook {
@@ -494,6 +503,17 @@ button, input { font-family: inherit; }
   cursor: pointer;
 }
 .btn-more:hover { background: var(--leaf-tint); }
+
+.atlas-method-note {
+  margin: 26px auto 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--linen);
+  border: 1px solid var(--hair);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
 
 .streams-backdrop {
   display: none;
@@ -941,12 +961,14 @@ button, input { font-family: inherit; }
         <div class="filter-pills" role="toolbar" aria-label="Story view filter">
           <button type="button" class="pill-btn is-active" data-kind="all">All Stories</button>
           <button type="button" class="pill-btn" data-kind="curated">Deep Decks</button>
+          <button type="button" class="btn-subtle" id="btn-open-welcome">Why No Labels?</button>
         </div>
       </div>
 
       <div class="feed-scroll" id="feed-scroll">
         <div class="ig-column" id="paper-list"></div>
         <div id="feed-more-wrap"></div>
+        <p class="atlas-method-note"><strong>How these stories are made:</strong> Each 4-card deck summarizes the study&rsquo;s recorded prior approaches, findings, and tested boundaries using AI with automated number &amp; faithfulness checks, paired with bespoke Z-Image-Turbo (Apache-2.0) illustrations. Always check the original study link on Card 4.</p>
       </div>
     </section>
   </section>
@@ -1098,10 +1120,10 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
     if (rec.kind === "flagship_audit") {
       return "Checked by two reviewers • Verify the original proof:";
     }
-    if (rec.walkthrough_slides && rec.walkthrough_slides.length) {
-      return "AI-written from the paper's summary, automatically checked • Original study:";
+    if (rec.mode === "abstract_verified_llm" || rec.mode === "abstract_direct_clean") {
+      return "Summarized from the published abstract, automatically checked • Study & guide:";
     }
-    return "Automatically summarized, not reviewed by a person • Original paper:";
+    return "Summarized from the study's recorded method & boundaries • Study & guide:";
   }
 
   function withMedSub(rec, subText, isLast) {
@@ -1338,9 +1360,13 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
       act.appendChild(el("span", "ig-open-hint", "Read story →"));
       post.appendChild(act);
 
-      /* Human Story Title & Everyday Hook */
+      /* Human Summary Headline + Exact Original Paper Title + Hook */
       var cap = el("div", "ig-caption-box");
-      cap.appendChild(el("h3", "ig-post-title", r.human_title || r.title));
+      var mainHead = r.plain_subtitle || r.human_title || r.title;
+      cap.appendChild(el("h3", "ig-post-title", mainHead));
+      if (r.plain_subtitle && r.title && r.plain_subtitle !== r.title) {
+        cap.appendChild(el("div", "ig-real-paper-title", "Paper: " + r.title));
+      }
       var hook = r.feed_hook
         || (r.walkthrough_slides && r.walkthrough_slides[0] && r.walkthrough_slides[0].body)
         || (r.story_sentences && r.story_sentences[0] && r.story_sentences[0].text)
@@ -1350,7 +1376,7 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
       post.appendChild(cap);
 
       post.addEventListener("click", function () {
-        openDeck(deck, 0, "post", post);
+        openRecordModal(r, post);
       });
       col.appendChild(post);
     });
@@ -1363,6 +1389,18 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
         renderFeed();
       });
       moreWrap.appendChild(more);
+    }
+  }
+
+  function openRecordModal(rec, triggerEl) {
+    var deck = buildPostWalkthroughDeck(rec);
+    openDeck(deck, 0, "post", triggerEl);
+    if (window.history && window.history.replaceState) {
+      try {
+        var u = new URL(window.location.href);
+        u.searchParams.set("story", rec.id);
+        window.history.replaceState(null, "", u.pathname + u.search + u.hash);
+      } catch (_e) {}
     }
   }
 
@@ -1397,8 +1435,14 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
 
   function closeWalkthrough() {
     document.getElementById("walkthrough-modal").hidden = true;
-    if (state.deckMode === "top_stories") {
-      try { localStorage.setItem(WELCOME_KEY, "1"); } catch (_e) {}
+    if (window.history && window.history.replaceState) {
+      try {
+        var u = new URL(window.location.href);
+        if (u.searchParams.has("story")) {
+          u.searchParams.delete("story");
+          window.history.replaceState(null, "", u.pathname + u.search + u.hash);
+        }
+      } catch (_e) {}
     }
     if (state.lastTrigger && typeof state.lastTrigger.focus === "function") {
       state.lastTrigger.focus();
@@ -1441,9 +1485,9 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
     pLinks.replaceChildren();
     if (slide.proofs && slide.proofs.length) {
       if (pLbl) pLbl.textContent = slide.proofNote || "Verify the original proof yourself:";
-      var chosen = slide.proofs.length <= 2
+      var chosen = slide.proofs.length <= 3
         ? slide.proofs
-        : [slide.proofs[slide.proofs.length - 1], slide.proofs[0]];
+        : [slide.proofs[0], slide.proofs[1], slide.proofs[slide.proofs.length - 1]];
       chosen.forEach(function (pr) {
         var a = el("a", "source-link", pr[0] + " ↗");
         a.href = safeUrl(pr[1]);
@@ -1582,6 +1626,20 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
     renderStreams();
     renderFeed();
     window.requestAnimationFrame(syncStoryArrows);
+
+    /* Open specific story ONLY when explicitly linked via ?story=<ID> (never auto-open on normal visits) */
+    try {
+      var params = new URLSearchParams(window.location.search || "");
+      var targetId = params.get("story");
+      if (targetId && payload.records) {
+        for (var i = 0; i < payload.records.length; i++) {
+          if (payload.records[i].id === targetId) {
+            openRecordModal(payload.records[i], null);
+            break;
+          }
+        }
+      }
+    } catch (_e) {}
   }
 
   if (window.ATLAS_SNAPSHOT) {

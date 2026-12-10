@@ -209,6 +209,36 @@ def check_site(root):
             except ValueError as exc:
                 errors.append(f"getting-started/index.html: invalid RAW_AGENTS_MD JSON literal ({exc})")
 
+    # Validate strict CSP script-src sha256 hashes (no unsafe-inline in script-src) on site/atlas/index.html
+    atlas_html = site / "atlas" / "index.html"
+    if atlas_html.is_file():
+        import base64, hashlib
+        at_txt = atlas_html.read_text(encoding="utf-8")
+        m_csp = re.search(r'<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"', at_txt)
+        if not m_csp:
+            errors.append("atlas/index.html: missing Content-Security-Policy meta tag")
+        else:
+            csp_val = m_csp.group(1)
+            m_ss = re.search(r"script-src\s+([^;]+)", csp_val)
+            if not m_ss or "'unsafe-inline'" in m_ss.group(1):
+                errors.append("atlas/index.html: script-src must use sha256 hashes, not 'unsafe-inline'")
+            else:
+                inline_scripts = re.findall(r"<script>(.*?)</script>", at_txt, flags=re.S)
+                for sc in inline_scripts:
+                    digest = base64.b64encode(hashlib.sha256(sc.encode("utf-8")).digest()).decode("ascii")
+                    if f"'sha256-{digest}'" not in m_ss.group(1):
+                        errors.append(f"atlas/index.html: missing CSP script-src hash 'sha256-{digest}'")
+                # Verify embedded app.js payload matches signed clover-science-atlas/docs/app.js SHA-256
+                if len(inline_scripts) >= 2:
+                    prefix = "\nwindow.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-atlas/';\n"
+                    embedded_app = inline_scripts[1]
+                    if embedded_app.startswith(prefix) and embedded_app.endswith("\n"):
+                        embedded_app = embedded_app[len(prefix):-1]
+                    app_sha = hashlib.sha256(embedded_app.encode("utf-8")).hexdigest()
+                    expected_app_sha = "8f341dab6cac7f76297e21cd7bc12159b9bb5da54bcd06f4e9696b0c6d6a229d"
+                    if app_sha != expected_app_sha:
+                        errors.append(f"atlas/index.html: inline app.js sha256 {app_sha} != signed {expected_app_sha}")
+
     return {"pages": len(pages), "navigation_pages": len(signatures),
             "shared_assets": assets_checked, "errors": errors}
 
