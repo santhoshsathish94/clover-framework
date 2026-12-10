@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-8P3T0AyNHnQ6K1CPvLa+WGM5GteUuzCJfRwyUxKte/4='; style-src 'self' 'unsafe-inline'; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-NoGfVKlkfIzcXDDuZNRq7Pc55hgLLZmhrcrdzGgOnx4='; style-src 'self' 'unsafe-inline'; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
 <title>Atlas — Look Without Labels — Clover</title>
 <meta name="description" content="Simple, memorable visual stories showing what things actually do without good or bad labels — with original proof on the final card.">
 <link rel="canonical" href="https://cloverframework.com/atlas/">
@@ -182,23 +182,24 @@ button, input { font-family: inherit; }
   align-items: center;
 }
 
-/* Centered Story Circles Strip Inside the Center Pane (Like Instagram Web!) */
+/* Story Circles Strip Spans Full Width of Right Pane (Using Left & Right Space), While Feed Cards Stay 600px Centered Below! */
 .ig-stories-shell {
   position: relative;
   width: 100%;
-  max-width: 600px;
-  margin: 0 auto 16px;
+  max-width: 1080px;
+  margin: 0 auto 18px;
   background: var(--paper);
   border: 1px solid var(--hair);
   border-radius: 18px;
-  padding: 12px 14px 10px;
+  padding: 12px 18px 10px;
   box-shadow: var(--shadow-post);
 }
 
 .ig-stories-bar {
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: space-between;
+  gap: 12px;
   overflow-x: auto;
   overflow-y: hidden;
   scroll-behavior: smooth;
@@ -958,10 +959,8 @@ button, input { font-family: inherit; }
             aria-label="Search stories"
           />
         </div>
-        <div class="filter-pills" role="toolbar" aria-label="Story view filter">
-          <button type="button" class="pill-btn is-active" data-kind="all">All Stories</button>
-          <button type="button" class="pill-btn" data-kind="curated">Deep Decks</button>
-          <button type="button" class="btn-subtle" id="btn-open-welcome">Why No Labels?</button>
+        <div class="filter-pills" role="toolbar" aria-label="Story guide">
+          <button type="button" class="btn-why-popup" id="btn-open-welcome">What is true?</button>
         </div>
       </div>
 
@@ -1018,18 +1017,34 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
   var STREAM_LABELS = {
     "all": "All Topics",
     "medicine": "Health & Medicine",
-    "biology-genetics": "Nature & Biology",
-    "chemistry": "Energy & Chemistry",
-    "physics": "Space & Physics",
-    "earth-climate": "Earth & Climate",
-    "neuroscience": "Brain & Mind",
-    "mathematics": "Patterns & Math",
-    "computer-science": "Computing & Networks",
-    "ai-solved-science": "AI & Discovery",
-    "materials": "Materials & Matter",
+    "economics": "People, Money & Prices",
+    "earth-climate": "Earth, Weather & Climate",
+    "biology-genetics": "Nature, Food & Biology",
+    "neuroscience": "Brain, Sleep & Mind",
+    "chemistry": "Energy & Everyday Chemistry",
     "engineering": "Machines & Engineering",
-    "economics": "People & Markets"
+    "materials": "Materials & Devices",
+    "ai-solved-science": "AI & Tools",
+    "computer-science": "Computing & Networks",
+    "physics": "Space & Physics",
+    "mathematics": "Patterns & Math"
   };
+
+  var STREAM_ORDER = [
+    "all",
+    "medicine",
+    "economics",
+    "earth-climate",
+    "biology-genetics",
+    "neuroscience",
+    "chemistry",
+    "engineering",
+    "materials",
+    "ai-solved-science",
+    "computer-science",
+    "physics",
+    "mathematics"
+  ];
 
   var STREAM_VISUALS = {
     "medicine": "assets/visuals/topic_medicine.webp",
@@ -1207,38 +1222,22 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
     return slides;
   }
 
-  function recordPriority(r) {
-    if (r.kind === "flagship_audit") return 0;
-    if (r.walkthrough_slides && r.walkthrough_slides.length) return 1;
-    if (r.turtle_plain) return 2;
-    if (r.kind === "field_tension") return 3;
-    return 4;
-  }
-
   function filteredRecords() {
     if (!state.data) return [];
     var q = state.query.trim().toLowerCase();
-    var matches = state.data.records.filter(function (r) {
+    return state.data.records.filter(function (r) {
       if (state.stream !== "all" && r.stream !== state.stream) return false;
-      if (state.kind === "curated") {
-        if (r.kind !== "flagship_audit" && !r.turtle_plain && !r.walkthrough_slides) return false;
-      }
       if (!q) return true;
+      var ps = (r.plain_subtitle || "").toLowerCase();
       var ht = (r.human_title || r.title || "").toLowerCase();
+      var rt = (r.title || "").toLowerCase();
       var hk = (r.feed_hook || r.lens_one_line || "").toLowerCase();
-      if (ht.indexOf(q) !== -1 || hk.indexOf(q) !== -1) return true;
+      if (ps.indexOf(q) !== -1 || ht.indexOf(q) !== -1 || rt.indexOf(q) !== -1 || hk.indexOf(q) !== -1) return true;
       var ws = r.walkthrough_slides || [];
       for (var k = 0; k < ws.length; k++) {
         if ((ws[k].body || "").toLowerCase().indexOf(q) !== -1) return true;
       }
-      var sents = r.story_sentences || [];
-      for (var i = 0; i < sents.length; i++) {
-        if ((sents[i].text || "").toLowerCase().indexOf(q) !== -1) return true;
-      }
       return false;
-    });
-    return matches.slice().sort(function (a, b) {
-      return recordPriority(a) - recordPriority(b);
     });
   }
 
@@ -1264,10 +1263,7 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
   }
 
   function renderStreams() {
-    var pool = state.kind === "curated"
-      ? state.data.records.filter(function (r) { return r.kind === "flagship_audit" || r.turtle_plain || r.walkthrough_slides; })
-      : state.data.records;
-
+    var pool = state.data.records;
     var counts = { all: pool.length };
     pool.forEach(function (r) {
       counts[r.stream] = (counts[r.stream] || 0) + 1;
@@ -1277,15 +1273,15 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
     var box = document.getElementById("stream-list");
     box.replaceChildren();
 
-    var items = [{ id: "all" }].concat(state.data.streams);
-    items.forEach(function (s) {
-      var cnt = counts[s.id] || 0;
-      var btn = el("button", state.stream === s.id ? "stream-row is-selected" : "stream-row");
+    STREAM_ORDER.forEach(function (sid) {
+      var cnt = counts[sid] || 0;
+      if (sid !== "all" && !cnt) return;
+      var btn = el("button", state.stream === sid ? "stream-row is-selected" : "stream-row");
       btn.type = "button";
-      btn.appendChild(el("span", "stream-lbl", streamLabel(s.id)));
+      btn.appendChild(el("span", "stream-lbl", streamLabel(sid)));
       btn.appendChild(el("span", "stream-num", cnt.toLocaleString()));
       btn.addEventListener("click", function () {
-        state.stream = s.id;
+        state.stream = sid;
         state.limit = 36;
         setMobileStreamsOpen(false);
         if (window.scrollY > 180) {
