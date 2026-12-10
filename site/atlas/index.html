@@ -18,31 +18,30 @@
 <script>document.documentElement.className = 'js';</script>
 <style>
 /* ==========================================================================
-   Clover Science Atlas — Sunlit Botanical Theme + Pure Instagram Story Feed
-   Palette: Sunlit Parchment (#faf8f2), Paper (#fffefb), Moss Linen (#f2eee4),
-   Forest-Bark Ink (#132018), Living Clover Leaf (#1b5e46). Zero dark colors.
+   Clover Atlas — Authentic Instagram Web + Mobile Reel Layout
+   Left Rail: Full-height sticky Streams right below header (ZERO scrollbar)
+   Center Pane: Centered Story Circles -> Search -> Centered Instagram Feed
+   Mobile: Left rail hidden into a sleek Topics sheet; immersive Reel-style cards
    ========================================================================== */
 
 :root {
-  --bg:        #faf8f2;
-  --paper:     #fffefb;
-  --linen:     #f2eee4;
-  --linen-2:   #e8e2d3;
-  --ink:       #132018;
-  --ink-2:     #3b4b41;
-  --muted:     #65756b;
-  --leaf:      #1b5e46;
-  --leaf-2:    #257a5b;
-  --leaf-tint: #e8f3ed;
-  --leaf-line: #bcdbc9;
-  --amber-bg:  #fbf5e6;
-  --amber-ln:  #e5d3a7;
-  --hair:      #e3decb;
+  --bg:          #faf8f2;
+  --paper:       #fffefb;
+  --linen:       #f2eee4;
+  --linen-2:     #e8e2d3;
+  --ink:         #132018;
+  --ink-2:       #3b4b41;
+  --muted:       #65756b;
+  --leaf:        #1b5e46;
+  --leaf-2:      #257a5b;
+  --leaf-tint:   #e8f3ed;
+  --leaf-line:   #bcdbc9;
+  --hair:        #e3decb;
 
   --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
   --sans:  "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 
-  --shadow-post:  0 10px 28px -16px rgba(19, 32, 24, 0.14), 0 2px 6px -2px rgba(19, 32, 24, 0.05);
+  --shadow-post:  0 10px 28px -16px rgba(19, 32, 24, 0.13), 0 2px 6px -2px rgba(19, 32, 24, 0.04);
   --shadow-modal: 0 28px 72px -16px rgba(19, 32, 24, 0.28);
 }
 
@@ -51,115 +50,186 @@
 html, body {
   margin: 0;
   padding: 0;
-  height: 100%;
+  min-height: 100%;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 15px;
-  line-height: 1.55;
-  -webkit-font-smoothing: antialiased;
 }
 
 button, input { font-family: inherit; }
 
-/* 1. Top Header */
-.atlas-head {
-  height: 56px;
-  background: rgba(250, 248, 242, 0.96);
-  backdrop-filter: blur(10px);
+/* Keep header wide & aligned cleanly across widescreen monitors */
+.site-head .wrap {
+  width: min(1380px, 100%);
+}
+
+/* 1. Main Two-Column Instagram Shell (Left Rail Starts Directly Under Header!) */
+.atlas-stage {
+  width: min(1380px, 100%);
+  margin-inline: auto;
+  padding: 0 clamp(1rem, 3vw, 2.2rem) 56px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.atlas-stage p, .modal-overlay p {
+  max-width: none;
+}
+
+.atlas-workspace {
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+/* 2. Left Streams Rail — Starts Right Under Header, Fits All 13 Rows With ZERO Scrollbar */
+.sec-streams {
+  position: sticky;
+  top: 65px;
+  padding: 18px 14px 16px 0;
+  border-right: 1px solid var(--hair);
+  min-height: calc(100vh - 66px);
+}
+
+.sec-bar {
+  padding: 0 10px 10px;
+  margin-bottom: 6px;
   border-bottom: 1px solid var(--hair);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.sec-heading {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.count-mono {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.streams-drawer-close {
+  display: none;
+}
+
+.streams-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stream-row {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
-  gap: 12px;
-}
-
-.brand-cluster {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.brand-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  border: 1px solid var(--hair);
-  background: var(--paper);
-  object-fit: cover;
-}
-
-.brand-leaf { width: 22px; height: 22px; flex-shrink: 0; }
-
-.brand-wordmark {
-  font-family: var(--serif);
-  font-weight: 700;
-  font-size: 1.14rem;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-  white-space: nowrap;
-}
-.brand-wordmark span {
-  color: var(--leaf);
-  font-weight: 600;
-  font-size: 0.94rem;
-  font-family: var(--sans);
-  margin-left: 4px;
-}
-
-.head-actions {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.btn-why-popup {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 16px;
-  border-radius: 999px;
-  border: 1px solid var(--leaf);
-  background: var(--leaf);
-  color: #ffffff;
-  font-weight: 600;
-  font-size: 0.85rem;
-  cursor: pointer;
-  transition: background 0.15s ease, transform 0.12s ease;
-}
-.btn-why-popup:hover { background: var(--leaf-2); transform: translateY(-1px); }
-
-.btn-subtle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--hair);
-  background: var(--paper);
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--ink-2);
-  font-weight: 600;
-  font-size: 0.83rem;
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-align: left;
   cursor: pointer;
-  text-decoration: none;
+  transition: background 0.14s ease, color 0.14s ease;
 }
-.btn-subtle:hover { background: var(--linen); color: var(--ink); }
-
-/* 2. Top Story Rings Row — Pure Everyday "Neither Good Nor Bad" Examples */
-.ig-stories-bar {
-  height: 98px;
+.stream-row:hover { background: var(--linen); color: var(--ink); }
+.stream-row.is-selected {
   background: var(--paper);
-  border-bottom: 1px solid var(--hair);
+  border-color: var(--leaf-line);
+  color: var(--leaf);
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(19, 32, 24, 0.04);
+}
+
+.stream-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stream-num {
+  font-size: 0.71rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--linen);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.stream-row.is-selected .stream-num {
+  background: var(--leaf-tint);
+  color: var(--leaf);
+}
+
+/* 3. Center Pane: Centered Story Circles + Search + Centered Instagram Feed */
+.sec-feed {
+  min-width: 0;
+  padding-top: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Centered Story Circles Strip Inside the Center Pane (Like Instagram Web!) */
+.ig-stories-shell {
+  position: relative;
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto 16px;
+  background: var(--paper);
+  border: 1px solid var(--hair);
+  border-radius: 18px;
+  padding: 12px 14px 10px;
+  box-shadow: var(--shadow-post);
+}
+
+.ig-stories-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 18px;
+  gap: 14px;
   overflow-x: auto;
   overflow-y: hidden;
+  scroll-behavior: smooth;
   scrollbar-width: none;
+  padding: 2px 4px;
 }
 .ig-stories-bar::-webkit-scrollbar { display: none; }
+
+.stories-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-56%);
+  z-index: 4;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--hair);
+  background: rgba(255, 254, 251, 0.96);
+  color: var(--ink);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(19, 32, 24, 0.14);
+}
+.stories-arrow[hidden] { display: none !important; }
+.stories-arrow:hover { background: var(--leaf); color: #ffffff; border-color: var(--leaf); }
+.stories-arrow--prev { left: 8px; }
+.stories-arrow--next { right: 8px; }
 
 .story-bubble {
   display: flex;
@@ -170,13 +240,13 @@ button, input { font-family: inherit; }
   border: none;
   padding: 0;
   cursor: pointer;
-  flex-shrink: 0;
-  width: 78px;
+  flex: 0 0 auto;
+  width: 72px;
 }
 
 .story-ring {
-  width: 56px;
-  height: 56px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
   padding: 2.5px;
   background: linear-gradient(135deg, #1b5e46 0%, #3aa37b 52%, #c59f45 100%);
@@ -200,129 +270,38 @@ button, input { font-family: inherit; }
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--ink-2);
-  max-width: 74px;
+  max-width: 72px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: center;
+  line-height: 1.22;
 }
 
-/* 3. Two-Section Layout: Clean Left Stream Nav + Genuine Centered Instagram Feed */
-.atlas-stage {
-  height: calc(100vh - 158px);
-  overflow: hidden;
-}
-
-.atlas-workspace {
-  display: grid;
-  grid-template-columns: 252px minmax(0, 1fr);
-  height: 100%;
-}
-
-/* Left Stream Navigation (Clean top-to-bottom, no footer clutter) */
-.sec-streams {
-  background: var(--linen);
-  border-right: 1px solid var(--hair);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.sec-bar {
-  padding: 13px 16px 10px;
-  border-bottom: 1px solid var(--hair);
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.sec-heading {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.count-mono {
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.streams-scroll {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px;
-}
-
-.stream-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 9px 12px;
-  margin-bottom: 3px;
-  border-radius: 11px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 0.86rem;
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-}
-.stream-row:hover { background: rgba(255, 254, 251, 0.75); color: var(--ink); }
-.stream-row.is-selected {
-  background: var(--paper);
-  border-color: var(--leaf-line);
-  color: var(--leaf);
-  font-weight: 700;
-  box-shadow: 0 2px 6px rgba(19, 32, 24, 0.04);
-}
-
-.stream-num {
-  font-size: 0.73rem;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--linen-2);
-  color: var(--ink-2);
-}
-.stream-row.is-selected .stream-num {
-  background: var(--leaf-tint);
-  color: var(--leaf);
-}
-
-/* Center Genuine Instagram Feed */
-.sec-feed {
-  background: var(--bg);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
+/* Search & Filter Strip Centered Directly Above the Feed Column */
 .feed-top-strip {
-  padding: 10px 22px;
-  background: rgba(250, 248, 242, 0.94);
-  border-bottom: 1px solid var(--hair);
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto 18px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-mobile-topics {
+  display: none;
 }
 
 .search-field {
-  flex: 1 1 280px;
-  max-width: 400px;
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
   background: var(--paper);
   border: 1px solid var(--hair);
   border-radius: 999px;
-  padding: 6px 14px;
+  padding: 8px 15px;
 }
 .search-field:focus-within {
   border-color: var(--leaf);
@@ -334,13 +313,14 @@ button, input { font-family: inherit; }
   outline: none;
   background: transparent;
   width: 100%;
-  font-size: 0.87rem;
+  min-width: 0;
+  font-size: 0.88rem;
   color: var(--ink);
 }
 
-.filter-pills { display: flex; gap: 6px; }
+.filter-pills { display: flex; gap: 6px; flex-shrink: 0; }
 .pill-btn {
-  padding: 6px 13px;
+  padding: 8px 13px;
   border-radius: 999px;
   border: 1px solid var(--hair);
   background: var(--paper);
@@ -348,6 +328,7 @@ button, input { font-family: inherit; }
   font-size: 0.79rem;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
 }
 .pill-btn:hover { background: var(--linen); }
 .pill-btn.is-active {
@@ -356,19 +337,17 @@ button, input { font-family: inherit; }
   color: #ffffff;
 }
 
+/* Centered Instagram Post Column */
 .feed-scroll {
-  flex: 1;
-  overflow-y: auto;
-  padding: 16px 18px 44px;
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto;
 }
 
-/* Centered Single-Column Instagram Post Stream */
 .ig-column {
-  max-width: 500px;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 22px;
 }
 
 .ig-post {
@@ -420,7 +399,7 @@ button, input { font-family: inherit; }
 }
 
 .ig-author-sub {
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   color: var(--muted);
 }
 
@@ -429,14 +408,14 @@ button, input { font-family: inherit; }
   border-radius: 999px;
   background: var(--leaf-tint);
   color: var(--leaf);
-  font-size: 0.73rem;
+  font-size: 0.72rem;
   font-weight: 700;
 }
 
 .ig-photo-frame {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9.6;
+  aspect-ratio: 16 / 10;
   background: var(--linen);
   overflow: hidden;
   border-top: 1px solid var(--hair);
@@ -490,7 +469,7 @@ button, input { font-family: inherit; }
 .ig-post-title {
   margin: 0 0 6px;
   font-family: var(--serif);
-  font-size: 1.12rem;
+  font-size: 1.14rem;
   line-height: 1.32;
   color: var(--ink);
 }
@@ -505,7 +484,6 @@ button, input { font-family: inherit; }
 .btn-more {
   display: block;
   width: 100%;
-  max-width: 540px;
   margin: 22px auto 0;
   padding: 12px;
   border-radius: 12px;
@@ -516,6 +494,10 @@ button, input { font-family: inherit; }
   cursor: pointer;
 }
 .btn-more:hover { background: var(--leaf-tint); }
+
+.streams-backdrop {
+  display: none;
+}
 
 /* 4. Unified "Tiger & Grass" Walkthrough Modal */
 .modal-overlay {
@@ -528,6 +510,8 @@ button, input { font-family: inherit; }
   align-items: center;
   justify-content: center;
   padding: 16px;
+  font-size: 15px;
+  line-height: 1.55;
 }
 .modal-overlay[hidden] { display: none !important; }
 
@@ -634,27 +618,27 @@ button, input { font-family: inherit; }
 
 .story-slide-body {
   margin: 0 0 10px;
-  font-size: 0.99rem;
-  line-height: 1.62;
+  font-size: 0.98rem;
+  line-height: 1.6;
   color: var(--ink);
 }
 
 .story-slide-sub {
   margin: 0;
-  font-size: 0.85rem;
-  line-height: 1.5;
+  font-size: 0.84rem;
+  line-height: 1.48;
   color: var(--muted);
 }
 
 .wt-proof-box {
-  margin-top: 14px;
-  padding-top: 12px;
+  margin-top: 13px;
+  padding-top: 11px;
   border-top: 1px solid var(--hair);
 }
 
 .wt-proof-label {
   display: block;
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--ink-2);
   margin-bottom: 7px;
@@ -682,7 +666,7 @@ button, input { font-family: inherit; }
 .source-link:hover { background: var(--leaf); color: #ffffff; }
 
 .story-modal-foot {
-  padding: 12px 24px 18px;
+  padding: 12px 24px 16px;
   border-top: 1px solid var(--hair);
   background: var(--linen);
   display: flex;
@@ -691,122 +675,148 @@ button, input { font-family: inherit; }
   flex-shrink: 0;
 }
 
-/* Responsive Breakpoints: Tablet (769–1060px) & Mobile Phones (<=768px) */
-@media (max-width: 1060px) {
-  .atlas-workspace {
-    grid-template-columns: 212px minmax(0, 1fr);
-  }
-  .ig-column {
-    max-width: 470px;
-  }
+.btn-why-popup {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--leaf);
+  background: var(--leaf);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
 }
+.btn-why-popup:hover { background: var(--leaf-2); }
 
-@media (max-width: 768px) {
-  html, body {
-    height: auto;
-    min-height: 100%;
-    overflow-x: hidden;
-  }
+.btn-subtle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--hair);
+  background: var(--paper);
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: 0.83rem;
+  cursor: pointer;
+}
+.btn-subtle:hover { background: var(--linen); color: var(--ink); }
 
-  .atlas-head {
-    position: sticky;
-    top: 0;
-    z-index: 80;
-    height: 52px;
-    padding: 0 12px;
-  }
-
-  .brand-avatar { width: 30px; height: 30px; }
-  .brand-leaf { width: 19px; height: 19px; }
-  .brand-wordmark { font-size: 1.02rem; }
-  .brand-wordmark span { font-size: 0.84rem; }
-
-  .btn-why-popup {
-    padding: 7px 12px;
-    font-size: 0.78rem;
-    white-space: nowrap;
-  }
-
-  .hide-narrow { display: none !important; }
-
-  .ig-stories-bar {
-    height: 88px;
-    gap: 10px;
-    padding: 6px 12px;
-  }
-  .story-bubble { width: 68px; gap: 4px; }
-  .story-ring { width: 50px; height: 50px; }
-  .story-ring-lbl { font-size: 0.68rem; max-width: 68px; }
-
+/* ==========================================================================
+   5. Mobile & Tablet Reel / Instagram App Feel (<= 860px)
+   Left Streams Pane Hidden Into a Clean Bottom-Sheet Drawer!
+   ========================================================================== */
+@media (max-width: 860px) {
   .atlas-stage {
-    height: auto;
-    overflow: visible;
+    padding: 0 0 40px;
   }
 
   .atlas-workspace {
-    display: flex;
-    flex-direction: column;
-    height: auto;
+    display: block;
   }
 
-  /* Transform vertical sidebar into a sleek horizontal swipeable topic strip on phones */
+  /* Hide left Streams rail by default on mobile; show as a clean bottom sheet when tapped */
+  .streams-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 160;
+    background: rgba(19, 32, 24, 0.36);
+    backdrop-filter: blur(4px);
+  }
+  .streams-backdrop.is-open {
+    display: block;
+  }
+
   .sec-streams {
-    border-right: none;
-    border-bottom: 1px solid var(--hair);
-    background: var(--linen);
-  }
-  .sec-streams .sec-bar {
     display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 170;
+    min-height: 0;
+    max-height: 76dvh;
+    overflow-y: auto;
+    background: var(--paper);
+    border-right: none;
+    border-top: 1px solid var(--hair);
+    border-radius: 22px 22px 0 0;
+    padding: 16px 16px 24px;
+    box-shadow: 0 -16px 40px rgba(19, 32, 24, 0.2);
   }
-  .streams-scroll {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 8px 12px;
-    scrollbar-width: none;
+  .sec-streams.is-open {
+    display: block;
   }
-  .streams-scroll::-webkit-scrollbar { display: none; }
 
-  .stream-row {
-    width: auto;
-    flex-shrink: 0;
-    margin-bottom: 0;
-    padding: 6px 11px;
+  .streams-drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 11px;
     border-radius: 999px;
-    font-size: 0.79rem;
-    white-space: nowrap;
-    background: rgba(255, 254, 251, 0.7);
     border: 1px solid var(--hair);
+    background: var(--linen);
+    color: var(--ink);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
   }
-  .stream-row.is-selected {
-    background: var(--leaf);
-    border-color: var(--leaf);
-    color: #ffffff;
+
+  .sec-feed {
+    padding-top: 0;
   }
-  .stream-row.is-selected .stream-num {
-    background: rgba(255, 255, 255, 0.22);
-    color: #ffffff;
+
+  .ig-stories-shell {
+    max-width: none;
+    margin: 0 0 10px;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+    padding: 10px 10px 8px;
+    box-shadow: none;
   }
+  .stories-arrow { display: none; }
+  .ig-stories-bar { gap: 11px; }
+  .story-bubble { width: 66px; gap: 4px; }
+  .story-ring { width: 54px; height: 54px; }
+  .story-ring-lbl { font-size: 0.68rem; max-width: 66px; }
 
   .feed-top-strip {
-    padding: 8px 12px;
+    padding: 0 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
     gap: 8px;
   }
+
+  .btn-mobile-topics {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--leaf-line);
+    background: var(--leaf-tint);
+    color: var(--leaf);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
   .search-field {
-    flex: 1 1 100%;
-    max-width: none;
-    padding: 6px 12px;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 7px 12px;
   }
-  /* 16px prevents iOS Safari auto-zoom on tap */
-  .search-box-input {
-    font-size: 16px;
-  }
+  .search-box-input { font-size: 16px; min-width: 0; }
+
   .filter-pills {
     width: 100%;
-    justify-content: center;
   }
   .pill-btn {
     flex: 1;
@@ -814,69 +824,37 @@ button, input { font-family: inherit; }
     padding: 7px 10px;
   }
 
+  /* Full-bleed Instagram / Reel-like vertical posts on mobile */
   .feed-scroll {
-    overflow: visible;
-    padding: 12px 10px 40px;
+    max-width: none;
   }
   .ig-column {
-    max-width: 100%;
-    gap: 16px;
+    gap: 14px;
   }
   .ig-post {
-    border-radius: 15px;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    box-shadow: none;
+  }
+  .ig-photo-frame {
+    aspect-ratio: 4 / 3.4;
   }
   .ig-post-title {
-    font-size: 1.04rem;
-  }
-  .ig-post-hook {
-    font-size: 0.88rem;
+    font-size: 1.08rem;
   }
 
-  /* Mobile-optimized Walkthrough Popup using dvh so browser toolbars never clip buttons */
-  .modal-overlay {
-    padding: 10px;
-    align-items: center;
-  }
-  .story-modal-card {
-    max-width: 100%;
-    max-height: 90dvh;
-    border-radius: 20px;
-  }
-  .story-photo-hero {
-    aspect-ratio: 16 / 8.8;
-  }
-  .story-text-sheet {
-    padding: 14px 16px 10px;
-  }
-  .story-slide-title {
-    font-size: 1.15rem;
-  }
-  .story-slide-body {
-    font-size: 0.93rem;
-    line-height: 1.54;
-  }
-  .story-slide-sub {
-    font-size: 0.8rem;
-  }
-  .story-modal-foot {
-    padding: 10px 16px 14px;
-  }
+  .modal-overlay { padding: 10px; }
+  .story-modal-card { max-width: 100%; max-height: 90dvh; border-radius: 20px; }
+  .story-photo-hero { aspect-ratio: 16 / 8.8; }
+  .story-text-sheet { padding: 14px 16px 10px; }
+  .story-slide-title { font-size: 1.15rem; }
+  .story-slide-body { font-size: 0.93rem; line-height: 1.54; }
+  .story-modal-foot { padding: 10px 16px 14px; }
   .story-modal-foot .btn-why-popup,
-  .story-modal-foot .btn-subtle {
-    min-height: 42px;
-    padding: 8px 16px;
-  }
+  .story-modal-foot .btn-subtle { min-height: 42px; }
 }
 
-@media (max-width: 440px) {
-  .brand-wordmark span { display: none; }
-  .btn-why-popup { padding: 7px 12px; font-size: 0.77rem; }
-}
-
-.ig-stories-bar, .atlas-stage, .modal-overlay { font-size: 15px; line-height: 1.55; }
-.atlas-stage p, .modal-overlay p { max-width: none; }
-.atlas-stage { height: calc(100vh - 162px); }
-@media (max-width: 768px) { .atlas-stage { height: auto; } }
 </style>
 </head>
 <body>
@@ -927,20 +905,27 @@ button, input { font-family: inherit; }
   </div>
 </header>
 
-<nav class="ig-stories-bar" id="ig-stories-bar" aria-label="Everyday Stories Without Good or Bad Labels"></nav>
-
+<div class="streams-backdrop" id="streams-backdrop" aria-hidden="true"></div>
 <main class="atlas-stage" id="main" tabindex="-1">
   <section class="atlas-workspace" id="atlas-workspace">
     <aside class="sec-streams" aria-label="Topics">
       <div class="sec-bar">
         <h2 class="sec-heading">Streams</h2>
-        <span class="count-mono" id="total-count-lbl">Loading stories…</span>
+        <span class="count-mono" id="total-count-lbl">0 stories</span>
+        <button type="button" class="streams-drawer-close" id="btn-close-streams">Done &times;</button>
       </div>
       <div class="streams-scroll" id="stream-list"></div>
     </aside>
 
     <section class="sec-feed" aria-label="Story Feed">
+      <div class="ig-stories-shell">
+        <button type="button" class="stories-arrow stories-arrow--prev" id="btn-stories-prev" aria-label="Scroll stories left" hidden>&lsaquo;</button>
+        <nav class="ig-stories-bar" id="ig-stories-bar" aria-label="Everyday Stories Without Good or Bad Labels"></nav>
+        <button type="button" class="stories-arrow stories-arrow--next" id="btn-stories-next" aria-label="Scroll stories right">&rsaquo;</button>
+      </div>
+
       <div class="feed-top-strip">
+        <button type="button" class="btn-mobile-topics" id="btn-mobile-topics">All Topics &#9662;</button>
         <div class="search-field">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
@@ -955,7 +940,7 @@ button, input { font-family: inherit; }
         </div>
         <div class="filter-pills" role="toolbar" aria-label="Story view filter">
           <button type="button" class="pill-btn is-active" data-kind="all">All Stories</button>
-          <button type="button" class="pill-btn" data-kind="curated">Deep Story Decks</button>
+          <button type="button" class="pill-btn" data-kind="curated">Deep Decks</button>
         </div>
       </div>
 
@@ -1010,11 +995,11 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
 
   var STREAM_LABELS = {
     "all": "All Topics",
-    "medicine": "Everyday Health & Medicine",
-    "biology-genetics": "Living Nature & Biology",
-    "chemistry": "Clean Energy & Chemistry",
+    "medicine": "Health & Medicine",
+    "biology-genetics": "Nature & Biology",
+    "chemistry": "Energy & Chemistry",
     "physics": "Space & Physics",
-    "earth-climate": "Earth, Quakes & Climate",
+    "earth-climate": "Earth & Climate",
     "neuroscience": "Brain & Mind",
     "mathematics": "Patterns & Math",
     "computer-science": "Computing & Networks",
@@ -1280,12 +1265,20 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
       btn.addEventListener("click", function () {
         state.stream = s.id;
         state.limit = 36;
-        document.getElementById("feed-scroll").scrollTop = 0;
+        setMobileStreamsOpen(false);
+        if (window.scrollY > 180) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
         renderStreams();
         renderFeed();
       });
       box.appendChild(btn);
     });
+
+    var mobBtn = document.getElementById("btn-mobile-topics");
+    if (mobBtn) {
+      mobBtn.textContent = streamLabel(state.stream) + " ▾";
+    }
   }
 
   function renderFeed() {
@@ -1468,11 +1461,60 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
     document.getElementById("btn-wt-next").textContent = isLast ? "Done ✓" : "Next →";
   }
 
+  function setMobileStreamsOpen(open) {
+    var sec = document.querySelector(".sec-streams");
+    var bd = document.getElementById("streams-backdrop");
+    if (sec) sec.classList.toggle("is-open", !!open);
+    if (bd) bd.classList.toggle("is-open", !!open);
+  }
+
+  function syncStoryArrows() {
+    var bar = document.getElementById("ig-stories-bar");
+    var prev = document.getElementById("btn-stories-prev");
+    var next = document.getElementById("btn-stories-next");
+    if (!bar || !prev || !next) return;
+    prev.hidden = bar.scrollLeft <= 6;
+    next.hidden = bar.scrollLeft + bar.clientWidth >= bar.scrollWidth - 6;
+  }
+
   function bindEvents() {
     var welcomeBtn = document.getElementById("btn-open-welcome");
     if (welcomeBtn) {
       welcomeBtn.addEventListener("click", function (e) {
         openTopStoriesAt(0, e.currentTarget);
+      });
+    }
+
+    var sBar = document.getElementById("ig-stories-bar");
+    var sPrev = document.getElementById("btn-stories-prev");
+    var sNext = document.getElementById("btn-stories-next");
+    if (sBar && sPrev && sNext) {
+      sPrev.addEventListener("click", function () {
+        sBar.scrollBy({ left: -320, behavior: "smooth" });
+      });
+      sNext.addEventListener("click", function () {
+        sBar.scrollBy({ left: 320, behavior: "smooth" });
+      });
+      sBar.addEventListener("scroll", syncStoryArrows, { passive: true });
+      window.addEventListener("resize", syncStoryArrows);
+    }
+
+    var mobBtn = document.getElementById("btn-mobile-topics");
+    var mobClose = document.getElementById("btn-close-streams");
+    var mobBd = document.getElementById("streams-backdrop");
+    if (mobBtn) {
+      mobBtn.addEventListener("click", function () {
+        setMobileStreamsOpen(true);
+      });
+    }
+    if (mobClose) {
+      mobClose.addEventListener("click", function () {
+        setMobileStreamsOpen(false);
+      });
+    }
+    if (mobBd) {
+      mobBd.addEventListener("click", function () {
+        setMobileStreamsOpen(false);
       });
     }
 
@@ -1524,7 +1566,9 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
         document.querySelectorAll(".pill-btn").forEach(function (b) {
           b.classList.toggle("is-active", b === btn);
         });
-        document.getElementById("feed-scroll").scrollTop = 0;
+        if (window.scrollY > 180) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
         renderStreams();
         renderFeed();
       });
@@ -1537,13 +1581,7 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
     renderTopTruthRow();
     renderStreams();
     renderFeed();
-
-    var seen = false;
-    try { seen = localStorage.getItem(WELCOME_KEY) === "1"; } catch (_e) {}
-    if (!seen && payload.top_stories && payload.top_stories.length) {
-      var firstRing = document.querySelector("#ig-stories-bar .story-bubble") || document.getElementById("btn-open-welcome");
-      openTopStoriesAt(0, firstRing);
-    }
+    window.requestAnimationFrame(syncStoryArrows);
   }
 
   if (window.ATLAS_SNAPSHOT) {
