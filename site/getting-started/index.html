@@ -127,8 +127,8 @@
     </button>
     <nav class="site-nav" id="site-nav" aria-label="Primary">
       <a href="../">Framework</a>
-      <a href="../hg-format/">HG Engine</a>
-      <a href="../ai-system/">AI System</a>
+      <a href="../hg-format/">Engine</a>
+      <a href="../ai-system/">System</a>
       <a href="../atlas/">Atlas</a>
       <div class="nav-item has-sub">
         <button type="button" class="nav-trigger" aria-expanded="false">Security</button>
@@ -158,7 +158,19 @@
       <div class="actions">
         <button type="button" class="btn btn--primary" id="copy-agents-btn">Copy Full AGENTS.md</button>
         <a class="btn" href="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/AGENTS.md">Raw Markdown File &rarr;</a>
-        <a class="btn btn--plain" href="https://github.com/santhoshsathish94/clover-framework/blob/main/QUICKSTART.md">Read Quickstart &rarr;</a>
+        <a class="btn btn--plain" href="https://github.com/santhoshsathish94/clover-framework/tree/main/docs/clover-chain">5-File Clover Chain Kit &rarr;</a>
+      </div>
+
+      <div class="agents-toc" style="margin-top:1.5rem">
+        <h2>The 5-File Self-Bootstrapping Clover Chain (<code>Framework &rarr; Engine &rarr; System &rarr; Team</code>)</h2>
+        <p style="font-size:0.95rem;color:var(--ink-2);margin:0 0 0.85rem">Drop the 5-file kit from <a href="https://github.com/santhoshsathish94/clover-framework/tree/main/docs/clover-chain"><code>docs/clover-chain/</code></a> into any project root. Every AI coding agent automatically reads <code>AGENTS.md</code> first and learns all four layers on its own without waiting for a human reminder:</p>
+        <ol style="columns:1">
+          <li><strong><a href="https://github.com/santhoshsathish94/clover-framework/blob/main/docs/clover-chain/AGENTS.md"><code>AGENTS.md</code></a> (Autonomous Index):</strong> Self-bootstrapping entrypoint directing the AI to read the 4 files below in chain order and act as a humble team player (aligning with Gatekeeper &amp; getting <code>N = 1</code> right before scaling).</li>
+          <li><strong><a href="https://github.com/santhoshsathish94/clover-framework/blob/main/Clover-Framework.md"><code>Clover-Framework.md</code></a> (Layer 1 &middot; Core Rules):</strong> <code>Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</code>, Human Direction &amp; accountability, <em>Look Before You Name</em>, and the Growth triad (<em>attempted / worked / didn&rsquo;t work</em>).</li>
+          <li><strong><a href="https://github.com/santhoshsathish94/clover-framework/blob/main/Clover-Engine.md"><code>Clover-Engine.md</code></a> (Layer 2 &middot; <code>HG</code> Engine):</strong> Model-independent C11 + CUDA/ROCm <code>HG4</code>/<code>HG8</code> kernel across LLMs, Vision, Image, Video &amp; Audio &mdash; convert oversized <code>BF16</code> models to <code>HG</code> on <code>24 GB</code> GPUs and publish verified <code>HG</code> checkpoints to Hugging Face.</li>
+          <li><strong><a href="https://github.com/santhoshsathish94/clover-framework/blob/main/Clover-System.md"><code>Clover-System.md</code></a> (Layer 3 &middot; System Multipliers):</strong> Why the engine alone isn&rsquo;t enough &mdash; 32-slot request clubbing + <code>33&times;</code> static prefix cache, <code>43 KB</code> C11 <code>cloverd</code> wire, <strong>walk with <code>0B</code> deterministic legs</strong> before LLM hands, <strong>reach with the other free hand</strong> when one GPU/host is busy, persistent-vs-disposable multi-host proprioception, <code>/dev/shm</code> living Git memory + PostgreSQL concurrency, and isolated per-feature <code>git worktree</code>s (<code>CONTEXT.md</code> + <code>TODO.md</code>).</li>
+          <li><strong><a href="https://github.com/santhoshsathish94/clover-framework/blob/main/Clover-Team.md"><code>Clover-Team.md</code></a> (Layer 4 &middot; Customizable Team):</strong> Customizable roster template where each user/org plugs in <em>their</em> preferred humans, frontier models, and on-demand <code>HG</code> specialists, operating via <code>1 &rarr; 10 &rarr; Continuous Stream</code> Turtle Cycles.</li>
+        </ol>
       </div>
 
       <nav class="agents-toc" aria-label="AGENTS.md sections">
@@ -716,7 +728,7 @@
 <footer class="site-foot">
   <div class="wrap">
     <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
-    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">HG Engine</a> &middot; <a href="../ai-system/">AI System</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
   </div>
 </footer>
 
