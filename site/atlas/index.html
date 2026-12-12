@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-RKzoXhFuKV90q6GRQ8fTbds3P/TxkOnhpZ8El0WPYSA='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-+Gq3X1KZxTUTmNhuh8ygSx3je+9iBBlUtjKf8rQu+dU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
 <title>Atlas — 2,842 Scientific Studies in Plain Language — Clover</title>
 <meta name="description" content="Bridging dense scientific papers and everyday reading across 2,842 verified studies in 12 research streams — plain summaries, data graphs, full articles, and direct links to the original peer-reviewed papers.">
 <link rel="canonical" href="https://cloverframework.com/atlas/">
@@ -1891,9 +1891,9 @@ python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://1
                   <td>Audited pilot rounds and wave samples without ever blocking the production line — catching subtle citation-role mix-ups, acronym leaks, and unit edge cases that were immediately codified into permanent <code>0B</code> checks.</td>
                 </tr>
                 <tr>
-                  <td><strong>Core GPU Engineers</strong><br /><span class="muted">Up to 24 &times; Qwen4-HG4<br />(6 rented 4&times;3090 servers)</span></td>
+                  <td><strong>Core GPU Engineers</strong><br /><span class="muted">4 per server &middot; scaled on demand<br />(1 &rarr; 6 &rarr; 0; today 1 &rarr; 3 &rarr; 0)</span></td>
                   <td>High-throughput reading, extraction, and structured writing at <strong>$0.00 per million tokens</strong></td>
-                  <td>Each <code>24 GB</code> GPU ran as an independent clubbed <code>HG</code> server (<code>$0.80–$1.20/hr</code> per 4-GPU node) — screening <strong>11,416</strong> candidate papers and solving the <strong>2,842</strong> verified studies across the full project.</td>
+                  <td>Each <code>24 GB</code> GPU ran as an independent clubbed <code>HG</code> server (<code>$0.80–$1.20/hr</code> per <code>4&times;3090</code> box). Started on <strong>1</strong> server, added up to <strong>6</strong> on demand during the 11,416-paper screening peak, released to 0, and today started on <strong>1</strong> server + added <strong>2</strong> extra mid-run (3 servers = 12 engineers) for the 2,842-study pass.</td>
                 </tr>
                 <tr>
                   <td><strong>On-Demand Specialists</strong><br /><span class="muted">Loaded only for their phase, then released</span></td>
@@ -1912,7 +1912,7 @@ python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://1
           <div id="team-lifecycle-chart"></div>
 
           <ul>
-            <li><strong>Never scaling blindly at the start (<code>1 &rarr; 10 &rarr; Observe &rarr; Scale up to 24 Engineers</code>):</strong> We did not rent 6 GPU servers on Day 1. We started with 1 item, then a 10-paper cross-stream pilot on a single machine, watched real throughput and bottlenecks, and added <code>4&times; RTX 3090</code> machines <em>in-between</em> based on observed progress — reaching <strong>24 concurrent engineers across 6 rented <code>4&times; RTX 3090</code> servers</strong> during peak screening/solving and releasing every machine the moment its queue finished.</li>
+            <li><strong>Elastic on-demand scaling — never renting 6 servers up front:</strong> Day 1 started on <strong>1</strong> rented <code>4&times; RTX 3090</code> server (4 engineers), watched real throughput, scaled on demand up to <strong>6 servers (24 engineers)</strong> strictly during the heavy 11,416-paper screening peak, and immediately released them back to <strong>0 servers ($0/hr)</strong>. Today’s 2,842-article pass likewise started on <strong>1 server (4 engineers)</strong>, added <strong>2 extra servers mid-run (3 total = 12 engineers)</strong> based on queue progress, and released all 3 back to 0 the minute the work finished.</li>
             <li><strong>Hiring the right specialist instead of overloading one model:</strong> When ~3,000 illustrations were needed, we loaded our dedicated image specialist (<code>Z-Image-Turbo</code>), completing ~3,000 visuals at <strong>~1.2s per image</strong> like a walk in the park, then unloaded it cleanly.</li>
             <li><strong>When the Story Writer’s work was not accepted (<em>Growth without judgment</em>):</strong> We initially brought in a context story writer to present papers through everyday fictionalized stories and 14 “circle stories.” When we read the outcome honestly, <strong>stories didn’t work</strong> — narrative invention got in the way of the science. Instead of judging the attempt or forcing sunk work into production, we understood <em>why</em> it missed and reworked the entire Atlas around <strong>actual research paper content simplified without bias</strong>. Because GPU tokens cost <strong>$0.00 marginal fee</strong>, pivoting all 2,842 articles cost only ~$3.20 in GPU rent rather than hundreds of dollars in wasted API bills.</li>
           </ul>
@@ -2675,12 +2675,13 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
         svg.appendChild(svgEl("path", pathAttrs));
 
         if (!s.dashed) {
+          const pLabels = Array.isArray(s.pointLabels) ? s.pointLabels : null;
           pts.forEach(function (p, idx) {
             svg.appendChild(svgEl("circle", {
               cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "4",
               fill: "#fffefb", stroke: s.color || "#1b5e46", "stroke-width": "2.2"
             }));
-            if (nX <= 4 || idx === 0 || idx === pts.length - 1) {
+            if (pLabels || nX <= 4 || idx === 0 || idx === pts.length - 1) {
               const vt = svgEl("text", {
                 x: p.x.toFixed(1),
                 y: (p.y - 9).toFixed(1),
@@ -2690,7 +2691,7 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
                 "font-weight": "600",
                 "font-family": "Plus Jakarta Sans, sans-serif"
               });
-              vt.textContent = String(p.v);
+              vt.textContent = pLabels && pLabels[idx] !== undefined ? String(pLabels[idx]) : String(p.v);
               svg.appendChild(vt);
             }
           });
@@ -2982,16 +2983,20 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
     const lifecycleHost = document.getElementById("team-lifecycle-chart");
     if (lifecycleHost) {
       const lc = buildDataChart({
-        kind: "bars",
-        title: "End-to-End Clover Team Journey Across 11,416 Papers & 6 Rented 4x RTX 3090 Servers",
-        subtitle: "Started on 1 server, scaled mid-flight up to 24 engineers as throughput proved out, hired an image specialist, learned from an unaccepted story pass, and shipped 2,842 plain-research articles.",
-        bars: [
-          { label: "Phase 1 — Open-Access Papers Screened & Grounded (scaled mid-flight up to 24 engineers / 6x 4x3090)", value: 11416, display: "11,416 screened", color: "#8c7b65" },
-          { label: "Phase 2 — Dedicated Z-Image-Turbo Specialist (~1.2s per image, loaded only for visual phase)", value: 2882, display: "2,882 visuals", color: "#2d7a5e" },
-          { label: "Phase 3 — Story-Writer Attempt (not accepted -> Growth: rework with simplified real paper content)", value: 2842, display: "Reworked ($0 tok fee)", color: "#c26d27" },
-          { label: "Phase 4 — Final Plain-Research Articles + Charts (1 -> 10 -> 12 engineers @ 965.1 decode tok/s)", value: 2842, display: "2,842 shipped", color: "#1b5e46" }
-        ],
-        maxVal: 12000
+        kind: "line",
+        title: "On-Demand Elastic GPU Scaling (Rented 4x RTX 3090 Servers Over Project Phases)",
+        subtitle: "Never 6 servers at the start: Day 1 began on 1 server, added up to 6 on demand only for the 11k screening peak, and dropped back to 0 ($0/hr). Today began on 1 server and added +2 extra mid-run (3 total = 12 engineers) based on need, then dropped to 0.",
+        xLabels: ["Day 1 Start", "11k Peak", "Released", "3k Images", "Today Start", "Today +2", "Done"],
+        yMin: 0,
+        yMax: 7,
+        series: [
+          {
+            name: "Active Rented 4x RTX 3090 Servers (4 Engineers per Server · $0/hr When Released)",
+            values: [1, 6, 0, 1, 1, 3, 0],
+            pointLabels: ["1 srv", "6 srv peak", "0 ($0/hr)", "1 srv", "1 srv", "3 srv (+2)", "0 ($0/hr)"],
+            color: "#1b5e46"
+          }
+        ]
       });
       if (lc) lifecycleHost.appendChild(lc);
     }
