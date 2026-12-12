@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-uPx0o8KmXSKYIo+XbWCb++bvH92ziz5YIM8c8Q60KU8='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-TBcP/9MLUZw+qvkeGhNf0szy/YCHM5hbHY5aOmKXhJ8='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
 <title>Atlas — 2,842 Scientific Studies in Plain Language — Clover</title>
 <meta name="description" content="Bridging dense scientific papers and everyday reading across 2,842 verified studies in 12 research streams — plain summaries, data graphs, full articles, and direct links to the original peer-reviewed papers.">
 <link rel="canonical" href="https://cloverframework.com/atlas/">
@@ -1977,7 +1977,7 @@ curl -fsSL https://raw.githubusercontent.com/santhoshsathish94/clover-framework/
   </div>
 
   <!-- SIMPLE WELCOME POPUP ON LANDING -->
-  <div class="welcome-backdrop" id="welcome-backdrop" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+  <div class="welcome-backdrop" id="welcome-backdrop" role="dialog" aria-modal="true" aria-labelledby="welcome-title" hidden>
     <div class="welcome-dialog">
       <div class="welcome-top">
         <div class="welcome-brand">
@@ -3101,19 +3101,28 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
   });
 
   // Navigation Events
-  document.getElementById("brand-home").addEventListener("click", function (e) {
-    e.preventDefault();
-    state.activeStream = "all";
-    navigateTo("browse", null, true);
-    closeMobileNav();
-  });
+  const brandHomeEl = document.getElementById("brand-home");
+  if (brandHomeEl) {
+    brandHomeEl.addEventListener("click", function (e) {
+      e.preventDefault();
+      state.activeStream = "all";
+      navigateTo("browse", null, true);
+      closeMobileNav();
+    });
+  }
 
-  document.getElementById("article-back-top").addEventListener("click", function () {
-    navigateTo("browse", null, true);
-  });
-  document.getElementById("article-back-bottom").addEventListener("click", function () {
-    navigateTo("browse", null, true);
-  });
+  const articleBackTopEl = document.getElementById("article-back-top");
+  if (articleBackTopEl) {
+    articleBackTopEl.addEventListener("click", function () {
+      navigateTo("browse", null, true);
+    });
+  }
+  const articleBackBottomEl = document.getElementById("article-back-bottom");
+  if (articleBackBottomEl) {
+    articleBackBottomEl.addEventListener("click", function () {
+      navigateTo("browse", null, true);
+    });
+  }
 
   const openIndexBtn = document.getElementById("open-index-btn");
   if (openIndexBtn) {
@@ -3166,7 +3175,7 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
       seenWelcome = sessionStorage.getItem("clover_pilot_welcome_seen") === "1";
     } catch (_) {}
 
-    if (state.view === "article" && !params.has("welcome")) {
+    if ((state.view === "article" || state.view === "team" || state.view === "index") && !params.has("welcome")) {
       welcomeBackdropEl.hidden = true;
     } else if (seenWelcome && !params.has("welcome")) {
       welcomeBackdropEl.hidden = true;
