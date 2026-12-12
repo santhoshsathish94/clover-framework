@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-+Gq3X1KZxTUTmNhuh8ygSx3je+9iBBlUtjKf8rQu+dU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-sKC+EdxpeOcjMf7gpBhmFevsJZbpJNWefj3jbiCr7SI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
 <title>Atlas — 2,842 Scientific Studies in Plain Language — Clover</title>
 <meta name="description" content="Bridging dense scientific papers and everyday reading across 2,842 verified studies in 12 research streams — plain summaries, data graphs, full articles, and direct links to the original peer-reviewed papers.">
 <link rel="canonical" href="https://cloverframework.com/atlas/">
@@ -2687,6 +2687,10 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
                 y: (p.y - 9).toFixed(1),
                 "text-anchor": idx === 0 ? "start" : (idx === pts.length - 1 ? "end" : "middle"),
                 fill: s.color || "#14231b",
+                stroke: "#fffefb",
+                "stroke-width": "4.5",
+                "stroke-linejoin": "round",
+                "paint-order": "stroke",
                 "font-size": "11",
                 "font-weight": "600",
                 "font-family": "Plus Jakarta Sans, sans-serif"
@@ -2988,7 +2992,7 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
         subtitle: "Never 6 servers at the start: Day 1 began on 1 server, added up to 6 on demand only for the 11k screening peak, and dropped back to 0 ($0/hr). Today began on 1 server and added +2 extra mid-run (3 total = 12 engineers) based on need, then dropped to 0.",
         xLabels: ["Day 1 Start", "11k Peak", "Released", "3k Images", "Today Start", "Today +2", "Done"],
         yMin: 0,
-        yMax: 7,
+        yMax: 8,
         series: [
           {
             name: "Active Rented 4x RTX 3090 Servers (4 Engineers per Server · $0/hr When Released)",
@@ -3024,7 +3028,7 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
         title: "Direct 1-to-1 Cost on the Exact Same ~78M Tokens (11.4M Today + ~66M Yesterday) + 3,000 Images",
         subtitle: "Identical token and image volume across every bar — no inflated token assumptions.",
         bars: [
-          { label: "Clover Team All-In (~$21-$28 GPU rent across 6x 4x3090 + Carbon & Opus O(1) oversight credits)", value: 55, display: "~$33 – $76 all-in", color: "#1b5e46" },
+          { label: "Clover Team All-In (~$21-$28 on-demand 4x3090 rent + Carbon & Opus O(1) oversight credits)", value: 55, display: "~$33 – $76 all-in", color: "#1b5e46" },
           { label: "Mid-Tier Frontier API on the Exact Same ~78M Tokens ($3/$15 per 1M) + 3,000 Images ($0.04/img)", value: 680, display: "~$680", color: "#8c7b65" },
           { label: "Flagship Frontier API on the Exact Same ~78M Tokens ($15/$75 per 1M) + 3,000 Images ($0.06/img)", value: 2980, display: "~$2,980", color: "#c26d27" }
         ],
