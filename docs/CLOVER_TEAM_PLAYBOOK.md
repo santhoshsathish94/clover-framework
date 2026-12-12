@@ -91,8 +91,11 @@ Today's instrumented table above reflects the final `2,842`-article rewrite pass
    - Loaded strictly for the visual phase (`2,882` final `.webp` illustrations), completing ~3,000 images effortlessly in ~1 hour of GPU wall-clock before unloading.
 3. **The Unaccepted Story-Writer Pass (`Clover Growth Without Judgment`):**
    - We recruited a context story writer role to frame papers as everyday narrative stories (`14` circle stories). Looking honestly at the result, **stories didn't work** — fictional framing got in the way of real discovery. Under Clover Framework, unaccepted work is understood rather than judged: it taught us to present **actual research paper content simplified without bias**, paired with data graphs and primary links.
-4. **Fearless Rework (`~$18–$28` Total GPU Compute Across All `6` Rented Nodes Over the Entire Lifecycle vs. `$1,200–$3,500+` on Metered Frontier APIs):**
-   - Because marginal GPU token cost is `$0.00`, reworking all `2,842` articles after setting aside the story approach cost only `~$3.20` in GPU lease rather than punishing the team with thousands of dollars in wasted API bills.
+4. **Direct 1-to-1 Same-Token Cost Comparison (`~78M` Total Tokens = `11.43M` Today + `~66M` Yesterday, Plus `~3,000` Images):**
+   - Comparing the **exact same `~78M` tokens (`~50M` input + `~28M` output) and `3,000` images** with zero inflated token assumptions:
+     - **Clover Team All-In:** **`~$21–$28` total GPU rent** across all `6` rented `4×3090` nodes (`$0` token & `$0` per-image fee) + `O(1)` Carbon/Opus oversight credits = **`~$33 – $76` all-in**.
+     - **Mid-Tier Frontier API (`$3/$15` per 1M + `$0.04/img`):** **`~$680`** on the exact same `~78M` tokens + `3,000` images (`~$86` for today's `11.43M` pass alone).
+     - **Flagship Frontier API (`$15/$75` per 1M + `$0.06/img`):** **`~$2,980`** on the exact same `~78M` tokens + `3,000` images (`~$432` for today's `11.43M` pass alone).
 
 ---
 
