@@ -3,878 +3,1609 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-NoGfVKlkfIzcXDDuZNRq7Pc55hgLLZmhrcrdzGgOnx4='; style-src 'self' 'unsafe-inline'; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
-<title>Atlas — Look Without Labels — Clover</title>
-<meta name="description" content="Simple, memorable visual stories showing what things actually do without good or bad labels — with original proof on the final card.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-uPx0o8KmXSKYIo+XbWCb++bvH92ziz5YIM8c8Q60KU8='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
+<title>Atlas — 2,842 Scientific Studies in Plain Language — Clover</title>
+<meta name="description" content="Bridging dense scientific papers and everyday reading across 2,842 verified studies in 12 research streams — plain summaries, data graphs, full articles, and direct links to the original peer-reviewed papers.">
 <link rel="canonical" href="https://cloverframework.com/atlas/">
-<meta property="og:title" content="Clover Atlas — Look Without Good or Bad Labels">
-<meta property="og:description" content="Explore everyday stories and 2,842 research studies across 12 streams without predefined lenses or jargon — with original proof on the final card.">
+<meta property="og:title" content="Clover Science Atlas — 2,842 Studies Explained Without Bias">
+<meta property="og:description" content="Explore 2,842 verified studies across 12 streams with plain-English briefs, full breakdowns, SVG data graphs, and direct links to original papers.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://cloverframework.com/atlas/">
 <meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a6a5f">
 <link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../botanical-design-system.css?v=6.0.0&amp;r=3">
 <script>document.documentElement.className = 'js';</script>
 <style>
-/* ==========================================================================
-   Clover Atlas — Authentic Instagram Web + Mobile Reel Layout
-   Left Rail: Full-height sticky Streams right below header (ZERO scrollbar)
-   Center Pane: Centered Story Circles -> Search -> Centered Instagram Feed
-   Mobile: Left rail hidden into a sleek Topics sheet; immersive Reel-style cards
-   ========================================================================== */
-
 :root {
-  --bg:          #faf8f2;
-  --paper:       #fffefb;
-  --linen:       #f2eee4;
-  --linen-2:     #e8e2d3;
-  --ink:         #132018;
-  --ink-2:       #3b4b41;
-  --muted:       #65756b;
-  --leaf:        #1b5e46;
-  --leaf-2:      #257a5b;
-  --leaf-tint:   #e8f3ed;
-  --leaf-line:   #bcdbc9;
-  --hair:        #e3decb;
-
-  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
-  --sans:  "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-
-  --shadow-post:  0 10px 28px -16px rgba(19, 32, 24, 0.13), 0 2px 6px -2px rgba(19, 32, 24, 0.04);
-  --shadow-modal: 0 28px 72px -16px rgba(19, 32, 24, 0.28);
+  --bg: #faf8f2;
+  --paper: #fffefb;
+  --linen: #f3efe4;
+  --linen-hover: #ebe5d6;
+  --ink: #14231b;
+  --ink-body: #27372f;
+  --muted: #5b6b62;
+  --clover: #1b5e46;
+  --clover-hover: #144936;
+  --clover-soft: #e6f1ec;
+  --border: #ddd7c8;
+  --border-strong: #c7bfae;
+  --amber-bg: #fbf5e6;
+  --amber-border: #e2cfa2;
+  --shadow-card: 0 2px 8px rgba(20, 35, 27, 0.04);
+  --shadow-hover: 0 8px 24px rgba(20, 35, 27, 0.08);
+  --shadow-modal: 0 20px 50px rgba(20, 35, 27, 0.16);
+  --font-serif: "Newsreader", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
-*, *::before, *::after { box-sizing: border-box; }
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 
-html, body {
+html,
+body {
   margin: 0;
   padding: 0;
-  min-height: 100%;
-  overflow-x: clip;
   background: var(--bg);
   color: var(--ink);
-  font-family: var(--sans);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
 }
 
-button, input { font-family: inherit; }
-
-/* Keep header wide & aligned cleanly across widescreen monitors */
-.site-head .wrap {
-  width: min(1380px, 100%);
+[hidden] {
+  display: none !important;
 }
 
-/* 1. Main Two-Column Instagram Shell (Left Rail Starts Directly Under Header!) */
-.atlas-stage {
-  width: min(1380px, 100%);
-  margin-inline: auto;
-  padding: 0 clamp(1rem, 3vw, 2.2rem) 56px;
-  font-size: 15px;
-  line-height: 1.55;
+/* Topbar */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(250, 248, 242, 0.96);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
 }
 
-.atlas-stage p, .modal-overlay p {
-  max-width: none;
+.topbar-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0.7rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
-.atlas-workspace {
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: contain;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  padding: 2px;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.brand-name {
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.brand-tag {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.btn-subtle {
+  appearance: none;
+  background: var(--paper);
+  color: var(--clover);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 0.42rem 0.85rem;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-subtle:hover {
+  background: var(--clover-soft);
+  border-color: var(--clover);
+}
+
+.mobile-nav-toggle {
+  display: none;
+  appearance: none;
+  background: var(--clover);
+  color: #fffefb;
+  border: 1px solid var(--clover);
+  border-radius: 999px;
+  padding: 0.44rem 0.85rem;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.label-mobile {
+  display: none;
+}
+
+/* Main Two-Column Shell */
+.layout-shell {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 1.15rem 1.25rem 3rem;
   display: grid;
-  grid-template-columns: 244px minmax(0, 1fr);
-  gap: 32px;
+  grid-template-columns: 268px minmax(0, 1fr);
+  gap: 2rem;
   align-items: start;
 }
 
-/* 2. Left Streams Rail — Starts Right Under Header, Fits All 13 Rows With ZERO Scrollbar */
-.sec-streams {
+/* Left Navigation Pane (Search + Lens + Streams) */
+.left-nav {
   position: sticky;
-  top: 65px;
-  padding: 18px 14px 16px 0;
-  border-right: 1px solid var(--hair);
-  min-height: calc(100vh - 66px);
+  top: 4.5rem;
+  background: var(--linen);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
 }
 
-.sec-bar {
-  padding: 0 10px 10px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid var(--hair);
+.nav-section-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 0.45rem;
+}
+
+.nav-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.nav-search-input {
+  width: 100%;
+  padding: 0.58rem 2rem 0.58rem 0.75rem;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+}
+
+.nav-search-input:focus {
+  outline: 2px solid var(--clover);
+  outline-offset: 1px;
+  border-color: var(--clover);
+}
+
+.nav-search-clear {
+  position: absolute;
+  right: 0.4rem;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.2rem 0.35rem;
+}
+
+/* Foundational Wisdom Button in Left Nav */
+.nav-lens-btn {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.65rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.nav-lens-btn:hover,
+.nav-lens-btn.is-active {
+  border-color: var(--clover);
+  background: var(--clover-soft);
+}
+
+.nav-lens-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--clover);
+  margin-top: 0.38rem;
+  flex-shrink: 0;
+}
+
+.nav-lens-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.nav-lens-copy strong {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.nav-lens-copy small {
+  font-size: 0.76rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.nav-index-helper {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0.42rem 0.1rem 0;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--clover);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: rgba(27, 94, 70, 0.35);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.nav-index-helper:hover {
+  color: var(--clover-hover);
+  text-decoration-color: var(--clover-hover);
+}
+
+/* 2,842 Index Catalog & Contribute Script Box */
+.catalog-controls {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 0.65rem;
+  margin: 0.85rem 0 0.6rem;
+}
+
+.catalog-select,
+.catalog-search {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+}
+
+.catalog-count-bar {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 0.5rem;
+}
+
+.catalog-list {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  divide-y: 1px solid var(--border);
+}
+
+.catalog-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.58rem 0.85rem;
+  border-bottom: 1px solid #e9e4d6;
+  font-size: 0.85rem;
 }
 
-.sec-heading {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: 0.98rem;
-  font-weight: 700;
+.catalog-row:last-child {
+  border-bottom: none;
+}
+
+.catalog-row-left {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.catalog-row-title {
   color: var(--ink);
+  font-weight: 500;
+  line-height: 1.38;
 }
 
-.count-mono {
-  font-size: 0.72rem;
-  font-weight: 600;
+.catalog-row-meta {
+  font-size: 0.74rem;
   color: var(--muted);
 }
 
-.streams-drawer-close {
-  display: none;
+.catalog-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
 }
 
-.streams-scroll {
+.catalog-live-link {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #fffefb !important;
+  background: var(--clover);
+  padding: 0.2rem 0.58rem;
+  border-radius: 999px;
+  text-decoration: none !important;
+  white-space: nowrap;
+}
+
+.catalog-orig-link {
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: var(--clover);
+  white-space: nowrap;
+}
+
+.catalog-more-wrap {
+  margin-top: 0.75rem;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  justify-content: center;
 }
 
-.stream-row {
-  width: 100%;
+.search-index-matches {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1.05rem 1.2rem;
+  margin-top: 0.5rem;
+}
+
+.search-index-matches h3 {
+  font-family: var(--font-serif);
+  font-size: 1.12rem;
+  margin: 0 0 0.25rem;
+}
+
+.search-index-matches p {
+  font-size: 0.84rem;
+  color: var(--muted);
+  margin: 0 0 0.75rem;
+}
+
+.script-box {
+  background: var(--linen);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 1.1rem 1.25rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.script-box-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+
+.script-box-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.script-box-actions a {
+  text-decoration: none !important;
+}
+
+.code-snippet {
+  background: #f8f5ec;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  overflow-x: auto;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--ink);
+  margin: 0 0 0.75rem;
+}
+
+.script-note {
+  font-size: 0.84rem;
+  color: var(--ink-body);
+  margin: 0 !important;
+}
+
+@media (max-width: 640px) {
+  #open-index-btn {
+    padding: 0.36rem 0.62rem;
+    font-size: 0.73rem;
+  }
+
+  .catalog-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .catalog-row {
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+}
+
+/* Streams List */
+.nav-streams-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 7px 11px;
-  border-radius: 11px;
+  margin-bottom: 0.45rem;
+}
+
+.nav-streams-head .nav-section-label {
+  margin-bottom: 0;
+}
+
+.pilot-pill {
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  background: var(--clover-soft);
+  color: var(--clover);
+  border: 1px solid rgba(27, 94, 70, 0.24);
+}
+
+.stream-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.stream-btn {
+  width: 100%;
+  appearance: none;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--ink-2);
-  font-size: 0.84rem;
-  font-weight: 500;
-  line-height: 1.25;
-  white-space: nowrap;
-  text-align: left;
+  color: var(--ink-body);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  padding: 0.46rem 0.62rem;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
+  text-align: left;
+  transition: background 0.12s ease;
 }
-.stream-row:hover { background: var(--linen); color: var(--ink); }
-.stream-row.is-selected {
+
+.stream-btn:hover {
+  background: var(--linen-hover);
+}
+
+.stream-btn.is-active {
   background: var(--paper);
-  border-color: var(--leaf-line);
-  color: var(--leaf);
-  font-weight: 700;
-  box-shadow: 0 2px 6px rgba(19, 32, 24, 0.04);
+  border-color: var(--border-strong);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(20, 35, 27, 0.05);
 }
 
-.stream-lbl {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.stream-btn.is-queued {
+  color: var(--muted);
 }
 
-.stream-num {
-  font-size: 0.71rem;
-  padding: 1px 7px;
+.stream-badge {
+  font-size: 0.72rem;
+  padding: 0.08rem 0.42rem;
   border-radius: 999px;
-  background: var(--linen);
+  background: rgba(20, 35, 27, 0.06);
   color: var(--muted);
   flex-shrink: 0;
 }
-.stream-row.is-selected .stream-num {
-  background: var(--leaf-tint);
-  color: var(--leaf);
+
+.stream-badge.is-live {
+  background: var(--clover);
+  color: #fffefb;
+  font-weight: 600;
 }
 
-/* 3. Center Pane: Centered Story Circles + Search + Centered Instagram Feed */
-.sec-feed {
+/* Center Stage */
+.center-stage {
   min-width: 0;
-  padding-top: 18px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
 }
 
-/* Story Circles Strip Spans Full Width of Right Pane (Using Left & Right Space), While Feed Cards Stay 600px Centered Below! */
-.ig-stories-shell {
-  position: relative;
-  width: 100%;
-  max-width: 1080px;
-  margin: 0 auto 18px;
+.center-stage:focus {
+  outline: none;
+}
+
+/* Quiet Foundational Wisdom Strip */
+.wisdom-strip {
   background: var(--paper);
-  border: 1px solid var(--hair);
-  border-radius: 18px;
-  padding: 12px 18px 10px;
-  box-shadow: var(--shadow-post);
-}
-
-.ig-stories-bar {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--clover);
+  border-radius: 12px;
+  padding: 0.7rem 1rem;
+  margin-bottom: 1.05rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-behavior: smooth;
-  scrollbar-width: none;
-  padding: 2px 4px;
+  gap: 1rem;
 }
-.ig-stories-bar::-webkit-scrollbar { display: none; }
 
-.stories-arrow {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-56%);
-  z-index: 4;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 1px solid var(--hair);
-  background: rgba(255, 254, 251, 0.96);
-  color: var(--ink);
-  font-size: 1.05rem;
-  font-weight: 700;
-  line-height: 1;
+.wisdom-strip-main {
   display: flex;
   align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(19, 32, 24, 0.14);
-}
-.stories-arrow[hidden] { display: none !important; }
-.stories-arrow:hover { background: var(--leaf); color: #ffffff; border-color: var(--leaf); }
-.stories-arrow--prev { left: 8px; }
-.stories-arrow--next { right: 8px; }
-
-.story-bubble {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  background: transparent;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  flex: 0 0 auto;
-  width: 72px;
+  gap: 0.85rem;
 }
 
-.story-ring {
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  padding: 2.5px;
-  background: linear-gradient(135deg, #1b5e46 0%, #3aa37b 52%, #c59f45 100%);
+.wisdom-strip-avatars {
   display: flex;
   align-items: center;
-  justify-content: center;
-  transition: transform 0.16s ease;
-}
-.story-bubble:hover .story-ring { transform: scale(1.07); }
-
-.story-ring img {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 2.5px solid var(--paper);
-  background: var(--linen);
+  flex-shrink: 0;
 }
 
-.story-ring-lbl {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--ink-2);
-  max-width: 72px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: center;
-  line-height: 1.22;
-}
-
-/* Search & Filter Strip Centered Directly Above the Feed Column */
-.feed-top-strip {
-  width: 100%;
-  max-width: 600px;
-  margin: 0 auto 18px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.btn-mobile-topics {
-  display: none;
-}
-
-.search-field {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--paper);
-  border: 1px solid var(--hair);
-  border-radius: 999px;
-  padding: 8px 15px;
-}
-.search-field:focus-within {
-  border-color: var(--leaf);
-  box-shadow: 0 0 0 3px rgba(27, 94, 70, 0.1);
-}
-
-.search-box-input {
-  border: none;
-  outline: none;
-  background: transparent;
-  width: 100%;
-  min-width: 0;
-  font-size: 0.88rem;
-  color: var(--ink);
-}
-
-.filter-pills { display: flex; gap: 6px; flex-shrink: 0; }
-.pill-btn {
-  padding: 8px 13px;
-  border-radius: 999px;
-  border: 1px solid var(--hair);
-  background: var(--paper);
-  color: var(--ink-2);
-  font-size: 0.79rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.pill-btn:hover { background: var(--linen); }
-.pill-btn.is-active {
-  background: var(--leaf);
-  border-color: var(--leaf);
-  color: #ffffff;
-}
-
-/* Centered Instagram Post Column */
-.feed-scroll {
-  width: 100%;
-  max-width: 600px;
-  margin: 0 auto;
-}
-
-.ig-column {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-
-.ig-post {
-  background: var(--paper);
-  border: 1px solid var(--hair);
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: var(--shadow-post);
-  cursor: pointer;
-  text-align: left;
-  padding: 0;
-  width: 100%;
-  transition: transform 0.16s ease, border-color 0.16s ease;
-}
-.ig-post:hover {
-  transform: translateY(-2px);
-  border-color: var(--leaf-line);
-}
-
-.ig-post-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 15px;
-}
-
-.ig-avatar {
+.wisdom-strip-avatars img {
   width: 34px;
   height: 34px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1.5px solid var(--leaf-line);
-  background: var(--linen);
+  border: 2px solid var(--paper);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  margin-left: -8px;
+}
+
+.wisdom-strip-avatars img:first-child {
+  margin-left: 0;
+}
+
+.wisdom-strip-text {
+  font-size: 0.88rem;
+  color: var(--ink-body);
+  line-height: 1.45;
+}
+
+.wisdom-strip-link {
+  appearance: none;
+  background: var(--clover-soft);
+  color: var(--clover);
+  border: 1px solid rgba(27, 94, 70, 0.25);
+  border-radius: 999px;
+  padding: 0.4rem 0.85rem;
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
   flex-shrink: 0;
 }
 
-.ig-author-wrap {
+.wisdom-strip-link:hover {
+  background: var(--clover);
+  color: #fffefb;
+}
+
+/* Feed Header */
+.feed-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.feed-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.feed-title {
+  font-family: var(--font-serif);
+  font-size: 1.58rem;
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: -0.015em;
+}
+
+.feed-subtitle {
+  margin: 0;
+  font-size: 0.93rem;
+  color: var(--muted);
+}
+
+/* Horizontal Paper Card: Left Image | Right Plain Brief */
+.paper-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.paper-card {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "media content"
+    "actions content";
+  column-gap: 1.45rem;
+  row-gap: 0.7rem;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 1.15rem;
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.paper-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-hover);
+  border-color: var(--clover);
+}
+
+.paper-card:focus-visible {
+  outline: 2px solid var(--clover);
+  outline-offset: 2px;
+}
+
+.paper-card-media {
+  grid-area: media;
+  border-radius: 11px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--linen);
+}
+
+.paper-card-media img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.paper-card-content {
+  grid-area: content;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  flex: 1;
 }
 
-.ig-author-name {
-  font-size: 0.86rem;
-  font-weight: 700;
-  color: var(--ink);
-  line-height: 1.2;
+.paper-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: var(--clover);
+  margin-bottom: 0.45rem;
 }
 
-.ig-author-sub {
-  font-size: 0.73rem;
+.paper-card-meta .meta-sep {
+  color: var(--border-strong);
+}
+
+.paper-card-meta .meta-secondary {
   color: var(--muted);
+  font-weight: 500;
 }
 
-.ig-steps-pill {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--leaf-tint);
-  color: var(--leaf);
-  font-size: 0.72rem;
+.paper-card-title {
+  font-family: var(--font-serif);
+  font-size: 1.38rem;
+  font-weight: 600;
+  line-height: 1.28;
+  margin: 0 0 0.65rem;
+  color: var(--ink);
+}
+
+.paper-card-brief {
+  margin: 0 0 0.75rem;
+  font-size: 0.94rem;
+  color: var(--ink-body);
+  line-height: 1.62;
+}
+
+.paper-card-points {
+  margin: 0;
+  padding-left: 1.15rem;
+  font-size: 0.89rem;
+  color: var(--ink-body);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.paper-card-footer {
+  grid-area: actions;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.read-more-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: 100%;
+  background: var(--clover);
+  color: #fffefb;
+  border: none;
+  border-radius: 10px;
+  padding: 0.5rem 0.9rem;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.read-more-cta:hover {
+  background: var(--clover-hover);
+}
+
+.read-more-inline {
+  display: inline;
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--clover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+.read-more-inline:hover {
+  color: var(--clover-hover);
+}
+
+.card-original-links {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding-top: 0.15rem;
+}
+
+.card-sources-heading {
+  font-size: 0.66rem;
   font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  padding-bottom: 0.28rem;
+  border-bottom: 1px solid var(--border);
 }
 
-.ig-photo-frame {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  background: var(--linen);
-  overflow: hidden;
-  border-top: 1px solid var(--hair);
-  border-bottom: 1px solid var(--hair);
-}
-
-.ig-photo-frame img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform 0.28s ease;
-}
-.ig-post:hover .ig-photo-frame img { transform: scale(1.02); }
-
-.ig-action-bar {
+.original-paper-link {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 15px 4px;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.34rem 0;
+  border-bottom: 1px solid #ece7da;
+  background: none;
+  text-decoration: none;
+  color: var(--ink-body);
+  font-size: 0.77rem;
+  line-height: 1.25;
+  transition: color 0.14s ease;
 }
 
-.ig-dots-preview {
+.original-paper-link:last-child {
+  border-bottom: none;
+}
+
+.source-row-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--ink-body);
+}
+
+.source-row-host {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--clover);
+  white-space: nowrap;
+}
+
+.original-paper-link:hover .source-row-title {
+  color: var(--clover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.original-paper-link:hover .source-row-host {
+  color: var(--clover-hover);
+}
+
+/* Empty / Pilot Stage Notice */
+.pilot-notice-card {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1.5rem;
+  color: var(--ink-body);
+}
+
+.pilot-notice-card h3 {
+  font-family: var(--font-serif);
+  margin: 0 0 0.4rem;
+  font-size: 1.22rem;
+}
+
+.pilot-notice-card p {
+  margin: 0 0 1rem;
+  font-size: 0.93rem;
+  color: var(--muted);
+}
+
+/* Page 2: Full Read Blog Article */
+.article-page,
+.lens-page {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 1.75rem 2.25rem 2.5rem;
+  box-shadow: var(--shadow-card);
+  max-width: 860px;
+}
+
+.article-topbar {
   display: flex;
-  gap: 5px;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1.35rem;
+  border-bottom: 1px solid var(--border);
 }
 
-.ig-dot-mini {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #cfc8b4;
-}
-.ig-dot-mini.is-first {
-  background: var(--leaf);
-  width: 16px;
+.back-link {
+  appearance: none;
+  background: var(--linen);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
   border-radius: 999px;
+  padding: 0.42rem 0.9rem;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.ig-open-hint {
+.back-link:hover {
+  border-color: var(--clover);
+  color: var(--clover);
+}
+
+.article-topbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.topbar-paper-jump {
   font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--leaf);
+  font-weight: 600;
+  color: var(--clover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.ig-caption-box {
-  padding: 4px 16px 16px;
+.topbar-paper-jump:hover {
+  color: var(--clover-hover);
 }
 
-.ig-post-title {
-  margin: 0 0 5px;
-  font-family: var(--serif);
-  font-size: 1.14rem;
-  line-height: 1.32;
+.article-stream-tag {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.article-title {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  line-height: 1.22;
+  font-weight: 600;
+  margin: 0 0 0.85rem;
+  letter-spacing: -0.015em;
+}
+
+.article-dek {
+  font-size: 1.06rem;
+  line-height: 1.62;
+  color: var(--ink-body);
+  margin: 0 0 1.25rem;
+}
+
+/* Original Papers Box at End of Article */
+.original-papers-box {
+  background: var(--linen);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 1.05rem 1.15rem;
+  margin: 2rem 0 1.5rem;
+}
+
+.original-papers-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+}
+
+.original-papers-head strong {
+  font-size: 0.86rem;
   color: var(--ink);
 }
 
-.ig-real-paper-title {
-  margin: 0 0 6px;
-  font-size: 0.77rem;
-  font-weight: 600;
+.original-papers-head span {
+  font-size: 0.78rem;
   color: var(--muted);
-  line-height: 1.38;
 }
 
-.ig-post-hook {
-  margin: 0;
-  font-size: 0.91rem;
-  line-height: 1.54;
-  color: var(--ink-2);
+.original-papers-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
 }
 
-.btn-more {
+.source-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--clover);
+  background: var(--paper);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 0.34rem 0.72rem;
+  text-decoration: none;
+}
+
+.source-chip.primary-source {
+  background: var(--clover);
+  color: #fffefb;
+  border-color: var(--clover);
+}
+
+.source-chip:hover {
+  border-color: var(--clover);
+  background: var(--clover-soft);
+  color: var(--clover);
+}
+
+.article-hero-figure {
+  margin: 0 0 1.75rem;
+}
+
+.article-hero-figure img {
   display: block;
   width: 100%;
-  margin: 22px auto 0;
-  padding: 12px;
+  max-height: 400px;
+  object-fit: cover;
   border-radius: 12px;
-  border: 1px solid var(--leaf-line);
-  background: var(--paper);
-  color: var(--leaf);
-  font-weight: 700;
-  cursor: pointer;
+  border: 1px solid var(--border);
 }
-.btn-more:hover { background: var(--leaf-tint); }
 
-.atlas-method-note {
-  margin: 26px auto 0;
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: var(--linen);
-  border: 1px solid var(--hair);
-  font-size: 0.78rem;
-  line-height: 1.5;
+.article-hero-figure figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.82rem;
   color: var(--muted);
 }
 
-.streams-backdrop {
-  display: none;
+.article-body {
+  font-size: 1rem;
+  line-height: 1.72;
+  color: var(--ink-body);
 }
 
-/* 4. Unified "Tiger & Grass" Walkthrough Modal */
-.modal-overlay {
+.article-body h2 {
+  font-family: var(--font-serif);
+  font-size: 1.42rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 2rem 0 0.65rem;
+  line-height: 1.3;
+}
+
+.article-body p {
+  margin: 0 0 1rem;
+}
+
+.article-body ul,
+.article-body ol {
+  margin: 0 0 1.15rem;
+  padding-left: 1.35rem;
+}
+
+.article-body li {
+  margin-bottom: 0.45rem;
+}
+
+.article-body a {
+  color: var(--clover);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Clover Data Charts Alongside Numbers Tables */
+.atlas-chart-card {
+  margin: 1.1rem 0 1.25rem;
+  padding: 1.05rem 1.2rem;
+  background: #fcfaf4;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+}
+
+.atlas-chart-head {
+  margin-bottom: 0.75rem;
+}
+
+.atlas-chart-title {
+  font-family: var(--font-serif);
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 0.2rem;
+}
+
+.atlas-chart-sub {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.atlas-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  margin-bottom: 0.55rem;
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--ink-body);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legend-swatch {
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.legend-swatch.is-dashed {
+  background: transparent !important;
+  border-top: 2px dashed;
+  height: 0;
+}
+
+.atlas-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.paired-bars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.paired-group-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 0.35rem;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 74px;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.28rem;
+  font-size: 0.79rem;
+}
+
+.bar-row-label {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar-track {
+  width: 100%;
+  height: 11px;
+  background: #ebe6d8;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.bar-row-val {
+  font-weight: 700;
+  color: var(--ink);
+  text-align: right;
+  font-size: 0.79rem;
+}
+
+.single-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.single-bar-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.81rem;
+  color: var(--ink-body);
+}
+
+@media (max-width: 640px) {
+  .bar-row {
+    grid-template-columns: 112px minmax(0, 1fr) 64px;
+    font-size: 0.75rem;
+  }
+}
+
+/* Evidence Summary Table */
+.evidence-table-wrap {
+  overflow-x: auto;
+  margin: 1rem 0 1.4rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.evidence-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  background: var(--paper);
+}
+
+.evidence-table th,
+.evidence-table td {
+  padding: 0.72rem 0.85rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.evidence-table th {
+  background: var(--linen);
+  font-size: 0.77rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.evidence-table tr:last-child td {
+  border-bottom: none;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.callout-safety {
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+  margin: 1.25rem 0;
+  font-size: 0.94rem;
+  line-height: 1.62;
+}
+
+.reference-list {
+  font-size: 0.89rem;
+  line-height: 1.58;
+}
+
+.article-footer {
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.btn-primary-link {
+  display: inline-flex;
+  align-items: center;
+  background: var(--clover);
+  color: #fffefb;
+  border-radius: 999px;
+  padding: 0.52rem 1.1rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.btn-primary-link:hover {
+  background: var(--clover-hover);
+}
+
+/* View 3: 14 Context Examples Grid */
+.lens-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.lens-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.95rem;
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-start;
+}
+
+.lens-card img {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.lens-card-body h3 {
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  margin: 0 0 0.25rem;
+}
+
+.lens-card-body p {
+  font-size: 0.85rem;
+  color: var(--ink-body);
+  margin: 0 0 0.35rem;
+  line-height: 1.5;
+}
+
+.lens-card-sub {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--clover);
+  margin-bottom: 0.3rem;
+}
+
+.lens-card-source {
+  font-size: 0.76rem;
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+/* Simple Welcome Popup on Landing */
+.welcome-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 220;
-  background: rgba(242, 238, 228, 0.86);
-  backdrop-filter: blur(10px);
+  z-index: 100;
+  background: rgba(20, 35, 27, 0.36);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
-  font-size: 15px;
-  line-height: 1.55;
+  padding: 1.25rem;
 }
-.modal-overlay[hidden] { display: none !important; }
 
-.story-modal-card {
+.welcome-dialog {
   width: 100%;
-  max-width: 560px;
+  max-width: 550px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: var(--paper);
-  border: 1px solid var(--hair);
-  border-radius: 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 1.35rem 1.6rem;
   box-shadow: var(--shadow-modal);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  max-height: 94vh;
 }
 
-.story-photo-hero {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 7.8;
-  background: var(--linen);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-.story-photo-hero img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.story-top-overlay {
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  padding: 12px 14px 20px;
-  background: linear-gradient(180deg, rgba(19, 32, 24, 0.56) 0%, rgba(19, 32, 24, 0) 100%);
-}
-
-.story-progress-bars {
-  display: flex;
-  gap: 5px;
-  margin-bottom: 9px;
-}
-
-.story-seg {
-  flex: 1;
-  height: 4px;
-  border-radius: 999px;
-  border: none;
-  padding: 0;
-  background: rgba(255, 255, 255, 0.42);
-  cursor: pointer;
-}
-.story-seg.is-done, .story-seg.is-current { background: #ffffff; }
-
-.story-modal-head {
+.welcome-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  margin-bottom: 0.85rem;
 }
 
-.story-step-pill {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: rgba(255, 254, 251, 0.94);
-  color: var(--leaf);
-  font-size: 0.74rem;
-  font-weight: 700;
-}
-
-.story-skip-btn {
-  padding: 4px 11px;
-  border-radius: 999px;
-  border: none;
-  background: rgba(255, 254, 251, 0.94);
-  color: var(--ink);
-  font-size: 0.77rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.story-text-sheet {
-  padding: 15px 24px 12px;
-  overflow-y: auto;
-}
-
-.wt-kicker {
-  display: inline-block;
-  font-size: 0.74rem;
+.welcome-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.8rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--leaf);
-  margin-bottom: 4px;
+  letter-spacing: 0.05em;
+  color: var(--clover);
 }
 
-.story-slide-title {
-  margin: 0 0 8px;
-  font-family: var(--serif);
-  font-size: 1.32rem;
-  line-height: 1.25;
-  color: var(--ink);
+.welcome-brand img {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  padding: 2px;
 }
 
-.story-slide-body {
-  margin: 0 0 10px;
-  font-size: 0.98rem;
-  line-height: 1.6;
-  color: var(--ink);
-}
-
-.story-slide-sub {
-  margin: 0;
-  font-size: 0.84rem;
-  line-height: 1.48;
-  color: var(--muted);
-}
-
-.wt-proof-box {
-  margin-top: 13px;
-  padding-top: 11px;
-  border-top: 1px solid var(--hair);
-}
-
-.wt-proof-label {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--ink-2);
-  margin-bottom: 7px;
-}
-
-.wt-proof-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.source-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--leaf-tint);
-  border: 1px solid var(--leaf-line);
-  color: var(--leaf);
-  font-size: 0.79rem;
-  font-weight: 700;
-  text-decoration: none;
-}
-.source-link:hover { background: var(--leaf); color: #ffffff; }
-
-.story-modal-foot {
-  padding: 12px 24px 16px;
-  border-top: 1px solid var(--hair);
+.welcome-close {
+  appearance: none;
+  border: 1px solid var(--border);
   background: var(--linen);
+  color: var(--ink);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.welcome-title {
+  font-family: var(--font-serif);
+  font-size: 1.52rem;
+  line-height: 1.26;
+  margin: 0 0 0.85rem;
+  color: var(--ink);
+}
+
+.welcome-copy p {
+  margin: 0 0 0.85rem;
+  font-size: 0.95rem;
+  line-height: 1.62;
+  color: var(--ink-body);
+}
+
+.welcome-highlight {
+  background: var(--linen);
+  border-left: 3px solid var(--clover);
+  padding: 0.7rem 0.9rem;
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.welcome-actions {
+  margin-top: 1.15rem;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
+  justify-content: flex-end;
 }
 
-.btn-why-popup {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 18px;
+.btn-enter {
+  appearance: none;
+  background: var(--clover);
+  color: #fffefb;
+  border: none;
   border-radius: 999px;
-  border: 1px solid var(--leaf);
-  background: var(--leaf);
-  color: #ffffff;
+  padding: 0.62rem 1.25rem;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
   font-weight: 600;
-  font-size: 0.85rem;
   cursor: pointer;
 }
-.btn-why-popup:hover { background: var(--leaf-2); }
 
-.btn-subtle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--hair);
-  background: var(--paper);
-  color: var(--ink-2);
-  font-weight: 600;
-  font-size: 0.83rem;
-  cursor: pointer;
+.btn-enter:hover {
+  background: var(--clover-hover);
 }
-.btn-subtle:hover { background: var(--linen); color: var(--ink); }
 
-/* ==========================================================================
-   5. Mobile & Tablet Reel / Instagram App Feel (<= 860px)
-   Left Streams Pane Hidden Into a Clean Bottom-Sheet Drawer!
-   ========================================================================== */
-@media (max-width: 860px) {
-  .atlas-stage {
-    padding: 0 0 40px;
+/* Tablet & Mobile Responsive Drill-Down */
+@media (max-width: 900px) {
+  .layout-shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding: 1rem 1rem 2.5rem;
   }
 
-  .atlas-workspace {
-    display: block;
+  .mobile-nav-toggle {
+    display: inline-flex;
+    align-items: center;
   }
 
-  /* Hide left Streams rail by default on mobile; show as a clean bottom sheet when tapped */
-  .streams-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 160;
-    background: rgba(19, 32, 24, 0.36);
-    backdrop-filter: blur(4px);
-  }
-  .streams-backdrop.is-open {
-    display: block;
-  }
-
-  .sec-streams {
+  .left-nav {
     display: none;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    top: auto;
-    z-index: 170;
-    min-height: 0;
-    max-height: 76dvh;
-    overflow-y: auto;
-    background: var(--paper);
-    border-right: none;
-    border-top: 1px solid var(--hair);
-    border-radius: 22px 22px 0 0;
-    padding: 16px 16px 24px;
-    box-shadow: 0 -16px 40px rgba(19, 32, 24, 0.2);
+    position: static;
   }
-  .sec-streams.is-open {
+
+  .left-nav.is-open {
+    display: flex;
+  }
+
+  .paper-card {
+    grid-template-columns: 230px minmax(0, 1fr);
+    column-gap: 1.15rem;
+    row-gap: 0.65rem;
+  }
+
+  .article-page,
+  .lens-page {
+    padding: 1.35rem 1.25rem 2rem;
+  }
+}
+
+.nav-approach-mobile {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .topbar-inner {
+    padding: 0.6rem 0.85rem;
+    gap: 0.5rem;
+  }
+
+  .brand-name {
+    font-size: 1rem;
+  }
+
+  .brand-tag {
+    display: none;
+  }
+
+  .feed-header-actions .btn-subtle {
+    padding: 0.36rem 0.7rem;
+    font-size: 0.76rem;
+  }
+
+  .nav-approach-mobile {
     display: block;
+    width: 100%;
+    margin-top: 0.5rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--paper);
+    color: var(--clover);
+    font-family: var(--font-sans);
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
   }
 
-  .streams-drawer-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 4px 11px;
-    border-radius: 999px;
-    border: 1px solid var(--hair);
-    background: var(--linen);
-    color: var(--ink);
+  .mobile-nav-toggle {
+    padding: 0.4rem 0.8rem;
     font-size: 0.78rem;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .sec-feed {
-    padding-top: 0;
-  }
-
-  .ig-stories-shell {
-    max-width: none;
-    margin: 0 0 10px;
-    border-radius: 0;
-    border-left: none;
-    border-right: none;
-    border-top: none;
-    padding: 10px 10px 8px;
-    box-shadow: none;
-  }
-  .stories-arrow { display: none; }
-  .ig-stories-bar { gap: 11px; }
-  .story-bubble { width: 66px; gap: 4px; }
-  .story-ring { width: 54px; height: 54px; }
-  .story-ring-lbl { font-size: 0.68rem; max-width: 66px; }
-
-  .feed-top-strip {
-    padding: 0 12px;
-    margin-bottom: 12px;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .btn-mobile-topics {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 8px 13px;
-    border-radius: 999px;
-    border: 1px solid var(--leaf-line);
-    background: var(--leaf-tint);
-    color: var(--leaf);
-    font-size: 0.8rem;
-    font-weight: 700;
-    cursor: pointer;
     white-space: nowrap;
+    flex-shrink: 0;
   }
 
-  .search-field {
-    flex: 1 1 0;
-    min-width: 0;
-    padding: 7px 12px;
+  .wisdom-strip {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0.85rem 0.95rem;
   }
-  .search-box-input { font-size: 16px; min-width: 0; }
 
-  .filter-pills {
+  .paper-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      "media"
+      "content"
+      "actions";
+    gap: 0.9rem;
+    padding: 1rem;
+  }
+
+  .paper-card-title {
+    font-size: 1.22rem;
+  }
+
+  .article-title {
+    font-size: 1.52rem;
+  }
+
+  .article-dek {
+    font-size: 0.96rem;
+  }
+
+  .lens-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .welcome-dialog {
+    padding: 1.25rem 1.15rem;
+  }
+
+  .welcome-title {
+    font-size: 1.3rem;
+  }
+
+  .btn-enter {
     width: 100%;
   }
-  .pill-btn {
-    flex: 1;
-    text-align: center;
-    padding: 7px 10px;
-  }
-
-  /* Full-bleed Instagram / Reel-like vertical posts on mobile */
-  .feed-scroll {
-    max-width: none;
-  }
-  .ig-column {
-    gap: 14px;
-  }
-  .ig-post {
-    border-radius: 0;
-    border-left: none;
-    border-right: none;
-    box-shadow: none;
-  }
-  .ig-photo-frame {
-    aspect-ratio: 4 / 3.4;
-  }
-  .ig-post-title {
-    font-size: 1.08rem;
-  }
-
-  .modal-overlay { padding: 10px; }
-  .story-modal-card { max-width: 100%; max-height: 90dvh; border-radius: 20px; }
-  .story-photo-hero { aspect-ratio: 16 / 8.8; }
-  .story-text-sheet { padding: 14px 16px 10px; }
-  .story-slide-title { font-size: 1.15rem; }
-  .story-slide-body { font-size: 0.93rem; line-height: 1.54; }
-  .story-modal-foot { padding: 10px 16px 14px; }
-  .story-modal-foot .btn-why-popup,
-  .story-modal-foot .btn-subtle { min-height: 42px; }
 }
+
+.site-head .wrap { width: min(1280px, 100%); }
+.topbar { display: none !important; }
 
 </style>
 </head>
@@ -926,85 +1657,366 @@ button, input { font-family: inherit; }
   </div>
 </header>
 
-<div class="streams-backdrop" id="streams-backdrop" aria-hidden="true"></div>
-<main class="atlas-stage" id="main" tabindex="-1">
-  <section class="atlas-workspace" id="atlas-workspace">
-    <aside class="sec-streams" aria-label="Topics">
-      <div class="sec-bar">
-        <h2 class="sec-heading">Streams</h2>
-        <span class="count-mono" id="total-count-lbl">0 stories</span>
-        <button type="button" class="streams-drawer-close" id="btn-close-streams">Done &times;</button>
-      </div>
-      <div class="streams-scroll" id="stream-list"></div>
-    </aside>
-
-    <section class="sec-feed" aria-label="Story Feed">
-      <div class="ig-stories-shell">
-        <button type="button" class="stories-arrow stories-arrow--prev" id="btn-stories-prev" aria-label="Scroll stories left" hidden>&lsaquo;</button>
-        <nav class="ig-stories-bar" id="ig-stories-bar" aria-label="Everyday Stories Without Good or Bad Labels"></nav>
-        <button type="button" class="stories-arrow stories-arrow--next" id="btn-stories-next" aria-label="Scroll stories right">&rsaquo;</button>
-      </div>
-
-      <div class="feed-top-strip">
-        <button type="button" class="btn-mobile-topics" id="btn-mobile-topics">All Topics &#9662;</button>
-        <div class="search-field">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
-          </svg>
+<!-- Two-Column App Shell: Left Nav (Search + Streams) | Free Center Reading Area -->
+  <div class="layout-shell">
+    <aside class="left-nav" id="left-sidebar" aria-label="Search and Streams">
+      <div class="nav-search-block">
+        <label for="nav-search-input" class="nav-section-label">Search Papers</label>
+        <div class="nav-search-wrap">
           <input
             type="search"
-            id="paper-search"
-            class="search-box-input"
-            placeholder="Search paracetamol, water, supernovae, batteries, earthquakes…"
-            aria-label="Search stories"
+            id="nav-search-input"
+            class="nav-search-input"
+            placeholder="Search 2,842 indexed papers…"
+            autocomplete="off"
           />
+          <button type="button" id="nav-search-clear" class="nav-search-clear" hidden aria-label="Clear search">&times;</button>
         </div>
-        <div class="filter-pills" role="toolbar" aria-label="Story guide">
-          <button type="button" class="btn-why-popup" id="btn-open-welcome">What is true?</button>
+        <button type="button" class="nav-index-helper" id="nav-open-index">
+          How we built this (2,842 index &amp; script) &rarr;
+        </button>
+      </div>
+
+      <nav class="nav-streams-block" aria-label="Research Streams">
+        <div class="nav-streams-head">
+          <span class="nav-section-label">Streams</span>
+          <span class="pilot-pill" id="pilot-count-pill">Pilot</span>
         </div>
-      </div>
+        <ul class="stream-list" id="stream-list"></ul>
+      </nav>
+    </aside>
 
-      <div class="feed-scroll" id="feed-scroll">
-        <div class="ig-column" id="paper-list"></div>
-        <div id="feed-more-wrap"></div>
-        <p class="atlas-method-note"><strong>How these stories are made:</strong> Each 4-card deck summarizes the study&rsquo;s recorded prior approaches, findings, and tested boundaries using AI with automated number &amp; faithfulness checks, paired with bespoke Z-Image-Turbo (Apache-2.0) illustrations. Always check the original study link on Card 4.</p>
-      </div>
-    </section>
-  </section>
-</main>
-
-<div class="modal-overlay" id="walkthrough-modal" role="dialog" aria-modal="true" aria-labelledby="wt-heading" hidden>
-  <div class="story-modal-card">
-    <div class="story-photo-hero">
-      <img id="wt-img" src="https://santhoshsathish94.github.io/clover-science-atlas/assets/visuals/story_0_tiger_grass.webp" alt="Illustration: Bengal tiger and grazing deer in tall sunlit grass" />
-      <div class="story-top-overlay">
-        <div class="story-progress-bars" id="wt-progress" role="tablist" aria-label="Story steps"></div>
-        <div class="story-modal-head">
-          <span class="story-step-pill" id="wt-step-pill">Example 1 of 14</span>
-          <button type="button" class="story-skip-btn" id="btn-wt-close">Close &times;</button>
+    <!-- Free Center Workspace -->
+    <main class="center-stage" id="main" tabindex="-1">
+      <!-- VIEW 1: BROWSE VIEW (Page 1) -->
+      <section id="view-browse" class="stage-view">
+        <div class="feed-header" id="feed-header">
+          <h1 class="feed-title" id="feed-title">All Streams</h1>
+          <div class="feed-header-actions">
+            <button type="button" class="mobile-nav-toggle" id="mobile-nav-toggle" aria-expanded="false" aria-controls="left-sidebar">
+              Streams &amp; Search
+            </button>
+            <button type="button" class="btn-subtle" id="open-why-btn">
+              Why we built this
+            </button>
+            <button type="button" class="btn-subtle" id="open-index-btn">
+              How we built this
+            </button>
+            <button type="button" class="btn-subtle" id="open-team-btn">
+              The Clover Team
+            </button>
+          </div>
         </div>
+        <div id="paper-list" class="paper-list"></div>
+      </section>
+
+      <!-- VIEW 2: FULL READ BLOG VIEW (Page 2 — Web Page, NO Popup) -->
+      <article id="view-article" class="stage-view article-page" hidden>
+        <div class="article-topbar">
+          <button type="button" class="back-link" id="article-back-top">
+            &larr; Back to papers
+          </button>
+          <div class="article-topbar-right">
+            <span class="article-stream-tag" id="article-stream-tag"></span>
+            <span class="meta-sep">&middot;</span>
+            <a href="#original-papers-end" class="topbar-paper-jump" id="article-top-jump">Original papers &darr;</a>
+          </div>
+        </div>
+
+        <header class="article-header">
+          <h1 class="article-title" id="article-title"></h1>
+          <p class="article-dek" id="article-dek"></p>
+        </header>
+
+        <figure class="article-hero-figure">
+          <img id="article-hero-img" src="" alt="" width="768" height="576" />
+          <figcaption id="article-hero-caption"></figcaption>
+        </figure>
+
+        <div class="article-body" id="article-body"></div>
+
+        <!-- Original Scientific Papers & Trial Records cleanly at the end of the article -->
+        <div class="original-papers-box" id="original-papers-end" aria-label="Original scientific papers and records">
+          <div class="original-papers-head">
+            <strong>Original Scientific Papers &amp; Primary Records</strong>
+            <span>Verify the primary research directly</span>
+          </div>
+          <div class="original-papers-links" id="article-original-links"></div>
+        </div>
+
+        <footer class="article-footer">
+          <button type="button" class="back-link" id="article-back-bottom">
+            &larr; Back to papers
+          </button>
+          <a href="#" target="_blank" rel="noopener noreferrer" class="btn-primary-link" id="article-primary-btn">
+            Open Original Paper &#8599;
+          </a>
+        </footer>
+      </article>
+
+      <!-- VIEW 3: WHAT'S INSIDE (2,842 INDEX + SELECTION FUNNEL + ADD PAPER SCRIPT) -->
+      <section id="view-index" class="stage-view article-page" hidden>
+        <div class="article-topbar">
+          <button type="button" class="back-link" id="index-back-top">
+            &larr; Back to papers
+          </button>
+          <div class="article-topbar-right">
+            <a href="#contribute-script" class="topbar-paper-jump">Add a solved paper &darr;</a>
+          </div>
+        </div>
+
+        <header class="article-header">
+          <h1 class="article-title">
+            How We Built This — Selection Funnel, 2,842-Paper Index, and Open Contributor Script
+          </h1>
+          <p class="article-dek">
+            Science has over 200 million published papers, so searching blindly without knowing what is indexed here can feel confusing. Below is the exact breakdown of how 11,416 screened candidates became our 2,842-paper index across 12 streams, the full searchable catalog, and an open Python script to contribute new papers in the exact same verified format.
+          </p>
+        </header>
+
+        <div class="article-body">
+          <h2>1. How We Came to 2,842 Papers</h2>
+          <p>
+            Rather than scraping every abstract indiscriminately, we ran an automated verification pipeline across open-access scientific archives (<em>PubMed Central</em>, <em>Europe PMC</em>, <em>arXiv</em>, <em>ClinicalTrials.gov</em>, and public observational datasets such as <em>NASA GISTEMP</em>, <em>USGS</em>, <em>Pantheon+</em>, <em>Catalysis-Hub</em>, and <em>AnAge</em>):
+          </p>
+
+          <div id="index-funnel-chart"></div>
+
+          <ul>
+            <li><strong>11,416 candidate paper evaluations screened:</strong> Automated readers extracted exact text spans, sample sizes, and quantitative measurements from primary research sections (never relying on introduction claims alone).</li>
+            <li><strong>8,684 candidate evaluations filtered out:</strong> Quarantined automatically when claims relied only on introduction summaries, lacked quantitative outcomes, or came from unmeasured commentary/guidelines rather than primary data.</li>
+            <li><strong>2,842 studies accepted and 100% live across 12 balanced streams:</strong> Comprising <strong>2,732</strong> 4-pillar-verified research papers, <strong>99</strong> cross-field assumption/tension inquiries, and <strong>11</strong> multi-dataset re-analyses (226 to 269 studies in every stream) — all <strong>2,842</strong> now carry full plain-English articles alongside direct links to their original peer-reviewed papers.</li>
+          </ul>
+
+          <h2>2. Browse or Search All 2,842 Indexed Papers</h2>
+          <div class="catalog-controls">
+            <select id="catalog-stream-select" class="catalog-select" aria-label="Filter index by stream"></select>
+            <input type="search" id="catalog-filter-input" class="catalog-search" placeholder="Filter 2,842 titles or IDs (e.g. AlphaFold, glymphatic, CAR-T, quantum)…" />
+          </div>
+          <div class="catalog-count-bar" id="catalog-count-bar"></div>
+          <div class="catalog-list" id="catalog-list"></div>
+          <div class="catalog-more-wrap">
+            <button type="button" class="back-link" id="catalog-load-more" hidden>Show 50 more papers</button>
+          </div>
+
+          <h2 id="contribute-script">3. How to Add a Solved Research Paper Yourself</h2>
+          <p>
+            If you search for a peer-reviewed discovery and it isn’t among the 2,842 studies yet, you can generate and verify a new Atlas entry in the exact same format using our standalone zero-dependency Python 3 script (<strong><code>add_paper_to_atlas.py</code></strong>). It works with a local Clover <code>Qwen4-HG4</code> server, Ollama, or any OpenAI-compatible endpoint:
+          </p>
+
+          <div class="script-box">
+            <div class="script-box-head">
+              <strong>Open Contributor CLI · <code>add_paper_to_atlas.py</code></strong>
+              <div class="script-box-actions">
+                <a href="https://santhoshsathish94.github.io/clover-science-atlas/add_paper_to_atlas.py" download="add_paper_to_atlas.py" class="btn-primary-link">Download script (.py)</a>
+                <a href="https://github.com/santhoshsathish94/clover-framework/blob/main/docs/CLOVER_TEAM_PLAYBOOK.md" download="TEAM_CONTEXT.md" class="back-link">Team &amp; GPU Playbook (.md)</a>
+                <a href="https://github.com/santhoshsathish94/clover-science-atlas" target="_blank" rel="noopener noreferrer" class="back-link">GitHub Repo &#8599;</a>
+              </div>
+            </div>
+            <pre class="code-snippet"><code># 1. Verify the built-in 7-gate deterministic verifier
+python add_paper_to_atlas.py --self-test
+
+# 2. Generate a verified Atlas JSON entry from any PubMed ID, PMCID, or arXiv ID
+python add_paper_to_atlas.py --id PMC11446842 --stream neuroscience
+python add_paper_to_atlas.py --id 2506.08945 --stream computer-science
+python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://127.0.0.1:8791/v1/chat/completions</code></pre>
+            <p class="script-note">
+              <strong>What the script enforces automatically:</strong> (1) Resolves exact paper metadata from official NCBI <code>idconv</code>/<code>efetch</code> or <code>arXiv</code> APIs so IDs are never guessed, (2) drafts the plain-English card brief, 3 bullets, evidence table, and scope box without fictional metaphors or “good/bad” bias, and (3) runs all 7 deterministic <code>0B</code> quality gates before saving <code>&lt;paper-slug&gt;.json</code> ready for a Pull Request.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: THE CLOVER TEAM (INCLUSION OVER HYPE, REAL WORK, ROLES & ADOPTION PLAYBOOK) -->
+      <section id="view-team" class="stage-view article-page" hidden>
+        <div class="article-topbar">
+          <button type="button" class="back-link" id="team-back-top">
+            &larr; Back to papers
+          </button>
+          <div class="article-topbar-right">
+            <a href="#adopt-clover-team" class="topbar-paper-jump">Adopt this setup &darr;</a>
+          </div>
+        </div>
+
+        <header class="article-header">
+          <h1 class="article-title">
+            The Clover Team — Inclusion Over Hype
+          </h1>
+          <p class="article-dek">
+            We do not treat humans as obsolete, and we do not treat frontier AI as superintelligence. We know the honest truth of what expertise each member of a team delivers — human judgment, frontier planning and gatekeeping, deterministic verification scripts, and on-demand specialist GPUs — working together to deliver real work faster and at a fraction of the cost any single system could achieve alone.
+          </p>
+        </header>
+
+        <div class="article-body">
+          <h2>1. Who Takes Which Role — Hiring the Right Expertise for Each Job</h2>
+          <p>
+            Most teams fall into one of two traps: either routing every repetitive task through expensive metered frontier APIs, or expecting one small self-hosted model to handle product taste, edge-case judgment, images, and bulk writing all by itself. A <strong>Clover Team</strong> includes both worlds plus human direction — assigning each organ only the work it is genuinely best at:
+          </p>
+
+          <div class="evidence-table-wrap">
+            <table class="evidence-table">
+              <thead>
+                <tr>
+                  <th>Team Member</th>
+                  <th>Core Strength</th>
+                  <th>Role on Clover Science Atlas</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Human Architect</strong><br /><span class="muted">Santhosh</span></td>
+                  <td>Real-world purpose, taste, simplicity, accountability, and knowing when an approach misses the mark</td>
+                  <td>Set the zero-bias philosophy, shaped the single-paper Paracetamol layout directly, rejected the earlier story-based framing when it distracted from science, and supplied on-demand GPU nodes as throughput proved ready.</td>
+                </tr>
+                <tr>
+                  <td><strong>Team Lead</strong><br /><span class="muted">Carbon &middot; Frontier Lead</span></td>
+                  <td>System orchestration, deterministic verification tooling, and live queue management</td>
+                  <td>Built the 7 deterministic <code>0B</code> API/text gates (<em>using deterministic code where LLMs shouldn’t guess</em>), managed the PostgreSQL + continuous non-batched stream, and hot-onboarded new GPU servers in under 3 minutes.</td>
+                </tr>
+                <tr>
+                  <td><strong>Final Gatekeeper</strong><br /><span class="muted">Claude Opus 5.5</span></td>
+                  <td>Independent deep critique on small pilot &amp; wave samples at constant <code>O(1)</code> cost</td>
+                  <td>Audited pilot rounds and wave samples without ever blocking the production line — catching subtle citation-role mix-ups, acronym leaks, and unit edge cases that were immediately codified into permanent <code>0B</code> checks.</td>
+                </tr>
+                <tr>
+                  <td><strong>Core GPU Engineers</strong><br /><span class="muted">Up to 24 &times; Qwen4-HG4<br />(6 rented 4&times;3090 servers)</span></td>
+                  <td>High-throughput reading, extraction, and structured writing at <strong>$0.00 per million tokens</strong></td>
+                  <td>Each <code>24 GB</code> GPU ran as an independent clubbed <code>HG</code> server (<code>$0.80–$1.20/hr</code> per 4-GPU node) — screening <strong>11,416</strong> candidate papers and solving the <strong>2,842</strong> verified studies across the full project.</td>
+                </tr>
+                <tr>
+                  <td><strong>On-Demand Specialists</strong><br /><span class="muted">Loaded only for their phase, then released</span></td>
+                  <td>Domain speed &amp; precision without overloading general text engineers</td>
+                  <td><strong>Image Specialist (<code>Z-Image-Turbo</code>):</strong> Generated ~3,000 text-free editorial visuals (2,882 final) at <strong>~1.2 seconds per image</strong>.<br /><strong>Context Story Writer:</strong> Tested for narrative stories — not accepted once real review showed plain research facts worked far better.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2>2. Clover Framework in Action — Don’t Judge, Understand</h2>
+          <p>
+            Real engineering is never a straight line, and hiding what didn’t work hides how a team actually learns. Across the full lifecycle from <strong>11,416 screened papers</strong> to <strong>2,842 finished articles</strong>, every stage followed Clover Cycles (<em>Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</em>):
+          </p>
+
+          <div id="team-lifecycle-chart"></div>
+
+          <ul>
+            <li><strong>Never scaling blindly at the start (<code>1 &rarr; 10 &rarr; Observe &rarr; Scale up to 24 Engineers</code>):</strong> We did not rent 6 GPU servers on Day 1. We started with 1 item, then a 10-paper cross-stream pilot on a single machine, watched real throughput and bottlenecks, and added <code>4&times; RTX 3090</code> machines <em>in-between</em> based on observed progress — reaching <strong>24 concurrent engineers across 6 rented <code>4&times; RTX 3090</code> servers</strong> during peak screening/solving and releasing every machine the moment its queue finished.</li>
+            <li><strong>Hiring the right specialist instead of overloading one model:</strong> When ~3,000 illustrations were needed, we loaded our dedicated image specialist (<code>Z-Image-Turbo</code>), completing ~3,000 visuals at <strong>~1.2s per image</strong> like a walk in the park, then unloaded it cleanly.</li>
+            <li><strong>When the Story Writer’s work was not accepted (<em>Growth without judgment</em>):</strong> We initially brought in a context story writer to present papers through everyday fictionalized stories and 14 “circle stories.” When we read the outcome honestly, <strong>stories didn’t work</strong> — narrative invention got in the way of the science. Instead of judging the attempt or forcing sunk work into production, we understood <em>why</em> it missed and reworked the entire Atlas around <strong>actual research paper content simplified without bias</strong>. Because GPU tokens cost <strong>$0.00 marginal fee</strong>, pivoting all 2,842 articles cost only ~$3.20 in GPU rent rather than hundreds of dollars in wasted API bills.</li>
+          </ul>
+
+          <h2>3. Observed Real-Work Metrics — Today’s Captured Pass &amp; Full Lifecycle</h2>
+          <p>
+            While our live per-call telemetry table below was captured on today’s final <strong>2,842-paper plain-research rewrite pass</strong> (12 engineers across 3 rented <code>4&times; RTX 3090</code> servers), the full end-to-end journey covered <strong>11,416 papers screened</strong>, <strong>~3,000 visuals</strong>, the unaccepted story pass, and the complete <strong>2,842-study v2 release</strong> across up to <strong>6 rented <code>4&times; RTX 3090</code> servers (24 engineers)</strong>:
+          </p>
+
+          <div id="team-cost-chart"></div>
+
+          <div class="evidence-table-wrap">
+            <table class="evidence-table">
+              <thead>
+                <tr>
+                  <th>Phase / Comparison</th>
+                  <th>Compute &amp; Token Volume</th>
+                  <th>Observed Speed</th>
+                  <th>Total Cost (Incl. Frontier Credits)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Today’s Instrumented Pass</strong><br /><span class="muted">2,842 full plain-research articles + SVG charts (3 &times; <code>4&times;3090</code> = 12 engineers)</span></td>
+                  <td><strong>~11.43M GPU tokens</strong> (~7.09M prefill + ~4.34M decode across ~4,005 <code>0B</code>-gated calls) + 33 Carbon Lead turns + 4 Opus 5.5 audits</td>
+                  <td><strong>965.1 decode tok/s</strong> (~2,530 total tok/s &middot; <strong>40.3 papers/min</strong> &middot; 2m 52s hot node onboarding)</td>
+                  <td><strong>~$3.20 GPU rent</strong> ($0 token fee) + <strong>~$4–$32</strong> Carbon &amp; Opus credits = <strong>~$7 – $36 all-in</strong></td>
+                </tr>
+                <tr>
+                  <td><strong>Full End-to-End Atlas Lifecycle</strong><br /><span class="muted">11,416 screened &rarr; ~3,000 solved + ~3,000 images + story pivot + 2,842 final v2 (up to 6 &times; <code>4&times;3090</code> = 24 engineers)</span></td>
+                  <td><strong>~60M–90M+ cumulative GPU tokens</strong> + ~3,000 <code>Z-Image-Turbo</code> renders, scaled elastically mid-flight &amp; released immediately after each phase</td>
+                  <td><strong>~1.2s / image</strong> for visuals &middot; non-batched async production line where fast jobs never wait on slow ones</td>
+                  <td><strong>~$18 – $28 total GPU rent</strong> across all 6 rented servers + constant <code>O(1)</code> Lead/Gatekeeper oversight</td>
+                </tr>
+                <tr>
+                  <td><strong>Frontier Multi-Agents Alone</strong><br /><span class="muted">Running 11k screenings, 3k images, a full creative pivot, and 2,842 rewrites on metered APIs</span></td>
+                  <td>150M–250M+ multi-turn agent tokens + 3,000 commercial image API calls</td>
+                  <td>Throttled by org OTPM rate limits &amp; multi-agent handoff latency (days across iterations)</td>
+                  <td><strong>$1,200 – $3,500+</strong> (every pivot or retry multiplies metered token bills)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="adopt-clover-team">4. How Any Organization Can Set Up &amp; Run a Clover Team</h2>
+          <p>
+            Science Atlas is just one example. The exact same production line applies to <strong>enterprise codebase migrations, clinical/legal document review, security &amp; compliance audits, catalog localization, and media pipelines</strong> across any organization:
+          </p>
+          <ol>
+            <li><strong>Define the 4 Clear Roles:</strong> Assign 1 <strong>Human Architect</strong> (direction &amp; acceptance), 1 <strong>Frontier Lead</strong> (orchestration &amp; deterministic test scripts), 1 <strong>Independent Gatekeeper</strong> (pilot &amp; sample review), and <strong>On-Demand GPU Specialists</strong> (<code>Qwen4-35B-A3B-HG4</code> for reasoning/code/text; task specialists like <code>Z-Image-Turbo</code> only when needed).</li>
+            <li><strong>Run <code>N = 1</code>, Then <code>N = 10</code> Before Scaling:</strong> Perfect <strong>1</strong> item with the Human Architect. Run <strong>10</strong> items across categories on 1 GPU server and let the Gatekeeper audit them — turning every flaw into a fast deterministic <code>0B</code> check.</li>
+            <li><strong>Run a Non-Batched Continuous Stream:</strong> Never lock workers into synchronized waves where fast items wait behind a slow item. Let every GPU slot pull the next item immediately.</li>
+            <li><strong>Scale Elastically Mid-Flight, Then Release to $0/hr:</strong> Observe real throughput first. If a queue will take 6 hours on 1 rented <code>4&times; RTX 3090</code> (<code>~$1/hr</code>) and you want it done in 1 hour, rent 5 more nodes mid-flight walking from opposite slices of the queue — you pay the <strong>same ~$6 total GPU cost</strong> while saving 5 hours of wall-clock time, then destroy the instances the minute the work lands.</li>
+          </ol>
+
+          <div class="script-box">
+            <div class="script-box-head">
+              <strong>Copy &amp; Run Your Own Clover Team</strong>
+              <div class="script-box-actions">
+                <a href="https://github.com/santhoshsathish94/clover-framework/blob/main/docs/CLOVER_TEAM_PLAYBOOK.md" download="TEAM_CONTEXT.md" class="btn-primary-link">Download Clover Team Playbook (.md)</a>
+                <a href="https://cloverframework.com/ai-system/#clover-team" target="_blank" rel="noopener noreferrer" class="back-link">Clover AI System Guide &#8599;</a>
+                <a href="https://github.com/santhoshsathish94/clover-framework" target="_blank" rel="noopener noreferrer" class="back-link">Clover Framework Repo &#8599;</a>
+              </div>
+            </div>
+            <pre class="code-snippet"><code># Boot 4 independent Qwen4-35B-A3B-HG4 engineers on any rented 4x RTX 3090 ($0.80-$1.20/hr, $0/1M tokens)
+curl -fsSL https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/clover-ai-system/scripts/start_host.sh | bash</code></pre>
+            <p class="script-note">
+              <strong>Remember the Golden Rule:</strong> Do not pre-judge outcomes or blindly rent a giant cluster on Day 1. Start with 1, learn from what works <em>and</em> what doesn’t, hire specialists only for the hours they are needed, and scale based on real observed work.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- SIMPLE WELCOME POPUP ON LANDING -->
+  <div class="welcome-backdrop" id="welcome-backdrop" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div class="welcome-dialog">
+      <div class="welcome-top">
+        <div class="welcome-brand">
+          <img src="https://santhoshsathish94.github.io/clover-science-atlas/assets/robo_clover.png" alt="Clover mascot" width="36" height="36" />
+          <span>Our Approach</span>
+        </div>
+        <button type="button" class="welcome-close" id="welcome-close" aria-label="Close welcome note">&times;</button>
       </div>
-    </div>
 
-    <div class="story-text-sheet">
-      <span class="wt-kicker" id="wt-kicker">Look Without Good or Bad Labels</span>
-      <h2 class="story-slide-title" id="wt-heading">The Tiger, the Deer and the Grass</h2>
-      <p class="story-slide-body" id="wt-body"></p>
-      <p class="story-slide-sub" id="wt-sub"></p>
+      <h2 id="welcome-title" class="welcome-title">
+        Bridging the Gap Between Dense Papers and Everyday Reading
+      </h2>
 
-      <div class="wt-proof-box" id="wt-proof-box" hidden>
-        <span class="wt-proof-label">Verify the original proof yourself:</span>
-        <div class="wt-proof-links" id="wt-proof-links"></div>
+      <div class="welcome-copy">
+        <p>
+          Why are scientific papers almost always hard to understand? They should have been easy enough for everyone to read — what is the use of knowledge when we cannot explain discoveries in the simplest way so anyone can understand them?
+        </p>
+        <p>
+          Yet it goes the other way around as well: what if papers were really easy to understand, and people still didn’t spend time reading important discoveries — or simply didn’t find them interesting the way gossip or a movie would be?
+        </p>
+        <p class="welcome-highlight">
+          Read them without bias — things are neither good nor bad; the tiger is danger to a deer and a blessing to the grass.
+        </p>
       </div>
-    </div>
 
-    <div class="story-modal-foot">
-      <button type="button" class="btn-subtle" id="btn-wt-prev">&larr; Back</button>
-      <span style="flex:1"></span>
-      <button type="button" class="btn-why-popup" id="btn-wt-next">Next &rarr;</button>
+      <div class="welcome-actions">
+        <button type="button" class="btn-enter" id="welcome-enter">
+          Explore the papers &rarr;
+        </button>
+      </div>
     </div>
   </div>
-</div>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
+    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">HG Engine</a> &middot; <a href="../ai-system/">AI System</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+  </div>
+</footer>
 
 <script src="../website-interaction-controllers.js?v=6.0.0"></script>
 <script>
@@ -1012,638 +2024,1180 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
 (function () {
   "use strict";
 
-  var WELCOME_KEY = "clover_atlas_pure_story_seen_v3";
-
-  var STREAM_LABELS = {
-    "all": "All Topics",
-    "medicine": "Health & Medicine",
-    "economics": "People, Money & Prices",
-    "earth-climate": "Earth, Weather & Climate",
-    "biology-genetics": "Nature, Food & Biology",
-    "neuroscience": "Brain, Sleep & Mind",
-    "chemistry": "Energy & Everyday Chemistry",
-    "engineering": "Machines & Engineering",
-    "materials": "Materials & Devices",
-    "ai-solved-science": "AI & Tools",
-    "computer-science": "Computing & Networks",
-    "physics": "Space & Physics",
-    "mathematics": "Patterns & Math"
-  };
-
-  var STREAM_ORDER = [
-    "all",
-    "medicine",
-    "economics",
-    "earth-climate",
-    "biology-genetics",
-    "neuroscience",
-    "chemistry",
-    "engineering",
-    "materials",
-    "ai-solved-science",
-    "computer-science",
-    "physics",
-    "mathematics"
+  const STREAM_CATALOG = [
+    { id: "all", label: "All Streams", totalPlanned: 2842 },
+    { id: "medicine", label: "Medicine & Clinical Care", totalPlanned: 229 },
+    { id: "biology-genetics", label: "Biology & Living Systems", totalPlanned: 230 },
+    { id: "neuroscience", label: "Brain & Neuroscience", totalPlanned: 227 },
+    { id: "earth-climate", label: "Earth, Quakes & Climate", totalPlanned: 235 },
+    { id: "physics", label: "Physics & Space", totalPlanned: 269 },
+    { id: "chemistry", label: "Chemistry & Clean Energy", totalPlanned: 232 },
+    { id: "computer-science", label: "Computing & Codes", totalPlanned: 249 },
+    { id: "materials", label: "Materials & Devices", totalPlanned: 237 },
+    { id: "mathematics", label: "Mathematics", totalPlanned: 251 },
+    { id: "economics", label: "Economics & Networks", totalPlanned: 227 },
+    { id: "ai-solved-science", label: "AI & Research Methods", totalPlanned: 226 },
+    { id: "engineering", label: "Engineering & Sensors", totalPlanned: 230 }
   ];
 
-  var STREAM_VISUALS = {
-    "medicine": "assets/visuals/topic_medicine.webp",
-    "biology-genetics": "assets/visuals/topic_biology.webp",
-    "chemistry": "assets/visuals/topic_chemistry.webp",
-    "physics": "assets/visuals/topic_physics.webp",
-    "earth-climate": "assets/visuals/topic_earth.webp",
-    "neuroscience": "assets/visuals/topic_neuro.webp",
-    "mathematics": "assets/visuals/topic_math.webp",
-    "computer-science": "assets/visuals/topic_cs.webp",
-    "ai-solved-science": "assets/visuals/topic_ai.webp",
-    "materials": "assets/visuals/topic_materials.webp",
-    "engineering": "assets/visuals/topic_engineering.webp",
-    "economics": "assets/visuals/topic_economics.webp"
-  };
+  const ASSET_BASE =
+    typeof window.CLOVER_ATLAS_BASE === "string" && /^https:\/\/[A-Za-z0-9_.:/-]+$/.test(window.CLOVER_ATLAS_BASE)
+      ? window.CLOVER_ATLAS_BASE.replace(/\/?$/, "/")
+      : "";
 
-  var FLAGSHIP_VISUALS = {
-    "OPEN-WORLD-MED-10": ["assets/visuals/med10_slide1.webp", "assets/visuals/med10_slide2.webp"],
-    "OPEN-WORLD-MED-08": ["assets/visuals/med08_slide1.webp", "assets/visuals/med08_slide2.webp"],
-    "OPEN-WORLD-CHEM-04": ["assets/visuals/chem04_slide1.webp", "assets/visuals/chem04_slide2.webp"],
-    "OPEN-WORLD-PHYS-01": ["assets/visuals/phys01_slide1.webp", "assets/visuals/phys01_slide2.webp"],
-    "FMM-3RUNG-LADDER": ["assets/visuals/fmm_slide1.webp", "assets/visuals/fmm_slide2.webp"],
-    "GF5-45-6-EXHAUSTIVE": ["assets/visuals/gf5_slide1.webp", "assets/visuals/gf5_slide2.webp"],
-    "OPEN-WORLD-EARTH-03": ["assets/visuals/earth03_slide1.webp", "assets/visuals/earth03_slide2.webp"],
-    "OPEN-WORLD-CLIM-09": ["assets/visuals/clim09_slide2.webp", "assets/visuals/clim09_slide1.webp"],
-    "OPEN-WORLD-BIO-02": ["assets/visuals/bio02_slide1.webp", "assets/visuals/bio02_slide2.webp"],
-    "OPEN-WORLD-NET-07": ["assets/visuals/net07_slide1.webp", "assets/visuals/net07_slide2.webp"],
-    "AUDIT-2732-PAPERS": ["assets/visuals/audit_slide1.webp", "assets/visuals/audit_slide2.webp"]
-  };
+  function resolveAsset(p) {
+    const s = String(p || "");
+    if (/^https?:\/\//i.test(s)) return s;
+    if (s.indexOf("..") !== -1) return ASSET_BASE + "assets/robo_clover.png";
+    return ASSET_BASE ? ASSET_BASE + s.replace(/^\//, "") : s;
+  }
 
-  var state = {
-    data: null,
-    stream: "all",
-    kind: "all",
+  let PAPERS = Array.isArray(window.ATLAS_PAPERS) ? window.ATLAS_PAPERS : [];
+  let FULL_INDEX = Array.isArray(window.ATLAS_INDEX_2842) ? window.ATLAS_INDEX_2842 : [];
+  const STREAM_LABEL_BY_ID = Object.create(null);
+  STREAM_CATALOG.forEach(function (s) {
+    STREAM_LABEL_BY_ID[s.id] = s.label;
+  });
+  const PAPER_BY_ID = Object.create(null);
+  const STREAM_CHUNK_LOADED = Object.create(null);
+  function indexPapers(arr) {
+    PAPERS = arr;
+    arr.forEach(function (p) {
+      PAPER_BY_ID[p.id] = p;
+    });
+  }
+  indexPapers(PAPERS);
+
+  const state = {
+    activeStream: "all",
+    activePaperId: PAPERS[0] ? PAPERS[0].id : "paracetamol",
     query: "",
-    limit: 36,
-    deck: [],
-    deckIndex: 0,
-    deckMode: "top_stories",
-    lastTrigger: null
+    view: "browse", // 'browse' | 'article' | 'index'
+    feedLimit: 25,
+    catalogStream: "all",
+    catalogQuery: "",
+    catalogLimit: 50
   };
 
-  function el(tag, cls, text) {
-    var node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text !== undefined && text !== null) node.textContent = String(text);
-    return node;
-  }
+  // DOM Elements
+  const streamListEl = document.getElementById("stream-list");
+  const pilotCountPillEl = document.getElementById("pilot-count-pill");
+  const paperListEl = document.getElementById("paper-list");
+  const feedTitleEl = document.getElementById("feed-title");
+  const searchInputEl = document.getElementById("nav-search-input");
+  const searchClearEl = document.getElementById("nav-search-clear");
+  const viewBrowseEl = document.getElementById("view-browse");
+  const viewArticleEl = document.getElementById("view-article");
+  const viewIndexEl = document.getElementById("view-index");
+  const viewTeamEl = document.getElementById("view-team");
+  const leftSidebarEl = document.getElementById("left-sidebar");
+  const mobileNavToggleEl = document.getElementById("mobile-nav-toggle");
+  const welcomeBackdropEl = document.getElementById("welcome-backdrop");
 
-  var ASSET_BASE = "";
-  if (typeof window.CLOVER_ATLAS_BASE === "string" && /^https:\/\/[A-Za-z0-9_.:/-]+$/.test(window.CLOVER_ATLAS_BASE)) {
-    ASSET_BASE = window.CLOVER_ATLAS_BASE.replace(/\/?$/, "/");
-  }
+  // Article View Elements
+  const articleStreamTagEl = document.getElementById("article-stream-tag");
+  const articleTopJumpEl = document.getElementById("article-top-jump");
+  const articleTitleEl = document.getElementById("article-title");
+  const articleDekEl = document.getElementById("article-dek");
+  const articleHeroImgEl = document.getElementById("article-hero-img");
+  const articleHeroCaptionEl = document.getElementById("article-hero-caption");
+  const articleBodyEl = document.getElementById("article-body");
+  const articleOriginalLinksEl = document.getElementById("article-original-links");
+  const articlePrimaryBtnEl = document.getElementById("article-primary-btn");
 
-  function safeUrl(u) {
-    var s = String(u || "");
-    if (s.indexOf("https://") === 0) return s;
-    return "#";
-  }
+  const ALLOWED_TAGS = new Set([
+    "H2", "H3", "P", "UL", "OL", "LI", "STRONG", "EM", "B", "I", "CODE", "SUP", "SUB", "BR",
+    "DIV", "SPAN", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "A"
+  ]);
+  const ALLOWED_CLASSES = new Set([
+    "evidence-table-wrap", "evidence-table", "muted", "callout-safety", "reference-list"
+  ]);
 
-  function safeAsset(p) {
-    var s = String(p || "");
-    if (/^assets\/[A-Za-z0-9_./-]+$/.test(s) && s.indexOf("..") === -1) {
-      return ASSET_BASE ? (ASSET_BASE + s) : s;
-    }
-    if (s.indexOf("https://") === 0) return s;
-    return ASSET_BASE ? (ASSET_BASE + "assets/robo_clover.png") : "assets/robo_clover.png";
-  }
+  function sanitizeFragment(htmlString) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString("<div>" + (htmlString || "") + "</div>", "text/html");
+    const root = doc.body.firstElementChild;
+    const frag = document.createDocumentFragment();
 
-  function streamLabel(id) {
-    return STREAM_LABELS[id] || id;
-  }
-
-  function visualsForRecord(r) {
-    if (r.visual_slides && r.visual_slides.length) return r.visual_slides;
-    if (FLAGSHIP_VISUALS[r.id]) return FLAGSHIP_VISUALS[r.id];
-    var low = (r.human_title || r.title || "").toLowerCase();
-    if (low.indexOf("protein") !== -1 || low.indexOf("enzyme") !== -1 || low.indexOf("cell") !== -1) {
-      return ["assets/visuals/topic_protein.webp", STREAM_VISUALS[r.stream] || "assets/visuals/topic_biology.webp"];
-    }
-    if (low.indexOf("light") !== -1 || low.indexOf("optic") !== -1 || low.indexOf("laser") !== -1 || low.indexOf("photon") !== -1) {
-      return ["assets/visuals/topic_optics.webp", STREAM_VISUALS[r.stream] || "assets/visuals/topic_physics.webp"];
-    }
-    return [STREAM_VISUALS[r.stream] || "assets/visuals/story_5_clover_atlas.webp", "assets/visuals/story_5_clover_atlas.webp"];
-  }
-
-  function plainCheckNote(rec) {
-    if (rec.kind === "flagship_audit") {
-      return "Checked by two reviewers • Verify the original proof:";
-    }
-    if (rec.mode === "abstract_verified_llm" || rec.mode === "abstract_direct_clean") {
-      return "Summarized from the published abstract, automatically checked • Study & guide:";
-    }
-    return "Summarized from the study's recorded method & boundaries • Study & guide:";
-  }
-
-  function withMedSub(rec, subText, isLast) {
-    var base = String(subText || "");
-    if (!isLast) return base;
-    if (rec.stream === "medicine" || rec.medical_notice) {
-      if (base.toLowerCase().indexOf("doctor or pharmacist") === -1) {
-        var medLine = "Shared for everyday understanding. Always talk with a doctor or pharmacist before changing any medicine.";
-        return base ? (base + " " + medLine) : medLine;
+    function cloneSafe(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return document.createTextNode(node.nodeValue);
       }
-    }
-    return base;
-  }
-
-  function buildPostWalkthroughDeck(rec) {
-    var pics = visualsForRecord(rec);
-    var stName = streamLabel(rec.stream);
-    var pNote = plainCheckNote(rec);
-    if (rec.walkthrough_slides && rec.walkthrough_slides.length) {
-      return rec.walkthrough_slides.map(function (sl, idx) {
-        var isLast = idx === rec.walkthrough_slides.length - 1;
-        return {
-          kicker: stName,
-          stepLabel: "Card " + (idx + 1) + " of " + rec.walkthrough_slides.length,
-          img: sl.img || pics[idx % pics.length],
-          alt: "Illustration: " + (rec.human_title || rec.title),
-          heading: sl.heading,
-          body: sl.body,
-          sub: withMedSub(rec, sl.sub, isLast),
-          proofNote: isLast ? pNote : "",
-          proofs: isLast ? (rec.proofs || []) : []
-        };
-      });
-    }
-
-    var sents = rec.story_sentences || [];
-    var slides = [];
-    var p0 = pics[0];
-    var p1 = pics[1 % pics.length];
-
-    if (sents.length >= 2) {
-      slides.push({
-        kicker: stName,
-        img: p0,
-        alt: "Illustration: " + (rec.human_title || rec.title),
-        heading: rec.human_title || rec.title,
-        body: sents[0].text,
-        sub: "Tap Next to see what changes when the setting shifts.",
-        proofNote: "",
-        proofs: []
-      });
-      for (var i = 1; i < sents.length; i++) {
-        var last = i === sents.length - 1;
-        slides.push({
-          kicker: stName,
-          img: i % 2 === 1 ? p1 : p0,
-          alt: "Illustration: " + (rec.human_title || rec.title),
-          heading: last ? "Looking Without a Single Label" : "The Wider Picture",
-          body: sents[i].text,
-          sub: withMedSub(rec, "", last),
-          proofNote: last ? pNote : "",
-          proofs: last ? (rec.proofs || []) : []
+      if (node.nodeType !== Node.ELEMENT_NODE) {
+        return null;
+      }
+      const tag = node.tagName.toUpperCase();
+      if (!ALLOWED_TAGS.has(tag)) {
+        const subFrag = document.createDocumentFragment();
+        Array.from(node.childNodes).forEach(function (ch) {
+          const clean = cloneSafe(ch);
+          if (clean) subFrag.appendChild(clean);
         });
+        return subFrag;
       }
-    } else {
-      slides.push({
-        kicker: stName,
-        img: p0,
-        alt: "Illustration: " + (rec.human_title || rec.title),
-        heading: rec.human_title || rec.title,
-        body: (sents[0] && sents[0].text) || rec.lens_one_line || "",
-        sub: withMedSub(rec, "", true),
-        proofNote: pNote,
-        proofs: rec.proofs || []
+      const el = document.createElement(tag.toLowerCase());
+      if (node.className) {
+        const safeClasses = String(node.className)
+          .split(/\s+/)
+          .filter(function (c) { return ALLOWED_CLASSES.has(c); });
+        if (safeClasses.length) el.className = safeClasses.join(" ");
+      }
+      if (tag === "A") {
+        const href = node.getAttribute("href") || "";
+        if (/^https?:\/\//i.test(href)) {
+          el.setAttribute("href", href);
+          el.setAttribute("target", "_blank");
+          el.setAttribute("rel", "noopener noreferrer");
+        }
+      }
+      Array.from(node.childNodes).forEach(function (ch) {
+        const clean = cloneSafe(ch);
+        if (clean) el.appendChild(clean);
       });
+      return el;
     }
 
-    slides.forEach(function (s, idx) {
-      s.stepLabel = "Card " + (idx + 1) + " of " + slides.length;
-    });
-    return slides;
-  }
-
-  function filteredRecords() {
-    if (!state.data) return [];
-    var q = state.query.trim().toLowerCase();
-    return state.data.records.filter(function (r) {
-      if (state.stream !== "all" && r.stream !== state.stream) return false;
-      if (!q) return true;
-      var ps = (r.plain_subtitle || "").toLowerCase();
-      var ht = (r.human_title || r.title || "").toLowerCase();
-      var rt = (r.title || "").toLowerCase();
-      var hk = (r.feed_hook || r.lens_one_line || "").toLowerCase();
-      if (ps.indexOf(q) !== -1 || ht.indexOf(q) !== -1 || rt.indexOf(q) !== -1 || hk.indexOf(q) !== -1) return true;
-      var ws = r.walkthrough_slides || [];
-      for (var k = 0; k < ws.length; k++) {
-        if ((ws[k].body || "").toLowerCase().indexOf(q) !== -1) return true;
-      }
-      return false;
-    });
-  }
-
-  function renderTopTruthRow() {
-    var bar = document.getElementById("ig-stories-bar");
-    bar.replaceChildren();
-    var stories = (state.data && state.data.top_stories) || [];
-    stories.forEach(function (st, idx) {
-      var btn = el("button", "story-bubble");
-      btn.type = "button";
-      var ring = el("span", "story-ring");
-      var img = document.createElement("img");
-      img.src = safeAsset(st.img);
-      img.alt = st.alt || ("Illustration: " + st.ring_label);
-      ring.appendChild(img);
-      btn.appendChild(ring);
-      btn.appendChild(el("span", "story-ring-lbl", st.ring_label));
-      btn.addEventListener("click", function () {
-        openTopStoriesAt(idx, btn);
+    if (root) {
+      Array.from(root.childNodes).forEach(function (ch) {
+        const clean = cloneSafe(ch);
+        if (clean) frag.appendChild(clean);
       });
-      bar.appendChild(btn);
-    });
+    }
+    return frag;
+  }
+
+  function sourceHostBadge(url, rawLabel) {
+    const u = String(url || "").toLowerCase();
+    const l = String(rawLabel || "").toLowerCase();
+    if (u.indexOf("clinicaltrials.gov") !== -1) return "Trial ↗";
+    if (u.indexOf("pmc.ncbi.nlm.nih.gov") !== -1) return "PMC ↗";
+    if (u.indexOf("pubmed.ncbi.nlm.nih.gov") !== -1) return "PubMed ↗";
+    if (u.indexOf("arxiv.org/pdf") !== -1) return "PDF ↗";
+    if (u.indexOf("arxiv.org") !== -1) return "arXiv ↗";
+    if (u.indexOf("nasa.gov") !== -1) return "NASA ↗";
+    if (u.indexOf("github.com") !== -1) return l.indexOf("audit") !== -1 ? "Audit ↗" : "Data ↗";
+    if (u.indexOf("doi.org") !== -1) return "DOI ↗";
+    return "Paper ↗";
+  }
+
+  function cleanSourceTitle(rawLabel) {
+    let s = String(rawLabel || "")
+      .replace(/^Original Paper:\s*/i, "")
+      .replace(/\s*\((?:PMID|PMC|NCT|arXiv|DOI|OPEN-WORLD)[^)]*\)/gi, "")
+      .replace(/\s*\(\d{4}\.\d+\)/g, "")
+      .trim();
+    if (s.length > 36 && s.indexOf(",") !== -1) {
+      const parts = s.split(",").map(function (p) { return p.trim(); });
+      if (parts.length >= 3) {
+        s = parts[0] + " · " + parts[parts.length - 1];
+      }
+    }
+    return s;
+  }
+
+  function countForStream(streamId) {
+    if (streamId === "all") return PAPERS.length;
+    let n = 0;
+    for (let i = 0; i < PAPERS.length; i++) {
+      if (PAPERS[i].stream === streamId) n++;
+    }
+    return n;
+  }
+
+  function closeMobileNav() {
+    leftSidebarEl.classList.remove("is-open");
+    mobileNavToggleEl.setAttribute("aria-expanded", "false");
   }
 
   function renderStreams() {
-    var pool = state.data.records;
-    var counts = { all: pool.length };
-    pool.forEach(function (r) {
-      counts[r.stream] = (counts[r.stream] || 0) + 1;
-    });
-    document.getElementById("total-count-lbl").textContent = counts.all.toLocaleString() + " stories";
-
-    var box = document.getElementById("stream-list");
-    box.replaceChildren();
-
-    STREAM_ORDER.forEach(function (sid) {
-      var cnt = counts[sid] || 0;
-      if (sid !== "all" && !cnt) return;
-      var btn = el("button", state.stream === sid ? "stream-row is-selected" : "stream-row");
-      btn.type = "button";
-      btn.appendChild(el("span", "stream-lbl", streamLabel(sid)));
-      btn.appendChild(el("span", "stream-num", cnt.toLocaleString()));
-      btn.addEventListener("click", function () {
-        state.stream = sid;
-        state.limit = 36;
-        setMobileStreamsOpen(false);
-        if (window.scrollY > 180) {
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }
-        renderStreams();
-        renderFeed();
-      });
-      box.appendChild(btn);
-    });
-
-    var mobBtn = document.getElementById("btn-mobile-topics");
-    if (mobBtn) {
-      mobBtn.textContent = streamLabel(state.stream) + " ▾";
+    if (pilotCountPillEl) {
+      pilotCountPillEl.textContent = PAPERS.length + " Live";
     }
+    streamListEl.textContent = "";
+    STREAM_CATALOG.forEach(function (stream) {
+      const liveCount = countForStream(stream.id);
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "stream-btn";
+      if (state.view === "browse" && state.activeStream === stream.id) {
+        btn.classList.add("is-active");
+      }
+      if (liveCount === 0) {
+        btn.classList.add("is-queued");
+      }
+
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = stream.label;
+
+      const badgeSpan = document.createElement("span");
+      badgeSpan.className = "stream-badge" + (liveCount > 0 ? " is-live" : "");
+      badgeSpan.textContent = liveCount > 0 ? String(liveCount) : "Next";
+
+      btn.appendChild(nameSpan);
+      btn.appendChild(badgeSpan);
+
+      btn.addEventListener("click", function () {
+        state.activeStream = stream.id;
+        state.feedLimit = 25;
+        navigateTo("browse", null, true);
+        closeMobileNav();
+      });
+
+      li.appendChild(btn);
+      streamListEl.appendChild(li);
+    });
   }
 
-  function renderFeed() {
-    var list = filteredRecords();
-    var col = document.getElementById("paper-list");
-    var moreWrap = document.getElementById("feed-more-wrap");
-    col.replaceChildren();
-    moreWrap.replaceChildren();
+  function buildPaperCard(paper) {
+    const card = document.createElement("article");
+    card.className = "paper-card";
+    card.tabIndex = 0;
+    card.setAttribute("role", "link");
+    card.setAttribute("aria-label", "Read full article: " + paper.title);
 
-    if (!list.length) {
-      var empty = el("div", "", "No stories match that search yet — try switching to All Stories.");
-      empty.style.cssText = "padding:40px 20px;text-align:center;color:var(--muted);";
-      col.appendChild(empty);
+    const media = document.createElement("div");
+    media.className = "paper-card-media";
+    const img = document.createElement("img");
+    img.src = resolveAsset(paper.image);
+    img.alt = paper.imageAlt || paper.title;
+    img.width = 768;
+    img.height = 576;
+    img.loading = "lazy";
+    media.appendChild(img);
+
+    const content = document.createElement("div");
+    content.className = "paper-card-content";
+
+    const meta = document.createElement("div");
+    meta.className = "paper-card-meta";
+    const streamSpan = document.createElement("span");
+    streamSpan.textContent = paper.streamLabel;
+    const sep = document.createElement("span");
+    sep.className = "meta-sep";
+    sep.textContent = "·";
+    const secSpan = document.createElement("span");
+    secSpan.className = "meta-secondary";
+    secSpan.textContent = paper.metaSecondary || "";
+    meta.appendChild(streamSpan);
+    meta.appendChild(sep);
+    meta.appendChild(secSpan);
+
+    const title = document.createElement("h2");
+    title.className = "paper-card-title";
+    title.textContent = paper.title;
+
+    const brief = document.createElement("p");
+    brief.className = "paper-card-brief";
+    brief.textContent = paper.brief;
+
+    const ul = document.createElement("ul");
+    ul.className = "paper-card-points";
+    const pts = paper.points || [];
+    pts.forEach(function (pt, idx) {
+      const li = document.createElement("li");
+      li.appendChild(document.createTextNode(pt));
+      if (idx === pts.length - 1) {
+        li.appendChild(document.createTextNode(" "));
+        const readMoreInline = document.createElement("a");
+        readMoreInline.href = "?paper=" + encodeURIComponent(paper.id);
+        readMoreInline.className = "read-more-inline";
+        readMoreInline.textContent = "Read more →";
+        readMoreInline.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          navigateTo("article", paper.id, true);
+        });
+        li.appendChild(readMoreInline);
+      }
+      ul.appendChild(li);
+    });
+
+    const footer = document.createElement("div");
+    footer.className = "paper-card-footer";
+
+    const origWrap = document.createElement("div");
+    origWrap.className = "card-original-links";
+    const srcHeader = document.createElement("div");
+    srcHeader.className = "card-sources-heading";
+    srcHeader.textContent = "Primary Sources";
+    origWrap.appendChild(srcHeader);
+
+    (paper.originalPapers || []).slice(0, 3).forEach(function (src) {
+      const a = document.createElement("a");
+      a.href = src.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.className = "original-paper-link";
+      a.title = src.label;
+
+      const titleSpan = document.createElement("span");
+      titleSpan.className = "source-row-title";
+      titleSpan.textContent = cleanSourceTitle(src.label);
+
+      const hostSpan = document.createElement("span");
+      hostSpan.className = "source-row-host";
+      hostSpan.textContent = sourceHostBadge(src.url, src.label);
+
+      a.appendChild(titleSpan);
+      a.appendChild(hostSpan);
+      a.addEventListener("click", function (e) {
+        e.stopPropagation();
+      });
+      origWrap.appendChild(a);
+    });
+
+    footer.appendChild(origWrap);
+
+    content.appendChild(meta);
+    content.appendChild(title);
+    content.appendChild(brief);
+    content.appendChild(ul);
+
+    card.appendChild(media);
+    card.appendChild(content);
+    card.appendChild(footer);
+
+    card.addEventListener("click", function () {
+      const sel = window.getSelection && window.getSelection().toString();
+      if (sel && sel.length > 0) return;
+      navigateTo("article", paper.id, true);
+    });
+
+    card.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        if (e.target && e.target.tagName === "A") return;
+        e.preventDefault();
+        navigateTo("article", paper.id, true);
+      }
+    });
+
+    return card;
+  }
+
+  function renderBrowseFeed() {
+    paperListEl.textContent = "";
+    const activeObj = STREAM_CATALOG.find(function (s) {
+      return s.id === state.activeStream;
+    }) || STREAM_CATALOG[0];
+
+    feedTitleEl.textContent = activeObj.label;
+
+    const q = state.query.trim().toLowerCase();
+    const filtered = PAPERS.filter(function (p) {
+      const sOk = state.activeStream === "all" || p.stream === state.activeStream;
+      if (!sOk) return false;
+      if (!q) return true;
+      const hay = (
+        (p.title || "") + " " +
+        (p.streamLabel || "") + " " +
+        (p.brief || "") + " " +
+        (p.points || []).join(" ") + " " +
+        (p.searchText || "")
+      ).toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+
+    if (filtered.length > 0) {
+      const visibleSlice = filtered.slice(0, state.feedLimit);
+      visibleSlice.forEach(function (p) {
+        paperListEl.appendChild(buildPaperCard(p));
+      });
+      if (filtered.length > state.feedLimit) {
+        const moreWrap = document.createElement("div");
+        moreWrap.className = "catalog-more-wrap";
+        const moreBtn = document.createElement("button");
+        moreBtn.type = "button";
+        moreBtn.className = "back-link";
+        moreBtn.textContent =
+          "Show more papers (" + visibleSlice.length + " of " + filtered.length + " shown)";
+        moreBtn.addEventListener("click", function () {
+          state.feedLimit += 25;
+          renderBrowseFeed();
+        });
+        moreWrap.appendChild(moreBtn);
+        paperListEl.appendChild(moreWrap);
+      }
+    }
+
+    // When searching, also check the remaining 2,832 indexed papers so users see what is in the 2,842 catalog!
+    if (q) {
+      const liveIds = new Set(filtered.map(function (p) { return p.record_id; }));
+      const indexHits = FULL_INDEX.filter(function (row) {
+        if (liveIds.has(row[0])) return false;
+        if (state.activeStream !== "all" && row[1] !== state.activeStream) return false;
+        const hay = (row[0] + " " + (STREAM_LABEL_BY_ID[row[1]] || row[1]) + " " + row[3]).toLowerCase();
+        return hay.indexOf(q) !== -1;
+      });
+
+      if (indexHits.length > 0) {
+        const box = document.createElement("div");
+        box.className = "search-index-matches";
+        const h3 = document.createElement("h3");
+        h3.textContent = indexHits.length + " matching " + (indexHits.length === 1 ? "study" : "studies") + " in our 2,842-paper index";
+        const sub = document.createElement("p");
+        sub.textContent = "Full plain-English articles for these indexed studies are queued next — you can open their original papers directly right now:";
+        box.appendChild(h3);
+        box.appendChild(sub);
+
+        const list = document.createElement("div");
+        list.className = "catalog-list";
+        indexHits.slice(0, 12).forEach(function (row) {
+          list.appendChild(buildCatalogRow(row));
+        });
+        box.appendChild(list);
+        paperListEl.appendChild(box);
+        return;
+      }
+
+      if (filtered.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "pilot-notice-card";
+        const h3 = document.createElement("h3");
+        h3.textContent = "\"" + state.query + "\" is not in our 2,842-paper index yet";
+        const p = document.createElement("p");
+        p.textContent =
+          "Global science has over 200 million papers; Clover Atlas currently indexes 2,842 verified studies across 12 streams (screened from 11,416 candidates). You can browse what is available in our index or add any peer-reviewed paper in this exact format using our open Python script.";
+        const btnWrap = document.createElement("div");
+        btnWrap.className = "script-box-actions";
+
+        const idxBtn = document.createElement("button");
+        idxBtn.type = "button";
+        idxBtn.className = "btn-primary-link";
+        idxBtn.style.border = "none";
+        idxBtn.style.cursor = "pointer";
+        idxBtn.textContent = "Browse 2,842 index & Add a paper →";
+        idxBtn.addEventListener("click", function () {
+          navigateTo("index", null, true);
+        });
+
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.className = "back-link";
+        clearBtn.textContent = "Clear search";
+        clearBtn.addEventListener("click", function () {
+          state.query = "";
+          searchInputEl.value = "";
+          searchClearEl.hidden = true;
+          renderBrowseFeed();
+        });
+
+        btnWrap.appendChild(idxBtn);
+        btnWrap.appendChild(clearBtn);
+        empty.appendChild(h3);
+        empty.appendChild(p);
+        empty.appendChild(btnWrap);
+        paperListEl.appendChild(empty);
+      }
       return;
     }
 
-    list.slice(0, state.limit).forEach(function (r, postIdx) {
-      var deck = buildPostWalkthroughDeck(r);
-      var pics = visualsForRecord(r);
-
-      var post = el("button", "ig-post");
-      post.type = "button";
-
-      /* Instagram Post Header */
-      var head = el("div", "ig-post-header");
-      var av = document.createElement("img");
-      av.className = "ig-avatar";
-      av.src = safeAsset(STREAM_VISUALS[r.stream] || pics[0]);
-      av.alt = "Illustration: " + streamLabel(r.stream);
-      if (postIdx >= 4) av.loading = "lazy";
-      head.appendChild(av);
-
-      var aWrap = el("div", "ig-author-wrap");
-      aWrap.appendChild(el("span", "ig-author-name", streamLabel(r.stream)));
-      aWrap.appendChild(el("span", "ig-author-sub", "Look Without Good or Bad Labels"));
-      head.appendChild(aWrap);
-
-      head.appendChild(el("span", "ig-steps-pill", deck.length + "-card story"));
-      post.appendChild(head);
-
-      /* Full-Width Crisp Sunlit Photo */
-      var pFrame = el("div", "ig-photo-frame");
-      var hero = document.createElement("img");
-      hero.src = safeAsset(pics[0]);
-      hero.alt = "Illustration: " + (r.human_title || r.title);
-      if (postIdx >= 4) hero.loading = "lazy";
-      pFrame.appendChild(hero);
-      post.appendChild(pFrame);
-
-      /* Instagram Action Row (Slide Dots + Open Story Cue) */
-      var act = el("div", "ig-action-bar");
-      var dots = el("div", "ig-dots-preview");
-      for (var d = 0; d < deck.length; d++) {
-        dots.appendChild(el("span", d === 0 ? "ig-dot-mini is-first" : "ig-dot-mini"));
-      }
-      act.appendChild(dots);
-      act.appendChild(el("span", "ig-open-hint", "Read story →"));
-      post.appendChild(act);
-
-      /* Human Summary Headline + Exact Original Paper Title + Hook */
-      var cap = el("div", "ig-caption-box");
-      var mainHead = r.plain_subtitle || r.human_title || r.title;
-      cap.appendChild(el("h3", "ig-post-title", mainHead));
-      if (r.plain_subtitle && r.title && r.plain_subtitle !== r.title) {
-        cap.appendChild(el("div", "ig-real-paper-title", "Paper: " + r.title));
-      }
-      var hook = r.feed_hook
-        || (r.walkthrough_slides && r.walkthrough_slides[0] && r.walkthrough_slides[0].body)
-        || (r.story_sentences && r.story_sentences[0] && r.story_sentences[0].text)
-        || r.lens_one_line
-        || "";
-      cap.appendChild(el("p", "ig-post-hook", hook));
-      post.appendChild(cap);
-
-      post.addEventListener("click", function () {
-        openRecordModal(r, post);
-      });
-      col.appendChild(post);
-    });
-
-    if (list.length > state.limit) {
-      var more = el("button", "btn-more", "Show More Stories (" + (list.length - state.limit).toLocaleString() + " more)");
-      more.type = "button";
-      more.addEventListener("click", function () {
-        state.limit += 36;
-        renderFeed();
-      });
-      moreWrap.appendChild(more);
+    if (filtered.length > 0) {
+      return;
     }
+
+    const empty = document.createElement("div");
+    empty.className = "pilot-notice-card";
+    const h3 = document.createElement("h3");
+    h3.textContent = activeObj.totalPlanned + " Indexed Papers in " + activeObj.label;
+    const p = document.createElement("p");
+    p.textContent =
+      "All " + activeObj.totalPlanned + " verified studies in " + activeObj.label +
+      " are already in our 2,842-paper index while their full plain-English articles roll out.";
+    const openIdx = document.createElement("button");
+    openIdx.type = "button";
+    openIdx.className = "btn-primary-link";
+    openIdx.style.border = "none";
+    openIdx.style.cursor = "pointer";
+    openIdx.textContent = "Browse all " + activeObj.totalPlanned + " " + activeObj.label + " titles →";
+    openIdx.addEventListener("click", function () {
+      state.catalogStream = state.activeStream;
+      state.catalogLimit = 50;
+      navigateTo("index", null, true);
+    });
+    empty.appendChild(h3);
+    empty.appendChild(p);
+    empty.appendChild(openIdx);
+    paperListEl.appendChild(empty);
   }
 
-  function openRecordModal(rec, triggerEl) {
-    var deck = buildPostWalkthroughDeck(rec);
-    openDeck(deck, 0, "post", triggerEl);
-    if (window.history && window.history.replaceState) {
-      try {
-        var u = new URL(window.location.href);
-        u.searchParams.set("story", rec.id);
-        window.history.replaceState(null, "", u.pathname + u.search + u.hash);
-      } catch (_e) {}
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        el.setAttribute(k, String(attrs[k]));
+      });
     }
+    return el;
   }
 
-  function openTopStoriesAt(idx, triggerEl) {
-    var raw = (state.data && state.data.top_stories) || [];
-    var deck = raw.map(function (st, i) {
-      return {
-        kicker: "Neither Good Nor Bad • Everyday Example",
-        stepLabel: "Example " + (i + 1) + " of " + raw.length,
-        img: st.img,
-        alt: st.alt || ("Illustration: " + st.title),
-        heading: st.title,
-        body: st.body,
-        sub: st.sub || "",
-        proofNote: "Learn more from an open reference:",
-        proofs: st.proofs || []
-      };
-    });
-    openDeck(deck, idx || 0, "top_stories", triggerEl || document.getElementById("btn-open-welcome"));
-  }
+  function buildDataChart(spec) {
+    if (!spec || !spec.kind) return null;
 
-  function openDeck(deck, idx, mode, triggerEl) {
-    if (!deck || !deck.length) return;
-    state.lastTrigger = triggerEl || document.activeElement;
-    state.deck = deck;
-    state.deckIndex = idx || 0;
-    state.deckMode = mode || "post";
-    renderWalkthroughSlide();
-    document.getElementById("walkthrough-modal").hidden = false;
-    document.getElementById("btn-wt-next").focus();
-  }
+    const wrap = document.createElement("figure");
+    wrap.className = "atlas-chart-card";
 
-  function closeWalkthrough() {
-    document.getElementById("walkthrough-modal").hidden = true;
-    if (window.history && window.history.replaceState) {
-      try {
-        var u = new URL(window.location.href);
-        if (u.searchParams.has("story")) {
-          u.searchParams.delete("story");
-          window.history.replaceState(null, "", u.pathname + u.search + u.hash);
-        }
-      } catch (_e) {}
+    const head = document.createElement("div");
+    head.className = "atlas-chart-head";
+    const h3 = document.createElement("h3");
+    h3.className = "atlas-chart-title";
+    h3.textContent = spec.title || "";
+    head.appendChild(h3);
+    if (spec.subtitle) {
+      const sub = document.createElement("p");
+      sub.className = "atlas-chart-sub";
+      sub.textContent = spec.subtitle;
+      head.appendChild(sub);
     }
-    if (state.lastTrigger && typeof state.lastTrigger.focus === "function") {
-      state.lastTrigger.focus();
-    }
-  }
+    wrap.appendChild(head);
 
-  function renderWalkthroughSlide() {
-    var slide = state.deck[state.deckIndex];
-    if (!slide) return;
-
-    var img = document.getElementById("wt-img");
-    img.src = safeAsset(slide.img);
-    img.alt = slide.alt || ("Illustration: " + slide.heading);
-
-    var prog = document.getElementById("wt-progress");
-    prog.replaceChildren();
-    state.deck.forEach(function (_s, i) {
-      var seg = el("button", "story-seg");
-      seg.type = "button";
-      seg.classList.toggle("is-done", i < state.deckIndex);
-      seg.classList.toggle("is-current", i === state.deckIndex);
-      seg.setAttribute("aria-label", "Step " + (i + 1));
-      seg.addEventListener("click", function () {
-        state.deckIndex = i;
-        renderWalkthroughSlide();
+    if (spec.kind === "line") {
+      // Legend row
+      const legend = document.createElement("div");
+      legend.className = "atlas-chart-legend";
+      (spec.series || []).forEach(function (s) {
+        const item = document.createElement("span");
+        item.className = "legend-item";
+        const sw = document.createElement("span");
+        sw.className = "legend-swatch" + (s.dashed ? " is-dashed" : "");
+        sw.style.borderColor = s.color || "#1b5e46";
+        if (!s.dashed) sw.style.backgroundColor = s.color || "#1b5e46";
+        const lbl = document.createElement("span");
+        lbl.textContent = s.name;
+        item.appendChild(sw);
+        item.appendChild(lbl);
+        legend.appendChild(item);
       });
-      prog.appendChild(seg);
-    });
+      wrap.appendChild(legend);
 
-    document.getElementById("wt-step-pill").textContent = slide.stepLabel;
-    document.getElementById("wt-kicker").textContent = slide.kicker;
-    document.getElementById("wt-heading").textContent = slide.heading;
-    document.getElementById("wt-body").textContent = slide.body;
-    document.getElementById("wt-sub").textContent = slide.sub || "";
-    document.getElementById("wt-sub").hidden = !slide.sub;
+      const W = 680;
+      const H = 250;
+      const padL = 58;
+      const padR = 26;
+      const padT = 20;
+      const padB = 42;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const xLabels = spec.xLabels || [];
+      const yMin = typeof spec.yMin === "number" ? spec.yMin : 0;
+      const yMax = typeof spec.yMax === "number" ? spec.yMax : 1;
 
-    var pBox = document.getElementById("wt-proof-box");
-    var pLbl = pBox.querySelector(".wt-proof-label");
-    var pLinks = document.getElementById("wt-proof-links");
-    pLinks.replaceChildren();
-    if (slide.proofs && slide.proofs.length) {
-      if (pLbl) pLbl.textContent = slide.proofNote || "Verify the original proof yourself:";
-      var chosen = slide.proofs.length <= 3
-        ? slide.proofs
-        : [slide.proofs[0], slide.proofs[1], slide.proofs[slide.proofs.length - 1]];
-      chosen.forEach(function (pr) {
-        var a = el("a", "source-link", pr[0] + " ↗");
-        a.href = safeUrl(pr[1]);
-        a.target = "_blank";
-        a.rel = "noopener";
-        pLinks.appendChild(a);
+      const svg = svgEl("svg", {
+        viewBox: "0 0 " + W + " " + H,
+        class: "atlas-svg",
+        role: "img",
+        "aria-label": spec.title || "Data chart"
       });
-      pBox.hidden = false;
-    } else {
-      pBox.hidden = true;
-    }
 
-    var isLast = state.deckIndex === state.deck.length - 1;
-    document.getElementById("btn-wt-prev").hidden = state.deckIndex === 0;
-    document.getElementById("btn-wt-next").textContent = isLast ? "Done ✓" : "Next →";
-  }
-
-  function setMobileStreamsOpen(open) {
-    var sec = document.querySelector(".sec-streams");
-    var bd = document.getElementById("streams-backdrop");
-    if (sec) sec.classList.toggle("is-open", !!open);
-    if (bd) bd.classList.toggle("is-open", !!open);
-  }
-
-  function syncStoryArrows() {
-    var bar = document.getElementById("ig-stories-bar");
-    var prev = document.getElementById("btn-stories-prev");
-    var next = document.getElementById("btn-stories-next");
-    if (!bar || !prev || !next) return;
-    prev.hidden = bar.scrollLeft <= 6;
-    next.hidden = bar.scrollLeft + bar.clientWidth >= bar.scrollWidth - 6;
-  }
-
-  function bindEvents() {
-    var welcomeBtn = document.getElementById("btn-open-welcome");
-    if (welcomeBtn) {
-      welcomeBtn.addEventListener("click", function (e) {
-        openTopStoriesAt(0, e.currentTarget);
-      });
-    }
-
-    var sBar = document.getElementById("ig-stories-bar");
-    var sPrev = document.getElementById("btn-stories-prev");
-    var sNext = document.getElementById("btn-stories-next");
-    if (sBar && sPrev && sNext) {
-      sPrev.addEventListener("click", function () {
-        sBar.scrollBy({ left: -320, behavior: "smooth" });
-      });
-      sNext.addEventListener("click", function () {
-        sBar.scrollBy({ left: 320, behavior: "smooth" });
-      });
-      sBar.addEventListener("scroll", syncStoryArrows, { passive: true });
-      window.addEventListener("resize", syncStoryArrows);
-    }
-
-    var mobBtn = document.getElementById("btn-mobile-topics");
-    var mobClose = document.getElementById("btn-close-streams");
-    var mobBd = document.getElementById("streams-backdrop");
-    if (mobBtn) {
-      mobBtn.addEventListener("click", function () {
-        setMobileStreamsOpen(true);
-      });
-    }
-    if (mobClose) {
-      mobClose.addEventListener("click", function () {
-        setMobileStreamsOpen(false);
-      });
-    }
-    if (mobBd) {
-      mobBd.addEventListener("click", function () {
-        setMobileStreamsOpen(false);
-      });
-    }
-
-    document.getElementById("btn-wt-close").addEventListener("click", closeWalkthrough);
-
-    document.getElementById("btn-wt-prev").addEventListener("click", function () {
-      if (state.deckIndex > 0) {
-        state.deckIndex -= 1;
-        renderWalkthroughSlide();
-      }
-    });
-
-    document.getElementById("btn-wt-next").addEventListener("click", function () {
-      if (state.deckIndex < state.deck.length - 1) {
-        state.deckIndex += 1;
-        renderWalkthroughSlide();
-      } else {
-        closeWalkthrough();
-      }
-    });
-
-    document.getElementById("walkthrough-modal").addEventListener("click", function (e) {
-      if (e.target.id === "walkthrough-modal") closeWalkthrough();
-    });
-
-    document.addEventListener("keydown", function (e) {
-      if (document.getElementById("walkthrough-modal").hidden) return;
-      if (e.key === "Escape") {
-        closeWalkthrough();
-      } else if (e.key === "ArrowRight" && state.deckIndex < state.deck.length - 1) {
-        state.deckIndex += 1;
-        renderWalkthroughSlide();
-      } else if (e.key === "ArrowLeft" && state.deckIndex > 0) {
-        state.deckIndex -= 1;
-        renderWalkthroughSlide();
-      }
-    });
-
-    document.getElementById("paper-search").addEventListener("input", function (e) {
-      state.query = e.target.value;
-      state.limit = 36;
-      renderFeed();
-    });
-
-    document.querySelectorAll(".pill-btn").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        state.kind = btn.getAttribute("data-kind");
-        state.limit = 36;
-        document.querySelectorAll(".pill-btn").forEach(function (b) {
-          b.classList.toggle("is-active", b === btn);
+      // Horizontal grid lines (4 ticks)
+      for (let t = 0; t <= 4; t++) {
+        const frac = t / 4;
+        const val = yMin + frac * (yMax - yMin);
+        const y = padT + plotH - frac * plotH;
+        svg.appendChild(svgEl("line", {
+          x1: padL, y1: y.toFixed(1), x2: W - padR, y2: y.toFixed(1),
+          stroke: t === 0 ? "#bfb7a6" : "#e6e0d2",
+          "stroke-width": "1"
+        }));
+        const yt = svgEl("text", {
+          x: padL - 8, y: (y + 4).toFixed(1),
+          "text-anchor": "end",
+          fill: "#5b6b62",
+          "font-size": "11",
+          "font-family": "Plus Jakarta Sans, sans-serif"
         });
-        if (window.scrollY > 180) {
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }
-        renderStreams();
-        renderFeed();
+        yt.textContent = Number(val.toFixed(2)).toString();
+        svg.appendChild(yt);
+      }
+
+      // X labels
+      const nX = Math.max(1, xLabels.length);
+      xLabels.forEach(function (xl, i) {
+        const x = nX === 1 ? padL + plotW / 2 : padL + (i / (nX - 1)) * plotW;
+        const xt = svgEl("text", {
+          x: x.toFixed(1), y: H - 14,
+          "text-anchor": i === 0 ? "start" : (i === nX - 1 ? "end" : "middle"),
+          fill: "#5b6b62",
+          "font-size": "11",
+          "font-family": "Plus Jakarta Sans, sans-serif"
+        });
+        xt.textContent = xl;
+        svg.appendChild(xt);
       });
+
+      // Series polylines & dots
+      (spec.series || []).forEach(function (s) {
+        const pts = (s.values || []).map(function (v, i) {
+          const x = nX === 1 ? padL + plotW / 2 : padL + (i / (nX - 1)) * plotW;
+          const clamped = Math.max(yMin, Math.min(yMax, v));
+          const y = padT + plotH - ((clamped - yMin) / Math.max(1e-9, yMax - yMin)) * plotH;
+          return { x: x, y: y, v: v };
+        });
+        const dAttr = pts.map(function (p, i) {
+          return (i === 0 ? "M " : " L ") + p.x.toFixed(1) + " " + p.y.toFixed(1);
+        }).join("");
+        const pathAttrs = {
+          d: dAttr,
+          fill: "none",
+          stroke: s.color || "#1b5e46",
+          "stroke-width": s.dashed ? "2" : "2.8",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round"
+        };
+        if (s.dashed) pathAttrs["stroke-dasharray"] = "6 5";
+        svg.appendChild(svgEl("path", pathAttrs));
+
+        if (!s.dashed) {
+          pts.forEach(function (p, idx) {
+            svg.appendChild(svgEl("circle", {
+              cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "4",
+              fill: "#fffefb", stroke: s.color || "#1b5e46", "stroke-width": "2.2"
+            }));
+            if (nX <= 4 || idx === 0 || idx === pts.length - 1) {
+              const vt = svgEl("text", {
+                x: p.x.toFixed(1),
+                y: (p.y - 9).toFixed(1),
+                "text-anchor": idx === 0 ? "start" : (idx === pts.length - 1 ? "end" : "middle"),
+                fill: s.color || "#14231b",
+                "font-size": "11",
+                "font-weight": "600",
+                "font-family": "Plus Jakarta Sans, sans-serif"
+              });
+              vt.textContent = String(p.v);
+              svg.appendChild(vt);
+            }
+          });
+        }
+      });
+
+      wrap.appendChild(svg);
+    } else if (spec.kind === "paired-bars") {
+      const list = document.createElement("div");
+      list.className = "paired-bars-list";
+      (spec.groups || []).forEach(function (g) {
+        const block = document.createElement("div");
+        block.className = "paired-group";
+        const gl = document.createElement("div");
+        gl.className = "paired-group-title";
+        gl.textContent = g.label;
+        block.appendChild(gl);
+
+        const maxG = Math.max(g.aVal, g.bVal, 0.001) * 1.12;
+        [
+          { lbl: g.aLabel, val: g.aVal, color: "#1b5e46" },
+          { lbl: g.bLabel, val: g.bVal, color: "#9c8d76" }
+        ].forEach(function (row) {
+          const rEl = document.createElement("div");
+          rEl.className = "bar-row";
+          const nameEl = document.createElement("span");
+          nameEl.className = "bar-row-label";
+          nameEl.textContent = row.lbl;
+
+          const track = document.createElement("div");
+          track.className = "bar-track";
+          const fill = document.createElement("div");
+          fill.className = "bar-fill";
+          fill.style.width = Math.max(3, Math.round((row.val / maxG) * 100)) + "%";
+          fill.style.backgroundColor = row.color;
+          track.appendChild(fill);
+
+          const valEl = document.createElement("span");
+          valEl.className = "bar-row-val";
+          valEl.textContent = row.val + (g.unit || "");
+
+          rEl.appendChild(nameEl);
+          rEl.appendChild(track);
+          rEl.appendChild(valEl);
+          block.appendChild(rEl);
+        });
+        list.appendChild(block);
+      });
+      wrap.appendChild(list);
+    } else if (spec.kind === "bars") {
+      const list = document.createElement("div");
+      list.className = "paired-bars-list";
+      const maxV = spec.maxVal || Math.max.apply(null, (spec.bars || []).map(function (b) { return b.value; })) * 1.1;
+      (spec.bars || []).forEach(function (b) {
+        const block = document.createElement("div");
+        block.className = "single-bar-item";
+        const top = document.createElement("div");
+        top.className = "single-bar-top";
+        const lSpan = document.createElement("span");
+        lSpan.textContent = b.label;
+        const vSpan = document.createElement("strong");
+        vSpan.textContent = b.display || String(b.value);
+        top.appendChild(lSpan);
+        top.appendChild(vSpan);
+
+        const track = document.createElement("div");
+        track.className = "bar-track";
+        const fill = document.createElement("div");
+        fill.className = "bar-fill";
+        fill.style.width = Math.max(3, Math.round((b.value / maxV) * 100)) + "%";
+        fill.style.backgroundColor = b.color || "#1b5e46";
+        track.appendChild(fill);
+
+        block.appendChild(top);
+        block.appendChild(track);
+        list.appendChild(block);
+      });
+      wrap.appendChild(list);
+    }
+
+    return wrap;
+  }
+
+  function renderArticle(paperId) {
+    const paper = PAPER_BY_ID[paperId] || PAPERS[0];
+    if (!paper) return;
+    state.activePaperId = paper.id;
+
+    articleStreamTagEl.textContent = paper.streamLabel;
+    const origList = paper.originalPapers || [];
+    articleTopJumpEl.href = "#original-papers-end";
+    articleTopJumpEl.removeAttribute("target");
+    articleTopJumpEl.textContent = "Original papers (" + origList.length + ") ↓";
+    articleTitleEl.textContent = paper.title;
+    articleDekEl.textContent = paper.dek || paper.brief;
+    articleHeroImgEl.src = resolveAsset(paper.image);
+    articleHeroImgEl.alt = paper.imageAlt || paper.title;
+    articleHeroCaptionEl.textContent = paper.heroCaption || "";
+
+    if (!paper.articleHtml && paper.stream && !STREAM_CHUNK_LOADED[paper.stream]) {
+      articleBodyEl.textContent = "Loading full article…";
+      fetch((ASSET_BASE || "") + "data/articles/" + encodeURIComponent(paper.stream) + ".json")
+        .then(function (r) { return r.json(); })
+        .then(function (chunk) {
+          STREAM_CHUNK_LOADED[paper.stream] = true;
+          Object.keys(chunk || {}).forEach(function (pid) {
+            if (PAPER_BY_ID[pid]) {
+              Object.assign(PAPER_BY_ID[pid], chunk[pid]);
+            }
+          });
+          if (state.view === "article" && state.activePaperId === paper.id) {
+            renderArticle(paper.id);
+          }
+        })
+        .catch(function () {
+          articleBodyEl.textContent = "Could not load article body.";
+        });
+      return;
+    }
+
+    articleBodyEl.textContent = "";
+    articleBodyEl.appendChild(sanitizeFragment(paper.articleHtml));
+    if (paper.chart) {
+      const chartNode = buildDataChart(paper.chart);
+      const tblWrap = articleBodyEl.querySelector(".evidence-table-wrap");
+      if (chartNode && tblWrap && tblWrap.parentNode) {
+        tblWrap.parentNode.insertBefore(chartNode, tblWrap);
+      } else if (chartNode) {
+        articleBodyEl.insertBefore(chartNode, articleBodyEl.firstChild);
+      }
+    }
+
+    articleOriginalLinksEl.textContent = "";
+    origList.forEach(function (src, idx) {
+      const a = document.createElement("a");
+      a.href = src.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.className = "source-chip" + (idx === 0 ? " primary-source" : "");
+      a.textContent = src.label + " ↗";
+      articleOriginalLinksEl.appendChild(a);
+    });
+
+    if (origList[0]) {
+      articlePrimaryBtnEl.href = origList[0].url;
+      articlePrimaryBtnEl.textContent = "Open " + origList[0].label.replace(/^Original Paper:\s*/i, "") + " ↗";
+      articlePrimaryBtnEl.hidden = false;
+    } else {
+      articlePrimaryBtnEl.hidden = true;
+    }
+  }
+
+  function buildCatalogRow(row) {
+    // row = [record_id, stream, year, title, url, live_slug]
+    const div = document.createElement("div");
+    div.className = "catalog-row";
+
+    const left = document.createElement("div");
+    left.className = "catalog-row-left";
+    const tSpan = document.createElement("span");
+    tSpan.className = "catalog-row-title";
+    tSpan.textContent = row[3];
+    const mSpan = document.createElement("span");
+    mSpan.className = "catalog-row-meta";
+    mSpan.textContent = (STREAM_LABEL_BY_ID[row[1]] || row[1]) + " · " + row[0] + " · " + row[2];
+    left.appendChild(tSpan);
+    left.appendChild(mSpan);
+
+    const actions = document.createElement("div");
+    actions.className = "catalog-row-actions";
+    if (row[5] && PAPER_BY_ID[row[5]]) {
+      const liveA = document.createElement("a");
+      liveA.href = "?paper=" + encodeURIComponent(row[5]);
+      liveA.className = "catalog-live-link";
+      liveA.textContent = "Full Article →";
+      liveA.addEventListener("click", function (e) {
+        e.preventDefault();
+        navigateTo("article", row[5], true);
+      });
+      actions.appendChild(liveA);
+    }
+
+    const origA = document.createElement("a");
+    origA.href = row[4];
+    origA.target = "_blank";
+    origA.rel = "noopener noreferrer";
+    origA.className = "catalog-orig-link";
+    origA.textContent = sourceHostBadge(row[4], row[0]);
+    actions.appendChild(origA);
+
+    div.appendChild(left);
+    div.appendChild(actions);
+    return div;
+  }
+
+  let indexInitialized = false;
+  function renderIndexView() {
+    const funnelHost = document.getElementById("index-funnel-chart");
+    const selectEl = document.getElementById("catalog-stream-select");
+    const filterEl = document.getElementById("catalog-filter-input");
+    const countBarEl = document.getElementById("catalog-count-bar");
+    const listEl = document.getElementById("catalog-list");
+    const moreBtnEl = document.getElementById("catalog-load-more");
+
+    if (!indexInitialized) {
+      indexInitialized = true;
+      if (funnelHost) {
+        const funnelChart = buildDataChart({
+          kind: "bars",
+          title: "Selection Funnel: From 11,416 Screened Candidates to 2,842 Indexed Studies",
+          subtitle: "Every accepted study passed automated primary-section span grounding and quantitative outcome checks across 12 balanced research streams.",
+          bars: [
+            { label: "Open-Access Candidate Evaluations Screened (PMC, arXiv, Trials)", value: 11416, display: "11,416 screened", color: "#8c7b65" },
+            { label: "Filtered Out by Verification Gates (intro-only or unquantified)", value: 8684, display: "8,684 filtered out", color: "#c26d27" },
+            { label: "Accepted Into Clover Science Atlas Index (12 streams, 226–269 each)", value: 2842, display: "2,842 indexed", color: "#1b5e46" }
+          ],
+          maxVal: 12000
+        });
+        if (funnelChart) funnelHost.appendChild(funnelChart);
+      }
+
+      if (selectEl) {
+        STREAM_CATALOG.forEach(function (s) {
+          const opt = document.createElement("option");
+          opt.value = s.id;
+          opt.textContent = s.label + " (" + s.totalPlanned + ")";
+          selectEl.appendChild(opt);
+        });
+        selectEl.addEventListener("change", function () {
+          state.catalogStream = selectEl.value;
+          state.catalogLimit = 50;
+          renderCatalogRows();
+        });
+      }
+
+      if (filterEl) {
+        filterEl.addEventListener("input", function () {
+          state.catalogQuery = filterEl.value;
+          state.catalogLimit = 50;
+          renderCatalogRows();
+        });
+      }
+
+      if (moreBtnEl) {
+        moreBtnEl.addEventListener("click", function () {
+          state.catalogLimit += 50;
+          renderCatalogRows();
+        });
+      }
+    }
+
+    if (selectEl) selectEl.value = state.catalogStream;
+    if (filterEl && filterEl.value !== state.catalogQuery) filterEl.value = state.catalogQuery;
+
+    function renderCatalogRows() {
+      const cq = state.catalogQuery.trim().toLowerCase();
+      const matched = FULL_INDEX.filter(function (row) {
+        if (state.catalogStream !== "all" && row[1] !== state.catalogStream) return false;
+        if (!cq) return true;
+        return (row[0] + " " + row[3]).toLowerCase().indexOf(cq) !== -1;
+      });
+      // Sort live full-article items to the top of the filtered view
+      matched.sort(function (a, b) {
+        const aLive = a[5] ? 1 : 0;
+        const bLive = b[5] ? 1 : 0;
+        return bLive - aLive;
+      });
+
+      const shown = matched.slice(0, state.catalogLimit);
+      countBarEl.textContent =
+        "Showing " + shown.length + " of " + matched.length + " indexed studies" +
+        (state.catalogStream !== "all" ? " in " + (STREAM_LABEL_BY_ID[state.catalogStream] || state.catalogStream) : " across all 12 streams");
+
+      listEl.textContent = "";
+      shown.forEach(function (r) {
+        listEl.appendChild(buildCatalogRow(r));
+      });
+      moreBtnEl.hidden = matched.length <= state.catalogLimit;
+    }
+
+    renderCatalogRows();
+  }
+
+  let teamInitialized = false;
+  function renderTeamView() {
+    if (teamInitialized) return;
+    teamInitialized = true;
+
+    const lifecycleHost = document.getElementById("team-lifecycle-chart");
+    if (lifecycleHost) {
+      const lc = buildDataChart({
+        kind: "bars",
+        title: "End-to-End Clover Team Journey Across 11,416 Papers & 6 Rented 4x RTX 3090 Servers",
+        subtitle: "Started on 1 server, scaled mid-flight up to 24 engineers as throughput proved out, hired an image specialist, learned from an unaccepted story pass, and shipped 2,842 plain-research articles.",
+        bars: [
+          { label: "Phase 1 — Open-Access Papers Screened & Grounded (scaled mid-flight up to 24 engineers / 6x 4x3090)", value: 11416, display: "11,416 screened", color: "#8c7b65" },
+          { label: "Phase 2 — Dedicated Z-Image-Turbo Specialist (~1.2s per image, loaded only for visual phase)", value: 2882, display: "2,882 visuals", color: "#2d7a5e" },
+          { label: "Phase 3 — Story-Writer Attempt (not accepted -> Growth: rework with simplified real paper content)", value: 2842, display: "Reworked ($0 tok fee)", color: "#c26d27" },
+          { label: "Phase 4 — Final Plain-Research Articles + Charts (1 -> 10 -> 12 engineers @ 965.1 decode tok/s)", value: 2842, display: "2,842 shipped", color: "#1b5e46" }
+        ],
+        maxVal: 12000
+      });
+      if (lc) lifecycleHost.appendChild(lc);
+    }
+
+    const costHost = document.getElementById("team-cost-chart");
+    if (costHost) {
+      const cc = buildDataChart({
+        kind: "bars",
+        title: "All-In Cost Comparison: Full Multi-Phase Project (11k Screened, 3k Visuals, Pivot & 2,842 Articles)",
+        subtitle: "Includes rented 4x RTX 3090 GPU servers ($0.80-$1.20/hr, $0/1M token fee) plus O(1) Carbon Lead & Opus 5.5 Gatekeeper credits vs. metered frontier multi-agents.",
+        bars: [
+          { label: "Today's 2,842-Article Rewrite Pass (3x 4x3090 GPU rent ~$3.20 + Carbon & Opus O(1) credits)", value: 22, display: "~$7 – $36 all-in", color: "#1b5e46" },
+          { label: "Full 11k -> 3k Lifecycle Across All 6 Rented 4x3090 Nodes + Specialists + Story Pivot", value: 55, display: "~$25 – $60 all-in", color: "#2d7a5e" },
+          { label: "Metered Frontier Multi-Agents Alone (150M-250M+ multi-turn tokens + 3k image API calls)", value: 2200, display: "$1,200 – $3,500+", color: "#c26d27" }
+        ],
+        maxVal: 2500
+      });
+      if (costHost) costHost.appendChild(cc);
+    }
+  }
+
+  function syncUrlToState() {
+    const params = new URLSearchParams(window.location.search);
+    const paper = params.get("paper");
+    const view = params.get("view");
+    const stream = params.get("stream");
+    if (paper && PAPER_BY_ID[paper]) {
+      state.view = "article";
+      state.activePaperId = paper;
+    } else if (view === "index") {
+      state.view = "index";
+    } else if (view === "team") {
+      state.view = "team";
+    } else {
+      state.view = "browse";
+      if (stream) state.activeStream = stream;
+    }
+  }
+
+  function applyView() {
+    viewBrowseEl.hidden = state.view !== "browse";
+    viewArticleEl.hidden = state.view !== "article";
+    if (viewIndexEl) viewIndexEl.hidden = state.view !== "index";
+    if (viewTeamEl) viewTeamEl.hidden = state.view !== "team";
+
+    if (state.view === "article") {
+      renderArticle(state.activePaperId);
+      const p = PAPER_BY_ID[state.activePaperId];
+      document.title = (p ? p.title : "Article") + " — Clover Science Atlas";
+    } else if (state.view === "index") {
+      renderIndexView();
+      document.title = "How We Built This (2,842 Index) — Clover Science Atlas";
+    } else if (state.view === "team") {
+      renderTeamView();
+      document.title = "The Clover Team — Inclusion Over Hype — Clover Science Atlas";
+    } else {
+      document.title = "Clover Science Atlas";
+      renderBrowseFeed();
+    }
+    renderStreams();
+  }
+
+  function navigateTo(targetView, paperId, pushHistory) {
+    state.view = targetView;
+    if (paperId) state.activePaperId = paperId;
+    if (pushHistory && window.history && window.history.pushState) {
+      let url = window.location.pathname;
+      if (targetView === "article" && state.activePaperId) {
+        url += "?paper=" + encodeURIComponent(state.activePaperId);
+      } else if (targetView === "index") {
+        url += "?view=index";
+      } else if (targetView === "team") {
+        url += "?view=team";
+      } else if (state.activeStream && state.activeStream !== "all") {
+        url += "?stream=" + encodeURIComponent(state.activeStream);
+      }
+      window.history.pushState({ view: targetView, paper: state.activePaperId, stream: state.activeStream }, "", url);
+    }
+    applyView();
+    window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
+  }
+
+  // Welcome Popup Controls
+  function openWelcomePopup() {
+    welcomeBackdropEl.hidden = false;
+    document.getElementById("welcome-enter").focus();
+  }
+
+  function closeWelcomePopup() {
+    welcomeBackdropEl.hidden = true;
+    try {
+      sessionStorage.setItem("clover_pilot_welcome_seen", "1");
+    } catch (_) {}
+  }
+
+  document.getElementById("welcome-enter").addEventListener("click", closeWelcomePopup);
+  document.getElementById("welcome-close").addEventListener("click", closeWelcomePopup);
+  document.getElementById("open-why-btn").addEventListener("click", openWelcomePopup);
+  const openWhyMobile = document.getElementById("open-why-mobile");
+  if (openWhyMobile) {
+    openWhyMobile.addEventListener("click", function () {
+      closeMobileNav();
+      openWelcomePopup();
+    });
+  }
+  welcomeBackdropEl.addEventListener("click", function (e) {
+    if (e.target === welcomeBackdropEl) {
+      closeWelcomePopup();
+    }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !welcomeBackdropEl.hidden) {
+      closeWelcomePopup();
+    }
+  });
+
+  // Left Nav Search Events
+  searchInputEl.addEventListener("input", function () {
+    state.query = searchInputEl.value;
+    searchClearEl.hidden = state.query.length === 0;
+    if (state.view !== "browse") {
+      navigateTo("browse", null, true);
+    } else {
+      renderBrowseFeed();
+    }
+  });
+
+  searchClearEl.addEventListener("click", function () {
+    state.query = "";
+    searchInputEl.value = "";
+    searchClearEl.hidden = true;
+    renderBrowseFeed();
+    searchInputEl.focus();
+  });
+
+  // Navigation Events
+  document.getElementById("brand-home").addEventListener("click", function (e) {
+    e.preventDefault();
+    state.activeStream = "all";
+    navigateTo("browse", null, true);
+    closeMobileNav();
+  });
+
+  document.getElementById("article-back-top").addEventListener("click", function () {
+    navigateTo("browse", null, true);
+  });
+  document.getElementById("article-back-bottom").addEventListener("click", function () {
+    navigateTo("browse", null, true);
+  });
+
+  const openIndexBtn = document.getElementById("open-index-btn");
+  if (openIndexBtn) {
+    openIndexBtn.addEventListener("click", function () {
+      navigateTo("index", null, true);
+    });
+  }
+  const navOpenIndexBtn = document.getElementById("nav-open-index");
+  if (navOpenIndexBtn) {
+    navOpenIndexBtn.addEventListener("click", function () {
+      closeMobileNav();
+      navigateTo("index", null, true);
+    });
+  }
+  const indexBackTop = document.getElementById("index-back-top");
+  if (indexBackTop) {
+    indexBackTop.addEventListener("click", function () {
+      navigateTo("browse", null, true);
     });
   }
 
-  function boot(payload) {
-    state.data = payload;
-    bindEvents();
-    renderTopTruthRow();
-    renderStreams();
-    renderFeed();
-    window.requestAnimationFrame(syncStoryArrows);
-
-    /* Open specific story ONLY when explicitly linked via ?story=<ID> (never auto-open on normal visits) */
-    try {
-      var params = new URLSearchParams(window.location.search || "");
-      var targetId = params.get("story");
-      if (targetId && payload.records) {
-        for (var i = 0; i < payload.records.length; i++) {
-          if (payload.records[i].id === targetId) {
-            openRecordModal(payload.records[i], null);
-            break;
-          }
-        }
-      }
-    } catch (_e) {}
+  const openTeamBtn = document.getElementById("open-team-btn");
+  if (openTeamBtn) {
+    openTeamBtn.addEventListener("click", function () {
+      navigateTo("team", null, true);
+    });
+  }
+  const teamBackTop = document.getElementById("team-back-top");
+  if (teamBackTop) {
+    teamBackTop.addEventListener("click", function () {
+      navigateTo("browse", null, true);
+    });
   }
 
-  if (window.ATLAS_SNAPSHOT) {
-    boot(window.ATLAS_SNAPSHOT);
-  } else {
-    fetch((ASSET_BASE || "") + "data/atlas_snapshot.json")
+  mobileNavToggleEl.addEventListener("click", function () {
+    const isOpen = leftSidebarEl.classList.toggle("is-open");
+    mobileNavToggleEl.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  });
+
+  window.addEventListener("popstate", function () {
+    syncUrlToState();
+    applyView();
+  });
+
+  function bootApp() {
+    syncUrlToState();
+    const params = new URLSearchParams(window.location.search);
+    let seenWelcome = false;
+    try {
+      seenWelcome = sessionStorage.getItem("clover_pilot_welcome_seen") === "1";
+    } catch (_) {}
+
+    if (state.view === "article" && !params.has("welcome")) {
+      welcomeBackdropEl.hidden = true;
+    } else if (seenWelcome && !params.has("welcome")) {
+      welcomeBackdropEl.hidden = true;
+    } else {
+      welcomeBackdropEl.hidden = false;
+    }
+    applyView();
+  }
+
+  if (PAPERS.length === 0) {
+    fetch((ASSET_BASE || "") + "data/cards_2842.json")
       .then(function (r) { return r.json(); })
-      .then(boot);
+      .then(function (cards) {
+        indexPapers(cards);
+        FULL_INDEX = cards.map(function (c) {
+          return [
+            c.record_id,
+            c.stream,
+            2026,
+            c.title,
+            (c.originalPapers && c.originalPapers[0] && c.originalPapers[0].url) || "https://github.com/santhoshsathish94/clover-science-atlas",
+            c.id
+          ];
+        });
+        bootApp();
+      })
+      .catch(function () {
+        bootApp();
+      });
+  } else {
+    bootApp();
   }
 })();
 
