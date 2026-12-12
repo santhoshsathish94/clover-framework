@@ -4,11 +4,18 @@
 
 ---
 
-## 1. Why Clover System Matters
+## 1. Why Clover System Matters (The Vehicle Around the Engine — Not a Human Brain)
 
-`Clover-Engine.md` (`HG`) makes models small and fast on `24 GB` GPUs, **but the engine alone is never enough.** **Clover System** (`clover-ai-system/`) is the surrounding body, nervous system, memory, and workspace architecture that makes the `HG` Engine `5×–20×` more productive in real engineering.
+We do not compare AI systems to a human brain — **we are nowhere near a human brain**, and pretending otherwise confuses raw model capability with human judgment.
 
-AI agents frequently remember the Framework and the Team while forgetting the System mechanisms in between. **Always apply all 7 Clover System mechanisms below:**
+Instead, think of a **moddable hybrid car**:
+- **The Human = The Driver at the Wheel** (chooses the destination, starts in 1st gear `N = 1`, and owns Direction and accountability).
+- **`Clover-Framework.md` = The Rules of the Road** (look before accelerating; don't floor cold tires into a blind corner).
+- **Main Engine (`Qwen4-HG4` GPU Servers) + Electric Hybrid Controller (`Carbon`):** `Qwen4-HG4` GPU servers are the scalable main engine (bolt in 1, 3, or 6 servers when you need raw `$0/1M token` horsepower); `Carbon` is the electric hybrid motor & ECU that reads the road and decides when a mile needs smart steering, `0B` mechanics, or full main-engine boost.
+- **Safety Gear & Diagnostic Software (`Claude Opus` + `0B` Brakes):** Inspects `N = 1` and `N = 10` test laps and locks `0B` ABS/safety interlocks so nothing spins out at full speed.
+- **`Clover-System.md` (`clover-ai-system/`) = Circuits, Sensors, Dashboard Monitors & Lanes** (`32`-slot clubbing gearbox, `43 KB` C11 `cloverd` wiring, sensors, multi-host monitors, `/dev/shm` Git logbook, PostgreSQL, and isolated `git worktree` lanes) **plus Custom Bolt-On Mods** (`nitro boost` / `flamethrower` specialists like `Z-Image`, `Qwen-Image-Edit-HG4`, `Wan2.2-HG`, `ACE-Step-HG` mounted strictly for today's mission and unbolted when done).
+
+AI agents frequently remember the Framework and the Team while forgetting the Vehicle System in between. **Always apply all 7 Clover System subsystems below:**
 
 ---
 
