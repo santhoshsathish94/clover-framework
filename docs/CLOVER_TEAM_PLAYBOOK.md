@@ -85,8 +85,9 @@ Notice the scaling law in that table: **Carbon + Opus credits are $O(1)$ constan
 
 Today's instrumented table above reflects the final `2,842`-article rewrite pass (`12` engineers on `3` nodes), while the complete Atlas journey followed Clover Cycles across four real stages — **including an approach that did not work (`don't judge, understand`)**:
 
-1. **Screening `11,416` Open-Access Papers & Solving `~3,000` (`2,842` Verified Index) — Up to `24` Engineers Across `6` Rented `4× RTX 3090` Machines:**
-   - We never blindly rented 6 machines at the beginning. We started on 1 machine, observed real throughput and verification bottlenecks, and **added machines mid-flight based on actual progress** — reaching `24` concurrent engineers across `6` rented `4× RTX 3090` boxes and releasing them immediately when done.
+1. **Elastic On-Demand GPU Scaling (`1 → 6 → 0`, Today `1 → 3 → 0` — Never Renting 6 Servers Up Front):**
+   - Day 1 started on **1** rented `4× RTX 3090` server (`4` engineers), observed real throughput, added servers **on demand up to `6` (`24` engineers)** strictly for the `11,416`-paper screening peak, and immediately released all `6` back to **`0` servers (`$0/hr`)**.
+   - Today's `2,842`-article rewrite likewise started on **1** server (`4` engineers), rented **+2** extra servers mid-run (**3** total = `12` engineers) based on observed queue need, and released all `3` back to **`0` (`$0/hr`)** the minute the work finished.
 2. **Dedicated Image Specialist (`Z-Image-Turbo`, `~3,000` Visuals at `~1.2s / image`):**
    - Loaded strictly for the visual phase (`2,882` final `.webp` illustrations), completing ~3,000 images effortlessly in ~1 hour of GPU wall-clock before unloading.
 3. **The Unaccepted Story-Writer Pass (`Clover Growth Without Judgment`):**
