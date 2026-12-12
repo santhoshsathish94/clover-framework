@@ -4,18 +4,17 @@
 
 ---
 
-## 1. Why Clover System Matters (The Vehicle Around the Engine — Not a Human Brain)
+## 1. How Clover System Powers the Five-Leaf Clover Cycle
 
-We do not compare AI systems to a human brain — **we are nowhere near a human brain**, and pretending otherwise confuses raw model capability with human judgment.
+`Clover-Engine.md` (`HG`) makes models compact and fast on `24 GB` GPUs, **but the engine alone is not enough.** **Clover System** (`clover-ai-system/`) connects the **`HG` Engine** and the **Clover Team** directly across all **five leaves of the Clover cycle** — using plain, exact engineering mechanisms rather than forced analogies:
 
-Instead, think of a **moddable hybrid car**:
-- **The Human = The Driver at the Wheel** (chooses the destination, starts in 1st gear `N = 1`, and owns Direction and accountability).
-- **`Clover-Framework.md` = The Rules of the Road** (look before accelerating; don't floor cold tires into a blind corner).
-- **Main Engine (`Qwen4-HG4` GPU Servers) + Electric Hybrid Controller (`Carbon`):** `Qwen4-HG4` GPU servers are the scalable main engine (bolt in 1, 3, or 6 servers when you need raw `$0/1M token` horsepower); `Carbon` is the electric hybrid motor & ECU that reads the road and decides when a mile needs smart steering, `0B` mechanics, or full main-engine boost.
-- **Safety Gear & Diagnostic Software (`Claude Opus` + `0B` Brakes):** Inspects `N = 1` and `N = 10` test laps and locks `0B` ABS/safety interlocks so nothing spins out at full speed.
-- **`Clover-System.md` (`clover-ai-system/`) = Circuits, Sensors, Dashboard Monitors & Lanes** (`32`-slot clubbing gearbox, `43 KB` C11 `cloverd` wiring, sensors, multi-host monitors, `/dev/shm` Git logbook, PostgreSQL, and isolated `git worktree` lanes) **plus Custom Bolt-On Mods** (`nitro boost` / `flamethrower` specialists like `Z-Image`, `Qwen-Image-Edit-HG4`, `Wan2.2-HG`, `ACE-Step-HG` mounted strictly for today's mission and unbolted when done).
+1. **Leaf 1 · `Context`:** Live multi-host proprioception (`local + persistent SSH servers + rented GPUs`), `1080px` event-gated vision, `16 kHz` zero-ASR `VoiceLock` audio, and `<0.4 ms` `/dev/shm` Git skill recall.
+2. **Leaf 2 · `Direction`:** Human Architect owns goals, boundaries, and final acceptance (`STOP_AND_ASK`); Lead aligns the plan with the Gatekeeper *before* coding and starts with **`N = 1`** first.
+3. **Leaf 3 · `Execution`:** `32`-slot request clubbing + `33×` static `messages[0]` prefix cache, `43 KB` C11 `cloverd` binary wire (`4.20 B/tok`), **`0B` computed tools first** (*walk with deterministic legs before LLM hands*), free-GPU routing (*use the other free hand when one GPU holds live work*), on-demand `HG` specialists, and isolated per-feature `git worktree`s (`CONTEXT.md` + `TODO.md`).
+4. **Leaf 4 · `Outcome`:** Out-of-workspace `WorkspaceVerificationGuard` (`run_pristine_verification`), live responsive UI checks, and $O(1)$ Gatekeeper sample audits.
+5. **Leaf 5 · `Growth`:** Persistent PostgreSQL queues, Growth triads (`attempted / worked / did_not_work` without judgment), `tok/s` telemetry, async Git skill commits, and reusable `HG` models published to Hugging Face.
 
-AI agents frequently remember the Framework and the Team while forgetting the Vehicle System in between. **Always apply all 7 Clover System subsystems below:**
+AI agents frequently remember the Framework and the Team while forgetting the System mechanisms in between. **Always apply all 7 Clover System mechanisms below:**
 
 ---
 
