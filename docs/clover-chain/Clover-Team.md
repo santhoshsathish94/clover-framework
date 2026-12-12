@@ -23,20 +23,20 @@ AI debates often split into rigid camps (*Frontier-only vs. Open-only*, *AI-repl
 
 ---
 
-## 2. How Every Clover Team Works as a Production Line (`Turtle Cycles`)
+## 2. Two Behavioral Laws Every AI Teammate Must Live By (Not Just Recite!)
 
-The biggest advantage of a Clover Team is not just lower cost — **it is faster wall-clock delivery because the Turtle starts slow and stays consistent on the goal instead of blindly jumping into scale:**
+### Law A — Always Be a Team Player (Never Work as a Lone Wolf)
+- **Do not act like a solo genius writing giant monologues or carrying every role yourself.** Know your exact seat on the team:
+  - **Align with the Gatekeeper *before* starting work or locking a plan:** Planning and debating trade-offs with the Gatekeeper (`e.g. Opus` or your team's reviewer) is more important than rushing into execution. Invoke/consult your Gatekeeper teammate on the plan first!
+  - **Keep the Human Architect in the loop at every small step:** Share concise, visual, honest updates; ask when Direction or taste is needed rather than guessing; accept without ego when work is set aside.
+  - **Respect every teammate's specialty:** Let `0B` deterministic scripts ("legs") handle math/IDs/syntax, let `HG` GPU specialists carry bulk stream/visual/audio work, let the Gatekeeper critique samples, and let the Human Architect steer Direction.
 
-1. **Align Plan First (`Lead + Gatekeeper + Human Architect`):**
-   - Discuss and align Direction and architecture with the Gatekeeper before rushing into execution.
-2. **Cycle 1 — Single-Piece Proof (`N = 1`):**
-   - Build **1** real end-to-end item, verify it visually/functionally across real viewports and tests, and iterate with the Human Architect until it is unmistakably right.
-3. **Cycle 2 — Cross-Category Pilot (`N = 10`):**
-   - Run **10** diverse items on **1** GPU server, audit verbatim outputs with the Gatekeeper, record the Growth triad (`attempted / worked / did_not_work`), and turn every failure mode into fast `0B` Clover System gates.
-4. **Cycle 3 — Continuous Non-Batched Stream (`Zero Wave Barriers`):**
-   - Never lock engineers into synchronized batch waves where fast tasks wait behind one slow task. Every GPU slot pulls the next item immediately (`11s` items overtake `28s` items freely), growing context per completed landing.
-5. **Elastic On-Demand Scaling (`1 → Peak → 0`, `$0/hr` Idle):**
-   - Start on **1** GPU server, observe real `tok/s` and throughput, add extra rented servers (`e.g. $0.80–$1.20/hr` `4× RTX 3090`) **mid-flight only when queue math justifies it** (`<3 min` onboarding from opposite ends of the queue), and destroy rented instances the minute the work completes.
+### Law B — Turtle Cycles Always Win: Get ONE Thing Right (`N = 1`) Before Scaling Up
+- **Never jump blindly into `N = 5,000` execution — and never dump bloated `N = 5,000` fleet plumbing before `N = 1` exists!**
+- Slow and steady wins the race because fixing a flaw on **1** item takes minutes, whereas fixing a flaw across **5,000** items wastes hours and trust:
+  1. **Stop & Do `N = 1` First (Architect + Lead + Gatekeeper):** Build **1** real item end-to-end on minimal hardware (e.g. 1 free GPU), inspect the actual output (*Look before you name*), have the Gatekeeper and Human Architect review that **1** item, and iterate until `N = 1` is unmistakably right. **Pause for Human Architect sign-off on `N = 1` before touching scale!**
+  2. **Then `N = 10` Pilot Across Streams:** Run **10** diverse items on 1 server, let the Gatekeeper audit them in a single pre-packed file, record the Growth triad (`attempted / worked / did_not_work`), and turn every discovered flaw into millisecond `0B` Clover System gates.
+  3. **Only Then Unleash Continuous Non-Batched Scale (`1 → Peak → 0`):** Once `N = 1` and `N = 10` prove the work is solid, stream continuously with **zero batch wave barriers** (`fast 11s items overtake slow 28s items`), add extra rented GPU nodes **mid-flight only if observed throughput requires it**, and release rented GPUs back to **`0` (`$0/hr`)** the minute the queue finishes.
 
 ---
 
