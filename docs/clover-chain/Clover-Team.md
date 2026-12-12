@@ -11,15 +11,15 @@ AI debates often split into rigid camps (*Frontier-only vs. Open-only*, *AI-repl
 > **Important — Every User's Team Is Different:**
 > The roles below are a **customizable structure**, not a fixed vendor lock-in. Any individual, lab, or organization can plug in **their** preferred humans, frontier models, local/rented `HG` models, or domain specialists based on budget, privacy rules, and the job at hand.
 
-### Customizable Team Roster Template (Edit for Your Project)
+### Customizable Five-Role Team Template (Edit for Your Project)
 
 | Role | Responsibility in the Production Line | Customize for Your Team (`Who / Which Model`) |
 |---|---|---|
-| **1. Human Architect(s)** | Sets real-world purpose, taste, boundaries, accountability, and final acceptance; decides when an approach doesn't fit and when to scale or stop. | `<Your Architect / Product / Domain Owner>` |
-| **2. Team Lead** | Plans with the Gatekeeper first; builds `0B` Clover System verifiers; manages PostgreSQL queues, isolated feature `git worktree`s (`CONTEXT.md` + `TODO.md`), and continuous progress check-ins. | `<Your Preferred Lead Model — Frontier or Strong Local HG Coordinator>` |
-| **3. Final Gatekeeper** | Independent high-bar reviewer on `N = 1`, `N = 10` pilots, and compact single-file wave samples (`O(1)` constant oversight cost); catches subtle flaws to codify into `0B` checks. | `<Your Preferred Independent Reviewer Model or Human Domain Expert>` |
-| **4. Core Stream Engineers** | High-throughput `O(N)` execution (`coding`, `extraction`, `synthesis`, `verification`) running as multi-slot clubbed Clover `HG` servers on owned or on-demand GPUs (`$0 / 1M` marginal tokens). | `<Your Core HG Model(s), e.g. Qwen4-35B-HG4, Nemotron-HG4, Llama/DeepSeek-HG>` |
-| **5. On-Demand Phase Specialists** | Hired **strictly for the phase** where their specialized craft excels (vision, image, video, audio/voice, formal Lean proofs, folding), then unloaded immediately so zero VRAM sits idle. | `<Loaded Only When Needed: e.g. Z-Image, Qwen-Image-Edit-HG4, Wan2.2-HG, ACE-Step-HG, Goedel-Prover-HG4>` |
+| **1. Lead** | Aligns plan with the Architect & Auditor first; builds `0B` Clover System verifiers; manages PostgreSQL queues, isolated feature `git worktree`s (`CONTEXT.md` + `TODO.md`), and continuous progress check-ins. | `<Your Preferred Lead — Frontier or Strong Local HG Coordinator>` |
+| **2. Architect** | Owns real-world Direction, purpose, taste, boundaries, accountability, and `N = 1` sign-off; decides honestly when an approach doesn't fit and when to scale or stop. | `<Your Human Architect / Product / Domain Owner>` |
+| **3. Engineers** | High-throughput `O(N)` execution (`coding`, `extraction`, `synthesis`, `verification`) running as `32`-slot clubbed Clover `HG` servers on owned or on-demand GPUs (`$0 / 1M` marginal tokens). | `<Your Core HG Model(s), e.g. Qwen4-35B-HG4, Nemotron-HG4, Llama/DeepSeek-HG>` |
+| **4. Specialist** | Hired **strictly for the phase** where specialized craft excels (vision, image, video, audio/voice, formal Lean proofs, folding), packed in `HG`, saved to Hugging Face, and unloaded right after. | `<Loaded Only When Needed: e.g. Z-Image, Qwen-Image-Edit-HG4, Wan 2.2-HG, ACE-Step-HG, Goedel-Prover-HG4>` |
+| **5. Auditor** | Independent high-bar critic on upfront plans, `N = 1`, `N = 10` pilots, and compact single-file wave samples (`O(1)` constant oversight cost); catches subtle flaws to codify into `0B` gates. | `<Your Preferred Independent Auditor Model (e.g. Claude Opus) or Senior Human Reviewer>` |
 
 ---
 
