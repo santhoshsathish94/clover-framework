@@ -235,7 +235,7 @@ def check_site(root):
                     if embedded_app.startswith(prefix) and embedded_app.endswith("\n"):
                         embedded_app = embedded_app[len(prefix):-1]
                     app_sha = hashlib.sha256(embedded_app.encode("utf-8")).hexdigest()
-                    expected_app_sha = "4a30781e380580bce0cafd94130bc0e29ca4e086639d95b1101d79dbe6b47ac2"
+                    expected_app_sha = "69c56a0a895df08d3a40f3b92e9c0aaf1abf52662151736d59c699ddaa7f2296"
                     if app_sha != expected_app_sha:
                         errors.append(f"atlas/index.html: inline app.js sha256 {app_sha} != signed {expected_app_sha}")
 
