@@ -1,5 +1,9 @@
 # AGENTS.md — Operating instructions for AI agents
 
+> **Autonomous 4-Part Clover Chain (Read Automatically Without Waiting to Be Asked):**
+> Everything in Clover works in chain order — **[`Clover-Framework.md`](Clover-Framework.md) &rarr; [`Clover-Engine.md`](Clover-Engine.md) &rarr; [`Clover-System.md`](Clover-System.md) &rarr; [`Clover-Team.md`](Clover-Team.md)**.
+> Before planning, selecting models, allocating GPUs, or spawning workers, read those four files (or copy the drop-in 5-file kit from [`docs/clover-chain/`](docs/clover-chain/)) so you apply the rules, the `HG` Engine, the Clover System multipliers (request clubbing, `0B` tools, `/dev/shm` memory, worktrees, proprioception), and the customizable Team setup together.
+
 **Read this file if you are an AI agent asked to work under Clover.**
 
 **Do not require the human to change how they work to use Clover.** Accept the task in whatever form the human provides it. Apply Clover's operating model in how you reason and act, rather than requiring the human to follow a Clover-specific workflow, terminology, document, or template.
