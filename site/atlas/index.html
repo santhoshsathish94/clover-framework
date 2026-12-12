@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-TBcP/9MLUZw+qvkeGhNf0szy/YCHM5hbHY5aOmKXhJ8='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-DNqHPINT6qd/RvIMImpndOA8wukod+TpWj/1Q7PpHBI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
 <title>Atlas — 2,842 Scientific Studies in Plain Language — Clover</title>
 <meta name="description" content="Bridging dense scientific papers and everyday reading across 2,842 verified studies in 12 research streams — plain summaries, data graphs, full articles, and direct links to the original peer-reviewed papers.">
 <link rel="canonical" href="https://cloverframework.com/atlas/">
@@ -1298,20 +1298,32 @@ body {
   gap: 0.75rem;
 }
 
-.btn-primary-link {
+.btn-primary-link,
+a.btn-primary-link,
+.article-body a.btn-primary-link,
+.btn-primary-link:visited {
   display: inline-flex;
   align-items: center;
   background: var(--clover);
-  color: #fffefb;
+  color: #ffffff !important;
   border-radius: 999px;
   padding: 0.52rem 1.1rem;
   font-size: 0.86rem;
   font-weight: 600;
-  text-decoration: none;
+  text-decoration: none !important;
 }
 
-.btn-primary-link:hover {
+.btn-primary-link:hover,
+a.btn-primary-link:hover,
+.article-body a.btn-primary-link:hover {
   background: var(--clover-hover);
+  color: #ffffff !important;
+  text-decoration: none !important;
+}
+
+.article-body a.back-link {
+  color: var(--clover);
+  text-decoration: none;
 }
 
 /* View 3: 14 Context Examples Grid */
@@ -1905,9 +1917,24 @@ python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://1
             <li><strong>When the Story Writer’s work was not accepted (<em>Growth without judgment</em>):</strong> We initially brought in a context story writer to present papers through everyday fictionalized stories and 14 “circle stories.” When we read the outcome honestly, <strong>stories didn’t work</strong> — narrative invention got in the way of the science. Instead of judging the attempt or forcing sunk work into production, we understood <em>why</em> it missed and reworked the entire Atlas around <strong>actual research paper content simplified without bias</strong>. Because GPU tokens cost <strong>$0.00 marginal fee</strong>, pivoting all 2,842 articles cost only ~$3.20 in GPU rent rather than hundreds of dollars in wasted API bills.</li>
           </ul>
 
-          <h2>3. Observed Real-Work Metrics — Today’s Captured Pass &amp; Full Lifecycle</h2>
+          <h2>3. Why the Turtle Always Wins the Race — Delivery Speed Before Cost</h2>
           <p>
-            While our live per-call telemetry table below was captured on today’s final <strong>2,842-paper plain-research rewrite pass</strong> (12 engineers across 3 rented <code>4&times; RTX 3090</code> servers), the full end-to-end journey covered <strong>11,416 papers screened</strong>, <strong>~3,000 visuals</strong>, the unaccepted story pass, and the complete <strong>2,842-study v2 release</strong> across up to <strong>6 rented <code>4&times; RTX 3090</code> servers (24 engineers)</strong>:
+            Saving cost is great, <strong>but the best part of a Clover Team is the speed of real delivery — and why the Turtle always beats the Hare.</strong> Teams that blindly jump into a problem by launching dozens of agents on Day 1 look fast for ten minutes, then lose days untangling bad assumptions, broken citations, synchronized batch stalls, and rate-limit walls.
+          </p>
+          <p>
+            <strong>Clover Cycles start slow and stay consistent on the goal:</strong>
+          </p>
+          <ul>
+            <li><strong>Slow at the start so nothing breaks at scale (<code>1 &rarr; 10</code>):</strong> Taking the time to align on <strong>1</strong> paper (<em>Paracetamol</em>) with the Architect and audit <strong>10</strong> cross-stream pilot papers with the Gatekeeper turned every subtle failure into 7 millisecond deterministic <code>0B</code> checks <em>before</em> full production began.</li>
+            <li><strong>Unstoppable continuous pace (zero batch waves):</strong> Once direction was locked, no worker ever waited on a batch barrier — fast 11-second papers immediately overtook complex 28-second papers, extra <code>4&times; RTX 3090</code> nodes onboarded mid-stream in <strong>2 minutes 52 seconds</strong> without restarting running engineers, and our <code>Z-Image-Turbo</code> specialist rendered <strong>~3,000 visuals at ~1.2s per image</strong> (~1 hour total).</li>
+            <li><strong>70 minutes vs. 8–11+ hours (or days across pivots):</strong> Sustaining <strong>40.3 verified papers per minute</strong> (<strong>965.1 decode tok/s</strong>, ~2,530 total tok/s across 12 engineers), the entire 2,842-study plain-research pass finished in <strong>~70 minutes of steady streaming</strong> — and even reworking the whole Atlas after setting aside the story approach stayed fast because the team stayed locked on the real goal.</li>
+          </ul>
+
+          <div id="team-speed-chart"></div>
+
+          <h2>4. Observed Real-Work Metrics — Speed &amp; Cost Across Today’s Pass and Full Lifecycle</h2>
+          <p>
+            While our per-call telemetry table below was captured on today’s final <strong>2,842-paper plain-research rewrite pass</strong> (12 engineers across 3 rented <code>4&times; RTX 3090</code> servers), the full end-to-end journey covered <strong>11,416 papers screened</strong>, <strong>~3,000 visuals</strong>, the unaccepted story pass, and the complete <strong>2,842-study v2 release</strong> across up to <strong>6 rented <code>4&times; RTX 3090</code> servers (24 engineers)</strong>:
           </p>
 
           <div id="team-cost-chart"></div>
@@ -1945,7 +1972,7 @@ python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://1
             </table>
           </div>
 
-          <h2 id="adopt-clover-team">4. How Any Organization Can Set Up &amp; Run a Clover Team</h2>
+          <h2 id="adopt-clover-team">5. How Any Organization Can Set Up &amp; Run a Clover Team</h2>
           <p>
             Science Atlas is just one example. The exact same production line applies to <strong>enterprise codebase migrations, clinical/legal document review, security &amp; compliance audits, catalog localization, and media pipelines</strong> across any organization:
           </p>
@@ -2967,6 +2994,22 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
         maxVal: 12000
       });
       if (lc) lifecycleHost.appendChild(lc);
+    }
+
+    const speedHost = document.getElementById("team-speed-chart");
+    if (speedHost) {
+      const sc = buildDataChart({
+        kind: "bars",
+        title: "Why the Turtle Wins: Wall-Clock Time to Deliver 2,842 Verified Articles",
+        subtitle: "Starting slow with 1 -> 10 Clover Cycles and deterministic 0B gates lets the continuous non-batched GPU stream finish ~7x-9x faster than frontier multi-agent pools.",
+        bars: [
+          { label: "Clover Team Continuous Stream (12x Qwen4-HG4 @ 40.3 papers/min, 2m 52s mid-run node onboarding)", value: 71, display: "~71 min (~1.2 hrs)", color: "#1b5e46" },
+          { label: "Clover Visual Specialist Phase (Z-Image-Turbo rendering ~3,000 custom visuals @ ~1.2s/image)", value: 60, display: "~60 min (~1.0 hr)", color: "#2d7a5e" },
+          { label: "Frontier Multi-Agents (single 2,842-paper pass w/ tool handoffs & org OTPM rate limits)", value: 570, display: "7.5 – 11+ hrs (450–660m)", color: "#c26d27" }
+        ],
+        maxVal: 660
+      });
+      if (sc) speedHost.appendChild(sc);
     }
 
     const costHost = document.getElementById("team-cost-chart");

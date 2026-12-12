@@ -22,9 +22,9 @@ Across all Clover projects (not just Science Atlas), we never spawn generic suba
 
 ---
 
-## 2. How We Work as a Production Line (`1 → 10 → Full Scale`)
+## 2. Why the Turtle Always Wins the Race — Delivery Speed Through Steady Clover Cycles (`1 → 10 → Full Scale`)
 
-Scaling before perfecting the first piece multiplies flaws; waiting on synchronized batch waves wastes GPU time. Our production line always moves in three stages:
+Cost savings are only half the advantage — **the biggest win is how fast real work ships when you don't blindly jump into a problem.** Teams that rush straight into launching 20 agents on Day 1 stall out for days fixing broken assumptions, rate limits, and synchronized wave bottlenecks. Clover Cycles start slow, stay consistent on the goal, and finish `7×–9×` faster in wall-clock time (`~71 minutes` at `40.3 papers/min` + `~60 minutes` for `~3,000` `Z-Image-Turbo` visuals vs. `7.5–11+ hours` or days on frontier multi-agents):
 
 ### Stage 1 — Single-Item Pilot (`N = 1`, Architect + Lead)
 - Pick **one real representative item** (e.g. `Paracetamol` across 416 clinical trials).
