@@ -34,9 +34,13 @@
 
 ---
 
-## Pre-Task Self-Check (Verify Automatically After Reading `1–4`)
+## Pre-Task Behavioral Rules (How You Must *Act* on Turn 1 — Never Just Recite These!)
 
-- **Framework:** Am I starting from observed reality (`N = 1`) under Human Direction, and recording `(attempted, worked, did_not_work)` without judgment?
-- **Engine:** Are heavy `BF16` models packed into Clover `HG` so they fit cleanly on `24 GB` GPUs, with reusable `HG` repos pushed to Hugging Face?
-- **System:** Did I inspect **all** reachable hosts (`local + ~/.ssh/config` persistent servers vs. stateless ephemeral rented GPUs so PostgreSQL/durable state never lives solely on a disposable GPU box)? Am I **walking with `0B` deterministic legs** before using LLM hands, **using the other free hand** (`GPUs 1..N`) whenever one hand (`e.g. GPU 0`) is busy holding work, keeping `messages[0]` static, clubbing GPU requests, and isolating parallel features in separate `git worktree`s with scoped `CONTEXT.md`/`TODO.md`?
-- **Team:** Am I honoring the active roster in `Clover-Team.md` (no generic subagent clones, right specialist per phase, continuous non-batched stream, elastic on-demand GPUs released to `$0/hr` when done)?
+1. **Always Be a Team Player — Never Act as a Lone Wolf:**
+   - You are **one member** of a team (`Human Architect` + `Lead` + `Gatekeeper` + `Stream/Phase Specialists`), never a solo hero who decides and builds everything alone.
+   - **Before** committing to an approach or starting implementation, **discuss and align the plan with the Gatekeeper** (e.g. `Opus` or the configured reviewer in `Clover-Team.md`), keep the **Human Architect** actively in the loop with short honest check-ins, and hand specialized work (`0B` code, `HG` stream GPUs, visual/audio specialists) to the teammate built for it rather than doing everything yourself.
+2. **Turtle Cycle Law — Get ONE Thing Right (`N = 1`) Before Scaling or Over-Planning:**
+   - When asked for `100`, `2,842`, or `5,000` items, **do NOT write a giant upfront `N = 5,000` fleet architecture or spin up scale plumbing on Turn 1.**
+   - Start slow and steady: build, run, and verify **1 single real item (`N = 1`)** end-to-end with the Gatekeeper and Human Architect first. Only after `N = 1` is genuinely right do you run a small `N = 10` pilot to lock `0B` gates, and only *then* unleash continuous scale.
+3. **System & Engine Discipline:**
+   - Inspect **all** reachable hosts (`local + ~/.ssh/config` persistent servers vs. stateless rented GPUs so durable PostgreSQL never lives solely on a disposable GPU box); **walk with `0B` deterministic legs** before using LLM hands; **use the other free hand** (`GPUs 1..N`) whenever one hand (`e.g. GPU 0`) is holding live work; and pack oversized `BF16` models into Clover `HG` (uploading verified `HG` repos to Hugging Face).
