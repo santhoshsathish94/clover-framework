@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>System — Five-Leaf Clover System &amp; The Clover Team — Clover</title>
-<meta name="description" content="How Clover System connects Clover Framework, the model-independent HG Engine, and the customizable Clover Team across all five leaves of the Clover cycle: Context, Direction, Execution, Outcome, and Growth.">
+<title>System — Persistence, Awareness, Orchestration, Capabilities &amp; Improvise — Clover</title>
+<meta name="description" content="Why a fast engine alone is not enough: explore the five pillars of Clover System — Persistence, Awareness, Orchestration, Capabilities, and Improvise.">
 <link rel="canonical" href="https://cloverframework.com/ai-system/">
-<meta property="og:title" content="The Five-Leaf Clover System &amp; The Clover Team — Clover">
-<meta property="og:description" content="Explore how Context, Direction, Execution, Outcome, and Growth unite Human Specialization, Frontier Breadth, and Open-Model HG Stream Speed into one system.">
+<meta property="og:title" content="Clover System — Persistence, Awareness, Orchestration, Capabilities &amp; Improvise">
+<meta property="og:description" content="Click any leaf on the Clover to explore the five pillars of Clover System: Persistence, Awareness, Orchestration, Capabilities, and Improvise.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://cloverframework.com/ai-system/">
 <meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
@@ -17,1262 +17,75 @@
 <link rel="stylesheet" href="../botanical-design-system.css?v=6.0.0&amp;r=3">
 <script>document.documentElement.className = 'js';</script>
 <style>
-  /* ==========================================================================
-     Clover AI System — Anatomical Organ System, 4x24GB Chassis & Group Rooms
-     Warm Sunlit Parchment (#faf8f2), Botanical Emerald (#1b5e46 / #0a6a5f)
-     ========================================================================== */
+  .clover__label { font-size: 5.0px; letter-spacing: 0.03em; }
 
-  .wrap--wide {
-    width: min(1260px, 100%);
-    margin-inline: auto;
-    padding-inline: var(--pad);
-  }
-
-  .eyebrow-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 0.75rem;
-    font-weight: 750;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--accent-hover);
-    background: var(--accent-soft);
-    border: 1px solid var(--accent-line);
-    padding: 0.26rem 0.78rem;
-    border-radius: var(--radius-pill);
-    margin-bottom: 0.9rem;
-  }
-
-  .eyebrow-pill__dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #0a6a5f;
-    box-shadow: 0 0 0 3px rgba(10, 106, 95, 0.18);
-    flex-shrink: 0;
-  }
-
-  /* --- Hero Layout with Official Robo Clover Emblem --- */
-  .organ-hero {
-    padding-block: clamp(2.4rem, 5.5vw, 4.2rem) clamp(2.4rem, 5vw, 3.6rem);
-    border-bottom: 1px solid var(--line);
-  }
-
-  .organ-hero__grid {
+  .vs-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.32fr) minmax(280px, 0.68fr);
-    gap: 2rem 2.6rem;
-    align-items: center;
+    grid-template-columns: 1fr 1.35fr;
+    gap: 0.9rem;
+    margin-top: 1.35rem;
   }
-
-  @media (max-width: 920px) {
-    .organ-hero__grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-
-  .organ-hero h1 {
-    font-size: clamp(2.05rem, 4.4vw, 3.15rem);
-    line-height: 1.11;
-    max-width: 21ch;
-    margin-bottom: 0.48em;
-  }
-
-  .organ-hero__thesis {
-    font-family: var(--serif);
-    font-size: clamp(1.08rem, 1.85vw, 1.24rem);
-    line-height: 1.64;
-    color: var(--ink-2);
-    max-width: 62ch;
-    margin-bottom: 1.3rem;
-  }
-
-  .clarity-callout {
-    margin-top: 1.45rem;
-    padding: 0.88rem 1.12rem;
-    background: linear-gradient(90deg, var(--surface) 0%, var(--accent-tint) 100%);
-    border: 1px solid var(--line);
-    border-left: 3.5px solid #0a6a5f;
-    border-radius: var(--radius-sm);
-    font-size: 0.92rem;
-    line-height: 1.58;
-    color: var(--ink-2);
-    max-width: 63ch;
-    box-shadow: var(--shadow-xs);
-  }
-
-  .clarity-callout strong {
-    color: #0a6a5f;
-  }
-
-  .robo-emblem-card {
-    background: linear-gradient(180deg, var(--surface) 0%, var(--surface-tint) 100%);
-    border: 1px solid var(--line-2);
-    border-radius: var(--radius-lg);
-    padding: 1.4rem 1.35rem 1.25rem;
-    box-shadow: var(--shadow-md);
-    display: grid;
-    gap: 1rem;
-    justify-items: center;
-    position: relative;
-    overflow: hidden;
-  }
-
-  .robo-emblem-card::before {
-    content: '';
-    position: absolute;
-    width: 240px;
-    height: 240px;
-    top: -48px;
-    right: -48px;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(10, 106, 95, 0.11) 0%, transparent 70%);
-    pointer-events: none;
-  }
-
-  .robo-avatar-ring {
-    position: relative;
-    width: 136px;
-    height: 136px;
-    border-radius: 50%;
-    padding: 6px;
-    background: linear-gradient(135deg, #0a6a5f 0%, #1b5e46 55%, #c9963b 100%);
-    box-shadow: 0 14px 30px -8px rgba(10, 106, 95, 0.32);
-  }
-
-  .robo-avatar-ring img {
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    object-fit: cover;
-    display: block;
-    background: var(--surface);
-    border: 3px solid var(--surface);
-  }
-
-  .robo-emblem-caption {
-    text-align: center;
-  }
-
-  .robo-emblem-caption__title {
-    font-family: var(--serif);
-    font-size: 1.12rem;
-    font-weight: 650;
-    color: var(--ink);
-    margin: 0 0 0.2rem;
-  }
-
-  .robo-emblem-caption__sub {
-    font-size: 0.83rem;
-    color: var(--muted);
-    margin: 0;
-  }
-
-  .vital-grid {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.55rem;
-  }
-
-  @media (max-width: 420px) {
-    .vital-grid {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .vital-pill {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-xs);
-    padding: 0.52rem 0.68rem;
-    min-width: 0;
-  }
-
-  .vital-pill__val {
-    font-family: var(--serif);
-    font-size: 1.04rem;
-    font-weight: 700;
-    color: #0a6a5f;
-    line-height: 1.2;
-  }
-
-  .vital-pill__lbl {
-    font-size: 0.76rem;
-    color: var(--muted);
-    line-height: 1.32;
-    margin-top: 0.12rem;
-  }
-
-  /* --- Section Intro & Numbered Eyebrows --- */
-  .section-kicker {
-    display: inline-block;
-    font-size: 0.75rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #0a6a5f;
-    margin-bottom: 0.42rem;
-  }
-
-  /* --- Preset Neural Pathway Flows Bar --- */
-  .pathway-bar {
-    margin-top: 1.4rem;
-    background: var(--surface);
-    border: 1px solid var(--line-2);
-    border-radius: var(--radius);
-    padding: 1rem 1.15rem;
-    box-shadow: var(--shadow-xs);
-  }
-
-  .pathway-bar__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.72rem;
-  }
-
-  .pathway-bar__label {
-    font-size: 0.8rem;
-    font-weight: 750;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--ink-2);
-  }
-
-  .pathway-reset {
-    font: inherit;
-    font-size: 0.8rem;
-    font-weight: 650;
-    color: var(--muted);
+  .vs-old {
     background: var(--soft);
     border: 1px solid var(--line);
-    border-radius: var(--radius-pill);
-    padding: 0.28rem 0.75rem;
-    cursor: pointer;
-    transition: color 0.16s var(--ease-nature), border-color 0.16s var(--ease-nature), background-color 0.16s var(--ease-nature);
+    border-radius: var(--radius);
+    padding: 1rem 1.2rem;
   }
-
-  .pathway-reset:hover {
-    color: var(--accent-hover);
-    border-color: var(--accent-line);
-    background: var(--accent-tint);
+  .vs-new {
+    background: #eef7f3;
+    border: 1.5px solid var(--accent-line);
+    border-radius: var(--radius);
+    padding: 1rem 1.2rem;
+    box-shadow: var(--shadow-xs);
   }
-
-  .pathway-reset[hidden] {
-    display: none;
-  }
-
-  .pathway-buttons {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.58rem;
-  }
-
-  @media (max-width: 1020px) {
-    .pathway-buttons {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (max-width: 560px) {
-    .pathway-buttons {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .pathway-btn {
-    font: inherit;
-    text-align: left;
-    background: var(--surface-tint);
-    border: 1px solid var(--line-2);
-    border-radius: var(--radius-sm);
-    padding: 0.65rem 0.82rem;
-    cursor: pointer;
-    display: grid;
-    gap: 0.2rem;
-    min-width: 0;
-    transition: border-color 0.18s var(--ease-nature), background-color 0.18s var(--ease-nature), box-shadow 0.18s var(--ease-nature), transform 0.18s var(--ease-nature);
-  }
-
-  .pathway-btn:hover {
-    border-color: #0a6a5f;
-    background: var(--accent-tint);
-    transform: translateY(-1px);
-  }
-
-  .pathway-btn[aria-pressed="true"] {
-    background: linear-gradient(135deg, #0a6a5f 0%, #1b5e46 100%);
-    border-color: #0a6a5f;
-    color: #fffefb;
-    box-shadow: 0 8px 20px -6px rgba(10, 106, 95, 0.42);
-  }
-
-  .pathway-btn__num {
-    font-size: 0.71rem;
+  .vs-lbl {
+    font-size: 0.74rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: #0a6a5f;
-  }
-
-  .pathway-btn[aria-pressed="true"] .pathway-btn__num {
-    color: #cde9e2;
-  }
-
-  .pathway-btn__title {
-    font-size: 0.88rem;
-    font-weight: 650;
-    color: var(--ink);
-    line-height: 1.3;
-  }
-
-  .pathway-btn[aria-pressed="true"] .pathway-btn__title {
-    color: #fffefb;
-  }
-
-  /* Live Signal Trace Strip */
-  .flow-trace {
-    margin-top: 0.88rem;
-    padding-top: 0.88rem;
-    border-top: 1px dashed var(--line-2);
-  }
-
-  .flow-trace[hidden] {
-    display: none;
-  }
-
-  .flow-steps {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.55rem;
-  }
-
-  @media (max-width: 960px) {
-    .flow-steps {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (max-width: 560px) {
-    .flow-steps {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .flow-step {
-    font: inherit;
-    text-align: left;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-xs);
-    padding: 0.62rem 0.74rem;
-    cursor: pointer;
-    min-width: 0;
-    transition: border-color 0.18s var(--ease-nature), background-color 0.18s var(--ease-nature), box-shadow 0.18s var(--ease-nature);
-  }
-
-  .flow-step:hover {
-    border-color: var(--accent-line);
-  }
-
-  .flow-step.is-current-step {
-    background: #eef7f4;
-    border: 1.5px solid #0a6a5f;
-    box-shadow: var(--shadow-xs);
-  }
-
-  .flow-step__head {
-    display: flex;
-    align-items: center;
-    gap: 0.42rem;
+    color: var(--muted);
     margin-bottom: 0.25rem;
   }
-
-  .flow-step__badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background: #0a6a5f;
-    color: #fffefb;
-    font-size: 0.72rem;
-    font-weight: 800;
-    flex-shrink: 0;
+  .vs-new .vs-lbl {
+    color: var(--accent);
   }
-
-  .flow-step__organ {
-    font-size: 0.79rem;
-    font-weight: 750;
+  .vs-big {
+    font-family: var(--serif);
+    font-size: clamp(1.15rem, 2vw, 1.36rem);
+    font-weight: 700;
     color: var(--ink);
     line-height: 1.25;
   }
-
-  .flow-step__desc {
-    font-size: 0.79rem;
-    line-height: 1.45;
-    color: var(--ink-2);
+  .vs-new .vs-big {
+    color: var(--accent-hover);
   }
-
-  /* --- 7-Organ Quick Selector Strip (Great for Mobile & Fast Switching) --- */
-  .organ-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.42rem;
-    margin-top: 1rem;
-  }
-
-  .organ-pill {
-    font: inherit;
-    font-size: 0.81rem;
-    font-weight: 620;
-    color: var(--ink-2);
-    background: var(--surface);
-    border: 1px solid var(--line-2);
-    border-radius: var(--radius-pill);
-    padding: 0.38rem 0.78rem;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.36rem;
-    transition: background-color 0.16s var(--ease-nature), color 0.16s var(--ease-nature), border-color 0.16s var(--ease-nature);
-  }
-
-  .organ-pill:hover {
-    border-color: #0a6a5f;
-    color: #0a6a5f;
-    background: var(--accent-tint);
-  }
-
-  .organ-pill[aria-pressed="true"] {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fffefb;
-  }
-
-  .organ-pill__idx {
-    font-family: var(--mono);
-    font-size: 0.73rem;
-    font-weight: 700;
-    opacity: 0.85;
-  }
-
-  /* --- Centerpiece Two-Column Brain & Body Workbench (~58% / ~42%) --- */
-  .brain-workbench {
-    display: grid;
-    grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
-    gap: 1.35rem;
-    align-items: start;
-    margin-top: 1.05rem;
-  }
-
-  @media (max-width: 1024px) {
-    .brain-workbench {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-
-  .anatomy-stage {
-    background: linear-gradient(180deg, #fffefb 0%, #f7f4eb 100%);
-    border: 1.5px solid var(--line-2);
-    border-radius: var(--radius-lg);
-    padding: 0.95rem 1rem 0.85rem;
-    box-shadow: var(--shadow-sm);
-    position: sticky;
-    top: 4.8rem;
-    min-width: 0;
-  }
-
-  @media (max-width: 1024px) {
-    .anatomy-stage {
-      position: static;
-      padding: 0.75rem 0.7rem;
-    }
-  }
-
-  .anatomy-stage__top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-    padding: 0 0.25rem 0.55rem;
-    border-bottom: 1px solid var(--line);
-    margin-bottom: 0.55rem;
-    font-size: 0.77rem;
+  .vs-meta {
+    font-size: 0.88rem;
     color: var(--muted);
+    margin-top: 0.25rem;
   }
-
-  .anatomy-stage__title {
-    font-weight: 750;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--ink-2);
-  }
-
-  .anatomy-svg {
-    display: block;
-    width: 100%;
-    height: auto;
-    overflow: visible;
-    user-select: none;
-  }
-
-  /* Interactive SVG Regions & Neural Tracts */
-  .anat-tract {
-    fill: none;
-    stroke: #9eb7ad;
-    stroke-width: 2;
-    stroke-dasharray: 5 5;
-    opacity: 0.52;
-    pointer-events: none;
-    transition: stroke 0.24s var(--ease-nature), stroke-width 0.24s var(--ease-nature), opacity 0.24s var(--ease-nature);
-  }
-
-  .anat-tract.is-lit {
-    stroke: #0a6a5f;
-    stroke-width: 3.1;
-    stroke-dasharray: 8 5;
-    opacity: 0.96;
-    animation: clover-nerve-pulse 1.3s linear infinite;
-  }
-
-  @keyframes clover-nerve-pulse {
-    to {
-      stroke-dashoffset: -26;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .anat-tract.is-lit {
-      animation: none;
-    }
-  }
-
-  .anat-region {
-    cursor: pointer;
-    outline: none;
-  }
-
-  .anat-region .organ-shape {
-    transition: fill 0.22s var(--ease-nature), stroke 0.22s var(--ease-nature), stroke-width 0.22s var(--ease-nature), filter 0.22s var(--ease-nature), opacity 0.22s var(--ease-nature);
-  }
-
-  .anat-region .organ-tag-bg {
-    transition: fill 0.2s var(--ease-nature), stroke 0.2s var(--ease-nature), stroke-width 0.2s var(--ease-nature);
-  }
-
-  .anat-region .organ-tag-txt {
-    transition: fill 0.2s var(--ease-nature);
-  }
-
-  .anat-region:hover .organ-tag-bg,
-  .anat-region:focus-visible .organ-tag-bg {
-    stroke: #0a6a5f;
-    stroke-width: 2.2;
-  }
-
-  .anat-region:focus-visible .organ-shape {
-    stroke: var(--ink);
-    stroke-width: 3;
-  }
-
-  .anatomy-svg.has-selection .anat-region:not(.is-active):not(.in-pathway) {
-    opacity: 0.68;
-  }
-
-  .anat-region.is-active .organ-shape,
-  .anat-region.in-pathway .organ-shape {
-    filter: url(#organGlow);
-    stroke-width: 2.8;
-  }
-
-  .anat-region.is-active .organ-tag-bg {
-    fill: #0a6a5f;
-    stroke: #064f47;
-    stroke-width: 2;
-  }
-
-  .anat-region.is-active .organ-tag-txt {
-    fill: #fffefb;
-  }
-
-  .anat-region.is-active .organ-tag-sub {
-    fill: #d5efe9;
-  }
-
-  .step-pin {
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s var(--ease-nature);
-  }
-
-  .step-pin.is-visible {
-    opacity: 1;
-  }
-
-  .anatomy-stage__foot {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-    margin-top: 0.55rem;
-    padding-top: 0.55rem;
-    border-top: 1px solid var(--line);
-    font-size: 0.77rem;
-    color: var(--muted);
-  }
-
-  /* --- Right Column: Organ Detail Inspector --- */
-  .organ-inspector {
-    min-width: 0;
-  }
-
-  .js .organ-card[data-organ-panel]:not(.is-active) {
-    display: none;
-  }
-
-  .no-js .organ-card {
-    margin-bottom: 1.15rem;
-  }
-
-  .organ-card {
+  .inline-proof {
+    margin-top: 1.45rem;
+    padding: 1.35rem 1.5rem;
     background: var(--surface);
-    border: 1.5px solid var(--accent-line);
-    border-radius: var(--radius-lg);
-    padding: 1.35rem 1.45rem;
-    box-shadow: var(--shadow-md);
-  }
-
-  @media (max-width: 560px) {
-    .organ-card {
-      padding: 1.1rem 1.05rem;
-    }
-  }
-
-  .organ-card__top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.55rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.55rem;
-  }
-
-  .organ-badge {
-    display: inline-block;
-    font-size: 0.72rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: #0a6a5f;
-    background: var(--accent-soft);
     border: 1px solid var(--accent-line);
-    padding: 0.18rem 0.62rem;
-    border-radius: var(--radius-pill);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
   }
-
-  .organ-hw-chip {
-    display: inline-block;
-    font-family: var(--mono);
-    font-size: 0.73rem;
-    font-weight: 600;
-    color: var(--ink-2);
-    background: var(--soft);
-    border: 1px solid var(--line);
-    padding: 0.18rem 0.58rem;
-    border-radius: var(--radius-pill);
-  }
-
-  .organ-card h3 {
-    font-family: var(--serif);
-    font-size: clamp(1.26rem, 2.1vw, 1.48rem);
-    line-height: 1.22;
-    margin: 0 0 0.25rem;
-    color: var(--ink);
-  }
-
-  .organ-card__role {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: #0a6a5f;
-    margin: 0 0 1rem;
-  }
-
-  .organ-block {
-    padding-top: 0.85rem;
-    margin-top: 0.85rem;
-    border-top: 1px solid var(--line);
-  }
-
-  .organ-block__lbl {
-    font-size: 0.73rem;
-    font-weight: 800;
+  .inline-proof__eyebrow {
+    font-size: 0.76rem;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--muted);
+    letter-spacing: 0.08em;
+    color: var(--accent);
     margin-bottom: 0.35rem;
   }
-
-  .organ-block p {
-    font-size: 0.91rem;
-    line-height: 1.58;
-    color: var(--ink-2);
-    margin: 0 0 0.55rem;
-    max-width: none;
-  }
-
-  .organ-block p:last-child {
-    margin-bottom: 0;
-  }
-
-  .mode-pair {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.58rem;
-    margin-top: 0.58rem;
-  }
-
-  @media (max-width: 560px) {
-    .mode-pair {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .mode-box {
-    background: var(--surface-tint);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-xs);
-    padding: 0.62rem 0.72rem;
-    font-size: 0.82rem;
-    line-height: 1.46;
-    color: var(--ink-2);
-  }
-
-  .mode-box--primary {
-    background: #eef7f4;
-    border-color: var(--accent-line);
-  }
-
-  .mode-box strong {
-    display: block;
-    font-size: 0.81rem;
-    color: var(--ink);
-    margin-bottom: 0.16rem;
-  }
-
-  .perf-chips {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.5rem;
-    margin-bottom: 0.6rem;
-  }
-
-  @media (max-width: 560px) {
-    .perf-chips {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .perf-chip {
-    background: var(--accent-tint);
-    border: 1px solid var(--accent-line);
-    border-radius: var(--radius-xs);
-    padding: 0.5rem 0.62rem;
-    min-width: 0;
-  }
-
-  .perf-chip__num {
-    font-family: var(--serif);
-    font-size: 1.06rem;
-    font-weight: 700;
-    color: #0a6a5f;
-    line-height: 1.18;
-  }
-
-  .perf-chip__txt {
-    font-size: 0.74rem;
-    color: var(--ink-2);
-    line-height: 1.32;
-    margin-top: 0.12rem;
-  }
-
-  .analogy-limit {
-    margin-top: 0.9rem;
-    padding: 0.68rem 0.82rem;
-    background: var(--warn-soft);
-    border: 1px solid var(--warn-line);
-    border-radius: var(--radius-xs);
-    font-size: 0.83rem;
-    line-height: 1.48;
-    color: var(--ink-2);
-  }
-
-  .analogy-limit strong {
-    color: var(--warn);
-  }
-
-  /* --- Section 2: 4x 24 GB Co-Existence Chassis --- */
-  .chassis-shell {
-    margin-top: 1.45rem;
-    background: linear-gradient(180deg, var(--surface) 0%, var(--surface-tint) 100%);
-    border: 1.5px solid var(--line-2);
-    border-radius: var(--radius-lg);
-    padding: 1.35rem;
-    box-shadow: var(--shadow-sm);
-  }
-
-  @media (max-width: 560px) {
-    .chassis-shell {
-      padding: 1rem 0.9rem;
-    }
-  }
-
-  .chassis-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    padding-bottom: 0.95rem;
-    margin-bottom: 1.1rem;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .chassis-head__title {
-    font-family: var(--serif);
-    font-size: 1.18rem;
-    font-weight: 650;
-    color: var(--ink);
-  }
-
-  .chassis-head__cost {
-    font-family: var(--mono);
-    font-size: 0.82rem;
-    font-weight: 700;
-    color: #0a6a5f;
-    background: var(--accent-soft);
-    border: 1px solid var(--accent-line);
-    padding: 0.22rem 0.68rem;
-    border-radius: var(--radius-pill);
-  }
-
-  .gpu-rack {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-  }
-
-  @media (max-width: 820px) {
-    .gpu-rack {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .gpu-slot {
-    background: var(--surface);
-    border: 1px solid var(--line-2);
-    border-radius: var(--radius);
-    padding: 1.1rem 1.2rem;
-    box-shadow: var(--shadow-xs);
-    display: grid;
-    gap: 0.65rem;
-    align-content: start;
-    min-width: 0;
-  }
-
-  .gpu-slot--cortex {
-    border-top: 3.5px solid #1b5e46;
-  }
-
-  .gpu-slot--sensory {
-    border-top: 3.5px solid #0a6a5f;
-  }
-
-  .gpu-slot--bio {
-    border-top: 3.5px solid #9a6310;
-  }
-
-  .gpu-slot__top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-  }
-
-  .gpu-slot__id {
-    font-family: var(--mono);
-    font-size: 0.78rem;
-    font-weight: 750;
-    color: #0a6a5f;
-    background: var(--accent-tint);
-    border: 1px solid var(--accent-line);
-    padding: 0.14rem 0.54rem;
-    border-radius: var(--radius-pill);
-  }
-
-  .gpu-slot__vram {
-    font-family: var(--mono);
-    font-size: 0.76rem;
-    color: var(--muted);
-  }
-
-  .gpu-slot h3 {
-    font-size: 1.1rem;
-    margin: 0;
-  }
-
-  .vram-meter {
-    height: 9px;
-    background: var(--soft);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-pill);
-    overflow: hidden;
-    display: flex;
-  }
-
-  .vram-seg {
-    height: 100%;
-  }
-
-  .vram-seg--emerald { background: #1b5e46; }
-  .vram-seg--teal    { background: #0a6a5f; }
-  .vram-seg--gold    { background: #c5892b; }
-  .vram-seg--sky     { background: #2c7399; }
-
-  .gpu-slot ul {
-    margin: 0;
-    padding-left: 1.15rem;
-    font-size: 0.88rem;
-    line-height: 1.54;
-    max-width: none;
-  }
-
-  .gpu-slot li {
-    margin-bottom: 0.28rem;
-  }
-
-  .host-spine {
-    margin-top: 1rem;
-    background: linear-gradient(90deg, #eef7f4 0%, #fbf7ec 100%);
-    border: 1.5px solid var(--accent-line);
-    border-radius: var(--radius);
-    padding: 1.15rem 1.25rem;
-  }
-
-  .host-spine__head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.6rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.8rem;
-  }
-
-  .host-spine__head h3 {
-    margin: 0;
-    font-size: 1.14rem;
-  }
-
-  .host-spine__grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.8rem;
-  }
-
-  @media (max-width: 860px) {
-    .host-spine__grid {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .spine-cell {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 0.8rem 0.92rem;
-    font-size: 0.86rem;
-    line-height: 1.52;
-    color: var(--ink-2);
-  }
-
-  .spine-cell strong {
-    display: block;
-    color: var(--ink);
-    margin-bottom: 0.2rem;
-  }
-
-  .single-gpu-note {
-    margin-top: 1rem;
-    padding: 0.88rem 1.1rem;
-    background: var(--surface);
-    border: 1px solid var(--line-2);
-    border-left: 3.5px solid var(--accent);
-    border-radius: var(--radius-sm);
-    font-size: 0.91rem;
-    line-height: 1.58;
-    color: var(--ink-2);
-  }
-
-  /* --- Section 3: Connect Your GPU & Share With Your Group (#group-hosting) --- */
-  .group-steps {
-    display: grid;
-    gap: 1.25rem;
-    margin-top: 1.5rem;
-  }
-
-  .group-step {
-    background: var(--surface);
-    border: 1px solid var(--line-2);
-    border-radius: var(--radius-lg);
-    padding: 1.4rem 1.55rem;
-    box-shadow: var(--shadow-sm);
-    min-width: 0;
-  }
-
-  @media (max-width: 560px) {
-    .group-step {
-      padding: 1.15rem 1.05rem;
-    }
-  }
-
-  .group-step__head {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 0.7rem;
-  }
-
-  .group-step__num {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, #0a6a5f 0%, #1b5e46 100%);
-    color: #fffefb;
-    font-family: var(--serif);
-    font-size: 1.05rem;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    box-shadow: 0 4px 10px rgba(10, 106, 95, 0.25);
-  }
-
-  .group-step h3 {
-    margin: 0;
-    font-size: clamp(1.18rem, 2vw, 1.38rem);
-  }
-
-  .option-split {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-    margin-top: 0.95rem;
-  }
-
-  @media (max-width: 880px) {
-    .option-split {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .option-box {
-    background: var(--surface-tint);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 1.05rem 1.15rem;
-    min-width: 0;
-    display: grid;
-    gap: 0.65rem;
-    align-content: start;
-  }
-
-  .option-box--highlight {
-    background: #f3f9f6;
-    border-color: var(--accent-line);
-  }
-
-  .option-box__tag {
-    display: inline-block;
-    width: fit-content;
-    font-size: 0.72rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #0a6a5f;
-    background: var(--accent-soft);
-    border: 1px solid var(--accent-line);
-    padding: 0.15rem 0.56rem;
-    border-radius: var(--radius-pill);
-  }
-
-  .option-box h4 {
-    font-family: var(--serif);
-    font-size: 1.06rem;
-    font-weight: 650;
-    text-transform: none;
-    letter-spacing: -0.01em;
-    color: var(--ink);
-    margin: 0;
-  }
-
-  .option-box p,
-  .option-box ol {
-    font-size: 0.89rem;
-    line-height: 1.56;
-    margin: 0;
-    max-width: none;
-  }
-
-  .cmd-card {
-    background: #14221b;
-    color: #eef6f1;
-    border: 1px solid #2b473a;
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    min-width: 0;
-  }
-
-  .cmd-card__bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.42rem 0.78rem;
-    background: #1c2f26;
-    border-bottom: 1px solid #2b473a;
-    font-size: 0.74rem;
-    color: #9ec0b1;
-  }
-
-  .copy-btn {
-    font: inherit;
-    font-size: 0.74rem;
-    font-weight: 700;
-    color: #eef6f1;
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: var(--radius-pill);
-    padding: 0.18rem 0.65rem;
-    cursor: pointer;
-    transition: background-color 0.15s var(--ease-nature);
-  }
-
-  .copy-btn:hover {
-    background: rgba(255, 255, 255, 0.2);
-  }
-
-  .cmd-card pre {
-    margin: 0;
-    padding: 0.78rem 0.88rem;
-    overflow-x: auto;
-    font-family: var(--mono);
-    font-size: 0.8rem;
-    line-height: 1.5;
-    color: #f4fbf7;
-  }
-
-  .cmd-card pre code {
-    background: none;
-    border: 0;
-    padding: 0;
-    color: inherit;
-    font-size: inherit;
-    white-space: pre;
-  }
-
-  .room-pillars {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.85rem;
-    margin-top: 0.85rem;
-  }
-
-  @media (max-width: 820px) {
-    .room-pillars {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .room-pillar {
-    background: var(--surface-tint);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 0.88rem 1rem;
-    font-size: 0.89rem;
-    line-height: 1.54;
-    color: var(--ink-2);
-  }
-
-  .room-pillar strong {
-    display: block;
-    color: var(--ink);
-    margin-bottom: 0.22rem;
-  }
-
-  .invite-showcase {
-    margin-top: 0.95rem;
-    background: linear-gradient(135deg, #eef7f4 0%, #fffefb 60%, #fbf3e2 100%);
-    border: 1.5px solid var(--accent-line);
-    border-radius: var(--radius);
-    padding: 1.05rem 1.2rem;
-    display: grid;
-    gap: 0.85rem;
-  }
-
-  .invite-url-box {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.7rem;
-    flex-wrap: wrap;
-    background: var(--surface);
-    border: 1px solid var(--line-2);
-    border-radius: var(--radius-sm);
-    padding: 0.68rem 0.9rem;
-    font-family: var(--mono);
-    font-size: 0.84rem;
-    overflow-wrap: anywhere;
-  }
-
-  .invite-url-box__host { color: var(--muted); }
-  .invite-url-box__grp  { color: #0a6a5f; font-weight: 700; }
-  .invite-url-box__cap  { color: #8a5607; font-weight: 700; }
-
-  .device-cards {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.78rem;
-  }
-
-  @media (max-width: 820px) {
-    .device-cards {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .device-card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 0.82rem 0.95rem;
-    font-size: 0.87rem;
-    line-height: 1.5;
-    color: var(--ink-2);
-  }
-
-  .device-card strong {
-    display: block;
-    color: var(--ink);
-    margin-bottom: 0.2rem;
+  @media (max-width: 1040px) {
+    .pinned .vs-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .vs-grid { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -1283,20 +96,20 @@
   <defs>
     <path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/>
     <path id="clover-vein" d="M45.9 23.4C47.6 25 48.9 26.1 50 26.8C51.1 26.1 52.4 25 54.1 23.4"/>
-    <linearGradient id="leaf-fade" x1="0.18" y1="0.05" x2="0.8" y2="1">
+    <linearGradient id="leaf-stone-grey" x1="0.18" y1="0.05" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#9a9588"/>
+      <stop offset="0.55" stop-color="#787366"/>
+      <stop offset="1" stop-color="#59554b"/>
+    </linearGradient>
+    <linearGradient id="leaf-emerald-live" x1="0.18" y1="0.05" x2="0.8" y2="1">
       <stop offset="0" stop-color="#17907f"/>
       <stop offset="0.55" stop-color="#0a6a5f"/>
       <stop offset="1" stop-color="#064f47"/>
     </linearGradient>
-    <linearGradient id="leaf-revive" x1="0.18" y1="0.05" x2="0.8" y2="1">
-      <stop offset="0" stop-color="#5fa79b"/>
-      <stop offset="0.55" stop-color="#3f8a7d"/>
-      <stop offset="1" stop-color="#2c6f64"/>
-    </linearGradient>
-    <path id="arc-top" d="M28.20 12.87 A38 38 0 0 1 71.80 12.87"/>
+    <path id="arc-top" d="M26.50 13.60 A39 39 0 0 1 73.50 13.60"/>
     <path id="arc-upper-right" d="M72.87 13.65 A38 38 0 0 1 86.34 55.11"/>
-    <path id="arc-lower-right" d="M50.77 87.99 A44 44 0 0 0 91.60 58.33"/>
-    <path id="arc-lower-left" d="M8.40 58.33 A44 44 0 0 0 49.23 87.99"/>
+    <path id="arc-lower-right" d="M50.40 88.20 A44.5 44.5 0 0 0 92.20 57.80"/>
+    <path id="arc-lower-left" d="M7.80 57.80 A44.5 44.5 0 0 0 49.60 88.20"/>
     <path id="arc-upper-left" d="M13.66 55.11 A38 38 0 0 1 27.13 13.65"/>
   </defs>
 </svg>
@@ -1321,6 +134,7 @@
       <a href="../">Framework</a>
       <a href="../hg-format/">Engine</a>
       <a href="../ai-system/" aria-current="page">System</a>
+      <a href="../team/">Team</a>
       <a href="../atlas/">Atlas</a>
       <div class="nav-item has-sub">
         <button type="button" class="nav-trigger" aria-expanded="false">Security</button>
@@ -1343,713 +157,201 @@
 
 <main id="main" tabindex="-1">
 
-  <!-- =====================================================================
-       HERO SECTION — Five-Leaf Clover System & The Clover Team
-       ===================================================================== -->
-  <section class="organ-hero" id="overview">
-    <div class="wrap--wide">
-      <div class="organ-hero__grid">
+  <div class="pinned" data-story>
+    <div class="pinned__mark">
+      <svg class="clover clover--hero" viewBox="-6 -10 112 110" role="group" aria-label="Five leaves of Clover System: Persistence, Awareness, Orchestration, Capabilities, and Improvise.">
+        <g class="clover__spin">
+          <a class="clover__leaf-hit" href="#sys-1-persistence" aria-label="1. Persistence">
+            <g transform="translate(50 44) scale(1.005 1.02) translate(-50 -44)">
+              <use class="clover__leaf is-filled story__leaf" data-leaf="persistence" href="#clover-leaf"/>
+              <use class="clover__vein" href="#clover-vein"/>
+            </g>
+            <text class="clover__label story__label" data-leaf="persistence" text-anchor="middle"><textPath href="#arc-top" startOffset="50%">Persistence</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#sys-2-awareness" aria-label="2. Awareness">
+            <g transform="rotate(70.8 50 44) translate(50 44) scale(0.968 0.994) translate(-50 -44)">
+              <use class="clover__leaf is-filled story__leaf" data-leaf="awareness" href="#clover-leaf"/>
+              <use class="clover__vein" href="#clover-vein"/>
+            </g>
+            <text class="clover__label story__label" data-leaf="awareness" text-anchor="middle"><textPath href="#arc-upper-right" startOffset="50%">Awareness</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#sys-3-orchestration" aria-label="3. Orchestration">
+            <g transform="rotate(145.4 50 44) translate(50 44) scale(1.038 0.972) translate(-50 -44)">
+              <use class="clover__leaf is-filled story__leaf" data-leaf="orchestration" href="#clover-leaf"/>
+              <use class="clover__vein" href="#clover-vein"/>
+            </g>
+            <text class="clover__label story__label" data-leaf="orchestration" text-anchor="middle"><textPath href="#arc-lower-right" startOffset="50%">Orchestration</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#sys-4-capabilities" aria-label="4. Capabilities">
+            <g transform="rotate(215.2 50 44) translate(50 44) scale(0.984 1.031) translate(-50 -44)">
+              <use class="clover__leaf is-filled story__leaf" data-leaf="capabilities" href="#clover-leaf"/>
+              <use class="clover__vein" href="#clover-vein"/>
+            </g>
+            <text class="clover__label story__label" data-leaf="capabilities" text-anchor="middle"><textPath href="#arc-lower-left" startOffset="50%">Capabilities</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#sys-5-improvise" aria-label="5. Improvise">
+            <g transform="rotate(288.9 50 44) translate(50 44) scale(1.022 0.963) translate(-50 -44)">
+              <use class="clover__leaf is-filled story__leaf" data-leaf="improvise" href="#clover-leaf"/>
+              <use class="clover__vein" href="#clover-vein"/>
+            </g>
+            <text class="clover__label story__label" data-leaf="improvise" text-anchor="middle"><textPath href="#arc-upper-left" startOffset="50%">Improvise</textPath></text>
+          </a>
+        </g>
+      </svg>
+    </div>
+
+    <section class="hero" id="overview">
+      <div class="wrap">
         <div>
-          <span class="eyebrow-pill"><span class="eyebrow-pill__dot" aria-hidden="true"></span>Framework &rarr; Engine &rarr; System &rarr; Team</span>
-          <h1>Five Leaves, One System, One Inclusive Team.</h1>
-          <p class="organ-hero__thesis">Clover needs no outside metaphors. Everything works as one connected chain &mdash; <a href="../"><strong>Clover Framework</strong></a> sets the core rules, <a href="../hg-format/"><strong>Clover Engine (<code>HG</code>)</strong></a> shrinks and accelerates open models onto everyday <code>24 GB</code> GPUs, <strong>Clover System</strong> provides the persistent memory, <code>32</code>-slot request clubbing, deterministic <code>0B</code> tools, multi-host awareness, and isolated <code>git worktree</code>s that multiply the engine, and the <strong>Clover Team</strong> unites Human specialization, Frontier breadth, and Open-model stream speed across all <strong>five leaves of the Clover</strong>.</p>
-
-          <div class="actions">
-            <a class="btn btn--primary" href="#nervous-system-map">Explore the Five-Leaf System Map</a>
-            <a class="btn" href="#clover-team">How the Clover Team Works</a>
-          </div>
-
-          <div class="clarity-callout" role="note">
-            <em><strong>Direct engineering, zero hype:</strong> Rather than comparing AI to a human brain or forcing outside analogies, Clover names each piece plainly for what it actually does inside <strong>Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</strong>.</em>
-          </div>
-        </div>
-
-        <aside class="robo-emblem-card" aria-label="Clover System Vitals">
-          <div class="robo-avatar-ring">
-            <img src="../assets/robo-clover.png" alt="Robo Clover — official Clover System mascot" width="124" height="124" decoding="async">
-          </div>
-          <div class="robo-emblem-caption">
-            <p class="robo-emblem-caption__title">Clover System</p>
-            <p class="robo-emblem-caption__sub">Five-Leaf Cycle &middot; HG Engine &middot; Clover Team</p>
-          </div>
-          <div class="vital-grid">
-            <div class="vital-pill">
-              <div class="vital-pill__val">32 Slots/GPU</div>
-              <div class="vital-pill__lbl">Request clubbing + <code>33&times;</code> static prefix cache</div>
-            </div>
-            <div class="vital-pill">
-              <div class="vital-pill__val">4.20 B/tok</div>
-              <div class="vital-pill__lbl"><code>43 KB</code> C11 <code>cloverd</code> binary wire</div>
-            </div>
-            <div class="vital-pill">
-              <div class="vital-pill__val">&lt; 0.2 ms</div>
-              <div class="vital-pill__lbl"><code>0B</code> deterministic math, AST &amp; API gates</div>
-            </div>
-            <div class="vital-pill">
-              <div class="vital-pill__val">&lt; 0.4 ms</div>
-              <div class="vital-pill__lbl"><code>/dev/shm</code> Git skills &amp; PostgreSQL state</div>
-            </div>
-          </div>
-        </aside>
-      </div>
-    </div>
-  </section>
-
-  <!-- =====================================================================
-       SECTION 1 — Interactive Five-Leaf Clover System & Team Map
-       ===================================================================== -->
-  <section class="band" id="nervous-system-map">
-    <div class="wrap--wide">
-      <span class="section-kicker">Section 1 &middot; The Five-Leaf Clover System</span>
-      <h2>Interactive Five-Leaf System &amp; Clover Team Map</h2>
-      <p class="lede">Click any of the <strong>five Clover leaves</strong>, the <strong>central Clover Team hub</strong>, or the <strong><code>HG</code> Engine &amp; <code>0B</code> stem</strong> &mdash; or step through one of the <strong>4 live cycle traces</strong> below &mdash; to see what runs at each stage and who on the team owns it.</p>
-
-      <!-- 4 Preset Cycle Traces -->
-      <div class="pathway-bar" id="neural-pathways">
-        <div class="pathway-bar__head">
-          <span class="pathway-bar__label">Trace a Live Clover Cycle (1 &rarr; 2 &rarr; 3 &rarr; 4)</span>
-          <button type="button" class="pathway-reset" id="pathway-reset-btn" hidden>Clear Trace &middot; Inspect Single Leaf</button>
-        </div>
-        <div class="pathway-buttons" role="group" aria-label="Preset Clover cycle traces">
-          <button type="button" class="pathway-btn" data-flow="voice-birdsong" aria-pressed="false">
-            <span class="pathway-btn__num">Cycle Trace 1 &middot; Pilot First</span>
-            <span class="pathway-btn__title">1. Turtle Cycle: N = 1 &rarr; N = 10 &rarr; Continuous Stream</span>
-          </button>
-          <button type="button" class="pathway-btn" data-flow="mango-saccade" aria-pressed="false">
-            <span class="pathway-btn__num">Cycle Trace 2 &middot; Specialist Phase</span>
-            <span class="pathway-btn__title">2. Pack BF16 &rarr; HG &rarr; Verify N = 1 &rarr; Save to HF</span>
-          </button>
-          <button type="button" class="pathway-btn" data-flow="other-hand" aria-pressed="false">
-            <span class="pathway-btn__num">Cycle Trace 3 &middot; Free-Hand Routing</span>
-            <span class="pathway-btn__title">3. Walk With 0B Legs &amp; Use the Free GPU Hand</span>
-          </button>
-          <button type="button" class="pathway-btn" data-flow="body-skill" aria-pressed="false">
-            <span class="pathway-btn__num">Cycle Trace 4 &middot; Growth Without Judgment</span>
-            <span class="pathway-btn__title">4. Record Attempted / Worked / Didn&rsquo;t Work &rarr; Improve</span>
-          </button>
-        </div>
-
-        <div class="flow-trace" id="flow-trace-panel" aria-live="polite" hidden>
-          <div class="flow-steps" id="flow-steps-grid"></div>
+          <h1>System</h1>
+          <p class="hero__tagline">Why a fast model engine alone is never enough &mdash; and the five things Clover System builds around it so real work endures, coordinates, and adapts.</p>
+          <p class="lede">Five system pillars: <strong>Persistence, Awareness, Orchestration, Capabilities, and Improvise</strong>. <a href="../">Framework</a> sets the rules; <a href="../hg-format/">Engine</a> runs the weights; <strong>System</strong> turns raw model calls into a stateful, self-aware environment.</p>
+          <p style="margin-top:1rem">Click any leaf on the Clover &mdash; or scroll through each pillar and measured system proof below.</p>
         </div>
       </div>
+    </section>
 
-      <!-- Quick-Select Strip -->
-      <div class="organ-pills" role="group" aria-label="Select Clover leaf or system layer">
-        <button type="button" class="organ-pill" data-organ-chip="prefrontal" aria-pressed="true"><span class="organ-pill__idx">Hub</span>The Clover Team</button>
-        <button type="button" class="organ-pill" data-organ-chip="auditory" aria-pressed="false"><span class="organ-pill__idx">L1</span>Leaf 1 &middot; Context</button>
-        <button type="button" class="organ-pill" data-organ-chip="vocal" aria-pressed="false"><span class="organ-pill__idx">L2</span>Leaf 2 &middot; Direction</button>
-        <button type="button" class="organ-pill" data-organ-chip="motor" aria-pressed="false"><span class="organ-pill__idx">L3</span>Leaf 3 &middot; Execution</button>
-        <button type="button" class="organ-pill" data-organ-chip="visual" aria-pressed="false"><span class="organ-pill__idx">L4</span>Leaf 4 &middot; Outcome</button>
-        <button type="button" class="organ-pill" data-organ-chip="hippocampus" aria-pressed="false"><span class="organ-pill__idx">L5</span>Leaf 5 &middot; Growth</button>
-        <button type="button" class="organ-pill" data-organ-chip="brainstem" aria-pressed="false"><span class="organ-pill__idx">Root</span>HG Engine, C11 Wire &amp; 0B</button>
-      </div>
+    <!-- LEAF 1: PERSISTENCE -->
+    <section class="band stage" id="sys-1-persistence" data-leaf="persistence">
+      <div class="wrap">
+        <h2>1. Persistence &mdash; Long-term memory built on Markdown files and a relational graph.</h2>
+        <p><strong>A bare model forgets every hard-won lesson the moment a context window closes &mdash; and raw vector search pulls back outdated mistakes right alongside the truth.</strong></p>
+        <p>Clover System solves persistence first. Human-readable Git Markdown files (<code>SKILL.md</code>, <code>GROWTH_JOURNAL.md</code>, <code>CONTEXT.md</code>, <code>topics/*.md</code>) serve as the single canonical source of truth, indexed in RAM (<code>/dev/shm/clover-memory</code>) as a <strong>Typed Relational Knowledge Graph</strong> (<code>hot_memory_graph.py</code> / <code>k3_memory_graph.py</code>).</p>
+        <p>Directed edges (<code>corrects</code>, <code>refines</code>, <code>supports</code>, <code>caused_by</code>, <code>depends_on</code>) trace how understanding evolved &mdash; when note B <code>corrects</code> note A, recall automatically collapses <code>A &rarr; B</code> in <code>&lt; 0.4 ms</code> (BM25 + 384-d multilingual Reciprocal Rank Fusion across English, Tanglish &amp; Tamil), scrubs secrets in <code>0 ms</code> (<code>scrub_sensitive_secrets_0b</code>), commits asynchronously to Git in <code>2.0 s</code>, and backs multi-worker server queues and Growth triads (<em>attempted / worked / didn&rsquo;t work</em>) with persistent <strong>PostgreSQL 16 MVCC</strong>.</p>
 
-      <!-- Two-Column Workbench: Left Five-Leaf Clover SVG | Right Plain-Engineering Inspector -->
-      <div class="brain-workbench">
-        <div class="anatomy-stage">
-          <div class="anatomy-stage__top">
-            <span class="anatomy-stage__title">The Five-Leaf Clover: Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</span>
-            <span>Click, tap, or Tab + Enter any leaf or hub</span>
+        <div class="vs-grid">
+          <div class="vs-old">
+            <div class="vs-lbl">Stateless Context or Flat Vector RAG</div>
+            <div class="vs-big">15 &ndash; 40 ms disk scans &middot; repeats old mistakes</div>
+            <div class="vs-meta">Superseded notes outrank corrections &middot; SQLite locks under concurrency</div>
           </div>
-
-          <svg class="anatomy-svg has-selection" id="clover-anatomy-svg" viewBox="0 0 780 620" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Interactive five-leaf Clover diagram showing Leaf 1 Context, Leaf 2 Direction, Leaf 3 Execution, Leaf 4 Outcome, Leaf 5 Growth, the central Clover Team hub, and the HG Engine and 0B foundation stem">
-            <defs>
-              <radialGradient id="cloverHalo" cx="50%" cy="45%" r="48%">
-                <stop offset="0%" stop-color="#eef7f2"/>
-                <stop offset="68%" stop-color="#f8f5ec"/>
-                <stop offset="100%" stop-color="#faf8f2" stop-opacity="0"/>
-              </radialGradient>
-              <linearGradient id="leafFillA" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#d7ede4"/>
-                <stop offset="100%" stop-color="#add8c5"/>
-              </linearGradient>
-              <linearGradient id="leafFillB" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#e3f2ea"/>
-                <stop offset="100%" stop-color="#badfce"/>
-              </linearGradient>
-              <linearGradient id="hubFill" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#fbf3e2"/>
-                <stop offset="100%" stop-color="#efd8a7"/>
-              </linearGradient>
-              <linearGradient id="stemFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#cfe6de"/>
-                <stop offset="100%" stop-color="#9ec7b8"/>
-              </linearGradient>
-            </defs>
-
-            <!-- Soft Botanical Halo + Outer Cycle Ring -->
-            <g aria-hidden="true">
-              <circle cx="390" cy="276" r="248" fill="url(#cloverHalo)"/>
-              <circle cx="390" cy="276" r="190" fill="none" stroke="#d5cdbc" stroke-width="1.8" stroke-dasharray="6 6"/>
-            </g>
-
-            <!-- Connecting Veins Between Center Hub, 5 Leaves & Stem -->
-            <g aria-hidden="true">
-              <path class="anat-tract is-lit" data-tract="auditory-prefrontal" d="M 390 218 L 390 132"/>
-              <path class="anat-tract is-lit" data-tract="prefrontal-vocal" d="M 444 258 L 548 222"/>
-              <path class="anat-tract is-lit" data-tract="prefrontal-motor" d="M 426 322 L 502 414"/>
-              <path class="anat-tract is-lit" data-tract="visual-prefrontal" d="M 354 322 L 278 414"/>
-              <path class="anat-tract is-lit" data-tract="prefrontal-hippocampus" d="M 336 258 L 232 222"/>
-              <path class="anat-tract is-lit" data-tract="prefrontal-brainstem" d="M 390 336 L 390 520"/>
-              <path class="anat-tract" data-tract="auditory-brainstem" d="M 390 132 C 482 146, 548 202, 548 222"/>
-              <path class="anat-tract" data-tract="brainstem-motor" d="M 548 222 C 566 306, 542 378, 502 414"/>
-              <path class="anat-tract" data-tract="visual-brainstem" d="M 502 414 C 434 456, 346 456, 278 414"/>
-              <path class="anat-tract" data-tract="visual-hippocampus" d="M 278 414 C 236 374, 216 304, 232 222"/>
-              <path class="anat-tract" data-tract="motor-hippocampus" d="M 232 222 C 254 162, 316 132, 390 132"/>
-              <path class="anat-tract" data-tract="brainstem-hippocampus" d="M 390 520 C 292 508, 224 412, 232 222"/>
-            </g>
-
-            <!-- LEAF 1 (TOP, 0 deg): CONTEXT (`auditory`) -->
-            <g class="anat-region" id="svg-region-auditory" data-region="auditory" tabindex="0" role="button" aria-pressed="false" aria-controls="organ-inspector-live" aria-label="Leaf 1: Context — Multi-Host Proprioception, Sensors and /dev/shm Recall">
-              <path class="organ-shape" d="M 390 214 C 352 178, 316 132, 326 86 C 334 52, 368 44, 390 72 C 412 44, 446 52, 454 86 C 464 132, 428 178, 390 214 Z" fill="url(#leafFillA)" stroke="#1b5e46" stroke-width="2.4"/>
-              <line x1="390" y1="202" x2="390" y2="86" stroke="#1b5e46" stroke-width="1.5" stroke-opacity="0.65"/>
-              <rect class="organ-tag-bg" x="282" y="12" width="216" height="44" rx="10" fill="#fffefb" stroke="#8bb7a4" stroke-width="1.6"/>
-              <text class="organ-tag-txt" x="390" y="31" text-anchor="middle" font-size="11.5" font-weight="800" fill="#132018">Leaf 1 &middot; Context</text>
-              <text class="organ-tag-sub" x="390" y="47" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0a6a5f">Host Awareness &middot; Sensors &middot; /dev/shm</text>
-              <g class="step-pin" id="step-pin-auditory" transform="translate(390, 118)">
-                <circle cx="0" cy="0" r="14" fill="#0a6a5f" stroke="#fffefb" stroke-width="2.5"/>
-                <text x="0" y="4.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fffefb">1</text>
-              </g>
-            </g>
-
-            <!-- LEAF 2 (TOP-RIGHT, 72 deg): DIRECTION (`vocal`) -->
-            <g class="anat-region" id="svg-region-vocal" data-region="vocal" tabindex="0" role="button" aria-pressed="false" aria-controls="organ-inspector-live" aria-label="Leaf 2: Direction — Human Architect Authority, Gatekeeper Alignment and N=1 Start">
-              <g transform="rotate(72 390 276)">
-                <path class="organ-shape" d="M 390 214 C 352 178, 316 132, 326 86 C 334 52, 368 44, 390 72 C 412 44, 446 52, 454 86 C 464 132, 428 178, 390 214 Z" fill="url(#leafFillB)" stroke="#1b5e46" stroke-width="2.4"/>
-                <line x1="390" y1="202" x2="390" y2="86" stroke="#1b5e46" stroke-width="1.5" stroke-opacity="0.65"/>
-              </g>
-              <rect class="organ-tag-bg" x="556" y="156" width="208" height="46" rx="10" fill="#fffefb" stroke="#8bb7a4" stroke-width="1.6"/>
-              <text class="organ-tag-txt" x="568" y="175" font-size="11.5" font-weight="800" fill="#132018">Leaf 2 &middot; Direction</text>
-              <text class="organ-tag-sub" x="568" y="191" font-size="9.5" font-weight="600" fill="#0a6a5f">Human Owns Goal &middot; Plan N = 1 First</text>
-              <g class="step-pin" id="step-pin-vocal" transform="translate(536, 226)">
-                <circle cx="0" cy="0" r="14" fill="#0a6a5f" stroke="#fffefb" stroke-width="2.5"/>
-                <text x="0" y="4.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fffefb">2</text>
-              </g>
-            </g>
-
-            <!-- LEAF 3 (BOTTOM-RIGHT, 144 deg): EXECUTION (`motor`) -->
-            <g class="anat-region" id="svg-region-motor" data-region="motor" tabindex="0" role="button" aria-pressed="false" aria-controls="organ-inspector-live" aria-label="Leaf 3: Execution — 32-Slot Clubbing, 0B Tools, Free-Hand Routing and Isolated Worktrees">
-              <g transform="rotate(144 390 276)">
-                <path class="organ-shape" d="M 390 214 C 352 178, 316 132, 326 86 C 334 52, 368 44, 390 72 C 412 44, 446 52, 454 86 C 464 132, 428 178, 390 214 Z" fill="url(#leafFillA)" stroke="#1b5e46" stroke-width="2.4"/>
-                <line x1="390" y1="202" x2="390" y2="86" stroke="#1b5e46" stroke-width="1.5" stroke-opacity="0.65"/>
-              </g>
-              <rect class="organ-tag-bg" x="526" y="418" width="238" height="46" rx="10" fill="#fffefb" stroke="#8bb7a4" stroke-width="1.6"/>
-              <text class="organ-tag-txt" x="538" y="437" font-size="11.5" font-weight="800" fill="#132018">Leaf 3 &middot; Execution</text>
-              <text class="organ-tag-sub" x="538" y="453" font-size="9.5" font-weight="600" fill="#0a6a5f">Clubbing &middot; 0B Legs &middot; Free Hand &middot; Worktrees</text>
-              <g class="step-pin" id="step-pin-motor" transform="translate(482, 404)">
-                <circle cx="0" cy="0" r="14" fill="#0a6a5f" stroke="#fffefb" stroke-width="2.5"/>
-                <text x="0" y="4.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fffefb">3</text>
-              </g>
-            </g>
-
-            <!-- LEAF 4 (BOTTOM-LEFT, 216 deg): OUTCOME (`visual`) -->
-            <g class="anat-region" id="svg-region-visual" data-region="visual" tabindex="0" role="button" aria-pressed="false" aria-controls="organ-inspector-live" aria-label="Leaf 4: Outcome — Pristine Shadow-Vault Verification, Responsive UI Check and Gatekeeper Review">
-              <g transform="rotate(216 390 276)">
-                <path class="organ-shape" d="M 390 214 C 352 178, 316 132, 326 86 C 334 52, 368 44, 390 72 C 412 44, 446 52, 454 86 C 464 132, 428 178, 390 214 Z" fill="url(#leafFillB)" stroke="#1b5e46" stroke-width="2.4"/>
-                <line x1="390" y1="202" x2="390" y2="86" stroke="#1b5e46" stroke-width="1.5" stroke-opacity="0.65"/>
-              </g>
-              <rect class="organ-tag-bg" x="18" y="418" width="236" height="46" rx="10" fill="#fffefb" stroke="#8bb7a4" stroke-width="1.6"/>
-              <text class="organ-tag-txt" x="30" y="437" font-size="11.5" font-weight="800" fill="#132018">Leaf 4 &middot; Outcome</text>
-              <text class="organ-tag-sub" x="30" y="453" font-size="9.5" font-weight="600" fill="#0a6a5f">Pristine Tests &middot; Live Check &middot; Opus Gate</text>
-              <g class="step-pin" id="step-pin-visual" transform="translate(298, 404)">
-                <circle cx="0" cy="0" r="14" fill="#0a6a5f" stroke="#fffefb" stroke-width="2.5"/>
-                <text x="0" y="4.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fffefb">4</text>
-              </g>
-            </g>
-
-            <!-- LEAF 5 (TOP-LEFT, 288 deg): GROWTH (`hippocampus`) -->
-            <g class="anat-region" id="svg-region-hippocampus" data-region="hippocampus" tabindex="0" role="button" aria-pressed="false" aria-controls="organ-inspector-live" aria-label="Leaf 5: Growth — PostgreSQL Growth Triads, Git Skills and Published HG Models">
-              <g transform="rotate(288 390 276)">
-                <path class="organ-shape" d="M 390 214 C 352 178, 316 132, 326 86 C 334 52, 368 44, 390 72 C 412 44, 446 52, 454 86 C 464 132, 428 178, 390 214 Z" fill="url(#leafFillA)" stroke="#1b5e46" stroke-width="2.4"/>
-                <line x1="390" y1="202" x2="390" y2="86" stroke="#1b5e46" stroke-width="1.5" stroke-opacity="0.65"/>
-              </g>
-              <rect class="organ-tag-bg" x="18" y="156" width="218" height="46" rx="10" fill="#fffefb" stroke="#dfc48d" stroke-width="1.6"/>
-              <text class="organ-tag-txt" x="30" y="175" font-size="11.5" font-weight="800" fill="#132018">Leaf 5 &middot; Growth</text>
-              <text class="organ-tag-sub" x="30" y="191" font-size="9.5" font-weight="600" fill="#8a5607">Triad Log &middot; Git Skills &middot; HF HG Repos</text>
-              <g class="step-pin" id="step-pin-hippocampus" transform="translate(244, 226)">
-                <circle cx="0" cy="0" r="14" fill="#0a6a5f" stroke="#fffefb" stroke-width="2.5"/>
-                <text x="0" y="4.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fffefb">5</text>
-              </g>
-            </g>
-
-            <!-- STEM & ROOT FOUNDATION: HG ENGINE, C11 CLOVERD WIRE & 0B TOOLS (`brainstem`) -->
-            <g class="anat-region" id="svg-region-brainstem" data-region="brainstem" tabindex="0" role="button" aria-pressed="false" aria-controls="organ-inspector-live" aria-label="Stem and Root Foundation: Model-Independent HG Engine, 43 KB C11 cloverd Wire and 0B Tools">
-              <rect class="organ-shape" x="368" y="346" width="44" height="176" rx="16" fill="url(#stemFill)" stroke="#164e3e" stroke-width="2.3"/>
-              <line x1="390" y1="358" x2="390" y2="510" stroke="#064f47" stroke-width="2.2" stroke-dasharray="6 4"/>
-              <rect class="organ-tag-bg" x="236" y="528" width="308" height="50" rx="12" fill="#fffefb" stroke="#8bb7a4" stroke-width="1.8"/>
-              <text class="organ-tag-txt" x="390" y="549" text-anchor="middle" font-size="11.5" font-weight="800" fill="#132018">Stem &amp; Root &middot; HG Engine + C11 Wire + 0B Tools</text>
-              <text class="organ-tag-sub" x="390" y="566" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0a6a5f">HG4/HG8 Tensor Cores &middot; 43 KB cloverd (4.2 B/tok) &middot; &lt;0.2ms 0B</text>
-              <g class="step-pin" id="step-pin-brainstem" transform="translate(390, 474)">
-                <circle cx="0" cy="0" r="14" fill="#0a6a5f" stroke="#fffefb" stroke-width="2.5"/>
-                <text x="0" y="4.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fffefb">R</text>
-              </g>
-            </g>
-
-            <!-- CENTER HUB: THE CLOVER TEAM (`prefrontal`) -->
-            <g class="anat-region is-active" id="svg-region-prefrontal" data-region="prefrontal" tabindex="0" role="button" aria-pressed="true" aria-controls="organ-inspector-live" aria-label="Center Hub: The Clover Team — Human Architect, Frontier Lead and Gatekeeper, and Open HG Specialists">
-              <circle class="organ-shape" cx="390" cy="276" r="68" fill="url(#hubFill)" stroke="#9c6514" stroke-width="3"/>
-              <circle cx="390" cy="276" r="58" fill="none" stroke="#c9963b" stroke-width="1.2" stroke-dasharray="4 3"/>
-              <text x="390" y="258" text-anchor="middle" font-size="11.5" font-weight="800" fill="#5c3a06">THE CLOVER</text>
-              <text x="390" y="274" text-anchor="middle" font-size="12.5" font-weight="800" fill="#1b5e46">TEAM</text>
-              <text x="390" y="291" text-anchor="middle" font-size="8.7" font-weight="700" fill="#6e4508">Human &middot; Frontier &middot; Open HG</text>
-              <text x="390" y="304" text-anchor="middle" font-size="8.4" font-weight="600" fill="#3b4b42">Customizable Roster</text>
-              <g class="step-pin" id="step-pin-prefrontal" transform="translate(390, 224)">
-                <circle cx="0" cy="0" r="14" fill="#0a6a5f" stroke="#fffefb" stroke-width="2.5"/>
-                <text x="0" y="4.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fffefb">1</text>
-              </g>
-            </g>
-          </svg>
-
-          <div class="anatomy-stage__foot">
-            <span><strong>Five leaves:</strong> continuous moving cycle (<code>Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</code>)</span>
-            <span><strong>Center hub:</strong> customizable Clover Team working without tribalism</span>
+          <div class="vs-new">
+            <div class="vs-lbl">Clover Markdown + RAM Graph + PostgreSQL</div>
+            <div class="vs-big">&lt; 0.4 ms RRF recall &middot; 0 stale-belief leaks</div>
+            <div class="vs-meta"><code>corrects</code> chain collapse &middot; <code>0 ms</code> secret scrub &middot; <code>2.0 s</code> Git sync + PG MVCC</div>
           </div>
         </div>
+      </div>
+    </section>
 
-        <!-- Right Column: 7 Plain-Language Inspector Cards -->
-        <div class="organ-inspector" id="organ-inspector-live" aria-live="polite">
+    <!-- LEAF 2: AWARENESS -->
+    <section class="band stage" id="sys-2-awareness" data-leaf="awareness">
+      <div class="wrap">
+        <span id="model-server-setup"></span><span id="hg-datacenter-ladder"></span><span id="hg-pending-status"></span><span id="complete-system-routing"></span><span id="benchmark-matrix"></span>
+        <h2>2. Awareness &mdash; Knowing what resources exist, what is busy, and what is off-limits.</h2>
+        <p><strong>Without system awareness, an agent tries to load 50 GB weights onto a GPU-less laptop, collides with a GPU already serving live voice, or violates human boundaries blindly.</strong></p>
+        <p>Clover System gives the model truthful, continuous awareness of the environment it runs in (<code>body_awareness.py</code> &rarr; <code>/dev/shm/clover-body/state.json</code>): sampling <code>available</code>, <code>running</code>, <code>required</code>, and <code>changes</code> across local machines, persistent SSH servers (<code>k3</code>), and ephemeral rented GPUs (CPU threads, free RAM, <code>/dev/shm</code>, disk, NIC, and per-GPU VRAM &amp; <code>decode_tok_s</code>).</p>
+        <p>Dynamic host and sensory state (<code>16 kHz</code> zero-ASR <code>SpeakerVoiceLock</code> in <code>&lt; 5 ms</code>, <code>1080px</code> static-gated vision that sends <code>0</code> frames when nothing moves) is injected strictly onto the user-turn header (<code>proprioception.py</code>) so <code>messages[0]</code> stays 100% byte-static in VRAM (<code>0.32 ms</code> prefix restore, <code>33&times;</code> faster), while <code>evaluate_boundary_gate</code> enforces <code>STOP_AND_ASK</code> human authority boundaries before execution.</p>
 
-          <!-- CENTER HUB: THE CLOVER TEAM -->
-          <article class="organ-card is-active" id="organ-panel-prefrontal" data-organ-panel="prefrontal">
-            <div class="organ-card__top">
-              <span class="organ-badge">Center Hub &middot; Inclusion Over Hype</span>
-              <span class="organ-hw-chip">Customizable via Clover-Team.md</span>
-            </div>
-            <h3>The Clover Team</h3>
-            <p class="organ-card__role">Human Specialization &times; Frontier Wide-Domain Breadth &times; Open-Model Stream Speed</p>
-
-            <div class="organ-block">
-              <div class="organ-block__lbl">Who Does What (Customizable to Your Organization)</div>
-              <p><strong>Human Architect:</strong> Owns Direction, real-world purpose, taste, boundaries, and accountability.<br><strong>Team Lead (e.g. <code>Carbon</code>):</strong> Plans with the Gatekeeper first, builds deterministic <code>0B</code> checks, and coordinates queues and worktrees.<br><strong>Final Gatekeeper (e.g. <code>Claude Opus 5.5</code>):</strong> Independent critique on <code>N = 1</code> and <code>N = 10</code> pilots at constant <code>O(1)</code> cost.<br><strong>Stream Engineers &amp; Phase Specialists (<code>Qwen4-HG4</code>, <code>Z-Image</code>, <code>Wan 2.2-HG</code>, <code>ACE-Step-HG</code>):</strong> High-throughput <code>O(N)</code> execution on owned or rented GPUs at <code>$0/1M</code> marginal token cost &mdash; loaded when needed and released to <code>$0/hr</code> when done.</p>
-            </div>
-
-            <div class="organ-block">
-              <div class="organ-block__lbl">Observed Real-Work Delivery</div>
-              <div class="perf-chips">
-                <div class="perf-chip">
-                  <div class="perf-chip__num">40.3 / min</div>
-                  <div class="perf-chip__txt">Verified articles/min (<code>~71 min</code> for 2,842 studies)</div>
-                </div>
-                <div class="perf-chip">
-                  <div class="perf-chip__num">$0 / 1M tok</div>
-                  <div class="perf-chip__txt"><code>~$33&ndash;$76</code> all-in vs. <code>$680&ndash;$2,980</code> on APIs</div>
-                </div>
-                <div class="perf-chip">
-                  <div class="perf-chip__num">N = 1 First</div>
-                  <div class="perf-chip__txt">Get 1 right with the team before scaling up</div>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <!-- LEAF 1: CONTEXT -->
-          <article class="organ-card" id="organ-panel-auditory" data-organ-panel="auditory">
-            <div class="organ-card__top">
-              <span class="organ-badge">Leaf 01 of 05 &middot; Context</span>
-              <span class="organ-hw-chip">body_awareness.py &middot; Vision/Audio &middot; /dev/shm</span>
-            </div>
-            <h3>Leaf 1 &middot; Context</h3>
-            <p class="organ-card__role">Know Every Reachable Host, Live Input &amp; Prior Lesson Before Acting</p>
-
-            <div class="organ-block">
-              <div class="organ-block__lbl">What Clover System Provides</div>
-              <p><strong>Multi-Host Awareness (<code>GPUBodyAwarenessOrgan</code>):</strong> Inspects your local machine, persistent SSH servers (e.g. <code>k3</code> for durable PostgreSQL), and rented GPU servers every <code>2.0 s</code> (<code>&lt; 0.1 ms</code> read from <code>/dev/shm/clover-body/state.json</code>).<br><strong>Direct Perception:</strong> <code>1080px</code> event-gated vision (<code>0</code> frames sent when static) + <code>16 kHz</code> zero-ASR <code>SpeakerVoiceLock</code> across English &amp; Tamil.<br><strong>Sub-Millisecond Memory Recall:</strong> <code>hot_memory_graph.py</code> recalls prior skills and <code>corrects</code> updates from <code>/dev/shm/clover-memory</code> in <code>&lt; 0.4 ms</code>.</p>
-            </div>
-          </article>
-
-          <!-- LEAF 2: DIRECTION -->
-          <article class="organ-card" id="organ-panel-vocal" data-organ-panel="vocal">
-            <div class="organ-card__top">
-              <span class="organ-badge">Leaf 02 of 05 &middot; Direction</span>
-              <span class="organ-hw-chip">Human Authority &middot; Gatekeeper Plan &middot; N = 1</span>
-            </div>
-            <h3>Leaf 2 &middot; Direction</h3>
-            <p class="organ-card__role">Human Owns Purpose &amp; Accountability; Team Aligns Before Scaling</p>
-
-            <div class="organ-block">
-              <div class="organ-block__lbl">How Direction Prevents Blind Scaling</div>
-              <p><strong>Human Authority (<code>AGENTS.md</code>):</strong> AI capability scales, accountability cannot &mdash; <code>STOP_AND_ASK</code> protects irreversible or underspecified boundaries.<br><strong>Team Player &amp; Turtle Law:</strong> Before writing scale infrastructure, Lead aligns the plan with the Gatekeeper and proves <strong><code>N = 1</code></strong> real item with the Human Architect first &mdash; because fixing a flaw on 1 item takes minutes, while fixing 5,000 rushed items takes days.</p>
-            </div>
-          </article>
-
-          <!-- LEAF 3: EXECUTION -->
-          <article class="organ-card" id="organ-panel-motor" data-organ-panel="motor">
-            <div class="organ-card__top">
-              <span class="organ-badge">Leaf 03 of 05 &middot; Execution</span>
-              <span class="organ-hw-chip">32-Slot Clubbing &middot; 0B Legs &middot; Free Hand &middot; Worktrees</span>
-            </div>
-            <h3>Leaf 3 &middot; Execution</h3>
-            <p class="organ-card__role">Multi-Slot Clubbing, <code>0B</code> Deterministic Legs, Free-Hand Routing &amp; Worktrees</p>
-
-            <div class="organ-block">
-              <div class="organ-block__lbl">Why Clover System Multiplies the Engine</div>
-              <p><strong>32-Slot Request Clubbing + <code>33&times;</code> Prefix Cache:</strong> Batches concurrent requests on each <code>24 GB</code> GPU with bit-exact isolation while restoring static <code>messages[0]</code> in <code>0.32 ms</code>.<br><strong>Walk With <code>0B</code> Legs, Reach With the Free Hand:</strong> Uses deterministic CPU code (<code>xcruncher</code> math, AST, API checks) before neural tokens; if <code>GPU 0</code> is holding a live voice call, routes new work automatically to free <code>GPUs 1&ndash;3</code>.<br><strong>Isolated Per-Feature <code>git worktree</code>s:</strong> Each parallel worker gets disjoint <code>owned_paths</code> plus only the overall goal and its feature <code>CONTEXT.md</code> + <code>TODO.md</code>.</p>
-            </div>
-          </article>
-
-          <!-- LEAF 4: OUTCOME -->
-          <article class="organ-card" id="organ-panel-visual" data-organ-panel="visual">
-            <div class="organ-card__top">
-              <span class="organ-badge">Leaf 04 of 05 &middot; Outcome</span>
-              <span class="organ-hw-chip">WorkspaceVerificationGuard &middot; Playwright &middot; Opus</span>
-            </div>
-            <h3>Leaf 4 &middot; Outcome</h3>
-            <p class="organ-card__role">Let Untampered Reality Show Both Capabilities and Incapabilities</p>
-
-            <div class="organ-block">
-              <div class="organ-block__lbl">How Outcomes Stay Honest</div>
-              <p><strong>Out-of-Workspace Test Protection:</strong> <code>WorkspaceVerificationGuard</code> write-locks <code>tests/**</code> and <code>conftest.py</code> outside the model and runs acceptance suites from a shadow vault (selecting winners by <code>verified_pass</code>, never majority voting).<br><strong>Visual &amp; Sample Audits:</strong> Verifies UIs across <code>320px&ndash;1280px</code> viewports and packs pilot/wave samples into single files for <code>O(1)</code> Gatekeeper review.</p>
-            </div>
-          </article>
-
-          <!-- LEAF 5: GROWTH -->
-          <article class="organ-card" id="organ-panel-hippocampus" data-organ-panel="hippocampus">
-            <div class="organ-card__top">
-              <span class="organ-badge">Leaf 05 of 05 &middot; Growth</span>
-              <span class="organ-hw-chip">PostgreSQL Triads &middot; /dev/shm Git &middot; HF HG</span>
-            </div>
-            <h3>Leaf 5 &middot; Growth</h3>
-            <p class="organ-card__role">Don&rsquo;t Judge, Understand &mdash; Preserve What Worked and What Didn&rsquo;t</p>
-
-            <div class="organ-block">
-              <div class="organ-block__lbl">What Accumulates Across Cycles</div>
-              <p><strong>Full Growth Triad in Persistent PostgreSQL:</strong> Records <code>(attempted, what_worked, what_did_not_work)</code> alongside per-call <code>tok/s</code> and retry telemetry on durable servers &mdash; turning unaccepted experiments into clear next-cycle Context.<br><strong>Living Git Skills &amp; Published <code>HG</code> Repos:</strong> Commits updated <code>SKILL.md</code> files from <code>/dev/shm/clover-memory</code> to Git (with <code>0 ms</code> secret redaction) and uploads newly packed <code>HG</code> models to Hugging Face so work is never wasted.</p>
-            </div>
-          </article>
-
-          <!-- STEM & ROOT: HG ENGINE, C11 WIRE & 0B TOOLS -->
-          <article class="organ-card" id="organ-panel-brainstem" data-organ-panel="brainstem">
-            <div class="organ-card__top">
-              <span class="organ-badge">Stem &amp; Root Foundation</span>
-              <span class="organ-hw-chip">libhg_cuda_accel.so &middot; 43 KB cloverd &middot; 0B</span>
-            </div>
-            <h3>HG Engine, C11 Binary Wire &amp; <code>0B</code> Foundation</h3>
-            <p class="organ-card__role">Model-Independent Tensor-Core Execution &amp; Microsecond Binary Plumbing</p>
-
-            <div class="organ-block">
-              <div class="organ-block__lbl">Measured Foundation Specs</div>
-              <div class="perf-chips">
-                <div class="perf-chip">
-                  <div class="perf-chip__num">3&ndash;4&times; Smaller</div>
-                  <div class="perf-chip__txt"><code>HG4</code>/<code>HG8</code> fits <code>35B&ndash;55G</code> models on <code>24 GB</code></div>
-                </div>
-                <div class="perf-chip">
-                  <div class="perf-chip__num">4.20 B/tok</div>
-                  <div class="perf-chip__txt"><code>43 KB</code> C11 <code>cloverd</code> wire (<code>49.4&times;</code> smaller)</div>
-                </div>
-                <div class="perf-chip">
-                  <div class="perf-chip__num">&lt; 0.2 ms</div>
-                  <div class="perf-chip__txt"><code>0B</code> exact bigint math, rules &amp; AST checks</div>
-                </div>
-              </div>
-            </div>
-          </article>
-
+        <div class="vs-grid">
+          <div class="vs-old">
+            <div class="vs-lbl">Disembodied Prompt Stuffing</div>
+            <div class="vs-big">~10.6 ms re-prefill/turn &middot; blind to host limits</div>
+            <div class="vs-meta">Burns tokens on unchanged frames &amp; collides with active GPUs</div>
+          </div>
+          <div class="vs-new">
+            <div class="vs-lbl">Clover Host &amp; Boundary Awareness</div>
+            <div class="vs-big">&lt; 0.1 ms host sense &middot; 0.32 ms prefix restore (33&times;)</div>
+            <div class="vs-meta">Knows persistent vs. disposable hosts &middot; <code>0</code> static-screen wakeups</div>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- =====================================================================
-       SECTION 2 — Multi-GPU Co-Residence & Elastic Scaling
-       ===================================================================== -->
-  <section class="band" id="coexistence-map">
-    <div class="wrap--wide">
-      <span id="ambitious-research"></span><span id="model-server-setup"></span><span id="hg-datacenter-ladder"></span><span id="hg-pending-status"></span><span id="complete-system-routing"></span><span id="benchmark-matrix"></span>
-      <span class="section-kicker">Section 2 &middot; Sovereign Hardware Footprint</span>
-      <h2>How Clover Engine &amp; System Run on <code>24 GB</code> GPUs</h2>
-      <p class="lede">Hadamard-Grouped compression (<code>HG4</code> / <code>HG8</code>), zero-VRAM host <code>mmap</code> tables, and <code>/dev/shm</code> memory let LLMs, vision, audio, image, and video specialists run natively on consumer <code>24 GB</code> GPUs (<code>$0.80&ndash;$1.20/hr</code> <code>4&times; RTX 3090</code>) &mdash; scaling elastically when needed and releasing to <code>$0/hr</code> when finished.</p>
+    <!-- LEAF 3: ORCHESTRATION -->
+    <section class="band stage" id="sys-3-orchestration" data-leaf="orchestration">
+      <div class="wrap" id="group-hosting">
+        <h2>3. Orchestration &mdash; Controller, workers, and verifiers with isolated worktrees, context, and todos.</h2>
+        <p><strong>Putting parallel workers into one shared folder causes merge collisions, bloated transcripts, and tampered test suites.</strong></p>
+        <p>Clover System separates orchestration cleanly into <strong>Controller, Workers, and Verifiers</strong> (<code>multi_agent_constellation.py</code>, <code>agent_workspace.py</code>). Each parallel worker receives its own isolated <strong><code>git worktree</code></strong> with pairwise-disjoint <code>owned_paths</code>, plus only the overall goal, its feature-scoped <strong><code>CONTEXT.md</code></strong>, and its prerequisite-gated <strong><code>TODO.md</code></strong> (<code>todos</code> + <code>todo_deps</code>).</p>
+        <p>Underneath, every <code>24 GB</code> GPU clubs up to <strong><code>32</code> concurrent worker slots</strong> into shared-weight matrix waves with bit-exact isolation (<code>clubbed[u] == solo[u]</code>) over a <code>43 KB</code> C11 binary wire (<code>cloverd</code>, <code>4.20 B/tok</code>), groups isolate inside per-room Ed25519 SSH &amp; <code>#cap_</code> capability rooms (<code>group_rooms.py</code>), and out-of-workspace <strong>Verifiers</strong> (<code>WorkspaceVerificationGuard</code>) write-lock <code>tests/**</code> so winners are chosen strictly by pristine <code>verified_pass</code> &mdash; never majority voting.</p>
 
-      <div class="chassis-shell">
-        <div class="chassis-head">
-          <div class="chassis-head__title">Reference On-Demand Node &middot; <code>4&times; NVIDIA RTX 3090</code> + <code>128</code>-Thread EPYC + <code>251 GiB</code> RAM</div>
-          <span class="chassis-head__cost">$0.94 / hr &middot; 96 GiB VRAM + 100 GiB /dev/shm</span>
-        </div>
-
-        <div class="gpu-rack">
-          <div class="gpu-slot gpu-slot--cortex">
-            <div class="gpu-slot__top">
-              <span class="gpu-slot__id">GPU 0 &middot; 24 GB RTX 3090</span>
-              <span class="gpu-slot__vram">17.7 GiB HG4 + 32-Slot Clubbing</span>
-            </div>
-            <h3>Stream Engineer A (<code>Qwen4-35B-HG4</code>)</h3>
-            <div class="vram-meter" aria-hidden="true">
-              <span class="vram-seg vram-seg--emerald" style="width:74%"></span>
-              <span class="vram-seg vram-seg--teal" style="width:16%"></span>
-            </div>
-            <ul>
-              <li><strong><code>Qwen4-35B-A3B-HG4-16R-OP</code>:</strong> <code>17.7 GiB</code> GPU weights (down from <code>105.8 GiB</code> BF16 at <code>20.91 dB</code> SQNR).</li>
-              <li><strong><code>32</code>-Slot Clubbing + <code>2B</code> <code>MTP</code>:</strong> <code>115+ tok/s</code> single stream and thousands of clubbed <code>tok/s</code> at <code>$0/1M</code> token fee.</li>
-            </ul>
+        <div class="vs-grid">
+          <div class="vs-old">
+            <div class="vs-lbl">Shared-Checkout Multi-Agent Chaos</div>
+            <div class="vs-big">~207 B/tok JSON SSE &middot; lockfile &amp; git conflicts</div>
+            <div class="vs-meta">Workers overwrite each other or edit tests to look green</div>
           </div>
-
-          <div class="gpu-slot gpu-slot--cortex">
-            <div class="gpu-slot__top">
-              <span class="gpu-slot__id">GPU 1 &middot; 24 GB RTX 3090</span>
-              <span class="gpu-slot__vram">17.7 GiB HG4 + 32-Slot Clubbing</span>
-            </div>
-            <h3>Stream Engineer B (Free-Hand Parallel)</h3>
-            <div class="vram-meter" aria-hidden="true">
-              <span class="vram-seg vram-seg--emerald" style="width:74%"></span>
-              <span class="vram-seg vram-seg--teal" style="width:16%"></span>
-            </div>
-            <ul>
-              <li><strong>Independent Parallel Server:</strong> When GPU 0 holds an active voice or interactive session, GPU 1 processes code, review, and stream tasks with zero contention.</li>
-            </ul>
-          </div>
-
-          <div class="gpu-slot gpu-slot--sensory">
-            <div class="gpu-slot__top">
-              <span class="gpu-slot__id">GPU 2 &middot; 24 GB RTX 3090</span>
-              <span class="gpu-slot__vram">Audio + 1080px Vision + Image + Music</span>
-            </div>
-            <h3>Multimodal Senses &amp; Visual/Music Specialists</h3>
-            <div class="vram-meter" aria-hidden="true">
-              <span class="vram-seg vram-seg--teal" style="width:17%"></span>
-              <span class="vram-seg vram-seg--sky" style="width:25%"></span>
-              <span class="vram-seg vram-seg--emerald" style="width:26%"></span>
-              <span class="vram-seg vram-seg--gold" style="width:20%"></span>
-            </div>
-            <ul>
-              <li><strong><code>Qwen2.5-Omni-3B-HG4</code> + <code>Qwen2.5-VL-3B</code>:</strong> zero-ASR hearing and <code>1080px</code> whole-scene vision.</li>
-              <li><strong>On-Demand Specialists:</strong> mounts <code>Z-Image-Turbo</code> (<code>~1.2s/img</code>), <code>FLUX.2-HG8</code>, or <code>ACE-Step 1.5-HG</code> (<code>3.45 GiB</code>).</li>
-            </ul>
-          </div>
-
-          <div class="gpu-slot gpu-slot--bio">
-            <div class="gpu-slot__top">
-              <span class="gpu-slot__id">GPU 3 &middot; 24 GB RTX 3090</span>
-              <span class="gpu-slot__vram">Video / Multi-Ref Image / Formal Prover</span>
-            </div>
-            <h3>Phase Specialists or 4th Stream Engineer</h3>
-            <div class="vram-meter" aria-hidden="true">
-              <span class="vram-seg vram-seg--gold" style="width:22%"></span>
-              <span class="vram-seg vram-seg--sky" style="width:32%"></span>
-              <span class="vram-seg vram-seg--emerald" style="width:7%"></span>
-            </div>
-            <ul>
-              <li><strong><code>Wan 2.2 TI2V-5B-HG</code> (<code>9.0 GiB</code>) &amp; <code>Qwen-Image-Edit-2511-HG4</code> (<code>15.96 GiB</code>):</strong> <code>720p@24fps</code> video and 5-reference character locking on a single <code>24 GB</code> card.</li>
-              <li>Or run <strong>4 pure <code>Qwen4-HG4</code> Stream Engineers</strong> across GPUs 0&ndash;3 during bulk production runs.</li>
-            </ul>
+          <div class="vs-new">
+            <div class="vs-lbl">Isolated Worktrees + 32-Slot Clubbing + Shadow Vault</div>
+            <div class="vs-big">4.20 B/tok C11 wire (49.4&times; smaller) &middot; 0 path overlap</div>
+            <div class="vs-meta">Scoped <code>CONTEXT.md</code> + <code>TODO.md</code> &middot; 100% untouchable acceptance tests</div>
           </div>
         </div>
+      </div>
+    </section>
 
-        <div class="host-spine">
-          <div class="host-spine__head">
-            <h3>Clover System Host Layer (<code>128</code> EPYC Threads &middot; <code>251 GiB</code> RAM &middot; <code>100 GiB</code> <code>/dev/shm</code> + Persistent PostgreSQL)</h3>
-            <span class="organ-hw-chip">~238 GiB Free RAM &middot; 40 GB/s RAM-Disk</span>
+    <!-- LEAF 4: CAPABILITIES -->
+    <section class="band stage" id="sys-4-capabilities" data-leaf="capabilities">
+      <div class="wrap">
+        <h2>4. Capabilities &mdash; Selecting the right tool: <code>0B</code> libraries, frontier models, or open-weight experts.</h2>
+        <p><strong>No single model is best at exact 50-digit arithmetic, cross-domain architecture, Lean 4 proofs, 3,000 illustrations, and bulk synthesis all at once.</strong></p>
+        <p>Clover System routes every sub-problem to the exact capability built for it (<code>clover_v6_system.py</code>, <code>local_tool_packs.py</code>, <code>v4_frontier_specialists.py</code>, <code>TopKToolRouter</code> cutting schema bloat by <code>&gt; 90%</code>):</p>
+        <ul>
+          <li><strong>Deterministic <code>0B</code> Libraries First (<em>walk with legs</em>):</strong> Exact big-integer math (<code>xcruncher_exact_math</code> in <code>&lt; 1 ms</code>), <code>0B</code> spectral + split-conformal forecasting (<code>&lt; 50 ms</code>), <code>180/180</code> defeasible rule resolution, <code>ExactSymbolTape</code> quote/number checks, and official API/AST verifiers run on CPU at <code>$0</code> token cost.</li>
+          <li><strong>Frontier Intelligence Where Wide-Domain Synthesis &amp; Critique Matter:</strong> Used at constant <code>O(1)</code> cost for architectural planning and independent sample review &mdash; escalating strictly on objective compiler/test failures (<code>fusion_router.py</code>).</li>
+          <li><strong>Expert Open-Weight <code>HG</code> Models Where Stream Speed &amp; Craft Matter:</strong> Loads <code>Qwen4-35B-HG4</code> (code/streams), <code>Goedel-Prover-32B-HG4</code> (Lean 4), <code>Z-Image-Turbo</code> / <code>Qwen-Image-Edit-HG4</code> (visuals), <code>Wan 2.2-HG</code> (<code>720p@24fps</code> video), or <code>ACE-Step 1.5-HG</code> (music) on demand on <code>24 GB</code> GPUs, publishes new <code>HG</code> packs to Hugging Face, and unloads idle specialists immediately.</li>
+        </ul>
+
+        <div class="vs-grid">
+          <div class="vs-old">
+            <div class="vs-lbl">Forcing One Model to Do Everything</div>
+            <div class="vs-big">7/10 big-int math &middot; 100% tool-schema bloat</div>
+            <div class="vs-meta">Pays neural token fees to guess deterministic math &amp; IDs</div>
           </div>
-          <div class="host-spine__grid">
-            <div class="spine-cell">
-              <strong><code>43 KB</code> C11 <code>cloverd</code> &amp; <code>0B</code> Specialists</strong>
-              <code>64 KB</code> PCIe ring (<code>4.20 B/tok</code>), <code>9.8 GiB</code> host-mapped <code>PLE</code>, <code>SpeakerVoiceLock</code>, static-frame gate, and <code>&lt; 0.2 ms</code> exact math/AST/rule verifiers.
-            </div>
-            <div class="spine-cell">
-              <strong><code>/dev/shm</code> Git Skills &amp; Persistent PostgreSQL</strong>
-              In-RAM skill recall (<code>&lt; 0.4 ms</code>, <code>2.0 s</code> Git sync) + host awareness (<code>/dev/shm/clover-body</code>) + PostgreSQL concurrent queues &amp; Growth triads hosted on durable servers.
-            </div>
-            <div class="spine-cell">
-              <strong>Isolated Per-Feature <code>git worktree</code>s</strong>
-              Pairwise-disjoint <code>owned_paths</code>, feature-scoped <code>CONTEXT.md</code> + <code>TODO.md</code>, and out-of-workspace shadow-vault test verification.
-            </div>
+          <div class="vs-new">
+            <div class="vs-lbl">0B Libraries + Frontier Breadth + Open HG Experts</div>
+            <div class="vs-big">10/10 exact math (&lt; 1 ms) &middot; &gt; 90% schema tokens saved</div>
+            <div class="vs-meta"><code>66.7%</code> Lean 4 MiniF2F &middot; <code>~1.2 s/img</code> visuals &middot; right expert per job</div>
           </div>
         </div>
+      </div>
+    </section>
 
-        <div class="single-gpu-note">
-          <strong>Single-GPU Setup (<code>1&times; 24 GB</code> Card):</strong> One <code>24 GB</code> RTX 3090 or 4090 runs <code>Qwen4-35B-A3B-HG4</code> (<code>17.7 GiB</code>) cleanly for everyday work and swaps pre-packed <code>HG</code> specialists from Hugging Face whenever a visual, video, or audio phase is needed.
+    <!-- LEAF 5: IMPROVISE -->
+    <section class="band stage" id="sys-5-improvise" data-leaf="improvise">
+      <div class="wrap">
+        <span id="clover-team"></span>
+        <h2>5. Improvise &mdash; Live monitoring that switches hands, bypasses stalls, and keeps work moving.</h2>
+        <p><strong>Real runs never stay static: a GPU gets busy, a browser route hits a wall, one item takes 28 seconds while another takes 11, or a rented port drops mid-stream.</strong></p>
+        <p>Clover System watches live telemetry continuously (<code>CloverMetricsLedger</code>, <code>body_awareness</code> <code>changes</code>, <code>coordinator_brain.py</code>, <code>clover_lb_8790.py</code>) and adapts on the fly without halting progress:</p>
+        <ul>
+          <li><strong>Use the Other Free Hand (Motor Equivalence):</strong> When <code>GPU 0</code> is holding a live voice call, new tasks route automatically to free <code>GPUs 1&ndash;3</code>; when Browser hits a technical obstacle (<code>classify_tool_failure_0b</code> separates a route <code>obstacle</code> from a human permission <code>boundary</code>), execution switches immediately to Linux Terminal/CLI.</li>
+          <li><strong>Continuous Non-Batched Flow &amp; Self-Healing Leases:</strong> Workers pull via PostgreSQL <code>FOR UPDATE SKIP LOCKED</code> with zero batch wave barriers (fast tasks overtake slow tasks freely), <code>180s</code> dead-port circuit breakers quarantine stalled endpoints automatically, and new GPU nodes hot-onboard in under 3 minutes mid-run.</li>
+        </ul>
+
+        <div class="vs-grid">
+          <div class="vs-old">
+            <div class="vs-lbl">Rigid Batch Waves &amp; Blind Retries</div>
+            <div class="vs-big">1 slow or blocked task stalls the entire wave</div>
+            <div class="vs-meta">4.8s dead-port hangs &amp; repeated retries on the same broken path</div>
+          </div>
+          <div class="vs-new">
+            <div class="vs-lbl">Live Monitoring + Free-Hand Switch + SKIP LOCKED</div>
+            <div class="vs-big">0 ms busy-GPU contention &middot; continuous async flow</div>
+            <div class="vs-meta">Instant obstacle rerouting &middot; <code>172 s</code> mid-run node onboarding</div>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- =====================================================================
-       SECTION 3 — Connect Your GPU & Share With Your Group (#group-hosting)
-       ===================================================================== -->
-  <section class="band" id="group-hosting">
-    <div class="wrap--wide">
-      <span class="section-kicker">Section 3 &middot; Sovereign Group Hosting</span>
-      <h2>Connect Your GPU &amp; Share It With Your Group</h2>
-      <p class="lede">Turn any <code>&gt;= 24 GB</code> Linux GPU (<code>Vast.ai</code>, <code>RunPod</code>, <code>Lambda</code>, or a home Linux workstation) into a dedicated, cryptographically isolated <strong>Group AI Studio</strong> &mdash; ready for your lab, team, or family on any phone or laptop in three steps.</p>
+  </div>
 
-      <div class="group-steps">
+  <!-- ADOPT / RUN SECTION (Matching Engine's clean closing section) -->
+  <section class="band" id="adopt-system"><span id="ambitious-research"></span>
+    <div class="wrap">
+      <h2>Adopt Clover System in one step</h2>
+      <p class="lede"><strong>Drop the 5-file Clover Chain into your workspace &mdash; or boot a dedicated Clover System GPU host in one command.</strong></p>
 
-        <!-- STEP 1 -->
-        <article class="group-step">
-          <div class="group-step__head">
-            <span class="group-step__num">1</span>
-            <h3>Start or Connect Your Dedicated GPU Server (<code>&gt;= 24 GB</code> VRAM)</h3>
-          </div>
-          <p>Pick whichever zero-friction path fits your setup on Vast.ai, RunPod, Lambda, or your own Ubuntu/Debian box:</p>
-
-          <div class="option-split">
-            <div class="option-box option-box--highlight">
-              <span class="option-box__tag">Option A &middot; One Command on Your GPU</span>
-              <h4>Run <code>start_host.sh</code> Directly on the GPU</h4>
-              <p>SSH into your GPU instance once and run the single bootstrap command to compile/load the C11 + CUDA <code>HG</code> organs and print your room invite link:</p>
-              <div class="cmd-card">
-                <div class="cmd-card__bar">
-                  <span>GPU Linux Shell</span>
-                  <button type="button" class="copy-btn" data-copy="curl -fsSL https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/clover-ai-system/scripts/start_host.sh | bash">Copy Command</button>
-                </div>
-                <pre><code>curl -fsSL https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/clover-ai-system/scripts/start_host.sh | bash</code></pre>
-              </div>
-              <p style="font-size:0.83rem;color:var(--muted)"><strong>Want 100% standalone HTTPS without <code>api.cloverframework.com</code>?</strong> Append <code>--tunnel=cloudflared</code> to serve your studio directly over your own ephemeral or custom Cloudflare HTTPS tunnel:</p>
-              <div class="cmd-card">
-                <div class="cmd-card__bar">
-                  <span>100% Standalone HTTPS Mode</span>
-                  <button type="button" class="copy-btn" data-copy="curl -fsSL https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/clover-ai-system/scripts/start_host.sh | bash -s -- --tunnel=cloudflared">Copy Standalone</button>
-                </div>
-                <pre><code>curl -fsSL https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/clover-ai-system/scripts/start_host.sh | bash -s -- --tunnel=cloudflared</code></pre>
-              </div>
-            </div>
-
-            <div class="option-box">
-              <span class="option-box__tag">Option B &middot; Zero-Touch SSH from Browser</span>
-              <h4>Connect Directly Inside Clover Studio</h4>
-              <ol style="padding-left:1.2rem;display:grid;gap:0.45rem">
-                <li>Open your self-hosted Clover Studio URL (or <code>api.cloverframework.com</code> when the public demo cluster is active) and click <strong>Create Group Server</strong>.</li>
-                <li>Copy your Group&rsquo;s isolated <strong>Ed25519 SSH public key</strong> into your Vast.ai, RunPod, or home GPU instance&rsquo;s authorized keys.</li>
-                <li>Enter your instance&rsquo;s SSH endpoint &mdash; Clover provisions and links your dedicated room automatically:</li>
-              </ol>
-              <div class="cmd-card">
-                <div class="cmd-card__bar">
-                  <span>Paste Into &ldquo;Create Group Server&rdquo;</span>
-                  <button type="button" class="copy-btn" data-copy="ssh -p PORT root@IP">Copy Example</button>
-                </div>
-                <pre><code>ssh -p PORT root@IP</code></pre>
-              </div>
-              <p style="font-size:0.83rem;color:var(--muted)">Each Group Room generates its own isolated Ed25519 keypair &mdash; you never paste a personal private key or share root passwords.</p>
-            </div>
-          </div>
-        </article>
-
-        <!-- STEP 2 -->
-        <article class="group-step">
-          <div class="group-step__head">
-            <span class="group-step__num">2</span>
-            <h3>Your Dedicated Group Room (<code>grp_...</code>)</h3>
-          </div>
-          <p>Every group server runs inside its own cryptographically isolated room &mdash; no multi-tenant prompt soup, no shared passwords, and zero cross-group access:</p>
-          <div class="room-pillars">
-            <div class="room-pillar">
-              <strong>Dedicated GPU &amp; Spinal Ring</strong>
-              Your group&rsquo;s turns execute exclusively on your attached GPU(s) and <code>cloverd</code> binary ring &mdash; predictable latency and zero external API per-token billing.
-            </div>
-            <div class="room-pillar">
-              <strong>Isolated <code>/dev/shm</code> Memory &amp; Files</strong>
-              Your group&rsquo;s <code>/dev/shm/clover-memory</code> living Git skills, <code>GROWTH_JOURNAL.md</code>, and Linux workspace remain completely private to your <code>grp_...</code> room.
-            </div>
-            <div class="room-pillar">
-              <strong>Zero Shared Passwords</strong>
-              Capability authentication replaces shared team logins; even if you host multiple separate groups, neither room can see or reach the other.
-            </div>
-          </div>
-        </article>
-
-        <!-- STEP 3 -->
-        <article class="group-step">
-          <div class="group-step__head">
-            <span class="group-step__num">3</span>
-            <h3>Share One Capability Link With Your Group on Any Phone or Laptop</h3>
-          </div>
-          <p>Copy your Group&rsquo;s invite URL or short join code and drop it into Signal, WhatsApp, Slack, or iMessage:</p>
-
-          <div class="invite-showcase">
-            <div class="invite-url-box" aria-label="Example Group Capability Invite URL">
-              <span>
-                <span class="invite-url-box__host">https://api.cloverframework.com/g/</span><span class="invite-url-box__grp">&lt;group_id&gt;</span><span class="invite-url-box__cap">#&lt;capability_key&gt;</span>
-              </span>
-              <span class="organ-hw-chip">Or 1-Tap Group Join Code</span>
-            </div>
-
-            <div class="device-cards">
-              <div class="device-card">
-                <strong>Instant Join on iPhone, Android &amp; Desktop</strong>
-                Friends open the link in Safari or Chrome &rarr; pick their name &rarr; get full HTTPS Live Voice, Camera, and shared Group GPU power immediately with zero app-store friction.
-              </div>
-              <div class="device-card">
-                <strong><code>My Voice</code> Locks Onto <em>Their</em> Voice</strong>
-                On each member&rsquo;s phone or laptop, <code>SpeakerVoiceLockManager</code> locks onto <em>that person&rsquo;s</em> vocal-tract voiceprint across English, Tamil &amp; whispers while ignoring background chatter around them.
-              </div>
-              <div class="device-card">
-                <strong>Screen-Share <code>Pass Control</code> &amp; 1-Tap Revoke</strong>
-                Members collaborate with live camera, screen-share <code>Pass Control</code>, and shared skills &mdash; while you retain <strong>1-tap member revoke</strong> or <strong>instant link rotation</strong> anytime.
-              </div>
-            </div>
-          </div>
-        </article>
-
-      </div>
-
-      <div class="actions" style="margin-top:2rem">
-        <a class="btn btn--primary" href="https://api.cloverframework.com/" hidden style="display:none">Open Clover Studio</a>
-        <a class="btn btn--primary" href="../hg-format/">Explore HG Engine Benchmarks</a>
-        <a class="btn btn--plain" href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system">View clover-ai-system Source on GitHub &rarr;</a>
-      </div>
-    </div>
-  </section>
-
-  <!-- =====================================================================
-       SECTION 4 · THE CLOVER TEAM IN REAL WORK (INCLUSION OVER HYPE)
-       ===================================================================== -->
-  <section class="band" id="clover-team">
-    <div class="wrap--wide">
-      <span class="section-kicker">Section 4 &middot; Inclusion Over Hype &middot; Organization Playbook</span>
-      <h2>How Any Organization Runs a Clover Team</h2>
-      <p class="lede">We do not treat humans as obsolete, and we do not treat frontier AI as superintelligence. Neither extreme works alone. What delivers real work &mdash; faster and at a fraction of the cost of any single system &mdash; is <strong>inclusion</strong>: knowing the honest truth of what expertise each member brings, who takes which role, when an approach doesn&rsquo;t work, and when to scale.</p>
-
-      <div class="group-steps">
-
-        <article class="group-step">
-          <div class="group-step__head">
-            <span class="group-step__num">1</span>
-            <h3>Four Clear Roles &mdash; Hire the Right Expertise, Never Overload One Model</h3>
-          </div>
-          <p>Instead of routing bulk repetition through metered frontier APIs or forcing one local model to do everything, a Clover Team combines human direction, constant-cost frontier oversight, deterministic scripts, and on-demand GPU specialists:</p>
-          <div class="room-pillars">
-            <div class="room-pillar">
-              <strong>Human Architect (Direction &amp; Taste)</strong>
-              Sets purpose, simplicity, and accountability &mdash; shaping the first single example directly and deciding honestly when an approach misses the mark instead of shipping hype.
-            </div>
-            <div class="room-pillar">
-              <strong>Frontier Lead &amp; Gatekeeper (<code>O(1)</code> Oversight)</strong>
-              <strong>Lead (<code>Carbon</code>)</strong> builds deterministic <code>0B</code> API/math gates and manages queues; <strong>Gatekeeper (<code>Claude Opus 5.5</code>)</strong> audits small pilot &amp; wave samples so frontier credits stay constant regardless of total volume.
-            </div>
-            <div class="room-pillar">
-              <strong>On-Demand GPU Engineers &amp; Specialists (<code>$0 / 1M</code> Tokens)</strong>
-              Rented <code>$0.80&ndash;$1.20/hr</code> <code>4&times; RTX 3090</code> nodes where each <code>24 GB</code> GPU runs as an independent clubbed <code>Qwen4-35B-A3B-HG4</code> server &mdash; plus dedicated specialists like <code>Z-Image-Turbo</code> (<code>~1.2s/image</code>) loaded strictly for their phase and released right after.
-            </div>
-          </div>
-        </article>
-
-        <article class="group-step">
-          <div class="group-step__head">
-            <span class="group-step__num">2</span>
-            <h3>Real-Work Case Study: 11,416 Papers &rarr; 2,842 Verified Studies Across 24 Engineers</h3>
-          </div>
-          <p>On <a href="../atlas/?view=team"><strong>Clover Science Atlas</strong></a>, we applied Clover Cycles (<em>Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</em>) across the full journey &mdash; including what did <em>not</em> work (<strong>don&rsquo;t judge, understand</strong>):</p>
-          <div class="device-cards">
-            <div class="device-card">
-              <strong>Elastic On-Demand GPUs (<code>1 &rarr; 6 &rarr; 0</code>, Today <code>1 &rarr; 3 &rarr; 0</code>)</strong>
-              Never 6 servers at the start: Day 1 began on <strong>1</strong> rented <code>4&times;3090</code> server, scaled on demand up to <strong>6</strong> (24 engineers) strictly for the <strong>11,416</strong>-paper screening peak, then dropped to <strong>0 ($0/hr)</strong>. Today began on <strong>1</strong> server and added <strong>+2</strong> extra mid-run (3 servers = 12 engineers) based on observed need, then dropped back to 0.
-            </div>
-            <div class="device-card">
-              <strong>~3,000 Visuals at ~1.2s/img &mdash; Plus an Unaccepted Story Pass Reworked Without Fear</strong>
-              Our image specialist (<code>Z-Image-Turbo</code>) rendered ~3,000 illustrations effortlessly. Next, we tried a story-writer approach &mdash; and when narrative stories distracted from the science, we set that work aside without judgment and reworked all 2,842 studies around simplified primary paper facts.
-            </div>
-            <div class="device-card">
-              <strong>Why the Turtle Wins on Speed (~71 min vs. 8&ndash;11+ hrs) &amp; 1-to-1 Cost (~$33&ndash;$76 vs. $680&ndash;$2,980)</strong>
-              Clover Cycles start slow (<code>1 &rarr; 10</code>) to lock deterministic <code>0B</code> gates first, finishing 2,842 articles in ~71 min (<strong>40.3 papers/min</strong>, <strong>965.1 decode tok/s</strong>) &mdash; and across the <strong>exact same ~78M tokens + 3,000 images</strong> (11.4M today + ~66M earlier), total GPU rent + frontier oversight cost <strong>~$33&ndash;$76</strong> vs. <strong>~$680&ndash;$2,980</strong> on metered APIs.
-            </div>
-          </div>
-        </article>
-
-      </div>
-
-      <div class="actions" style="margin-top:1.75rem">
-        <a class="btn btn--primary" href="../atlas/?view=team">Read the Full Clover Team Breakdown in Atlas &rarr;</a>
-        <a class="btn" href="https://github.com/santhoshsathish94/clover-framework/tree/main/docs/clover-chain">Get the 5-File Clover Chain (<code>AGENTS.md</code> &rarr; <code>Framework</code> &rarr; <code>Engine</code> &rarr; <code>System</code> &rarr; <code>Team</code>) &rarr;</a>
+      <div class="inline-proof">
+        <div class="inline-proof__eyebrow">Self-Bootstrapping Context Chain + GPU Host</div>
+        <pre style="background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:0.9rem 1.1rem;overflow-x:auto;font-size:0.86rem;white-space:pre-wrap;margin:0.45rem 0 0"><code># Boot Clover System + HG organs on any &gt;= 24 GB Linux GPU
+curl -fsSL https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/clover-ai-system/scripts/start_host.sh | bash</code></pre>
+        <p style="margin:0.75rem 0 0;font-size:0.88rem;color:var(--muted)">
+          Explore the chain: <a href="../getting-started/"><strong>5-File Autonomous Chain (<code>AGENTS.md</code> &rarr; <code>Framework</code> &rarr; <code>Engine</code> &rarr; <code>System</code> &rarr; <code>Team</code>) &rarr;</strong></a> &middot;
+          <a href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system"><strong><code>clover-ai-system/</code> Source on GitHub &rarr;</strong></a> &middot;
+          <a href="../atlas/?view=team"><strong>See Real-Work Delivery in Clover Atlas &rarr;</strong></a>
+        </p>
       </div>
 
       <svg class="clover clover--close" viewBox="0 0 100 100" role="img" aria-label="The five-leaf Clover mark.">
@@ -2069,348 +371,11 @@
 <footer class="site-foot">
   <div class="wrap">
     <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
-    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
   </div>
 </footer>
 
 <div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
-<script>
-(function () {
-  'use strict';
-
-  var ORGAN_TRACTS = {
-    prefrontal: ['prefrontal-brainstem', 'auditory-prefrontal', 'prefrontal-vocal', 'visual-prefrontal', 'prefrontal-hippocampus', 'prefrontal-motor'],
-    brainstem: ['prefrontal-brainstem', 'auditory-brainstem', 'visual-brainstem', 'brainstem-motor', 'brainstem-hippocampus'],
-    auditory: ['auditory-brainstem', 'auditory-prefrontal'],
-    vocal: ['prefrontal-vocal'],
-    visual: ['visual-brainstem', 'visual-prefrontal', 'visual-hippocampus'],
-    motor: ['prefrontal-motor', 'brainstem-motor', 'motor-hippocampus'],
-    hippocampus: ['prefrontal-hippocampus', 'visual-hippocampus', 'motor-hippocampus', 'brainstem-hippocampus']
-  };
-
-  var PATHWAYS = {
-    'voice-birdsong': {
-      tracts: ['auditory-prefrontal', 'prefrontal-vocal', 'prefrontal-motor', 'visual-prefrontal'],
-      steps: [
-        {
-          region: 'vocal',
-          title: '1. Direction: Align & Start With N = 1',
-          desc: 'Human Architect sets the goal; Lead aligns with Gatekeeper and builds 1 complete real item first instead of jumping blindly into scale.'
-        },
-        {
-          region: 'visual',
-          title: '2. Outcome: Audit Pilot N = 10 & Lock 0B Gates',
-          desc: 'Gatekeeper reviews 10 cross-stream items in a single file; every caught edge case becomes a permanent < 0.2 ms 0B check.'
-        },
-        {
-          region: 'motor',
-          title: '3. Execution: Non-Batched Stream (40.3/min)',
-          desc: '32-slot clubbed Qwen4-HG4 servers pull continuously via PostgreSQL SKIP LOCKED, scaling servers mid-run by observed need.'
-        },
-        {
-          region: 'hippocampus',
-          title: '4. Growth: Release GPUs to $0/hr & Preserve',
-          desc: 'Rented GPUs release immediately when done while verified outputs, Growth triads, and Git skills persist on durable hosts.'
-        }
-      ]
-    },
-    'mango-saccade': {
-      tracts: ['auditory-prefrontal', 'prefrontal-brainstem', 'visual-prefrontal', 'prefrontal-hippocampus'],
-      steps: [
-        {
-          region: 'auditory',
-          title: '1. Context: Spot Oversized BF16 Specialist',
-          desc: 'Host awareness sees 24 GB RTX 3090 GPUs where a 55 GiB image or 32 GiB video BF16 checkpoint would OOM.'
-        },
-        {
-          region: 'brainstem',
-          title: '2. Root Engine: Convert BF16 -> Clover HG',
-          desc: 'Packs Linear/DiT weights into HG4/HG8 on libhg_cuda_accel.so (55 GiB -> 15.96 GiB; 32 GiB -> 9.0 GiB) so 1 GPU runs it cleanly.'
-        },
-        {
-          region: 'visual',
-          title: '3. Outcome: Verify Fidelity on N = 1',
-          desc: 'Checks real visual/cosine output on N = 1 with the Gatekeeper and Human Architect before running batch jobs.'
-        },
-        {
-          region: 'hippocampus',
-          title: '4. Growth: Publish HG Repo to Hugging Face',
-          desc: 'Uploads the verified HG checkpoint so future servers pull and boot the specialist in seconds with zero re-packing.'
-        }
-      ]
-    },
-    'other-hand': {
-      tracts: ['auditory-prefrontal', 'prefrontal-brainstem', 'prefrontal-motor', 'visual-prefrontal'],
-      steps: [
-        {
-          region: 'auditory',
-          title: '1. Context: Inspect All Reachable Hosts',
-          desc: 'GPUBodyAwarenessOrgan sees GPU 0 busy holding a live voice call and persistent PostgreSQL running on k3.'
-        },
-        {
-          region: 'brainstem',
-          title: '2. Walk With 0B Legs Before LLM Hands',
-          desc: 'Computes exact math (xcruncher), AST checks, and API ID lookups deterministically in < 0.2 ms at $0 token cost.'
-        },
-        {
-          region: 'motor',
-          title: '3. Execution: Reach With the Free Hand',
-          desc: 'Leaves GPU 0 untouched and dispatches HG stream & worktree tasks exclusively to free GPUs 1-3.'
-        },
-        {
-          region: 'visual',
-          title: '4. Outcome: Pristine Shadow-Vault Proof',
-          desc: 'Runs protected out-of-workspace tests inside each disjoint git worktree before merging.'
-        }
-      ]
-    },
-    'body-skill': {
-      tracts: ['prefrontal-motor', 'visual-prefrontal', 'prefrontal-hippocampus', 'auditory-prefrontal'],
-      steps: [
-        {
-          region: 'motor',
-          title: '1. Execution: Try a New Approach on Real Work',
-          desc: 'Team tests a specialist role (such as narrative story framing) on real items rather than debating abstractly.'
-        },
-        {
-          region: 'visual',
-          title: '2. Outcome: Observe Honestly Without Ego',
-          desc: 'Human Architect + team see that fictionalized stories distract from primary scientific facts — work is not accepted.'
-        },
-        {
-          region: 'hippocampus',
-          title: '3. Growth: Record Triad Without Judgment',
-          desc: 'Logs (attempted, worked, did_not_work) in PostgreSQL and updates SKILL.md in /dev/shm/clover-memory.'
-        },
-        {
-          region: 'prefrontal',
-          title: '4. Clover Team Pivots Cleanly at $0 Token Fee',
-          desc: 'Reworks all 2,842 studies around plain primary paper facts in ~71 minutes without metered API penalties.'
-        }
-      ]
-    }
-  };
-
-  var svgRoot = document.getElementById('clover-anatomy-svg');
-  var regions = Array.prototype.slice.call(document.querySelectorAll('[data-region]'));
-  var chips = Array.prototype.slice.call(document.querySelectorAll('[data-organ-chip]'));
-  var panels = Array.prototype.slice.call(document.querySelectorAll('[data-organ-panel]'));
-  var tracts = Array.prototype.slice.call(document.querySelectorAll('[data-tract]'));
-  var flowBtns = Array.prototype.slice.call(document.querySelectorAll('[data-flow]'));
-  var resetBtn = document.getElementById('pathway-reset-btn');
-  var tracePanel = document.getElementById('flow-trace-panel');
-  var traceGrid = document.getElementById('flow-steps-grid');
-
-  var activeRegion = 'prefrontal';
-  var activeFlowKey = null;
-  var activeFlowStepIdx = 0;
-  var flowTimer = null;
-  var prefersReducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-
-  function stopFlowTimer() {
-    if (flowTimer) {
-      window.clearInterval(flowTimer);
-      flowTimer = null;
-    }
-  }
-
-  function clearStepPins() {
-    var pins = document.querySelectorAll('.step-pin');
-    for (var i = 0; i < pins.length; i++) {
-      pins[i].classList.remove('is-visible');
-    }
-  }
-
-  function renderActiveOrgan(regionId) {
-    activeRegion = regionId;
-    for (var i = 0; i < regions.length; i++) {
-      var isMatch = regions[i].getAttribute('data-region') === regionId;
-      regions[i].classList.toggle('is-active', isMatch);
-      regions[i].setAttribute('aria-pressed', isMatch ? 'true' : 'false');
-    }
-    for (var j = 0; j < chips.length; j++) {
-      var chipMatch = chips[j].getAttribute('data-organ-chip') === regionId;
-      chips[j].setAttribute('aria-pressed', chipMatch ? 'true' : 'false');
-    }
-    for (var k = 0; k < panels.length; k++) {
-      var panelMatch = panels[k].getAttribute('data-organ-panel') === regionId;
-      panels[k].classList.toggle('is-active', panelMatch);
-    }
-
-    if (!activeFlowKey) {
-      var litList = ORGAN_TRACTS[regionId] || [];
-      for (var t = 0; t < tracts.length; t++) {
-        var tractName = tracts[t].getAttribute('data-tract');
-        tracts[t].classList.toggle('is-lit', litList.indexOf(tractName) !== -1);
-      }
-    }
-  }
-
-  function clearPathwayMode() {
-    stopFlowTimer();
-    activeFlowKey = null;
-    activeFlowStepIdx = 0;
-    for (var i = 0; i < flowBtns.length; i++) {
-      flowBtns[i].setAttribute('aria-pressed', 'false');
-    }
-    for (var r = 0; r < regions.length; r++) {
-      regions[r].classList.remove('in-pathway');
-    }
-    clearStepPins();
-    if (tracePanel) tracePanel.hidden = true;
-    if (resetBtn) resetBtn.hidden = true;
-    renderActiveOrgan(activeRegion);
-  }
-
-  function highlightFlowStep(stepIndex) {
-    if (!activeFlowKey || !PATHWAYS[activeFlowKey]) return;
-    var flow = PATHWAYS[activeFlowKey];
-    activeFlowStepIdx = stepIndex;
-    var stepObj = flow.steps[stepIndex];
-    if (stepObj) {
-      renderActiveOrgan(stepObj.region);
-    }
-    var stepCards = traceGrid ? traceGrid.querySelectorAll('.flow-step') : [];
-    for (var i = 0; i < stepCards.length; i++) {
-      stepCards[i].classList.toggle('is-current-step', i === stepIndex);
-    }
-  }
-
-  function activatePathway(flowKey) {
-    var flow = PATHWAYS[flowKey];
-    if (!flow) return;
-    stopFlowTimer();
-    activeFlowKey = flowKey;
-
-    for (var i = 0; i < flowBtns.length; i++) {
-      flowBtns[i].setAttribute('aria-pressed', flowBtns[i].getAttribute('data-flow') === flowKey ? 'true' : 'false');
-    }
-
-    var involvedRegions = {};
-    clearStepPins();
-    for (var s = 0; s < flow.steps.length; s++) {
-      var reg = flow.steps[s].region;
-      if (!involvedRegions[reg]) {
-        involvedRegions[reg] = s + 1;
-      }
-    }
-
-    for (var r = 0; r < regions.length; r++) {
-      var rKey = regions[r].getAttribute('data-region');
-      regions[r].classList.toggle('in-pathway', !!involvedRegions[rKey]);
-    }
-
-    Object.keys(involvedRegions).forEach(function (rKey) {
-      var pin = document.getElementById('step-pin-' + rKey);
-      if (pin) {
-        var txt = pin.querySelector('text');
-        if (txt) txt.textContent = String(involvedRegions[rKey]);
-        pin.classList.add('is-visible');
-      }
-    });
-
-    for (var t = 0; t < tracts.length; t++) {
-      var tractId = tracts[t].getAttribute('data-tract');
-      tracts[t].classList.toggle('is-lit', flow.tracts.indexOf(tractId) !== -1);
-    }
-
-    if (traceGrid && tracePanel) {
-      traceGrid.innerHTML = '';
-      flow.steps.forEach(function (st, idx) {
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'flow-step' + (idx === 0 ? ' is-current-step' : '');
-        btn.innerHTML =
-          '<div class="flow-step__head">' +
-            '<span class="flow-step__badge">' + (idx + 1) + '</span>' +
-            '<span class="flow-step__organ"></span>' +
-          '</div>' +
-          '<div class="flow-step__desc"></div>';
-        btn.querySelector('.flow-step__organ').textContent = st.title;
-        btn.querySelector('.flow-step__desc').textContent = st.desc;
-        btn.addEventListener('click', function () {
-          stopFlowTimer();
-          highlightFlowStep(idx);
-        });
-        traceGrid.appendChild(btn);
-      });
-      tracePanel.hidden = false;
-    }
-
-    if (resetBtn) resetBtn.hidden = false;
-    highlightFlowStep(0);
-
-    if (!prefersReducedMotion) {
-      flowTimer = window.setInterval(function () {
-        var nextIdx = (activeFlowStepIdx + 1) % flow.steps.length;
-        highlightFlowStep(nextIdx);
-      }, 2800);
-    }
-  }
-
-  regions.forEach(function (el) {
-    var regionId = el.getAttribute('data-region');
-    el.addEventListener('click', function () {
-      if (activeFlowKey) clearPathwayMode();
-      renderActiveOrgan(regionId);
-    });
-    el.addEventListener('mouseenter', function () {
-      if (!activeFlowKey && window.matchMedia && window.matchMedia('(hover: hover)').matches) {
-        renderActiveOrgan(regionId);
-      }
-    });
-    el.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter' || ev.key === ' ') {
-        ev.preventDefault();
-        if (activeFlowKey) clearPathwayMode();
-        renderActiveOrgan(regionId);
-      }
-    });
-  });
-
-  chips.forEach(function (chip) {
-    chip.addEventListener('click', function () {
-      var regionId = chip.getAttribute('data-organ-chip');
-      if (activeFlowKey) clearPathwayMode();
-      renderActiveOrgan(regionId);
-    });
-  });
-
-  flowBtns.forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var key = btn.getAttribute('data-flow');
-      if (activeFlowKey === key) {
-        clearPathwayMode();
-      } else {
-        activatePathway(key);
-      }
-    });
-  });
-
-  if (resetBtn) {
-    resetBtn.addEventListener('click', clearPathwayMode);
-  }
-
-  if (svgRoot) {
-    svgRoot.classList.add('has-selection');
-  }
-
-  // Copyable GPU Bootstrap Commands
-  var copyBtns = Array.prototype.slice.call(document.querySelectorAll('[data-copy]'));
-  copyBtns.forEach(function (btn) {
-    var origLabel = btn.textContent;
-    btn.addEventListener('click', function () {
-      var payload = btn.getAttribute('data-copy') || '';
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(payload).then(function () {
-          btn.textContent = 'Copied';
-          window.setTimeout(function () { btn.textContent = origLabel; }, 1800);
-        }).catch(function () {});
-      }
-    });
-  });
-})();
-</script>
 <script src="../website-interaction-controllers.js?v=6.0.0&amp;r=3" defer></script>
 </body>
 </html>
