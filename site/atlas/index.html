@@ -1877,27 +1877,27 @@ python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://1
               </thead>
               <tbody>
                 <tr>
-                  <td><strong>Human Architect</strong><br /><span class="muted">Santhosh</span></td>
-                  <td>Real-world purpose, taste, simplicity, accountability, and knowing when an approach misses the mark</td>
-                  <td>Set the zero-bias philosophy, shaped the single-paper Paracetamol layout directly, rejected the earlier story-based framing when it distracted from science, and supplied on-demand GPU nodes as throughput proved ready.</td>
-                </tr>
-                <tr>
-                  <td><strong>Team Lead</strong><br /><span class="muted">Carbon &middot; Frontier Lead</span></td>
+                  <td><strong>1. Lead</strong><br /><span class="muted">Carbon &middot; Frontier Lead</span></td>
                   <td>System orchestration, deterministic verification tooling, and live queue management</td>
                   <td>Built the 7 deterministic <code>0B</code> API/text gates (<em>using deterministic code where LLMs shouldn’t guess</em>), managed the PostgreSQL + continuous non-batched stream, and hot-onboarded new GPU servers in under 3 minutes.</td>
                 </tr>
                 <tr>
-                  <td><strong>Final Gatekeeper</strong><br /><span class="muted">Claude Opus 5.5</span></td>
-                  <td>Independent deep critique on small pilot &amp; wave samples at constant <code>O(1)</code> cost</td>
-                  <td>Audited pilot rounds and wave samples without ever blocking the production line — catching subtle citation-role mix-ups, acronym leaks, and unit edge cases that were immediately codified into permanent <code>0B</code> checks.</td>
+                  <td><strong>2. Reviewer</strong><br /><span class="muted">Claude Opus 5.5</span></td>
+                  <td>Independent deep critique on upfront plans, pilots &amp; wave samples at constant <code>O(1)</code> cost</td>
+                  <td>Reviewed pilot rounds and wave samples without ever blocking the production line — catching subtle citation-role mix-ups, acronym leaks, and unit edge cases that were immediately codified into permanent <code>0B</code> checks.</td>
                 </tr>
                 <tr>
-                  <td><strong>Core GPU Engineers</strong><br /><span class="muted">4 per server &middot; scaled on demand<br />(1 &rarr; 6 &rarr; 0; today 1 &rarr; 3 &rarr; 0)</span></td>
+                  <td><strong>3. Architect</strong><br /><span class="muted">Human Architect</span></td>
+                  <td>Real-world purpose, taste, simplicity, accountability, and knowing when an approach misses the mark</td>
+                  <td>Set the zero-bias philosophy, shaped the single-paper Paracetamol layout directly, rejected the earlier story-based framing when it distracted from science, and supplied on-demand GPU nodes as throughput proved ready.</td>
+                </tr>
+                <tr>
+                  <td><strong>4. Engineers</strong><br /><span class="muted">4 per server &middot; scaled on demand<br />(1 &rarr; 6 &rarr; 0; today 1 &rarr; 3 &rarr; 0)</span></td>
                   <td>High-throughput reading, extraction, and structured writing at <strong>$0.00 per million tokens</strong></td>
                   <td>Each <code>24 GB</code> GPU ran as an independent clubbed <code>HG</code> server (<code>$0.80–$1.20/hr</code> per <code>4&times;3090</code> box). Started on <strong>1</strong> server, added up to <strong>6</strong> on demand during the 11,416-paper screening peak, released to 0, and today started on <strong>1</strong> server + added <strong>2</strong> extra mid-run (3 servers = 12 engineers) for the 2,842-study pass.</td>
                 </tr>
                 <tr>
-                  <td><strong>On-Demand Specialists</strong><br /><span class="muted">Loaded only for their phase, then released</span></td>
+                  <td><strong>5. Specialist</strong><br /><span class="muted">Loaded only for their phase, then released</span></td>
                   <td>Domain speed &amp; precision without overloading general text engineers</td>
                   <td><strong>Image Specialist (<code>Z-Image-Turbo</code>):</strong> Generated ~3,000 text-free editorial visuals (2,882 final) at <strong>~1.2 seconds per image</strong>.<br /><strong>Context Story Writer:</strong> Tested for narrative stories — not accepted once real review showed plain research facts worked far better.</td>
                 </tr>
@@ -1926,7 +1926,7 @@ python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://1
             <strong>Clover Cycles start slow and stay consistent on the goal:</strong>
           </p>
           <ul>
-            <li><strong>Slow at the start so nothing breaks at scale (<code>1 &rarr; 10</code>):</strong> Taking the time to align on <strong>1</strong> paper (<em>Paracetamol</em>) with the Architect and audit <strong>10</strong> cross-stream pilot papers with the Gatekeeper turned every subtle failure into 7 millisecond deterministic <code>0B</code> checks <em>before</em> full production began.</li>
+            <li><strong>Slow at the start so nothing breaks at scale (<code>1 &rarr; 10</code>):</strong> Taking the time to align on <strong>1</strong> paper (<em>Paracetamol</em>) with the Reviewer and Architect and review <strong>10</strong> cross-stream pilot papers turned every subtle failure into 7 millisecond deterministic <code>0B</code> checks <em>before</em> full production began.</li>
             <li><strong>Unstoppable continuous pace (zero batch waves):</strong> Once direction was locked, no worker ever waited on a batch barrier — fast 11-second papers immediately overtook complex 28-second papers, extra <code>4&times; RTX 3090</code> nodes onboarded mid-stream in <strong>2 minutes 52 seconds</strong> without restarting running engineers, and our <code>Z-Image-Turbo</code> specialist rendered <strong>~3,000 visuals at ~1.2s per image</strong> (~1 hour total).</li>
             <li><strong>70 minutes vs. 8–11+ hours (or days across pivots):</strong> Sustaining <strong>40.3 verified papers per minute</strong> (<strong>965.1 decode tok/s</strong>, ~2,530 total tok/s across 12 engineers), the entire 2,842-study plain-research pass finished in <strong>~70 minutes of steady streaming</strong> — and even reworking the whole Atlas after setting aside the story approach stayed fast because the team stayed locked on the real goal.</li>
           </ul>
@@ -1978,8 +1978,8 @@ python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://1
             Science Atlas is just one example. The exact same production line applies to <strong>enterprise codebase migrations, clinical/legal document review, security &amp; compliance audits, catalog localization, and media pipelines</strong> across any organization:
           </p>
           <ol>
-            <li><strong>Define the 4 Clear Roles:</strong> Assign 1 <strong>Human Architect</strong> (direction &amp; acceptance), 1 <strong>Frontier Lead</strong> (orchestration &amp; deterministic test scripts), 1 <strong>Independent Gatekeeper</strong> (pilot &amp; sample review), and <strong>On-Demand GPU Specialists</strong> (<code>Qwen4-35B-A3B-HG4</code> for reasoning/code/text; task specialists like <code>Z-Image-Turbo</code> only when needed).</li>
-            <li><strong>Run <code>N = 1</code>, Then <code>N = 10</code> Before Scaling:</strong> Perfect <strong>1</strong> item with the Human Architect. Run <strong>10</strong> items across categories on 1 GPU server and let the Gatekeeper audit them — turning every flaw into a fast deterministic <code>0B</code> check.</li>
+            <li><strong>Define the 5 Clear Roles:</strong> Assign 1 <strong>Lead</strong> (orchestration &amp; deterministic test scripts), 1 <strong>Reviewer</strong> (independent plan, pilot &amp; sample review), 1 <strong>Human Architect</strong> (direction &amp; acceptance), <strong>Engineers</strong> (<code>Qwen4-35B-A3B-HG4</code> stream GPUs), and <strong>Specialists</strong> (<code>Z-Image-Turbo</code>, video, or provers loaded only when needed).</li>
+            <li><strong>Run <code>N = 1</code>, Then <code>N = 10</code> Before Scaling:</strong> Perfect <strong>1</strong> item with the Reviewer and Human Architect. Run <strong>10</strong> items across categories on 1 GPU server and let the Reviewer inspect them — turning every flaw into a fast deterministic <code>0B</code> check.</li>
             <li><strong>Run a Non-Batched Continuous Stream:</strong> Never lock workers into synchronized waves where fast items wait behind a slow item. Let every GPU slot pull the next item immediately.</li>
             <li><strong>Scale Elastically Mid-Flight, Then Release to $0/hr:</strong> Observe real throughput first. If a queue will take 6 hours on 1 rented <code>4&times; RTX 3090</code> (<code>~$1/hr</code>) and you want it done in 1 hour, rent 5 more nodes mid-flight walking from opposite slices of the queue — you pay the <strong>same ~$6 total GPU cost</strong> while saving 5 hours of wall-clock time, then destroy the instances the minute the work lands.</li>
           </ol>
@@ -1989,7 +1989,7 @@ python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://1
               <strong>Copy &amp; Run Your Own Clover Team</strong>
               <div class="script-box-actions">
                 <a href="https://github.com/santhoshsathish94/clover-framework/blob/main/docs/CLOVER_TEAM_PLAYBOOK.md" download="TEAM_CONTEXT.md" class="btn-primary-link">Download Clover Team Playbook (.md)</a>
-                <a href="https://cloverframework.com/ai-system/#clover-team" target="_blank" rel="noopener noreferrer" class="back-link">Clover AI System Guide &#8599;</a>
+                <a href="https://cloverframework.com/team/" target="_blank" rel="noopener noreferrer" class="back-link">Clover Team Guide &#8599;</a>
                 <a href="https://github.com/santhoshsathish94/clover-framework" target="_blank" rel="noopener noreferrer" class="back-link">Clover Framework Repo &#8599;</a>
               </div>
             </div>

@@ -1,34 +1,51 @@
-# Clover-Engine.md — Layer 2: The Model-Independent `HG` Engine
+# Clover-Engine.md — Layer 2: Five AI Myths Broken & The Model-Independent `HG` Engine
 
 > **Chain:** [`Clover-Framework.md`](./Clover-Framework.md) &rarr; **`Clover-Engine.md`** &rarr; [`Clover-System.md`](./Clover-System.md) &rarr; [`Clover-Team.md`](./Clover-Team.md) (Indexed by [`AGENTS.md`](./AGENTS.md))
 
 ---
 
-## 1. What Clover Engine Is
+## 1. The Five Leaves of Clover Engine — Five AI Myths Broken With Live Proofs
 
-Upstream open-weight models ship in `BF16`/`FP32` (`30–240+ GiB`), forcing unnecessary multi-GPU datacenter rent or unusable `<1 tok/s` CPU offloading.
+Upstream AI infrastructure assumes every problem requires bigger chips, bigger VRAM pools, bigger monolithic boxes, bigger generalist models, and zero human involvement. **Clover Engine (`HG`)** breaks those **five one-word myths** one leaf at a time:
 
-**Clover Engine (`HG`)** is Clover's model-independent native **C11 + CUDA/ROCm** weight format and Tensor-Core execution engine (`clover-ai-system/src/tools/hg.py`, `universal_hg4_engine.c`, `hg_cuda_accel.cu`, `hg_media_pack_and_run.py`) — running **without** `vLLM` or `llama.cpp` bloat:
+### 1. Compute — *"AI needs larger compute."*
+- **What actually happens:** Compute was never the bottleneck — **memory wire speed (bandwidth)** is. Just like a fast factory line idling while small trucks haul cargo one load at a time, GPU Tensor Cores sit idle waiting for `BF16` weights to cross memory lanes (`RAM` slower, `VRAM` faster).
+- **How `HG` breaks it:** Shrinking `BF16` weights **`4×`** sends four times more weights across the exact same memory wires.
+- **Measured proof (`Nemotron-120B`):** Official `BF16` needs `4× A100-80GB` (`~$10.00/hr`) for `19.6 tok/s`. Clover `HG` fits **`1× H100-80GB`** (`$3.95/hr`, **`60%` lower cost**) at **`53.1 tok/s` solo (`279 tok/s` clubbed)** — and runs across `8× RTX 3090` (`$2.82/hr`, **`72%` lower cost**) at `82 tok/s` (`269` clubbed) or `2× 4× RTX 4090` at `130 tok/s` (`623` clubbed).
 
-1. **Block-16 Walsh-Hadamard Orthogonal Rotation (`HG4-16R` / `HG8-16R` / `HG2`):**
-   - Rotates weight/activation blocks before group quantization (`+6.0 to +20.9 dB` SQNR, `0.996–0.9985` cosine), eliminating outlier spikes cleanly.
-2. **Direct Tensor-Core Execution (`libhg_cuda_accel.so`) + Selective Lossless Aux:**
-   - Runs heavy Trunk/Attention/FFN/MoE/DiT projections directly inside `k_dev_hg_16r_imma64` INT8 Tensor Cores + `0-VRAM` `mmap` Per-Layer Embeddings (`PLE`), while keeping tiny sensitive layers (`AdaLN`, `patch_embedding`, `norm`, `proj_out`, `time`) lossless in `BF16`/`FP32`.
+### 2. Memory — *"AI needs larger memory."*
+- **What actually happens:** Once weights fit inside memory, buying one larger, faster memory still moves only one stream down one bus — **combining more smaller individual memories in parallel** moves far more tokens per second at lower cost.
+- **Measured proof:** Expanding server RAM `2 → 128 GB` added **`+0.0 tok/s`** (while 4 small `32 GB` nodes beat one `128 GB` box `4.1×`). On `Qwen3.5-35B` (`70.4 GiB BF16 → 17.5 GiB HG`), `2× L40S-48GB` (`$3.90/hr`) gives `~100 tok/s`, whereas **`8× 24 GB RTX 3090`** (`$2.82/hr`, **`28%` lower cost**) delivers **`895 tok/s` (`4,366` clubbed)** and **`2× 4× RTX 4090`** (`$3.84/hr`) delivers **`1,226 tok/s` (`10,288` clubbed)** (*and on `Qwen3-0.6B`, up to `3,252 tok/s` / `60,939` clubbed*).
+
+### 3. Server — *"AI needs larger servers."*
+- **What actually happens:** Typical AI server quotes bundle `256 GB` RAM, enterprise NVMe arrays, and `100G` NICs paid every hour — yet **measured live once weights load into VRAM, GPU nodes show `0 B` disk I/O, `99.5%` RAM empty, and `95%` CPU idle.**
+- **How Clover breaks it:** Decentralized lean GPU nodes (needed *only* for GPU compute) connected over a **`4 Bytes/token` `tsock://` binary socket** (**`49×` smaller** than HTTP SSE) back to one lightweight central hub outperform giant monolithic servers with zero wasted host hardware (*"Don't put all your eggs in one basket"*).
+
+### 4. Models — *"AI needs larger models."*
+- **What actually happens:** Language models predict likely words; they are not formal proof compilers, protein folders, media synthesizers, or exact calculators. **Smaller specialized `HG` models on a single `24 GB` GPU + `0B` deterministic libraries** beat giant monoliths on domain accuracy at a fraction of the cost.
+- **Measured proof:** A `32B` specialist (`Goedel-Prover-32B-HG` on `1× RTX 3090`, `$0.35/hr`) + `0B` exact math library hit **`66.7%` Lean 4 proofs & `10/10` exact math (`< 1 ms`)**, beating a `120B` monolith on `4× A100` (`~$10/hr`) at `41.7%` proofs & `7/10` math — **`96%` lower GPU cost** with higher accuracy.
+
+### 5. Humans — *"AI needs no human."*
+- **What actually happens:** Without human goals and domain-expertise Direction, AI agents loop, guess unstated rules, and waste tokens without reaching real outcomes.
+- **Measured proof:** AI running alone with no human Direction reached **`0%` outcomes (`0 / 6`)** while burning `2×` the tokens; **Human Goals + Expertise Direction** under Clover reached **`83.3%` outcomes (`5 / 6`)** using **`53%` fewer tokens (`53%` lower cost)**.
 
 ---
 
-## 2. Works Across Every Modality (LLMs, Vision, Image, Video & Audio)
+## 2. How `HG` Shrinks Weights `4×` Without Losing Quiet Signals (Across Every Modality)
 
-Any model whose bulk VRAM lives in `Linear` / `MoE` / `DiT` projections converts cleanly to `HG`:
+Ordinary 4-bit quantization crushes reasoning because neural networks contain rare **outlier weights `10×` larger than their neighbors** — like recording a quiet conversation next to a thunderclap (turning the gain down for the spike erases the quiet voices).
 
-| Modality & Example Model | Upstream `BF16` | Clover `HG` | Result on `24 GB` Consumer GPUs (`RTX 3090 / 4090`) |
+**Clover's native C11 + CUDA/ROCm `HG` Engine** (`clover-ai-system/src/tools/hg.py`, `universal_hg4_engine.c`, `libhg_cuda_accel.so`, `hg_media_pack_and_run.py` — zero `vLLM` or `llama.cpp` bloat) applies a fast, reversible **Block-16 / 128-element Walsh-Hadamard orthogonal rotation** (`HG4-16R` / `HG8-16R` / `HG2`, `+6.0 to +20.9 dB` SQNR, `0.996–0.9985` cosine) that spreads outlier spikes evenly across neighbors before packing into `4 bits`, runs heavy Linear/MoE/DiT blocks directly inside INT8 Tensor Cores (`k_dev_hg_16r_imma64`) + `0-VRAM` `mmap` Per-Layer Embeddings, and keeps tiny sensitive layers (`AdaLN`, `patch_embedding`, `norm`, `proj_out`, `time`) lossless in `BF16`/`FP32`:
+
+| Modality & Example Model | Upstream Size | Clover `HG` | Result on Smaller / Consumer `24 GB` GPUs |
 |---|---|---|---|
-| **Text / Code / VL (`Qwen4-35B-A3B`)** | `70.4 GiB` (`2× L40S`) | **`17.5 GiB` `HG4-16R-OP`** | 100% resident on **`1× 24 GB` GPU** (`895–1,226 tok/s` across 8 streams) |
-| **Frontier Open VL (`Nemotron-120B`)** | `240.8 GiB` (`4× A100`) | **`60.5 GiB` `HG4-16R-OP`** | Fits `1× H100` (`53.1 tok/s`) or `4× 24 GB` GPUs (`-72%` cost) |
-| **Multi-Ref Image (`Qwen-Image-Edit-2511`)** | `55.3 GiB` (OOMs on 24 GB) | **`15.96 GiB` `HG4-16R`** | Runs 5-reference character editing on **`1× 24 GB` GPU** (`~6.7 GiB` act VRAM) |
-| **`720p@24fps` Video (`Wan 2.2 TI2V-5B`)** | `31.8 GiB` | **`7.65 GiB` (`HG4`+`HG8`)** | 100% resident on **`1× 24 GB` GPU** (`~8.2 GiB` VRAM, zero PCIe CPU offload) |
-| **Music / Audio (`ACE-Step 1.5`, `Ear`)** | `9.40 GiB` | **`3.45 GiB` (`HG4`+`HG8`)** | Full song in `<10s` on RTX 3090; co-resident with image/video organs |
-| **Edge & Formal Provers** | `4–64 GiB` | `0.10–15.8 GiB` `HG4` | `LFM3-Omni-2B` (`0.83 GiB`), `Goedel-Prover-32B` (`15.8 GiB`), `Chronos-Bolt` |
+| **Small Fast Streams (`Qwen3-0.6B`)** | `1.5 GB` (`~110 tok/s` L40S) | **`0.39 GB` `HG`** | `2,499–3,252 tok/s` (`27,598–60,939` clubbed on `8×3090` / `2×4×4090`) |
+| **Text / Code / VL (`Qwen3.5/4-35B-A3B`)** | `70.4 GiB` (`2× L40S`) | **`17.5 GiB` `HG4-16R-OP`** | 100% resident on **`1× 24 GB` GPU** (`895–1,226 tok/s` across 8 streams) |
+| **Frontier Open VL (`Nemotron-120B`)** | `240.8 GiB` (`4× A100`) | **`60.5 GiB` `HG4-16R-OP`** | Fits `1× H100` (`53.1 tok/s`) or `4× 24 GB` GPUs (`-60%` to `-72%` cost) |
+| **Multi-Trillion Scale (`Kimi K3.1 2.8T`)** | `1,393 GiB` Upstream (`16× H200`, 2 boxes) | **`1,357 GiB` `HG` / `753 GiB` `K31H`** | All 92 layers packed & byte-verified for **1 single 8-GPU node** *(pending live `8× B200` / `8× MI300X` run)* |
+| **Multi-Ref Image (`Qwen-Image-Edit-2511`)** | `55.3 GiB` (OOMs on 24 GB) | **`15.96 GiB` `HG4-16R`** | 5-reference character editing on **`1× 24 GB` GPU** (`~6.7 GiB` act VRAM) |
+| **`720p@24fps` Video (`Wan 2.2 TI2V-5B`)** | `31.8 GiB` | **`9.0 GiB` (`HG4`+`HG8`)** | 100% resident on **`1× 24 GB` GPU** (`~8.2 GiB` VRAM, zero PCIe CPU offload) |
+| **Music / Audio & Formal Provers** | `4–64 GiB` | `0.83–15.8 GiB` `HG` | `ACE-Step 1.5` (`3.45 GiB`), `Goedel-Prover-32B` (`15.8 GiB`), `LFM3-Omni-2B` |
 
 ---
 
@@ -43,4 +60,4 @@ Any model whose bulk VRAM lives in `Linear` / `MoE` / `DiT` projections converts
 
 ## 4. Why the Engine Alone Is Not Enough (&rarr; `Clover-System.md`)
 
-A fast `HG` kernel by itself only speeds up matrix math inside a single call. Without request clubbing, prefix caching, deterministic `0B` tools, `/dev/shm` persistent memory, host proprioception, and isolated per-feature worktrees, even the fastest engine stalls on orchestration bottlenecks. Read **[`Clover-System.md`](./Clover-System.md)** next.
+Breaking the five hardware/model myths gives you compact, fast `HG` models on lean `24 GB` GPUs — **but a fast model engine alone is still stateless and blind.** Without Persistence, Awareness, Orchestration, Capabilities, and Improvise around it, even the fastest engine stalls on coordination bottlenecks. Read **[`Clover-System.md`](./Clover-System.md)** next.
