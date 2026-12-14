@@ -1,0 +1,661 @@
+{
+  "cycle": 42,
+  "title": "Purified Freestanding 8-Repo C Mastery & Zero-Shot Unseen ISO C11 Synthesis",
+  "hygiene_locks": {
+    "synthetic_functions_used": 0,
+    "freestanding_corpus_gate": "gcc -fsyntax-only -std=c11 -Wall -Werror (#include <stddef.h>, <stdint.h>, <limits.h>, <stdbool.h> only)",
+    "param_binding_augmentation": "GCC-verified AST-safe formal parameter alpha-renaming",
+    "tokenizer_fit_strictly_on_train_only": true,
+    "checkpoint_serialization": "100% allow_pickle=False .npz (0 pickle)",
+    "candidate_verification": "Separate-TU freestanding gcc -O2 -std=c11 -Wall -Werror -fno-builtin",
+    "banned_aliases": [
+      "bcmp",
+      "index",
+      "qabs",
+      "rawmemchr",
+      "rindex",
+      "strchrnul",
+      "timingsafe_bcmp",
+      "timingsafe_memcmp",
+      "wcschr",
+      "wcsncmp",
+      "wcsnlen",
+      "wmemcmp"
+    ]
+  },
+  "corpus_summary": {
+    "raw_8repo_extracted": 5248,
+    "purified_freestanding_algorithms": 275,
+    "purified_by_repo": {
+      "musl": 127,
+      "picolibc": 65,
+      "lua": 3,
+      "libtommath": 4,
+      "zlib": 1,
+      "openbsd_libc": 47,
+      "pdclib": 27,
+      "lz4": 1
+    },
+    "purified_by_rung": {
+      "A": 121,
+      "B": 89,
+      "C": 65,
+      "D": 0
+    },
+    "purified_train_base": 242,
+    "purified_train_with_verified_param_bindings": 1402,
+    "unseen_target_repo_implementations_heldout": 21
+  },
+  "parallel_4gpu_train_sec": 107.9,
+  "unseen_repo_perplexity": {
+    "GPU0_Purified_Comp_K8": {
+      "unseen_target_repo_fns": 21,
+      "perplexity": 10.93,
+      "tok_acc_pct": 63.63
+    },
+    "GPU1_Purified_Atomic_K8": {
+      "unseen_target_repo_fns": 21,
+      "perplexity": 36.95,
+      "tok_acc_pct": 50.21
+    },
+    "GPU2_Purified_Collapsed_K1": {
+      "unseen_target_repo_fns": 21,
+      "perplexity": 12.26,
+      "tok_acc_pct": 62.89
+    },
+    "GPU3_Raw_Polluted_Control_K8": {
+      "unseen_target_repo_fns": 21,
+      "perplexity": 2.15,
+      "tok_acc_pct": 77.99
+    }
+  },
+  "zeroshot_unseen_8_iso_c11_targets": {
+    "GPU0_Purified_Comp_K8": {
+      "tasks_solved": "1/8",
+      "solved_count": 1,
+      "total_greedy_deterministic_idioms": 1,
+      "total_distinct_valid_idioms": 1,
+      "tasks": {
+        "llabs": {
+          "solved": true,
+          "werror_compiled_of_64": "61/64",
+          "verified_exact_of_64": "61/64",
+          "greedy_deterministic_idioms": 1,
+          "distinct_valid_idioms": 1,
+          "idiom_families": [
+            "ternary_ge0"
+          ],
+          "verbatim_solutions": {
+            "ternary_ge0": "long long llabs(long long a) {\n    return (a >= 0) ? a : -a;\n}\n"
+          }
+        },
+        "strnlen": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "memcmp": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strncmp": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strchr": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wmemset": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wmemchr": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wcscmp": {
+          "solved": false,
+          "werror_compiled_of_64": "1/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        }
+      }
+    },
+    "GPU1_Purified_Atomic_K8": {
+      "tasks_solved": "0/8",
+      "solved_count": 0,
+      "total_greedy_deterministic_idioms": 0,
+      "total_distinct_valid_idioms": 0,
+      "tasks": {
+        "llabs": {
+          "solved": false,
+          "werror_compiled_of_64": "47/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strnlen": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "memcmp": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strncmp": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strchr": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wmemset": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wmemchr": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wcscmp": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        }
+      }
+    },
+    "GPU2_Purified_Collapsed_K1": {
+      "tasks_solved": "0/8",
+      "solved_count": 0,
+      "total_greedy_deterministic_idioms": 0,
+      "total_distinct_valid_idioms": 0,
+      "tasks": {
+        "llabs": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strnlen": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "memcmp": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strncmp": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strchr": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wmemset": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wmemchr": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wcscmp": {
+          "solved": false,
+          "werror_compiled_of_64": "1/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        }
+      }
+    },
+    "GPU3_Raw_Polluted_Control_K8": {
+      "tasks_solved": "0/8",
+      "solved_count": 0,
+      "total_greedy_deterministic_idioms": 0,
+      "total_distinct_valid_idioms": 0,
+      "tasks": {
+        "llabs": {
+          "solved": false,
+          "werror_compiled_of_64": "20/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strnlen": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "memcmp": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strncmp": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strchr": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wmemset": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wmemchr": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "wcscmp": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        }
+      }
+    }
+  },
+  "multirepo_6_targets": {
+    "GPU0_Purified_Comp_K8": {
+      "tasks_solved": "6/6",
+      "solved_count": 6,
+      "total_greedy_deterministic_idioms": 12,
+      "total_distinct_valid_idioms": 13,
+      "tasks": {
+        "strlen": {
+          "solved": true,
+          "werror_compiled_of_64": "60/64",
+          "verified_exact_of_64": "60/64",
+          "greedy_deterministic_idioms": 3,
+          "distinct_valid_idioms": 3,
+          "idiom_families": [
+            "indexed+while_loop",
+            "ptr_step+for_loop",
+            "ptr_step+while_loop"
+          ],
+          "verbatim_solutions": {
+            "indexed+while_loop": "size_t strlen(const char *s) {\n    size_t rc = 0;\n    while (s[rc])\n    {\n        ++rc;\n    }\n    return rc;\n}\n",
+            "ptr_step+for_loop": "size_t strlen(const char *s) {\n    const char *loc_p0;\n    for (loc_p0 = s; *loc_p0; ++loc_p0)\n        ;\n    return (loc_p0 - s);\n}\n",
+            "ptr_step+while_loop": "size_t strlen(const char *s) {\n    const char *start = s;\n    while (*s)\n        s++;\n    return s - start;\n}\n"
+          }
+        },
+        "strcmp": {
+          "solved": true,
+          "werror_compiled_of_64": "62/64",
+          "verified_exact_of_64": "61/64",
+          "greedy_deterministic_idioms": 2,
+          "distinct_valid_idioms": 2,
+          "idiom_families": [
+            "ptr_step+while_loop",
+            "ptr_step+for_loop"
+          ],
+          "verbatim_solutions": {
+            "ptr_step+while_loop": "int strcmp(const char *s1, const char *s2) {\n    while (*s1 == *s2++)\n        if (*s1++ == 0)\n            return (0);\n    return (*(unsigned char *)s1 - *(unsigned char *)--s2);\n}\n",
+            "ptr_step+for_loop": "int strcmp(const char *s1, const char *s2) {\n    for (; *s1==*s2 && *s1; s1++, s2++);\n    return *(unsigned char *)s1 - *(unsigned char *)s2;\n}\n"
+          }
+        },
+        "memset": {
+          "solved": true,
+          "werror_compiled_of_64": "63/64",
+          "verified_exact_of_64": "63/64",
+          "greedy_deterministic_idioms": 2,
+          "distinct_valid_idioms": 2,
+          "idiom_families": [
+            "ptr_step+while_loop",
+            "ptr_step+do_while_predec"
+          ],
+          "verbatim_solutions": {
+            "ptr_step+while_loop": "void *memset(void *s, int c, size_t n) {\n    unsigned char *p = (unsigned char *) s;\n    while (n--)\n    {\n        *p++ = (unsigned char) c;\n    }\n    return s;\n}\n",
+            "ptr_step+do_while_predec": "void *memset(void *s, int c, size_t n) {\n    if (n != 0) {\n        unsigned char *d = s;\n        do\n            *d++ = (unsigned char)c;\n        while (--n != 0);\n    }\n    return (s);\n}\n"
+          }
+        },
+        "memchr": {
+          "solved": true,
+          "werror_compiled_of_64": "55/64",
+          "verified_exact_of_64": "55/64",
+          "greedy_deterministic_idioms": 2,
+          "distinct_valid_idioms": 2,
+          "idiom_families": [
+            "ptr_step+while_loop",
+            "ptr_step+do_while_predec"
+          ],
+          "verbatim_solutions": {
+            "ptr_step+while_loop": "void *memchr(const void *s, int c, size_t n) {\n    const unsigned char *p = (const unsigned char *) s;\n    while (n--)\n    {\n        if (*p == (unsigned char) c)\n        {\n            return (void *) p;\n        }\n        ++p;\n    }\n    return NULL;\n}\n",
+            "ptr_step+do_while_predec": "void *memchr(const void *s, int c, size_t n) {\n    if (n != 0) {\n        const unsigned char *p = s;\n        do {\n            if (*p++ == (unsigned char)c)\n                return ((void *)(p - 1));\n        } while (--n != 0);\n    }\n    return (NULL);\n}\n"
+          }
+        },
+        "labs": {
+          "solved": true,
+          "werror_compiled_of_64": "19/64",
+          "verified_exact_of_64": "19/64",
+          "greedy_deterministic_idioms": 2,
+          "distinct_valid_idioms": 3,
+          "idiom_families": [
+            "ternary_ge0",
+            "ternary_neg",
+            "ternary_gt0"
+          ],
+          "verbatim_solutions": {
+            "ternary_ge0": "long labs(long a) {\n    return (a >= 0) ? a : -a;\n}\n",
+            "ternary_neg": "long labs(long a) {\n    return(a < 0 ? -a : a);\n}\n",
+            "ternary_gt0": "long labs(long a) {\n    return a>0 ? a : -a;\n}\n"
+          }
+        },
+        "bsearch": {
+          "solved": true,
+          "werror_compiled_of_64": "52/64",
+          "verified_exact_of_64": "52/64",
+          "greedy_deterministic_idioms": 1,
+          "distinct_valid_idioms": 1,
+          "idiom_families": [
+            "while_loop+midpoint_halving"
+          ],
+          "verbatim_solutions": {
+            "while_loop+midpoint_halving": "void *bsearch(const void *key, const void *base, size_t nel, size_t width, int (*cmp)(const void *, const void *)) {\n    void *try;\n    int sign;\n    while (nel > 0) {\n        try = (char *)base + width*(nel/2);\n        sign = cmp(key, try);\n        if (sign < 0) {\n            nel /= 2;\n        } else if (sign > 0) {\n            base = (char *)try + width;\n            nel -= nel/2+1;\n        } else {\n            return try;\n        }\n    }\n    return NULL;\n}\n"
+          }
+        }
+      }
+    },
+    "GPU2_Purified_Collapsed_K1": {
+      "tasks_solved": "6/6",
+      "solved_count": 6,
+      "total_greedy_deterministic_idioms": 6,
+      "total_distinct_valid_idioms": 12,
+      "tasks": {
+        "strlen": {
+          "solved": true,
+          "werror_compiled_of_64": "64/64",
+          "verified_exact_of_64": "64/64",
+          "greedy_deterministic_idioms": 1,
+          "distinct_valid_idioms": 3,
+          "idiom_families": [
+            "ptr_step+while_loop",
+            "indexed+while_loop",
+            "ptr_step+for_loop"
+          ],
+          "verbatim_solutions": {
+            "ptr_step+while_loop": "size_t strlen(const char *s) {\n    const char *start = s;\n    while (*s)\n        s++;\n    return s - start;\n}\n",
+            "indexed+while_loop": "size_t strlen(const char *s) {\n    size_t rc = 0;\n    while (s[rc])\n    {\n        ++rc;\n    }\n    return rc;\n}\n",
+            "ptr_step+for_loop": "size_t strlen(const char *s) {\n    const char *loc_p0;\n    for (loc_p0 = s; *loc_p0; ++loc_p0)\n        ;\n    return (loc_p0 - s);\n}\n"
+          }
+        },
+        "strcmp": {
+          "solved": true,
+          "werror_compiled_of_64": "64/64",
+          "verified_exact_of_64": "64/64",
+          "greedy_deterministic_idioms": 1,
+          "distinct_valid_idioms": 2,
+          "idiom_families": [
+            "ptr_step+while_loop",
+            "ptr_step+for_loop"
+          ],
+          "verbatim_solutions": {
+            "ptr_step+while_loop": "int strcmp(const char *s1, const char *s2) {\n    while (*s1 == *s2++)\n        if (*s1++ == 0)\n            return (0);\n    return (*(unsigned char *)s1 - *(unsigned char *)--s2);\n}\n",
+            "ptr_step+for_loop": "int strcmp(const char *s1, const char *s2) {\n    for (; *s1==*s2 && *s1; s1++, s2++);\n    return *(unsigned char *)s1 - *(unsigned char *)s2;\n}\n"
+          }
+        },
+        "memset": {
+          "solved": true,
+          "werror_compiled_of_64": "64/64",
+          "verified_exact_of_64": "64/64",
+          "greedy_deterministic_idioms": 1,
+          "distinct_valid_idioms": 2,
+          "idiom_families": [
+            "ptr_step+while_loop",
+            "ptr_step+do_while_predec"
+          ],
+          "verbatim_solutions": {
+            "ptr_step+while_loop": "void *memset(void *s, int c, size_t n) {\n    unsigned char *p = (unsigned char *) s;\n    while (n--)\n    {\n        *p++ = (unsigned char) c;\n    }\n    return s;\n}\n",
+            "ptr_step+do_while_predec": "void *memset(void *s, int c, size_t n) {\n    if (n != 0) {\n        unsigned char *d = s;\n        do\n            *d++ = (unsigned char)c;\n        while (--n != 0);\n    }\n    return (s);\n}\n"
+          }
+        },
+        "memchr": {
+          "solved": true,
+          "werror_compiled_of_64": "64/64",
+          "verified_exact_of_64": "64/64",
+          "greedy_deterministic_idioms": 1,
+          "distinct_valid_idioms": 2,
+          "idiom_families": [
+            "ptr_step+while_loop",
+            "ptr_step+do_while_predec"
+          ],
+          "verbatim_solutions": {
+            "ptr_step+while_loop": "void *memchr(const void *s, int c, size_t n) {\n    const unsigned char *p = (const unsigned char *) s;\n    while (n--)\n    {\n        if (*p == (unsigned char) c)\n        {\n            return (void *) p;\n        }\n        ++p;\n    }\n    return NULL;\n}\n",
+            "ptr_step+do_while_predec": "void *memchr(const void *s, int c, size_t n) {\n    if (n != 0) {\n        const unsigned char *p = s;\n        do {\n            if (*p++ == (unsigned char)c)\n                return ((void *)(p - 1));\n        } while (--n != 0);\n    }\n    return (NULL);\n}\n"
+          }
+        },
+        "labs": {
+          "solved": true,
+          "werror_compiled_of_64": "63/64",
+          "verified_exact_of_64": "63/64",
+          "greedy_deterministic_idioms": 1,
+          "distinct_valid_idioms": 2,
+          "idiom_families": [
+            "ternary_gt0",
+            "ternary_neg"
+          ],
+          "verbatim_solutions": {
+            "ternary_gt0": "long labs(long a) {\n    return a>0 ? a : -a;\n}\n",
+            "ternary_neg": "long labs(long a) {\n    return(a < 0 ? -a : a);\n}\n"
+          }
+        },
+        "bsearch": {
+          "solved": true,
+          "werror_compiled_of_64": "64/64",
+          "verified_exact_of_64": "64/64",
+          "greedy_deterministic_idioms": 1,
+          "distinct_valid_idioms": 1,
+          "idiom_families": [
+            "while_loop+midpoint_halving"
+          ],
+          "verbatim_solutions": {
+            "while_loop+midpoint_halving": "void *bsearch(const void *key, const void *base, size_t nel, size_t width, int (*cmp)(const void *, const void *)) {\n    void *try;\n    int sign;\n    while (nel > 0) {\n        try = (char *)base + width*(nel/2);\n        sign = cmp(key, try);\n        if (sign < 0) {\n            nel /= 2;\n        } else if (sign > 0) {\n            base = (char *)try + width;\n            nel -= nel/2+1;\n        } else {\n            return try;\n        }\n    }\n    return NULL;\n}\n"
+          }
+        }
+      }
+    },
+    "GPU3_Raw_Polluted_Control_K8": {
+      "tasks_solved": "0/6",
+      "solved_count": 0,
+      "total_greedy_deterministic_idioms": 0,
+      "total_distinct_valid_idioms": 0,
+      "tasks": {
+        "strlen": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "strcmp": {
+          "solved": false,
+          "werror_compiled_of_64": "3/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "memset": {
+          "solved": false,
+          "werror_compiled_of_64": "2/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "memchr": {
+          "solved": false,
+          "werror_compiled_of_64": "0/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "labs": {
+          "solved": false,
+          "werror_compiled_of_64": "28/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        },
+        "bsearch": {
+          "solved": false,
+          "werror_compiled_of_64": "13/64",
+          "verified_exact_of_64": "0/64",
+          "greedy_deterministic_idioms": 0,
+          "distinct_valid_idioms": 0,
+          "idiom_families": [],
+          "verbatim_solutions": {}
+        }
+      }
+    }
+  },
+  "total_elapsed_sec": 269.55
+}

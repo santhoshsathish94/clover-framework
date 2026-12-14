@@ -1,0 +1,224 @@
+{
+  "cycle": 30,
+  "title": "Unbounded Bit-Universe Exploration \u2014 68.72 Billion Numbers in 4 GB Bits + Multi-KB/MB Giant Single Numbers",
+  "exact_10B_verification_pi_1e10": {
+    "gpu_id": 0,
+    "range": [
+      0,
+      10000000000
+    ],
+    "primes_found": 455052511,
+    "twin_prime_pairs": 27412679,
+    "largest_prime_in_slice": 9999999967,
+    "kernel_ms": 770.047
+  },
+  "packed_bit_universe_ladder": [
+    {
+      "scale_label": "1_KB_bits",
+      "packed_bytes": 1024,
+      "packed_bits": 8192,
+      "numbers_explored_N": 16384,
+      "primes_found": 1900,
+      "twin_prime_pairs": 290,
+      "largest_prime": 16381,
+      "mean_spacing_N_over_pi": 8.6232,
+      "ln_N": 9.7041,
+      "legendre_gap_lnN_minus_spacing": 1.0809,
+      "cuda_kernel_ms": 0.406
+    },
+    {
+      "scale_label": "1_MB_bits",
+      "packed_bytes": 1048576,
+      "packed_bits": 8388608,
+      "numbers_explored_N": 16777216,
+      "primes_found": 1077871,
+      "twin_prime_pairs": 92246,
+      "largest_prime": 16777213,
+      "mean_spacing_N_over_pi": 15.5651,
+      "ln_N": 16.6355,
+      "legendre_gap_lnN_minus_spacing": 1.0704,
+      "cuda_kernel_ms": 6.355
+    },
+    {
+      "scale_label": "64_MB_bits",
+      "packed_bytes": 67108864,
+      "packed_bits": 536870912,
+      "numbers_explored_N": 1073741824,
+      "primes_found": 54400028,
+      "twin_prime_pairs": 3650557,
+      "largest_prime": 1073741789,
+      "mean_spacing_N_over_pi": 19.7379,
+      "ln_N": 20.7944,
+      "legendre_gap_lnN_minus_spacing": 1.0565,
+      "cuda_kernel_ms": 82.831
+    },
+    {
+      "scale_label": "1_GB_bits",
+      "packed_bytes": 1073741824,
+      "packed_bits": 8589934592,
+      "numbers_explored_N": 17179869184,
+      "primes_found": 762939111,
+      "twin_prime_pairs": 44849427,
+      "largest_prime": 17179869143,
+      "mean_spacing_N_over_pi": 22.518,
+      "ln_N": 23.567,
+      "legendre_gap_lnN_minus_spacing": 1.049,
+      "cuda_kernel_ms": 1314.049
+    },
+    {
+      "scale_label": "4_GB_bits_4xRTX3090",
+      "packed_bytes": 4294967296,
+      "packed_bits": 34359738368,
+      "numbers_explored_N": 68719476736,
+      "primes_found": 2874398515,
+      "twin_prime_pairs": 159082253,
+      "largest_prime": 68719476731,
+      "mean_spacing_N_over_pi": 23.90743,
+      "ln_N": 24.9533,
+      "legendre_gap_lnN_minus_spacing": 1.04587,
+      "wall_4gpu_sec": 2.015,
+      "throughput_billion_numbers_per_sec": 34.1,
+      "per_gpu_slices": [
+        {
+          "gpu_id": 0,
+          "range": [
+            0,
+            17179869184
+          ],
+          "primes_found": 762939111,
+          "twin_prime_pairs": 44849427,
+          "largest_prime_in_slice": 17179869143,
+          "kernel_ms": 1314.086
+        },
+        {
+          "gpu_id": 1,
+          "range": [
+            17179869184,
+            34359738368
+          ],
+          "primes_found": 717267168,
+          "twin_prime_pairs": 39535081,
+          "largest_prime_in_slice": 34359738337,
+          "kernel_ms": 1372.436
+        },
+        {
+          "gpu_id": 2,
+          "range": [
+            34359738368,
+            51539607552
+          ],
+          "primes_found": 701906519,
+          "twin_prime_pairs": 37867537,
+          "largest_prime_in_slice": 51539607551,
+          "kernel_ms": 1408.113
+        },
+        {
+          "gpu_id": 3,
+          "range": [
+            51539607552,
+            68719476736
+          ],
+          "primes_found": 692285717,
+          "twin_prime_pairs": 36830208,
+          "largest_prime_in_slice": 68719476731,
+          "kernel_ms": 1431.46
+        }
+      ]
+    }
+  ],
+  "giant_multi_kb_mersenne_exploration": [
+    {
+      "form": "2^4253 - 1",
+      "bit_length": 4253,
+      "byte_length": 532,
+      "decimal_digits": 1281,
+      "is_prime": true,
+      "bit_limb_test_ms": 32.3
+    },
+    {
+      "form": "2^4423 - 1",
+      "bit_length": 4423,
+      "byte_length": 553,
+      "decimal_digits": 1332,
+      "is_prime": true,
+      "bit_limb_test_ms": 36.52
+    },
+    {
+      "form": "2^8191 - 1",
+      "bit_length": 8191,
+      "byte_length": 1024,
+      "decimal_digits": 2466,
+      "is_prime": false,
+      "bit_limb_test_ms": 214.56
+    },
+    {
+      "form": "2^9689 - 1",
+      "bit_length": 9689,
+      "byte_length": 1212,
+      "decimal_digits": 2917,
+      "is_prime": true,
+      "bit_limb_test_ms": 329.74
+    },
+    {
+      "form": "2^9941 - 1",
+      "bit_length": 9941,
+      "byte_length": 1243,
+      "decimal_digits": 2993,
+      "is_prime": true,
+      "bit_limb_test_ms": 355.2
+    },
+    {
+      "form": "2^11213 - 1",
+      "bit_length": 11213,
+      "byte_length": 1402,
+      "decimal_digits": 3376,
+      "is_prime": true,
+      "bit_limb_test_ms": 497.14
+    },
+    {
+      "form": "2^19937 - 1",
+      "bit_length": 19937,
+      "byte_length": 2493,
+      "decimal_digits": 6002,
+      "is_prime": true,
+      "bit_limb_test_ms": 2485.94
+    }
+  ],
+  "general_1KB_8192bit_prime_discovered": {
+    "bits": 8192,
+    "bytes": 1024,
+    "decimal_digits": 2466,
+    "offset_from_2_pow_8191": 1911,
+    "candidates_probed": 956,
+    "first_36_digits": "545374067809707964731492122366891431",
+    "last_36_digits": "234475293830998593252832737857898359",
+    "elapsed_sec": 163.058
+  },
+  "cuda_megabit_single_number_registers": [
+    {
+      "register_label": "1_KB_single_number",
+      "bits_in_single_number": 8192,
+      "equivalent_decimal_digits": 2466,
+      "steps_executed": 200,
+      "final_active_1_bits": 4096,
+      "cuda_ms": 1.688
+    },
+    {
+      "register_label": "1_MB_single_number",
+      "bits_in_single_number": 8388608,
+      "equivalent_decimal_digits": 2525222,
+      "steps_executed": 200,
+      "final_active_1_bits": 4194304,
+      "cuda_ms": 19.456
+    },
+    {
+      "register_label": "64_MB_single_number",
+      "bits_in_single_number": 536870912,
+      "equivalent_decimal_digits": 161614248,
+      "steps_executed": 50,
+      "final_active_1_bits": 268435456,
+      "cuda_ms": 37.96
+    }
+  ],
+  "total_elapsed_sec": 171.61
+}

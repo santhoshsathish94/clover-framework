@@ -1,0 +1,615 @@
+{
+  "cycle": 28,
+  "title": "Unbounded Open-Ended Exploration of Natural Numbers (1 -> 10,000,000) \u2014 Zero Ceiling, Zero Prime Labels",
+  "gpu0_cuda_10M_forward_field": {
+    "N_MAX": 10000000,
+    "gpu_forward_field_ms": 760.1,
+    "vram_used_mb": 122.3
+  },
+  "gpu1_unbiased_rhythm_pruning_2_to_40": {
+    "all_periods_tested_unbiased": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40
+    ],
+    "spontaneously_kept_generator_periods": [
+      2,
+      3,
+      5,
+      7,
+      11,
+      13,
+      17,
+      19,
+      23,
+      29,
+      31,
+      37
+    ],
+    "spontaneously_shed_redundant_periods": [
+      4,
+      6,
+      8,
+      9,
+      10,
+      12,
+      14,
+      15,
+      16,
+      18,
+      20,
+      21,
+      22,
+      24,
+      25,
+      26,
+      27,
+      28,
+      30,
+      32,
+      33,
+      34,
+      35,
+      36,
+      38,
+      39,
+      40
+    ],
+    "top_16_ranked_gates": [
+      {
+        "period_m": 2,
+        "gate_weight": 2.27879
+      },
+      {
+        "period_m": 3,
+        "gate_weight": 1.93165
+      },
+      {
+        "period_m": 5,
+        "gate_weight": 1.58386
+      },
+      {
+        "period_m": 7,
+        "gate_weight": 1.38099
+      },
+      {
+        "period_m": 11,
+        "gate_weight": 1.1264
+      },
+      {
+        "period_m": 13,
+        "gate_weight": 1.03559
+      },
+      {
+        "period_m": 17,
+        "gate_weight": 0.88974
+      },
+      {
+        "period_m": 19,
+        "gate_weight": 0.83135
+      },
+      {
+        "period_m": 23,
+        "gate_weight": 0.731
+      },
+      {
+        "period_m": 29,
+        "gate_weight": 0.61024
+      },
+      {
+        "period_m": 31,
+        "gate_weight": 0.57601
+      },
+      {
+        "period_m": 37,
+        "gate_weight": 0.48107
+      },
+      {
+        "period_m": 4,
+        "gate_weight": 0.00143
+      },
+      {
+        "period_m": 8,
+        "gate_weight": 0.00109
+      },
+      {
+        "period_m": 16,
+        "gate_weight": 0.00107
+      },
+      {
+        "period_m": 32,
+        "gate_weight": 0.00103
+      }
+    ],
+    "bottom_10_shed_gates": [
+      {
+        "period_m": 39,
+        "gate_weight": 0.00096
+      },
+      {
+        "period_m": 26,
+        "gate_weight": 0.00095
+      },
+      {
+        "period_m": 21,
+        "gate_weight": 0.00094
+      },
+      {
+        "period_m": 22,
+        "gate_weight": 0.00094
+      },
+      {
+        "period_m": 14,
+        "gate_weight": 0.00092
+      },
+      {
+        "period_m": 15,
+        "gate_weight": 0.00092
+      },
+      {
+        "period_m": 25,
+        "gate_weight": 0.00091
+      },
+      {
+        "period_m": 10,
+        "gate_weight": 0.0009
+      },
+      {
+        "period_m": 6,
+        "gate_weight": 0.00085
+      },
+      {
+        "period_m": 9,
+        "gate_weight": 0.00057
+      }
+    ],
+    "elapsed_sec": 3.5
+  },
+  "gpu2_unsupervised_3d_manifold_clusters": {
+    "autoencoder_reconstruction_r2": 0.9099,
+    "blind_6_clusters_discovered": [
+      {
+        "cluster_id": 0,
+        "count": 19884,
+        "zero_arrival_atoms_pct": 0.0,
+        "odd_arrival_squares_pct": 0.0,
+        "mean_interior_arrivals_M": 10.45,
+        "sample_numbers": [
+          10,
+          22,
+          28,
+          34,
+          40,
+          46,
+          52,
+          58,
+          70,
+          76
+        ]
+      },
+      {
+        "cluster_id": 1,
+        "count": 9999,
+        "zero_arrival_atoms_pct": 0.0,
+        "odd_arrival_squares_pct": 0.0,
+        "mean_interior_arrivals_M": 13.88,
+        "sample_numbers": [
+          20,
+          32,
+          44,
+          56,
+          68,
+          80,
+          92,
+          104,
+          116,
+          128
+        ]
+      },
+      {
+        "cluster_id": 2,
+        "count": 39883,
+        "zero_arrival_atoms_pct": 28.33,
+        "odd_arrival_squares_pct": 0.0,
+        "mean_interior_arrivals_M": 2.78,
+        "sample_numbers": [
+          11,
+          13,
+          17,
+          19,
+          23,
+          29,
+          31,
+          35,
+          37,
+          41
+        ]
+      },
+      {
+        "cluster_id": 3,
+        "count": 19941,
+        "zero_arrival_atoms_pct": 0.0,
+        "odd_arrival_squares_pct": 0.0,
+        "mean_interior_arrivals_M": 24.23,
+        "sample_numbers": [
+          12,
+          18,
+          24,
+          30,
+          42,
+          48,
+          54,
+          60,
+          66,
+          72
+        ]
+      },
+      {
+        "cluster_id": 4,
+        "count": 9999,
+        "zero_arrival_atoms_pct": 0.0,
+        "odd_arrival_squares_pct": 0.0,
+        "mean_interior_arrivals_M": 7.1,
+        "sample_numbers": [
+          14,
+          26,
+          38,
+          50,
+          62,
+          74,
+          86,
+          98,
+          110,
+          122
+        ]
+      },
+      {
+        "cluster_id": 5,
+        "count": 20284,
+        "zero_arrival_atoms_pct": 0.0,
+        "odd_arrival_squares_pct": 1.69,
+        "mean_interior_arrivals_M": 8.41,
+        "sample_numbers": [
+          15,
+          16,
+          21,
+          25,
+          27,
+          33,
+          36,
+          39,
+          45,
+          49
+        ]
+      }
+    ],
+    "elapsed_sec": 35.78
+  },
+  "gpu3_multiscale_laws_up_to_10M": {
+    "N_explored": 10000000,
+    "species_discovered_up_to_10M": {
+      "M_eq_0_zero_arrival_atoms_count": 664579,
+      "first_15_atoms": [
+        2,
+        3,
+        5,
+        7,
+        11,
+        13,
+        17,
+        19,
+        23,
+        29,
+        31,
+        37,
+        41,
+        43,
+        47
+      ],
+      "largest_5_atoms_below_10M": [
+        9999937,
+        9999943,
+        9999971,
+        9999973,
+        9999991
+      ],
+      "M_eq_1_prime_squares_count": 446,
+      "first_10_M_eq_1_prime_squares": [
+        4,
+        9,
+        25,
+        49,
+        121,
+        169,
+        289,
+        361,
+        529,
+        841
+      ],
+      "M_eq_2_semiprimes_and_cubes_count": 1903925,
+      "first_12_M_eq_2": [
+        6,
+        8,
+        10,
+        14,
+        15,
+        21,
+        22,
+        26,
+        27,
+        33,
+        34,
+        35
+      ],
+      "odd_M_equals_exact_perfect_squares_100pct": true,
+      "odd_M_squares_count": 3161,
+      "record_super_hubs_highly_composite": [
+        {
+          "n": 2,
+          "interior_arrivals_M": 0,
+          "total_divisors": 2
+        },
+        {
+          "n": 4,
+          "interior_arrivals_M": 1,
+          "total_divisors": 3
+        },
+        {
+          "n": 6,
+          "interior_arrivals_M": 2,
+          "total_divisors": 4
+        },
+        {
+          "n": 12,
+          "interior_arrivals_M": 4,
+          "total_divisors": 6
+        },
+        {
+          "n": 24,
+          "interior_arrivals_M": 6,
+          "total_divisors": 8
+        },
+        {
+          "n": 36,
+          "interior_arrivals_M": 7,
+          "total_divisors": 9
+        },
+        {
+          "n": 48,
+          "interior_arrivals_M": 8,
+          "total_divisors": 10
+        },
+        {
+          "n": 60,
+          "interior_arrivals_M": 10,
+          "total_divisors": 12
+        },
+        {
+          "n": 120,
+          "interior_arrivals_M": 14,
+          "total_divisors": 16
+        },
+        {
+          "n": 180,
+          "interior_arrivals_M": 16,
+          "total_divisors": 18
+        },
+        {
+          "n": 240,
+          "interior_arrivals_M": 18,
+          "total_divisors": 20
+        },
+        {
+          "n": 360,
+          "interior_arrivals_M": 22,
+          "total_divisors": 24
+        },
+        {
+          "n": 720,
+          "interior_arrivals_M": 28,
+          "total_divisors": 30
+        },
+        {
+          "n": 840,
+          "interior_arrivals_M": 30,
+          "total_divisors": 32
+        },
+        {
+          "n": 1260,
+          "interior_arrivals_M": 34,
+          "total_divisors": 36
+        },
+        {
+          "n": 1680,
+          "interior_arrivals_M": 38,
+          "total_divisors": 40
+        }
+      ]
+    },
+    "wheel_crystal_rays_gt5": {
+      "mod6_distribution": {
+        "0": 0,
+        "1": 332194,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 332382
+      },
+      "mod30_active_rays_count": 8,
+      "mod30_active_rays": {
+        "1": 83003,
+        "7": 83104,
+        "11": 83101,
+        "13": 83077,
+        "17": 83107,
+        "19": 83010,
+        "23": 83152,
+        "29": 83022
+      }
+    },
+    "gap_resonance_spectrum": {
+      "twin_atom_pairs_below_10M": 58980,
+      "largest_twin_pairs_below_10M": [
+        [
+          9998969,
+          9998971
+        ],
+        [
+          9999047,
+          9999049
+        ],
+        [
+          9999161,
+          9999163
+        ],
+        [
+          9999929,
+          9999931
+        ],
+        [
+          9999971,
+          9999973
+        ]
+      ],
+      "top_10_most_frequent_gaps": [
+        {
+          "gap": 6,
+          "occurrences": 99987,
+          "share_pct": 15.05
+        },
+        {
+          "gap": 12,
+          "occurrences": 65513,
+          "share_pct": 9.86
+        },
+        {
+          "gap": 2,
+          "occurrences": 58980,
+          "share_pct": 8.87
+        },
+        {
+          "gap": 4,
+          "occurrences": 58621,
+          "share_pct": 8.82
+        },
+        {
+          "gap": 10,
+          "occurrences": 54431,
+          "share_pct": 8.19
+        },
+        {
+          "gap": 18,
+          "occurrences": 43851,
+          "share_pct": 6.6
+        },
+        {
+          "gap": 8,
+          "occurrences": 42352,
+          "share_pct": 6.37
+        },
+        {
+          "gap": 14,
+          "occurrences": 35394,
+          "share_pct": 5.33
+        },
+        {
+          "gap": 24,
+          "occurrences": 27170,
+          "share_pct": 4.09
+        },
+        {
+          "gap": 16,
+          "occurrences": 25099,
+          "share_pct": 3.78
+        }
+      ]
+    },
+    "multiscale_density_vs_lnN_law": [
+      {
+        "N": 100,
+        "atoms_found": 25,
+        "empirical_mean_spacing_N_over_count": 4.0,
+        "ln_N": 4.6052,
+        "difference_lnN_minus_spacing": 0.6052
+      },
+      {
+        "N": 1000,
+        "atoms_found": 168,
+        "empirical_mean_spacing_N_over_count": 5.9524,
+        "ln_N": 6.9078,
+        "difference_lnN_minus_spacing": 0.9554
+      },
+      {
+        "N": 10000,
+        "atoms_found": 1229,
+        "empirical_mean_spacing_N_over_count": 8.1367,
+        "ln_N": 9.2103,
+        "difference_lnN_minus_spacing": 1.0736
+      },
+      {
+        "N": 100000,
+        "atoms_found": 9592,
+        "empirical_mean_spacing_N_over_count": 10.4254,
+        "ln_N": 11.5129,
+        "difference_lnN_minus_spacing": 1.0875
+      },
+      {
+        "N": 1000000,
+        "atoms_found": 78498,
+        "empirical_mean_spacing_N_over_count": 12.7392,
+        "ln_N": 13.8155,
+        "difference_lnN_minus_spacing": 1.0763
+      },
+      {
+        "N": 10000000,
+        "atoms_found": 664579,
+        "empirical_mean_spacing_N_over_count": 15.0471,
+        "ln_N": 16.1181,
+        "difference_lnN_minus_spacing": 1.071
+      }
+    ],
+    "goldbach_atom_plus_atom_up_to_100k": {
+      "even_numbers_tested": 49999,
+      "unrepresented_even_numbers": 0,
+      "minimum_ways_across_all_evens": 1
+    },
+    "elapsed_sec": 0.58
+  },
+  "total_elapsed_sec": 40.86
+}

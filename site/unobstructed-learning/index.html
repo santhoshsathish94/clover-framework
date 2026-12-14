@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unobstructed Learning — What Emerges When You Stop Teaching AI — Clover</title>
+<meta name="description" content="How removing human answers, templates, digit hints, and style policing allowed tiny 40 KB to 8.95 MB Clover organs to discover 6D Boolean hypercubes, 68.72B-number prime laws, and pure C algorithms no human textbook wrote.">
+<link rel="canonical" href="https://cloverframework.com/unobstructed-learning/">
+<meta property="og:title" content="Unobstructed Learning — What Emerges When You Stop Teaching AI">
+<meta property="og:description" content="Empty Cup (0% Human Answers) + Raw Primitives + Real Execution = Emergent Geometry across Vision/Audio/Physics, 153ms Math, 68.7B Primes, and 8.95 MB Pure C.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://cloverframework.com/unobstructed-learning/">
+<meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/research/unobstructed-learning/visuals/clover_linkedin_unobstructed_learning_cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a6a5f">
+<link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
+<link rel="stylesheet" href="../botanical-design-system.css?v=6.0.0&amp;r=3">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  .clover__label { font-size: 5.0px; letter-spacing: 0.02em; }
+  .vs-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.25fr;
+    gap: 0.95rem;
+    margin-top: 1.35rem;
+  }
+  .vs-old {
+    background: var(--soft);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1.05rem 1.2rem;
+  }
+  .vs-new {
+    background: #eef7f3;
+    border: 1.5px solid var(--accent-line);
+    border-radius: var(--radius);
+    padding: 1.05rem 1.2rem;
+    box-shadow: var(--shadow-xs);
+  }
+  .vs-lbl {
+    font-size: 0.74rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 0.25rem;
+  }
+  .vs-new .vs-lbl { color: var(--accent); }
+  .vs-big {
+    font-family: var(--serif);
+    font-size: clamp(1.08rem, 1.9vw, 1.32rem);
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.28;
+  }
+  .vs-new .vs-big { color: var(--accent-hover); }
+  .vs-meta {
+    font-size: 0.88rem;
+    color: var(--muted);
+    margin-top: 0.3rem;
+    line-height: 1.45;
+  }
+  .inline-proof {
+    margin-top: 1.4rem;
+    padding: 1.25rem 1.4rem;
+    background: var(--surface);
+    border: 1px solid var(--accent-line);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+  }
+  .inline-proof__eyebrow {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    margin-bottom: 0.35rem;
+  }
+  .code-gems {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+    margin-top: 1.25rem;
+  }
+  .code-gem {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1rem 1.1rem;
+    overflow-x: auto;
+  }
+  .code-gem__title {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 0.45rem;
+  }
+  .code-gem pre {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--ink);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .code-gem__note {
+    margin-top: 0.5rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+  .organ-table-wrap {
+    overflow-x: auto;
+    margin: 1.35rem 0;
+    border: 1px solid var(--accent-line);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .organ-table {
+    width: 100%;
+    min-width: 620px;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  .organ-table th, .organ-table td {
+    text-align: left;
+    padding: 0.75rem 0.9rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  .organ-table th {
+    background: #eef7f3;
+    color: var(--accent-hover);
+    font-weight: 700;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .mascot-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.4rem 0.85rem 0.4rem 0.45rem;
+    background: #eef7f3;
+    border: 1px solid var(--accent-line);
+    border-radius: 999px;
+    margin-bottom: 0.85rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .mascot-badge img {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  @media (max-width: 820px) {
+    .vs-grid, .code-gems {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/><path id="clover-vein" d="M45.9 23.4C47.6 25 48.9 26.1 50 26.8C51.1 26.1 52.4 25 54.1 23.4"/><linearGradient id="leaf-fade" x1="0.18" y1="0.05" x2="0.8" y2="1"><stop offset="0" stop-color="#17907f"/><stop offset="0.55" stop-color="#0a6a5f"/><stop offset="1" stop-color="#064f47"/></linearGradient><linearGradient id="leaf-revive" x1="0.18" y1="0.05" x2="0.8" y2="1"><stop offset="0" stop-color="#5fa79b"/><stop offset="0.55" stop-color="#3f8a7d"/><stop offset="1" stop-color="#2c6f64"/></linearGradient><path id="arc-top" d="M28.20 12.87 A38 38 0 0 1 71.80 12.87"/><path id="arc-upper-right" d="M72.87 13.65 A38 38 0 0 1 86.34 55.11"/><path id="arc-lower-right" d="M50.77 87.99 A44 44 0 0 0 91.60 58.33"/><path id="arc-lower-left" d="M8.40 58.33 A44 44 0 0 0 49.23 87.99"/><path id="arc-upper-left" d="M13.66 55.11 A38 38 0 0 1 27.13 13.65"/></defs></svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../">Clover <span>Framework</span></a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><span class="nav-toggle__box" aria-hidden="true"><span></span></span></button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="../">Framework</a>
+      <a href="../hg-format/">Engine</a>
+      <a href="../ai-system/">System</a>
+      <a href="../team/">Team</a>
+      <a href="./" aria-current="page">Unobstructed</a>
+      <a href="../atlas/">Atlas</a>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Security</button><ul class="subnav"><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="pinned" data-story>
+    <div class="pinned__mark">
+      <svg class="clover clover--hero" viewBox="-6 -10 112 110" role="group" aria-label="Five chapters of Unobstructed Learning: Origin, Stripping, Geometry, Primes, and Pure C.">
+        <g class="clover__spin">
+          <a class="clover__leaf-hit" href="#ch-origin" aria-label="1. Origin — What Held Capability Back">
+            <g transform="translate(50 44) scale(1.005 1.02) translate(-50 -44)"><use class="clover__leaf is-filled story__leaf" data-leaf="origin" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g>
+            <text class="clover__label story__label" data-leaf="origin" text-anchor="middle"><textPath href="#arc-top" startOffset="50%">Origin</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#ch-stripping" aria-label="2. Stripping — Removing Training Wheels">
+            <g transform="rotate(70.8 50 44) translate(50 44) scale(0.968 0.994) translate(-50 -44)"><use class="clover__leaf is-filled story__leaf" data-leaf="stripping" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g>
+            <text class="clover__label story__label" data-leaf="stripping" text-anchor="middle"><textPath href="#arc-upper-right" startOffset="50%">Stripping</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#ch-geometry" aria-label="3. Geometry — 96 KB Circles &amp; Hypercubes">
+            <g transform="rotate(145.4 50 44) translate(50 44) scale(1.038 0.972) translate(-50 -44)"><use class="clover__leaf is-filled story__leaf" data-leaf="geometry" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g>
+            <text class="clover__label story__label" data-leaf="geometry" text-anchor="middle"><textPath href="#arc-lower-right" startOffset="50%">Geometry</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#ch-primes" aria-label="4. Primes — 68.72B Numbers in 2.0s">
+            <g transform="rotate(215.2 50 44) translate(50 44) scale(0.984 1.031) translate(-50 -44)"><use class="clover__leaf is-filled story__leaf" data-leaf="primes" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g>
+            <text class="clover__label story__label" data-leaf="primes" text-anchor="middle"><textPath href="#arc-lower-left" startOffset="50%">Primes</textPath></text>
+          </a>
+          <a class="clover__leaf-hit" href="#ch-pure-c" aria-label="5. Pure C — 8.95 MB Empty Cup">
+            <g transform="rotate(288.9 50 44) translate(50 44) scale(1.022 0.963) translate(-50 -44)"><use class="clover__leaf is-filled story__leaf" data-leaf="purec" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g>
+            <text class="clover__label story__label" data-leaf="purec" text-anchor="middle"><textPath href="#arc-upper-left" startOffset="50%">Pure C</textPath></text>
+          </a>
+        </g>
+      </svg>
+    </div>
+
+    <section class="hero" id="overview">
+      <div class="wrap">
+        <div>
+          <div class="mascot-badge">
+            <img src="../assets/robo-clover.png" alt="Robo Clover">
+            <span>Clover Research Essay &middot; 40 KB to 8.95 MB Models</span>
+          </div>
+          <h1>Unobstructed Learning</h1>
+          <p class="hero__tagline">What emerged when we stopped trying to teach AI how humans think, emptied the cup, and let doing the work become the only teacher.</p>
+          <p class="lede"><strong>Supervised Learning</strong> fills the cup with human answers. <strong>Reinforcement Learning</strong> steers behavior with human rewards. <strong>Unobstructed Learning</strong> starts with an empty cup (<code>0%</code> human answers, <code>0</code> style policing), gives only the raw primitives and real execution, and steps out of the way.</p>
+          <p style="margin-top:0.9rem">We did not name this method up front. Following our Golden Rule &mdash; <strong><em>Look Before You Name</em></strong> &mdash; we watched the exact same law unfold across <strong>visuals &amp; audio, <code>153 ms</code> frontier multiplication, <code>68.72 Billion</code> numbers of prime math, and an <code>8.95 MB</code> C coder</strong> that wrote working algorithms no human textbook contains.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 1: ORIGIN -->
+    <section class="band stage" id="ch-origin" data-leaf="origin">
+      <div class="wrap">
+        <h2>1. How We Started &mdash; and What We Caught Holding Capability Back</h2>
+        <p><strong>Our journey started with a simple curiosity about fast multiplication</strong> &mdash; how FFT, Karatsuba, and lookup harmonics push multiplication bounds down &mdash; which led to open-sourcing <code>x-cruncher</code>, beating <code>y-cruncher</code> on BBP digit extraction, and hitting sub-<code>140 ms</code> / <code>153 ms</code> <code>51</code>-bit NTT multiplication on consumer hardware.</p>
+        <p>Next, we built a clean-slate embodied organism (<strong>Clover</strong>, <code>3.41M</code> parameters = <code>6.51 MB</code> in <code>BF16</code>) that learned <code>3D</code> object views (<code>100%</code> purity), understood spoken <code>16 kHz</code> Tamil spatial audio with <strong>zero text strings</strong>, and used <code>32</code> mechanical rotors to sense stiction and hidden spring resonances behind walls where RGB pixels were identical.</p>
+        <p><strong>Then we paused and audited ourselves honestly.</strong> Even when results looked good on paper, we realized <em>we</em> were still holding the model back in subtle ways: we had pre-baked <code>cos/sin</code> features, Python anchor labels, six whole-function code templates, <code>16</code> human syntax drills, compiler style policing, and artificial <code>8</code>-bit / <code>64</code>-bit number ceilings.</p>
+
+        <div class="vs-grid">
+          <div class="vs-old">
+            <div class="vs-lbl">Taught / Filled-Cup AI</div>
+            <div class="vs-big">Pour human habits in &rarr; police style &rarr; cap inside human blind spots</div>
+            <div class="vs-meta">When we forced 16 human C syntax drills + style penalties onto GPU 3 in Cycle 20, compile rate collapsed to 7.5% (0/11 solved).</div>
+          </div>
+          <div class="vs-new">
+            <div class="vs-lbl">Unobstructed Learning</div>
+            <div class="vs-big">Empty cup + raw primitives + real reality = emergent geometry</div>
+            <div class="vs-meta">Removing human drills &amp; style policing jumped compile rate from 7.5% to 100.0% immediately.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 2: STRIPPING -->
+    <section class="band stage" id="ch-stripping" data-leaf="stripping">
+      <div class="wrap">
+        <h2>2. Removing Every Training Wheel One by One</h2>
+        <p><strong>Instead of adding bigger prompts or bigger models, we began removing every human crutch across 46 consecutive cycles on <code>4 &times; RTX 3090</code> GPUs:</strong></p>
+        <ul>
+          <li><strong>Removed Python Oracle Labels (<code>0%</code> oracle):</strong> Two small open donors agreed on clean state transitions at <code>96.76%</code> ground-truth purity while rejecting <code>98.8%&ndash;99.6%</code> of memorization noise into a <code>7,815</code>-float (<code>15 KB</code>) <code>3D</code> weight cube (<code>369,825&times;</code> smaller).</li>
+          <li><strong>Removed Code Templates (<code>0</code> templates):</strong> Placed an unknown off-center pinned seesaw (<code>x_pivot = 42.0</code>, stiction <code>8.5</code>) behind a physical reach barrier. By probing physics directly and searching raw symbolic grammar, Clover discovered the exact torque-deadzone law (<code>R&sup2; = 0.999999</code>), compiled <code>libclover_discovered_lever.so</code>, and hit <strong><code>20/20</code> (<code>100%</code>)</strong> out-of-reach puck launches (vs. <code>0/20</code> baselines).</li>
+          <li><strong>Removed Broken-Code Pollution:</strong> When early random CPU code mutations mixed broken loops into training, we proved head-to-head on GPU (<code>Cycle 38 &amp; Cycle 42</code>) that showing broken or wrapper-polluted code corrupts internal geometry (<code>0/6</code> freestanding valid on unfiltered dumps vs. <strong><code>6/6</code> and <code>12</code> deterministic distinct library idioms</strong> when purified to self-contained algorithms).</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- CHAPTER 3: GEOMETRY -->
+    <section class="band stage" id="ch-geometry" data-leaf="geometry">
+      <div class="wrap">
+        <h2>3. Math Is Already Geometry &mdash; Proven in <code>96 KB</code> Without Digits or Hints</h2>
+        <p><strong>Humans think mathematics has to be written as base-10 digits. To a clean neural cube, numbers are pure geometric shapes.</strong></p>
+        <p>To test whether Clover would invent its own internal geometry like the famous modular Clock experiment, we scrambled all numbers <code>0..63</code> into random anonymous IDs <code>perm[0..63]</code> (<strong><code>0</code> digits, <code>0</code> binary hints, <code>0</code> <code>cos/sin</code></strong>) inside a tiny <strong><code>49,152</code>-parameter (<code>96 KB</code> in <code>BF16</code>)</strong> blank weight cube, showing only <code>45%</code> of pairs and holding out <code>55%</code> unseen:</p>
+        <ul>
+          <li><strong>Spontaneous <code>6D</code> Boolean Hypercube:</strong> Given bitwise &amp; pointer ops (<code>^ &amp; | &gt;&gt; *(p+i)</code>), Clover hit <strong><code>100.00%</code> (<code>13,517/13,517</code>) unseen accuracy</strong>. Blind Walsh&ndash;Hadamard tomography revealed its top-6 modes out of <code>63</code> were the exact six powers of two <strong><code>{4, 32, 2, 8, 16, 1}</code></strong> (<code>73.99%</code> of total energy vs. <code>9.5%</code> random) &mdash; it built a literal <code>6D</code> hypercube where <code>^</code> acts as a rigid mirror reflection!</li>
+          <li><strong>Circles, Discrete-Log Spirals &amp; Self-Discovered Calculus (<code>313 KB</code>):</strong> Across <code>97</code> scrambled mystery symbols (<code>0</code> digits, <code>0</code> prime labels), Clover formed <code>DFT(97)</code> circles for <code>+ / -</code> (rigid spin) and grew a <strong><code>96</code>-point Discrete-Logarithm Spiral (<code>g = 5</code>)</strong> for <code>* / % / gcd</code>, cleanly splitting all <code>48</code> squares from <code>48</code> non-squares along the Legendre mode <code>(-1)<sup>log<sub>5</sub>(x)</sup></code>. Without a single label, it identified <code>0</code>, <code>1</code>, <strong><code>24/24</code> (<code>100%</code>) primes</strong>, <strong><code>71/71</code> (<code>100%</code>) prime factorizations</strong>, Fermat's theorem (<code>55/55</code>), and instantaneous derivatives <code>lim<sub>h&rarr;0</sub>((a+h)&sup2;&minus;a&sup2;)/h = 2a</code> (<code>52/53 = 98.1%</code>).</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- CHAPTER 4: PRIMES -->
+    <section class="band stage" id="ch-primes" data-leaf="primes">
+      <div class="wrap">
+        <h2>4. Removing Number Ceilings &mdash; <code>68.72 Billion</code> Numbers in <code>2.015 Seconds</code></h2>
+        <p><strong>Small toy tests hide long-range mathematical truth.</strong> When we gave a <code>20,000</code>-parameter (<code>40 KB</code>) manifold all <code>39</code> rhythms <code>m = 2..40</code> equally up to <code>10,000,000</code> with <code>0</code> prime labels, uniform L1 simplicity pressure <strong>kept <code>12/12</code> exact primes <code>[2..37]</code> and shed <code>27/27</code> composites</strong>, isolating <code>100%</code> of atoms <code>&gt; 5</code> into <code>6k &plusmn; 1</code> and revealing that prime gaps of <code>6</code> (<code>15.05%</code>) and <code>12</code> (<code>9.86%</code>) outnumber twin gaps of <code>2</code> (<code>8.87%</code>).</p>
+        <p>Then we dropped <code>8</code>-bit and <code>64</code>-bit integer limits completely and let packed raw bits (<code>1 KB &rarr; 1 MB &rarr; 4 GB</code>) run unobstructed in native CUDA across <code>4 &times; RTX 3090</code> GPUs:</p>
+        <ul>
+          <li>Swept <strong><code>68,719,476,736</code> (<code>68.72 Billion</code>) continuous numbers</strong> (<code>4 GB</code> packed bits) in <strong><code>2.015 seconds</code> (<code>34.10 Billion numbers/sec</code>)</strong>, finding <strong><code>2,874,398,515</code> primes</strong> and <strong><code>159,082,253</code> twin prime pairs</strong> (largest: <code>2<sup>36</sup> &minus; 5</code>).</li>
+          <li>Watched Legendre's famous small-scale constant <code>1.08366</code> expose itself as a finite-scale illusion as <code>ln(N) &minus; N/&pi;(N)</code> bent steadily downward (<code>1.0809 &rarr; 1.0704 &rarr; 1.0565 &rarr; 1.0490 &rarr; 1.04587</code>) toward <code>1.00000</code>.</li>
+          <li>Verified multi-kilobyte &amp; multi-megabyte single bit-numbers: proved <strong><code>6,002</code>-digit Mersenne prime <code>2<sup>19937</sup> &minus; 1</code></strong>, discovered <strong><code>8,192</code>-bit (<code>2,466</code>-digit) general prime <code>2<sup>8191</sup> + 1911</code></strong>, and executed <code>64 MB</code> (<code>161.6M</code>-digit) CUDA bit-registers &mdash; in seconds rather than days of heavyweight agent loops.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- CHAPTER 5: PURE C -->
+    <section class="band stage" id="ch-pure-c" data-leaf="purec">
+      <div class="wrap">
+        <h2>5. The Empty Cup &mdash; An <code>8.95 MB</code> Model Writing Pure C No Human Wrote</h2>
+        <p><strong>&ldquo;You cannot fill an already-filled cup.&rdquo;</strong></p>
+        <p>After proving that Clover could learn clean multi-solution C craft from 8 permissive human repositories (<code>musl</code>, <code>OpenBSD</code>, <code>PDCLib</code>, <code>picolibc</code>, <code>Lua</code>, <code>libtommath</code>, <code>zlib</code>, <code>lz4</code> &mdash; emitting <code>12</code> deterministic greedy human idioms vs. <code>6</code> on single-mode <code>K=1</code>), we set that human-filled cup <strong><code>100%</code> aside</strong>.</p>
+        <p>We initialized a brand-new <strong><code>4.69 Million</code>-parameter (<code>8.95 MB</code> in <code>BF16</code>) Empty Cup</strong> with <strong><code>0.0%</code> human-written code</strong>. We gave it only C11's raw symbols (variables, bitwise/arithmetic ops, loops, pointers) and anonymized <code>(input &rarr; output)</code> goals starting from adding two numbers upward, verifying every discovery on <code>500</code> disjoint unseen 64-bit &amp; hardware-guard-paged (<code>mmap PROT_NONE</code>) array tests and fine-tuning strictly on Clover's own verified working functions (multiplying solved goals <strong><code>2.20&times;</code></strong> from <code>5/18 &rarr; 11/18</code>, <code>12/18</code> across Cup 2 + Cup 3):</p>
+
+        <div class="code-gems">
+          <div class="code-gem">
+            <div class="code-gem__title">1. Single-Equation Branchless Power-of-2</div>
+            <pre>int64_t f(int64_t x) {
+    return ((!x) == ((x - 1) &amp; x));
+}</pre>
+            <div class="code-gem__note">Textbooks write <code>(x &gt; 0) &amp;&amp; ((x &amp; (x - 1)) == 0)</code>. Clover fused <code>x != 0</code> (<code>1 == 0 &rarr; 0</code>), <code>x &gt; 0</code>, and <code>(x &amp; (x - 1)) == 0</code> into one branchless <code>==</code> across 500/500 unseen 64-bit signed ints.</div>
+          </div>
+          <div class="code-gem">
+            <div class="code-gem__title">2. Zero-Free Bitwise-Mirror abs(x)</div>
+            <pre>int64_t f(int64_t x) {
+    int64_t r = x;
+    if ((~x) &lt; r) return r;
+    return (-r);
+}</pre>
+            <div class="code-gem__note">Detects sign without comparing to <code>0</code>: for <code>x &ge; 0</code>, <code>~x &le; -1 &lt; x</code>; for <code>x &lt; 0</code>, <code>~x &ge; 0 &gt; x</code>.</div>
+          </div>
+          <div class="code-gem">
+            <div class="code-gem__title">3. Complement Order-Reversal max(x, y) &amp; sub(x, y)</div>
+            <pre>// max(x, y): ~ flips signed order across all int64_t!
+return (((~x) &lt; (~y)) ? x : y);
+
+// sub(x, y): (-y - 1) - (-x - 1) == x - y!
+return ((~y) - (~x));</pre>
+            <div class="code-gem__note">Pure two's-complement dualities discovered from raw C11 execution without human examples.</div>
+          </div>
+          <div class="code-gem">
+            <div class="code-gem__title">4. Earned Self-Helper Reuse &amp; Guarded Pointer Loops</div>
+            <pre>// Reuses its own Rung-1 g1(x) = -x discovery:
+return (x &amp; g1(x));
+
+// Wave-0 Neural GPU Pointer-Arithmetic Array Max:
+while (i &lt; n) {
+    if (*(p + i) &gt; r) r = *(p + i);
+    i++;
+}</pre>
+            <div class="code-gem__note">Solved <code>3/3</code> (<code>100%</code>) Rung-4 pointer/array tasks passing <code>PROT_NONE</code> upper &amp; lower page-fault checks.</div>
+          </div>
+        </div>
+
+        <div class="inline-proof">
+          <div class="inline-proof__eyebrow">Golden-Rule Transparency &mdash; What Did Not Solve Yet &amp; Why</div>
+          <p style="margin:0.2rem 0 0;font-size:0.9rem;color:var(--ink-2)">
+            We record what did not work alongside what did: while Rung-4 pointer <code>for</code> loops hit <code>3/3</code> (<code>100%</code>) because C11's <code>for (i = 0; i &lt; n; i++)</code> header leaves <code>1</code> body statement (<code>~1 in 3,200</code>), Rung-3 free scalar <code>while</code> loops required rolling two independent statements simultaneously (<code>r += i</code> and <code>i++</code> &asymp; <code>1 in 10<sup>7</sup></code>), scoring <code>0/5</code> in that pass. Giving scalar exploration C11's general <code>for</code>-stepper + branch-liveness MDL is our active Cycle 47 step.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODEL FAMILY & REPRODUCIBILITY -->
+    <section class="band" id="models">
+      <div class="wrap">
+        <h2>Open Clover Organ Sizes &amp; Live Weights</h2>
+        <p class="lede">Every Clover organ is published in safe, zero-pickle <code>allow_pickle=False</code> NumPy <code>.npz</code> format in the <a href="https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720"><strong>Clover &mdash; Unobstructed Learning Collection on Hugging Face &rarr;</strong></a> alongside reproducible test harnesses and JSON proof ledgers.</p>
+
+        <div class="organ-table-wrap">
+          <table class="organ-table">
+            <thead>
+              <tr>
+                <th>Clover Organ</th>
+                <th>Parameters</th>
+                <th>BF16 RAM</th>
+                <th>Verified Capability</th>
+                <th>Hugging Face Weights</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Unobstructed Pure C Self-Coder</strong> (Cup 2 / Cup 3)</td>
+                <td><code>4,694,568</code> (<code>4.69M</code>)</td>
+                <td><strong><code>8.95 MB</code></strong></td>
+                <td><code>0.0%</code> human code; <code>2.20&times;</code> self-tune lift; invented <code>(!x) == ((x - 1) &amp; x)</code>, <code>(~x) &lt; x</code>, <code>*(p + i)</code> loops</td>
+                <td><a href="https://huggingface.co/Santhoshsathish94/Clover-Unobstructed-Pure-C-4.7M"><code>Clover-Unobstructed-Pure-C-4.7M &rarr;</code></a></td>
+              </tr>
+              <tr>
+                <td><strong>Emergent Geometry, Math &amp; Prime Universe</strong></td>
+                <td><code>20K &ndash; 160K</code></td>
+                <td><strong><code>40 &ndash; 313 KB</code></strong></td>
+                <td><code>6D</code> Hypercube (<code>100%</code> unseen), Discrete-Log Spiral, <code>24/24</code> primes, calculus + <code>68.72B</code> numbers in <code>2.015s</code></td>
+                <td><a href="https://huggingface.co/Santhoshsathish94/Clover-Emergent-Geometry-And-Math-160K"><code>Clover-Emergent-Geometry-And-Math-160K &rarr;</code></a></td>
+              </tr>
+              <tr>
+                <td><strong>Embodied 5-Sense + Lever Physics Spine</strong></td>
+                <td><code>3,410,475</code> (<code>3.41M</code>)</td>
+                <td><strong><code>6.51 MB</code></strong></td>
+                <td><code>100%</code> <code>3D</code> views, <code>0</code>-string Tamil audio, <code>32</code>-rotor admittance, lever law <code>R&sup2; = 0.999999</code> (<code>20/20</code>)</td>
+                <td><a href="https://huggingface.co/Santhoshsathish94/Clover-Embodied-5Sense-3.4M"><code>Clover-Embodied-5Sense-3.4M &rarr;</code></a></td>
+              </tr>
+              <tr>
+                <td><strong>Purified 8-Repo Multi-Idiom C Organ</strong> (<code>K=8</code>)</td>
+                <td><code>4,225,976</code> (<code>4.23M</code>)</td>
+                <td><strong><code>8.06 MB</code></strong></td>
+                <td><code>6/6</code> freestanding <code>-Wall -Werror</code>, <code>12</code> deterministic human idioms (<code>2.0&times;</code> over <code>K=1</code>), zero-shot <code>llabs</code></td>
+                <td><a href="https://huggingface.co/Santhoshsathish94/Clover-8Repo-MultiIdiom-C-4.2M"><code>Clover-8Repo-MultiIdiom-C-4.2M &rarr;</code></a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="inline-proof">
+          <div class="inline-proof__eyebrow">Reproduce Every Experiment &amp; Proof Ledger</div>
+          <p style="margin:0.2rem 0 0;font-size:0.92rem;color:var(--ink-2)">
+            Full source code, CUDA bit-universe kernels, verbatim pure C discoveries, and raw JSON proof ledgers are open in <a href="https://github.com/santhoshsathish94/clover-framework/tree/main/research/unobstructed-learning"><strong><code>research/unobstructed-learning/</code> on GitHub &rarr;</strong></a>
+          </p>
+        </div>
+
+        <svg class="clover clover--close" viewBox="0 0 100 100" role="img" aria-label="The five-leaf Clover mark.">
+          <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+          <g><use class="clover__leaf is-filled" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g>
+          <g transform="rotate(72 50 44)"><use class="clover__leaf is-filled" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g>
+          <g transform="rotate(144 50 44)"><use class="clover__leaf is-filled" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g>
+          <g transform="rotate(216 50 44)"><use class="clover__leaf is-filled" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g>
+          <g transform="rotate(288 50 44)"><use class="clover__leaf is-filled" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g>
+        </svg>
+        <p class="verse verse__line">Look before you name. Work reveals the truth; expectation hides it.</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
+    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../team/">Team</a> &middot; <a href="./">Unobstructed</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+  </div>
+</footer>
+
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
+<script src="../website-interaction-controllers.js?v=6.0.0&amp;r=3" defer></script>
+</body>
+</html>

@@ -1,0 +1,1626 @@
+{
+  "cycle": 46,
+  "title": "Full-GPU Pure Self-Taught C Discovery across Rungs 1-4 (Cup 2 Empty vs. Cup 3 Own Math Cubes, 0% Human Code)",
+  "human_code_used_pct": 0.0,
+  "cup1_human_repos_isolated": true,
+  "total_elapsed_sec": 421.87,
+  "cups": {
+    "Cup2_Empty_SelfTune": {
+      "regime": "Cup2_Empty_SelfTune",
+      "used_human_code": false,
+      "used_cup3_own_math_cubes": false,
+      "rung_self_finetuning_enabled": true,
+      "phase0_unique_behaviors": 4301,
+      "phase0_programs": 6128,
+      "phase0_ce": 0.2205,
+      "phase0_sec": 38.9,
+      "goals_solved_500_unseen": "11/18",
+      "goals_solved_count": 11,
+      "neural_gpu_mastered_goals": "10/18",
+      "neural_gpu_mastered_count": 10,
+      "total_distinct_pure_ways": 59,
+      "earned_self_helpers_defs": [
+        "static inline int64_t g0(int64_t x, int64_t y) {\n    return (((-y) + (-1)) + ((~x) * (-1)));\n}",
+        "static inline int64_t g1(int64_t x) {\n    return (((!x) * (-x)) ? ((-x) != (-x)) : (-x));\n}",
+        "static inline int64_t g2(int64_t x, int64_t y) {\n    return (x + y);\n}",
+        "static inline int64_t g3(int64_t x) {\n    if (x < 0) x = (-x);\n    if (x < 1) return 0;\n    int64_t r = 1;\n    int64_t i = 1;\n    int64_t t = 0;\n    while (x == i) {\n        x = (2 - 1);\n        i = (2 + x);\n        r = (0 + 1);\n    }\n    return x;\n}",
+        "static inline int64_t g4(int64_t x, int64_t y) {\n    return (((~x) < (~y)) ? x : y);\n}",
+        "static inline int64_t g5(int64_t x, int64_t y) {\n    return (((-y) >= (-x)) ? y : x);\n}",
+        "static inline int64_t g6(int64_t x) {\n    return (((~x) - 1) & ((-1) + 2));\n}",
+        "static inline int64_t g7(int64_t x) {\n    return (((!x) ^ (-x)) ? ((-x) & x) : (-x));\n}"
+      ],
+      "rung_progression": [
+        {
+          "rung": 1,
+          "solved_of_rung": "6/6",
+          "neural_gpu_mastered": "5/6",
+          "experience_buffer_size": 18946,
+          "elapsed_sec": 111.02
+        },
+        {
+          "rung": 2,
+          "solved_of_rung": "2/4",
+          "neural_gpu_mastered": "2/4",
+          "experience_buffer_size": 29902,
+          "elapsed_sec": 84.86
+        },
+        {
+          "rung": 3,
+          "solved_of_rung": "0/5",
+          "neural_gpu_mastered": "0/5",
+          "experience_buffer_size": 32309,
+          "elapsed_sec": 97.41
+        },
+        {
+          "rung": 4,
+          "solved_of_rung": "3/3",
+          "neural_gpu_mastered": "3/3",
+          "experience_buffer_size": 33750,
+          "elapsed_sec": 64.01
+        }
+      ],
+      "goals": {
+        "G01_add2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (x + y);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (y + x);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (y - (-x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((63 != ((int64_t)((uint64_t)x >> 63))) ? g2(x, y) : 0);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((0 % 2) ? (~x) : g2(x, y));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((63 > (!x)) ? g2(x, y) : (-y));\n}"
+            }
+          ]
+        },
+        "G02_sub2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((-y) + (-1)) + ((~x) * (-1)));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((~y) - (~x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((3 != (~y)) ? (x - y) : y);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((-y) | (~y)) ? g0(x, y) : (!x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((63 == 2) ? 0 : g0(x, y));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((-y) - g1(y)) ? (!x) : g0(x, y));\n}"
+            }
+          ]
+        },
+        "G03_neg": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((!x) * (-x)) ? ((-x) != (-x)) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((~x) ^ (~x)) ? ((!x) ^ (-x)) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((-x) != (-x)) ? ((~x) < 3) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((-x) * 1);\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((~x) - (~x)) ? ((-x) ^ (!x)) : (-x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((63 > 2) ? (-x) : (~x));\n}"
+            }
+          ]
+        },
+        "G04_abs": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    if (x < 1) return 0;\n    int64_t r = 1;\n    int64_t i = 1;\n    int64_t t = 0;\n    while (x == i) {\n        x = (2 - 1);\n        i = (2 + x);\n        r = (0 + 1);\n    }\n    return x;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    return ((((int64_t)((uint64_t)x >> 63)) | (!x)) ? (-x) : x);\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 2,
+              "code": "int64_t f(int64_t x) {\n    return ((((int64_t)((uint64_t)x >> 63)) > x) ? (-x) : x);\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 2,
+              "code": "int64_t f(int64_t x) {\n    return ((((int64_t)((uint64_t)x >> 63)) != (!x)) ? (-x) : x);\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 2,
+              "code": "int64_t f(int64_t x) {\n    return ((((int64_t)((uint64_t)x >> 63)) & ((int64_t)((uint64_t)x >> 63))) ? (-x) : x);\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 2,
+              "code": "int64_t f(int64_t x) {\n    return ((((int64_t)((uint64_t)x >> 63)) % 63) ? (-x) : x);\n}"
+            }
+          ]
+        },
+        "G05_max2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((~x) < (~y)) ? x : y);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((~x) ^ ((int64_t)((uint64_t)x >> 63))) ? g4(x, y) : (~y));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((x | 1) ? g4(x, y) : g4(x, y));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((63 << 1) ? g4(x, y) : y);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((~y) % 1) | g4(x, y));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((-1) & g4(x, y));\n}"
+            }
+          ]
+        },
+        "G06_min2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 1,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((-y) >= (-x)) ? y : x);\n}"
+            }
+          ]
+        },
+        "G07_is_odd": {
+          "rung": 2,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((~x) - 1) & ((-1) + 2));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (1 & (-x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((0 <= 0) & ((-x) * (-x)));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((g3(x) <= g3(x)) & (-x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((63 >= (-1)) & x);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((1 + (~x)) & (63 != g3(x)));\n}"
+            }
+          ]
+        },
+        "G08_lowest_bit": {
+          "rung": 2,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((!x) ^ (-x)) ? ((-x) & x) : (-x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((x & g1(x)) / 1);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((-x) & x);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((3 > 2) ? ((-x) & x) : x);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((x & g1(x)) * (g3(x) >= ((int64_t)((uint64_t)x >> 63))));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (x & g1(x));\n}"
+            }
+          ]
+        },
+        "G09_is_pow2": {
+          "rung": 2,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G10_median3": {
+          "rung": 2,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G11_sum_1_to_n": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G12_popcount64": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G13_isqrt": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G14_gcd": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G15_is_prime": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G16_array_sum": {
+          "rung": 4,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    for (int64_t i = 0; (i < n); i++) {\n        r = (r + *(p + i));\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 1; (i < n); i++) {\n        r = (r + p[i]);\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    int64_t i = 0;\n    while (i < n) {\n        r = (r + p[i]);\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 1;\n    while (i < n) {\n        r = (r + p[i]);\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 1;\n    while (i < n) {\n        r = (r + *(p + i));\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 1; (i < n); i++) {\n        r = (r + *(p + i));\n    }\n    return r;\n}"
+            }
+          ]
+        },
+        "G17_array_max": {
+          "rung": 4,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 1;\n    while (i < n) {\n        if (*(p + i) > r) r = *(p + i);\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 1;\n    while (i < n) {\n        if (p[i] > r) r = p[i];\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 0; (i < n); i++) {\n        if (*(p + i) >= r) r = *(p + i);\n    }\n    return r;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 1; (i < n); i++) {\n        if (*(p + i) >= r) r = *(p + i);\n    }\n    return r;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 2,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 1;\n    while (i < n) {\n        if (p[i] >= r) r = p[i];\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 2,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n & 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 1; (i < n); i++) {\n        if (*(p + i) > r) r = *(p + i);\n    }\n    return r;\n}"
+            }
+          ]
+        },
+        "G18_count_until_zero": {
+          "rung": 4,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 4,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = n;\n    for (int64_t i = 0; (i < n); i++) {\n        if (p[i] == 0) return i;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 1;\n    for (int64_t i = 0; (i < n); i++) {\n        if (p[i] == 0) return i;\n    }\n    return n;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    for (int64_t i = 0; (i < n); i++) {\n        if (p[i] == 0) return i;\n    }\n    return n;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    for (int64_t i = 0; (i < n); i++) {\n        if (*(p + i) == r) return i;\n    }\n    return n;\n}"
+            }
+          ]
+        }
+      },
+      "total_worker_sec": 398.2
+    },
+    "Cup2_Frozen_Phase0_Control": {
+      "regime": "Cup2_Frozen_Phase0_Control",
+      "used_human_code": false,
+      "used_cup3_own_math_cubes": false,
+      "rung_self_finetuning_enabled": false,
+      "phase0_unique_behaviors": 4301,
+      "phase0_programs": 6128,
+      "phase0_ce": 0.2205,
+      "phase0_sec": 38.33,
+      "goals_solved_500_unseen": "5/18",
+      "goals_solved_count": 5,
+      "neural_gpu_mastered_goals": "5/18",
+      "neural_gpu_mastered_count": 5,
+      "total_distinct_pure_ways": 11,
+      "earned_self_helpers_defs": [
+        "static inline int64_t g0(int64_t x, int64_t y) {\n    return (((-y) + (-1)) + ((~x) * (-1)));\n}",
+        "static inline int64_t g1(int64_t x) {\n    return (((!x) * (-x)) ? ((-x) != (-x)) : (-x));\n}",
+        "static inline int64_t g2(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = 0;\n    int64_t i = 0;\n    int64_t t = 0;\n    while (i == x) {\n        if ((t << 2) == 0) return 0;\n        x = (t >> i);\n        r = (r & r);\n        r = (i - 0);\n    }\n    return x;\n}",
+        "static inline int64_t g3(int64_t x, int64_t y) {\n    return (x + y);\n}"
+      ],
+      "rung_progression": [
+        {
+          "rung": 1,
+          "solved_of_rung": "4/6",
+          "neural_gpu_mastered": "4/6",
+          "experience_buffer_size": 6128,
+          "elapsed_sec": 37.23
+        },
+        {
+          "rung": 2,
+          "solved_of_rung": "0/4",
+          "neural_gpu_mastered": "0/4",
+          "experience_buffer_size": 6128,
+          "elapsed_sec": 19.74
+        },
+        {
+          "rung": 3,
+          "solved_of_rung": "0/5",
+          "neural_gpu_mastered": "0/5",
+          "experience_buffer_size": 6128,
+          "elapsed_sec": 30.75
+        },
+        {
+          "rung": 4,
+          "solved_of_rung": "1/3",
+          "neural_gpu_mastered": "1/3",
+          "experience_buffer_size": 6128,
+          "elapsed_sec": 13.53
+        }
+      ],
+      "goals": {
+        "G01_add2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 1,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 2,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (x + y);\n}"
+            }
+          ]
+        },
+        "G02_sub2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 1,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((-y) + (-1)) + ((~x) * (-1)));\n}"
+            }
+          ]
+        },
+        "G03_neg": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((!x) * (-x)) ? ((-x) != (-x)) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((~x) ^ (~x)) ? ((!x) ^ (-x)) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((-x) != (-x)) ? ((~x) < 3) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((-x) * 1);\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((~x) - (~x)) ? ((-x) ^ (!x)) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    return ((2 < (!x)) ? ((~x) >= (!x)) : (-x));\n}"
+            }
+          ]
+        },
+        "G04_abs": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 2,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = 0;\n    int64_t i = 0;\n    int64_t t = 0;\n    while (i == x) {\n        if ((t << 2) == 0) return 0;\n        x = (t >> i);\n        r = (r & r);\n        r = (i - 0);\n    }\n    return x;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = x;\n    int64_t i = 2;\n    int64_t t = 0;\n    while ((i * i) <= 0) {\n        i = (x - 1);\n        x = (t + 0);\n    }\n    return x;\n}"
+            }
+          ]
+        },
+        "G05_max2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G06_min2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G07_is_odd": {
+          "rung": 2,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G08_lowest_bit": {
+          "rung": 2,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G09_is_pow2": {
+          "rung": 2,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G10_median3": {
+          "rung": 2,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G11_sum_1_to_n": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G12_popcount64": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G13_isqrt": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G14_gcd": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G15_is_prime": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G16_array_sum": {
+          "rung": 4,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G17_array_max": {
+          "rung": 4,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G18_count_until_zero": {
+          "rung": 4,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 1,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 0; (i < n); i++) {\n        if (p[i] == 0) return i;\n    }\n    return n;\n}"
+            }
+          ]
+        }
+      },
+      "total_worker_sec": 141.62
+    },
+    "Cup3_OwnMathCubes_SelfTune_A": {
+      "regime": "Cup3_OwnMathCubes_SelfTune_A",
+      "used_human_code": false,
+      "used_cup3_own_math_cubes": true,
+      "rung_self_finetuning_enabled": true,
+      "phase0_unique_behaviors": 4241,
+      "phase0_programs": 6078,
+      "phase0_ce": 0.2259,
+      "phase0_sec": 37.7,
+      "goals_solved_500_unseen": "9/18",
+      "goals_solved_count": 9,
+      "neural_gpu_mastered_goals": "9/18",
+      "neural_gpu_mastered_count": 9,
+      "total_distinct_pure_ways": 51,
+      "earned_self_helpers_defs": [
+        "static inline int64_t g0(int64_t x, int64_t y) {\n    return (x + y);\n}",
+        "static inline int64_t g1(int64_t x, int64_t y) {\n    return ((~y) - (~x));\n}",
+        "static inline int64_t g2(int64_t x) {\n    return (((~x) >= (-1)) ? (-x) : (-x));\n}",
+        "static inline int64_t g3(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = x;\n    int64_t i = 1;\n    int64_t t = 0;\n    while (x > r) {\n        if ((x & 2) == 0) return 1;\n        x = (x - x);\n        x = (1 + t);\n    }\n    return x;\n}",
+        "static inline int64_t g4(int64_t x) {\n    return ((3 - ((int64_t)((uint64_t)x >> 63))) ? (g3(x) & 1) : 1);\n}",
+        "static inline int64_t g5(int64_t x) {\n    return ((x & (-x)) | (3 == (!x)));\n}"
+      ],
+      "rung_progression": [
+        {
+          "rung": 1,
+          "solved_of_rung": "4/6",
+          "neural_gpu_mastered": "4/6",
+          "experience_buffer_size": 18934,
+          "elapsed_sec": 115.45
+        },
+        {
+          "rung": 2,
+          "solved_of_rung": "2/4",
+          "neural_gpu_mastered": "2/4",
+          "experience_buffer_size": 29041,
+          "elapsed_sec": 85.96
+        },
+        {
+          "rung": 3,
+          "solved_of_rung": "0/5",
+          "neural_gpu_mastered": "0/5",
+          "experience_buffer_size": 31481,
+          "elapsed_sec": 96.39
+        },
+        {
+          "rung": 4,
+          "solved_of_rung": "3/3",
+          "neural_gpu_mastered": "3/3",
+          "experience_buffer_size": 32819,
+          "elapsed_sec": 58.29
+        }
+      ],
+      "goals": {
+        "G01_add2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (x + y);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (y - (-x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (y + x);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((~y) != (!x)) * (y - (-x)));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (g0(x, y) >> 0);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((y * (!x)) ? (g2(x) + g0(x, y)) : g0(x, y));\n}"
+            }
+          ]
+        },
+        "G02_sub2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((~y) - (~x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((g2(y) ^ g3(x)) ? g1(x, y) : g2(x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((g1(x, y) + 3) ? g1(x, y) : 2);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (g1(x, y) - 0);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((x != x) ? (-y) : g1(x, y));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((~x) == (-x)) ? y : g1(x, y));\n}"
+            }
+          ]
+        },
+        "G03_neg": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((~x) >= (-1)) ? (-x) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((((int64_t)((uint64_t)x >> 63)) == (-1)) ? (-x) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((-x) ^ 63) ? (-x) : 3);\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((-1) / 3) ? ((-1) & (~x)) : (-x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (0 | (-x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((~x) + 1);\n}"
+            }
+          ]
+        },
+        "G04_abs": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = x;\n    int64_t i = 1;\n    int64_t t = 0;\n    while (x > r) {\n        if ((x & 2) == 0) return 1;\n        x = (x - x);\n        x = (1 + t);\n    }\n    return x;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = 0;\n    int64_t i = 2;\n    int64_t t = 0;\n    while (x < x) {\n        x = (2 * 1);\n        x = (2 + x);\n        x = (i + x);\n    }\n    return x;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    if (x < 0) return 0;\n    int64_t r = 0;\n    int64_t i = 2;\n    int64_t t = 0;\n    while (t != r) {\n        r = (2 % 2);\n        i = (t * x);\n    }\n    return x;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = 1;\n    int64_t i = 2;\n    int64_t t = 0;\n    while (x > x) {\n        if ((x ^ 2) == 0) return 1;\n        x = (x - x);\n        x = (2 + x);\n        x = (x - 2);\n    }\n    return x;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = 0;\n    int64_t i = 1;\n    int64_t t = 0;\n    while ((i * i) == r) {\n        if ((t + t) == 0) return 0;\n        t = (x ^ r);\n        i = (r - x);\n    }\n    return x;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = 0;\n    int64_t i = 2;\n    int64_t t = 0;\n    while (x < x) {\n        if ((x % 1) == 0) return 1;\n        x = (x ^ x);\n        x = (x / i);\n    }\n    return x;\n}"
+            }
+          ]
+        },
+        "G05_max2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G06_min2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G07_is_odd": {
+          "rung": 2,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((3 - ((int64_t)((uint64_t)x >> 63))) ? (g3(x) & 1) : 1);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (1 & (-x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((g3(x) | g2(x)) & ((~x) == (~x)));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((((int64_t)((uint64_t)x >> 63)) < 2) & x);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((!x) <= 0) & g3(x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((~x) <= (-x)) & (x * 3));\n}"
+            }
+          ]
+        },
+        "G08_lowest_bit": {
+          "rung": 2,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((x & (-x)) | (3 == (!x)));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((-x) & x);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (g2(x) & x);\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    return ((x ^ g2(x)) ? (x & g2(x)) : g2(x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    return ((((int64_t)((uint64_t)x >> 63)) < 2) ? g5(x) : g4(x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    return ((63 > 0) ? g5(x) : (~x));\n}"
+            }
+          ]
+        },
+        "G09_is_pow2": {
+          "rung": 2,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G10_median3": {
+          "rung": 2,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G11_sum_1_to_n": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G12_popcount64": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G13_isqrt": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G14_gcd": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G15_is_prime": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G16_array_sum": {
+          "rung": 4,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    for (int64_t i = 0; (i < n); i++) {\n        r = (r + *(p + i));\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 1;\n    while (i < n) {\n        r = (r + p[i]);\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 1; (i < n); i++) {\n        r = (r + *(p + i));\n    }\n    return r;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 1; (i < n); i++) {\n        r = (r + p[i]);\n    }\n    return r;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    int64_t i = 0;\n    while (i < n) {\n        r = (r + *(p + i));\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    for (int64_t i = 0; (i < n); i++) {\n        r = (r + p[i]);\n    }\n    return r;\n}"
+            }
+          ]
+        },
+        "G17_array_max": {
+          "rung": 4,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 4,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 1;\n    while (i < n) {\n        if (p[i] > r) r = p[i];\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 0; (i < n); i++) {\n        if (*(p + i) >= r) r = *(p + i);\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 0;\n    while (i < n) {\n        if (p[i] >= r) r = p[i];\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 1; (i < n); i++) {\n        if (p[i] > r) r = p[i];\n    }\n    return r;\n}"
+            }
+          ]
+        },
+        "G18_count_until_zero": {
+          "rung": 4,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 5,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = n;\n    int64_t i = 0;\n    while (i < n) {\n        if (*(p + i) == 0) return i;\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = n;\n    for (int64_t i = 0; (i < n); i++) {\n        if (p[i] == 0) return i;\n    }\n    return n;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    for (int64_t i = 0; (i < n); i++) {\n        if (*(p + i) == 0) return i;\n    }\n    return n;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 1;\n    for (int64_t i = 0; (i < n); i++) {\n        if (*(p + i) == 0) return i;\n    }\n    return n;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = n;\n    for (int64_t i = 0; (i < n); i++) {\n        if (p[i] == 0) return i;\n    }\n    return r;\n}"
+            }
+          ]
+        }
+      },
+      "total_worker_sec": 396.05
+    },
+    "Cup3_OwnMathCubes_SelfTune_B": {
+      "regime": "Cup3_OwnMathCubes_SelfTune_B",
+      "used_human_code": false,
+      "used_cup3_own_math_cubes": true,
+      "rung_self_finetuning_enabled": true,
+      "phase0_unique_behaviors": 4322,
+      "phase0_programs": 6191,
+      "phase0_ce": 0.2373,
+      "phase0_sec": 38.45,
+      "goals_solved_500_unseen": "9/18",
+      "goals_solved_count": 9,
+      "neural_gpu_mastered_goals": "8/18",
+      "neural_gpu_mastered_count": 8,
+      "total_distinct_pure_ways": 50,
+      "earned_self_helpers_defs": [
+        "static inline int64_t g0(int64_t x, int64_t y) {\n    return (((~y) | (-1)) ? (y - (-x)) : (-x));\n}",
+        "static inline int64_t g1(int64_t x, int64_t y) {\n    return ((2 & 1) - ((-x) - (-y)));\n}",
+        "static inline int64_t g2(int64_t x) {\n    return ((63 | 2) ? (-x) : 2);\n}",
+        "static inline int64_t g3(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = x;\n    int64_t i = 1;\n    int64_t t = 0;\n    while (r > x) {\n        i = (r + 2);\n        r = (r & 2);\n        x = (i - 1);\n    }\n    return x;\n}",
+        "static inline int64_t g4(int64_t x) {\n    return ((63 <= 63) & (1 & g3(x)));\n}",
+        "static inline int64_t g5(int64_t x) {\n    return (g2(x) & x);\n}"
+      ],
+      "rung_progression": [
+        {
+          "rung": 1,
+          "solved_of_rung": "4/6",
+          "neural_gpu_mastered": "4/6",
+          "experience_buffer_size": 20063,
+          "elapsed_sec": 130.23
+        },
+        {
+          "rung": 2,
+          "solved_of_rung": "2/4",
+          "neural_gpu_mastered": "2/4",
+          "experience_buffer_size": 30349,
+          "elapsed_sec": 82.05
+        },
+        {
+          "rung": 3,
+          "solved_of_rung": "0/5",
+          "neural_gpu_mastered": "0/5",
+          "experience_buffer_size": 32687,
+          "elapsed_sec": 101.42
+        },
+        {
+          "rung": 4,
+          "solved_of_rung": "3/3",
+          "neural_gpu_mastered": "2/3",
+          "experience_buffer_size": 34116,
+          "elapsed_sec": 63.4
+        }
+      ],
+      "goals": {
+        "G01_add2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((~y) | (-1)) ? (y - (-x)) : (-x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((x + y) << ((!x) == x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((-x) == (-x)) ? (y - (-x)) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((x - (-y)) - (x + (-x)));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((~x) & x) + g0(x, y));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((2 < (!x)) ? 1 : g0(x, y));\n}"
+            }
+          ]
+        },
+        "G02_sub2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((2 & 1) - ((-x) - (-y)));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((-1) * (-x)) - y);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((-x) + 63) ? ((-y) + x) : x);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (x + (-y));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return (((-y) - (~x)) ? ((-y) - (-x)) : (-y));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x, int64_t y) {\n    return ((g3(y) < (~y)) ? 3 : g1(x, y));\n}"
+            }
+          ]
+        },
+        "G03_neg": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((63 | 2) ? (-x) : 2);\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((-x) & ((int64_t)((uint64_t)x >> 63))) ? ((-x) & (-x)) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((~x) >= (~x)) ? (-x) : 3);\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((~x) & 0) ? ((int64_t)((uint64_t)x >> 63)) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((!x) << 0) ? (-x) : (-x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((~x) ^ (-1)) ? ((-x) & (-x)) : (-x));\n}"
+            }
+          ]
+        },
+        "G04_abs": {
+          "rung": 1,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = x;\n    int64_t i = 1;\n    int64_t t = 0;\n    while (r > x) {\n        i = (r + 2);\n        r = (r & 2);\n        x = (i - 1);\n    }\n    return x;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = x;\n    int64_t i = 1;\n    int64_t t = 0;\n    while (r > x) {\n        x = (i ^ 0);\n    }\n    return x;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((((int64_t)((uint64_t)x >> 63)) != 0) ? (-x) : x);\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = 0;\n    int64_t i = 1;\n    int64_t t = 0;\n    while (r > x) {\n        x = (r ^ 0);\n        x = (2 * 2);\n    }\n    return x;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    if (x < 1) return 0;\n    int64_t r = 0;\n    int64_t i = 2;\n    int64_t t = 0;\n    while ((i * i) < r) {\n        x = (1 + 1);\n        i = (t % r);\n    }\n    return x;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    if (x < 0) x = (-x);\n    int64_t r = 1;\n    int64_t i = 0;\n    int64_t t = 0;\n    while (t >= 2) {\n        if ((t ^ 0) == 0) return 1;\n        r = (x / i);\n    }\n    return x;\n}"
+            }
+          ]
+        },
+        "G05_max2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G06_min2": {
+          "rung": 1,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G07_is_odd": {
+          "rung": 2,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((63 <= 63) & (1 & g3(x)));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((g3(x) & 3) % 2);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (g3(x) % 2);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (1 & g3(x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((1 - (!x)) & g3(x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((2 >> 1) & g3(x));\n}"
+            }
+          ]
+        },
+        "G08_lowest_bit": {
+          "rung": 2,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (g2(x) & x);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return ((-x) & x);\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(int64_t x) {\n    return (((-1) << 1) ? (x & g2(x)) : g2(x));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    return (((!x) + (-x)) & (x & (-x)));\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    return ((g3(x) & (-1)) & (g2(x) & x));\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(int64_t x) {\n    return (((~x) ^ g4(x)) ? g5(x) : g3(x));\n}"
+            }
+          ]
+        },
+        "G09_is_pow2": {
+          "rung": 2,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G10_median3": {
+          "rung": 2,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G11_sum_1_to_n": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G12_popcount64": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G13_isqrt": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G14_gcd": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G15_is_prime": {
+          "rung": 3,
+          "solved_500_of_500_unseen": false,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 0,
+          "verbatim_pure_discoveries": []
+        },
+        "G16_array_sum": {
+          "rung": 4,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 6,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    for (int64_t i = 0; (i < n); i++) {\n        r = (r + *(p + i));\n    }\n    return r;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    int64_t i = 0;\n    while (i < n) {\n        r = (r + *(p + i));\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 1;\n    while (i < n) {\n        r = (r + *(p + i));\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 1;\n    while (i < n) {\n        r = (r + p[i]);\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 1; (i < n); i++) {\n        r = (r + *(p + i));\n    }\n    return r;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 2,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    int64_t i = 0;\n    while (i < n) {\n        r = (r + p[i]);\n        i++;\n    }\n    return r;\n}"
+            }
+          ]
+        },
+        "G17_array_max": {
+          "rung": 4,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": true,
+          "distinct_ways_count": 3,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 0,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 0;\n    while (i < n) {\n        if (p[i] > r) r = p[i];\n        i++;\n    }\n    return r;\n}"
+            },
+            {
+              "source": "neural_gpu_model",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n < 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 0; (i < n); i++) {\n        if (p[i] >= r) r = p[i];\n    }\n    return r;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    for (int64_t i = 1; (i < n); i++) {\n        if (p[i] > r) r = p[i];\n    }\n    return r;\n}"
+            }
+          ]
+        },
+        "G18_count_until_zero": {
+          "rung": 4,
+          "solved_500_of_500_unseen": true,
+          "mastered_by_neural_gpu": false,
+          "distinct_ways_count": 5,
+          "verbatim_pure_discoveries": [
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = n;\n    int64_t i = 0;\n    while (i < n) {\n        if (*(p + i) == 0) return i;\n        i++;\n    }\n    return n;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 1,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = 0;\n    int64_t i = 0;\n    while (i < n) {\n        if (*(p + i) == 0) return i;\n        i++;\n    }\n    return n;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 0;\n    while (i < n) {\n        if (*(p + i) == 0) return i;\n        i++;\n    }\n    return n;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    int64_t r = (-1);\n    int64_t i = 0;\n    while (i < n) {\n        if (*(p + i) == 0) return i;\n        i++;\n    }\n    return n;\n}"
+            },
+            {
+              "source": "gpu_c11_babble_explorer",
+              "wave": 2,
+              "code": "int64_t f(const int64_t *p, int64_t n) {\n    if (n <= 0) return 0;\n    int64_t r = p[0];\n    int64_t i = 0;\n    while (i < n) {\n        if (p[i] == 0) return i;\n        i++;\n    }\n    return n;\n}"
+            }
+          ]
+        }
+      },
+      "total_worker_sec": 417.77
+    }
+  }
+}
