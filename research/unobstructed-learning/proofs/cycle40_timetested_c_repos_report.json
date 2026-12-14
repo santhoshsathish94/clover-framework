@@ -1,0 +1,341 @@
+{
+  "cycle": 40,
+  "title": "Graduated C Mastery From Time-Tested Permissive Repositories (musl, picolibc, Lua, libtommath, zlib)",
+  "corpus_summary": {
+    "total_portable_functions_extracted": 2687,
+    "by_repository": {
+      "musl": 650,
+      "picolibc": 645,
+      "lua": 650,
+      "libtommath": 330,
+      "zlib": 412
+    },
+    "by_developmental_rung": {
+      "A": 1432,
+      "B": 733,
+      "C": 448,
+      "D": 74
+    },
+    "cross_repo_twin_concepts_count": 43,
+    "sample_cross_repo_twins": [
+      "aligned_alloc",
+      "at_quick_exit",
+      "atexit",
+      "calloc",
+      "cleanup",
+      "creat",
+      "freelocale",
+      "getenv",
+      "getpagesize",
+      "getpass",
+      "gets",
+      "isascii",
+      "isdigit",
+      "iswctype",
+      "iswdigit",
+      "iswxdigit",
+      "isxdigit",
+      "localeconv",
+      "main",
+      "malloc_usable_size"
+    ],
+    "strict_heldout_concepts_count": 365,
+    "vocab_size": 1600
+  },
+  "parallel_4gpu_train_sec": 88.05,
+  "heldout_cross_repo_generalization": {
+    "GPU0_Graduated_Simple_to_Big_K8": {
+      "overall_heldout_functions": 398,
+      "overall_cross_entropy_nats": 1.9179,
+      "overall_perplexity": 6.81,
+      "overall_next_token_acc_pct": 61.54,
+      "by_rung": {
+        "Rung_A_Simple": {
+          "heldout_functions": 201,
+          "cross_entropy_nats": 1.7176,
+          "perplexity": 5.57,
+          "next_token_acc_pct": 64.46
+        },
+        "Rung_B_1Loop": {
+          "heldout_functions": 108,
+          "cross_entropy_nats": 1.9842,
+          "perplexity": 7.27,
+          "next_token_acc_pct": 60.76
+        },
+        "Rung_C_Nested_Limb": {
+          "heldout_functions": 78,
+          "cross_entropy_nats": 1.9678,
+          "perplexity": 7.15,
+          "next_token_acc_pct": 60.64
+        },
+        "Rung_D_Systems": {
+          "heldout_functions": 11,
+          "cross_entropy_nats": 2.4096,
+          "perplexity": 11.13,
+          "next_token_acc_pct": 54.05
+        }
+      }
+    },
+    "GPU1_Big_First_Dump_Control_K8": {
+      "overall_heldout_functions": 398,
+      "overall_cross_entropy_nats": 2.2864,
+      "overall_perplexity": 9.84,
+      "overall_next_token_acc_pct": 58.2,
+      "by_rung": {
+        "Rung_A_Simple": {
+          "heldout_functions": 201,
+          "cross_entropy_nats": 1.8733,
+          "perplexity": 6.51,
+          "next_token_acc_pct": 61.67
+        },
+        "Rung_B_1Loop": {
+          "heldout_functions": 108,
+          "cross_entropy_nats": 2.3346,
+          "perplexity": 10.33,
+          "next_token_acc_pct": 56.85
+        },
+        "Rung_C_Nested_Limb": {
+          "heldout_functions": 78,
+          "cross_entropy_nats": 2.5244,
+          "perplexity": 12.48,
+          "next_token_acc_pct": 57.06
+        },
+        "Rung_D_Systems": {
+          "heldout_functions": 11,
+          "cross_entropy_nats": 3.1171,
+          "perplexity": 22.58,
+          "next_token_acc_pct": 53.37
+        }
+      }
+    },
+    "GPU2_Collapsed_Single_Mode_K1": {
+      "overall_heldout_functions": 398,
+      "overall_cross_entropy_nats": 1.9074,
+      "overall_perplexity": 6.74,
+      "overall_next_token_acc_pct": 61.8,
+      "by_rung": {
+        "Rung_A_Simple": {
+          "heldout_functions": 201,
+          "cross_entropy_nats": 1.6976,
+          "perplexity": 5.46,
+          "next_token_acc_pct": 65.48
+        },
+        "Rung_B_1Loop": {
+          "heldout_functions": 108,
+          "cross_entropy_nats": 1.9714,
+          "perplexity": 7.18,
+          "next_token_acc_pct": 60.38
+        },
+        "Rung_C_Nested_Limb": {
+          "heldout_functions": 78,
+          "cross_entropy_nats": 1.9695,
+          "perplexity": 7.17,
+          "next_token_acc_pct": 60.76
+        },
+        "Rung_D_Systems": {
+          "heldout_functions": 11,
+          "cross_entropy_nats": 2.4015,
+          "perplexity": 11.04,
+          "next_token_acc_pct": 55.4
+        }
+      }
+    }
+  },
+  "unsupervised_craft_mode_separation_z_how": [
+    {
+      "concept": "train_strlen_fam",
+      "master_idiom": "idiom_ptr",
+      "assigned_craft_mode_z_how": 5,
+      "mode_confidence": 1.0
+    },
+    {
+      "concept": "train_strlen_fam",
+      "master_idiom": "idiom_idx",
+      "assigned_craft_mode_z_how": 5,
+      "mode_confidence": 1.0
+    },
+    {
+      "concept": "train_strlen_fam",
+      "master_idiom": "idiom_word",
+      "assigned_craft_mode_z_how": 1,
+      "mode_confidence": 0.996
+    },
+    {
+      "concept": "train_gcd_fam",
+      "master_idiom": "idiom_euclid",
+      "assigned_craft_mode_z_how": 5,
+      "mode_confidence": 1.0
+    },
+    {
+      "concept": "train_gcd_fam",
+      "master_idiom": "idiom_stein",
+      "assigned_craft_mode_z_how": 7,
+      "mode_confidence": 0.999
+    },
+    {
+      "concept": "train_gcd_fam",
+      "master_idiom": "idiom_sub",
+      "assigned_craft_mode_z_how": 5,
+      "mode_confidence": 1.0
+    },
+    {
+      "concept": "train_strcmp_fam",
+      "master_idiom": "idiom_ptr",
+      "assigned_craft_mode_z_how": 7,
+      "mode_confidence": 0.998
+    },
+    {
+      "concept": "train_strcmp_fam",
+      "master_idiom": "idiom_idx",
+      "assigned_craft_mode_z_how": 1,
+      "mode_confidence": 0.992
+    },
+    {
+      "concept": "train_prime_fam",
+      "master_idiom": "idiom_odd",
+      "assigned_craft_mode_z_how": 7,
+      "mode_confidence": 0.997
+    },
+    {
+      "concept": "train_prime_fam",
+      "master_idiom": "idiom_wheel6",
+      "assigned_craft_mode_z_how": 7,
+      "mode_confidence": 0.999
+    },
+    {
+      "concept": "train_prime_fam",
+      "master_idiom": "idiom_plain",
+      "assigned_craft_mode_z_how": 5,
+      "mode_confidence": 1.0
+    }
+  ],
+  "multi_solution_idiom_diversity_eval": {
+    "GPU0_Multi_Craft_K8": {
+      "total_deterministic_greedy_distinct_idioms": 8,
+      "total_distinct_valid_idiom_families": 9,
+      "tasks": {
+        "strlen": {
+          "compiled_of_32": "8/32",
+          "verified_exact_of_32": "8/32",
+          "deterministic_greedy_distinct_idioms": 1,
+          "distinct_valid_idiom_families_emitted": 2,
+          "idiom_families": [
+            "indexed_array_scan+while_loop",
+            "pointer_walk+for_loop"
+          ],
+          "verbatim_valid_solutions_by_idiom": {
+            "indexed_array_scan+while_loop": "size_t c_strlen(const char *s) {\n    size_t i = 0;\n    while (s[i] != '\\0') {\n        i++;\n    }\n    return i;\n}\n",
+            "pointer_walk+for_loop": "size_t c_strlen(const char *s) {\n    const char *a = s;\n    for (; *s; s++);\n    return s - a;\n}\n"
+          }
+        },
+        "gcd": {
+          "compiled_of_32": "29/32",
+          "verified_exact_of_32": "29/32",
+          "deterministic_greedy_distinct_idioms": 2,
+          "distinct_valid_idiom_families_emitted": 2,
+          "idiom_families": [
+            "binary_shift_bitops+while_loop",
+            "while_loop"
+          ],
+          "verbatim_valid_solutions_by_idiom": {
+            "binary_shift_bitops+while_loop": "uint64_t c_gcd(uint64_t a, uint64_t b) {\n    if (a == 0) return b;\n    if (b == 0) return a;\n    int sh = __builtin_ctzll(a | b);\n    a >>= __builtin_ctzll(a);\n    do {\n        b >>= __builtin_ctzll(b);\n        if (a > b) { uint64_t t = a; a = b; b = t; }\n        b -= a;\n    } while (b != 0);\n    return a << sh;\n}\n",
+            "while_loop": "uint64_t c_gcd(uint64_t a, uint64_t b) {\n    while (b != 0) {\n        uint64_t r = a % b;\n        a = b;\n        b = r;\n    }\n    return a;\n}\n"
+          }
+        },
+        "strcmp": {
+          "compiled_of_32": "28/32",
+          "verified_exact_of_32": "27/32",
+          "deterministic_greedy_distinct_idioms": 2,
+          "distinct_valid_idiom_families_emitted": 2,
+          "idiom_families": [
+            "indexed_array_scan+while_loop",
+            "pointer_walk+for_loop"
+          ],
+          "verbatim_valid_solutions_by_idiom": {
+            "indexed_array_scan+while_loop": "int c_strcmp(const char *l, const char *r) {\n    size_t i = 0;\n    while (l[i] != '\\0' && l[i] == r[i]) {\n        i++;\n    }\n    unsigned char a = (unsigned char)l[i];\n    unsigned char b = (unsigned char)r[i];\n    return (a > b) - (a < b);\n}\n",
+            "pointer_walk+for_loop": "int c_strcmp(const char *l, const char *r) {\n    for (; *l == *r && *l; l++, r++);\n    return *(const unsigned char *)l - *(const unsigned char *)r;\n}\n"
+          }
+        },
+        "is_prime": {
+          "compiled_of_32": "32/32",
+          "verified_exact_of_32": "31/32",
+          "deterministic_greedy_distinct_idioms": 3,
+          "distinct_valid_idiom_families_emitted": 3,
+          "idiom_families": [
+            "for_loop",
+            "binary_shift_bitops+for_loop",
+            "pointer_walk+while_loop"
+          ],
+          "verbatim_valid_solutions_by_idiom": {
+            "for_loop": "int c_is_prime(uint64_t n) {\n    if (n < 2) return 0;\n    if (n == 2 || n == 3) return 1;\n    if ((n % 2) == 0 || (n % 3) == 0) return 0;\n    for (uint64_t d = 5; d * d <= n; d += 6) {\n        if ((n % d) == 0 || (n % (d + 2)) == 0) return 0;\n    }\n    return 1;\n}\n",
+            "binary_shift_bitops+for_loop": "int c_is_prime(uint64_t n) {\n    if (n < 2) return 0;\n    if ((n & 1) == 0) return n == 2;\n    for (uint64_t d = 3; d * d <= n; d += 2) {\n        if ((n % d) == 0) return 0;\n    }\n    return 1;\n}\n",
+            "pointer_walk+while_loop": "int c_is_prime(uint64_t n) {\n    if (n < 2) return 0;\n    uint64_t d = 2;\n    while (d * d <= n) {\n        if ((n % d) == 0) return 0;\n        d++;\n    }\n    return 1;\n}\n"
+          }
+        }
+      }
+    },
+    "GPU2_Collapsed_Single_Mode_K1": {
+      "total_deterministic_greedy_distinct_idioms": 3,
+      "total_distinct_valid_idiom_families": 8,
+      "tasks": {
+        "strlen": {
+          "compiled_of_32": "1/32",
+          "verified_exact_of_32": "1/32",
+          "deterministic_greedy_distinct_idioms": 0,
+          "distinct_valid_idiom_families_emitted": 1,
+          "idiom_families": [
+            "indexed_array_scan+while_loop"
+          ],
+          "verbatim_valid_solutions_by_idiom": {
+            "indexed_array_scan+while_loop": "size_t c_strlen(const char *s) {\n    size_t i = 0;\n    while (s[i] != '\\0') {\n        i++;\n    }\n    return i;\n}\n"
+          }
+        },
+        "gcd": {
+          "compiled_of_32": "32/32",
+          "verified_exact_of_32": "31/32",
+          "deterministic_greedy_distinct_idioms": 1,
+          "distinct_valid_idiom_families_emitted": 2,
+          "idiom_families": [
+            "binary_shift_bitops+while_loop",
+            "while_loop"
+          ],
+          "verbatim_valid_solutions_by_idiom": {
+            "binary_shift_bitops+while_loop": "uint64_t c_gcd(uint64_t a, uint64_t b) {\n    if (a == 0) return b;\n    if (b == 0) return a;\n    int sh = __builtin_ctzll(a | b);\n    a >>= __builtin_ctzll(a);\n    do {\n        b >>= __builtin_ctzll(b);\n        if (a > b) { uint64_t t = a; a = b; b = t; }\n        b -= a;\n    } while (b != 0);\n    return a << sh;\n}\n",
+            "while_loop": "uint64_t c_gcd(uint64_t a, uint64_t b) {\n    if (a == 0) return b;\n    if (b == 0) return a;\n    while (a != b) {\n        if (a > b) a -= b;\n        else b -= a;\n    }\n    return a;\n}\n"
+          }
+        },
+        "strcmp": {
+          "compiled_of_32": "32/32",
+          "verified_exact_of_32": "32/32",
+          "deterministic_greedy_distinct_idioms": 1,
+          "distinct_valid_idiom_families_emitted": 2,
+          "idiom_families": [
+            "indexed_array_scan+while_loop",
+            "pointer_walk+for_loop"
+          ],
+          "verbatim_valid_solutions_by_idiom": {
+            "indexed_array_scan+while_loop": "int c_strcmp(const char *l, const char *r) {\n    size_t i = 0;\n    while (l[i] != '\\0' && l[i] == r[i]) {\n        i++;\n    }\n    unsigned char a = (unsigned char)l[i];\n    unsigned char b = (unsigned char)r[i];\n    return (a > b) - (a < b);\n}\n",
+            "pointer_walk+for_loop": "int c_strcmp(const char *l, const char *r) {\n    for (; *l == *r && *l; l++, r++);\n    return *(const unsigned char *)l - *(const unsigned char *)r;\n}\n"
+          }
+        },
+        "is_prime": {
+          "compiled_of_32": "32/32",
+          "verified_exact_of_32": "32/32",
+          "deterministic_greedy_distinct_idioms": 1,
+          "distinct_valid_idiom_families_emitted": 3,
+          "idiom_families": [
+            "binary_shift_bitops+for_loop",
+            "for_loop",
+            "pointer_walk+while_loop"
+          ],
+          "verbatim_valid_solutions_by_idiom": {
+            "binary_shift_bitops+for_loop": "int c_is_prime(uint64_t n) {\n    if (n < 2) return 0;\n    if ((n & 1) == 0) return n == 2;\n    for (uint64_t d = 3; d * d <= n; d += 2) {\n        if ((n % d) == 0) return 0;\n    }\n    return 1;\n}\n",
+            "for_loop": "int c_is_prime(uint64_t n) {\n    if (n < 2) return 0;\n    if (n == 2 || n == 3) return 1;\n    if ((n % 2) == 0 || (n % 3) == 0) return 0;\n    for (uint64_t d = 5; d * d <= n; d += 6) {\n        if ((n % d) == 0 || (n % (d + 2)) == 0) return 0;\n    }\n    return 1;\n}\n",
+            "pointer_walk+while_loop": "int c_is_prime(uint64_t n) {\n    if (n < 2) return 0;\n    uint64_t d = 2;\n    while (d * d <= n) {\n        if ((n % d) == 0) return 0;\n        d++;\n    }\n    return 1;\n}\n"
+          }
+        }
+      }
+    }
+  },
+  "total_elapsed_sec": 119.2
+}

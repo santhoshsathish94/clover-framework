@@ -47,6 +47,7 @@ Context → Direction → Execution → Outcome → Growth
 
 | What you want to do | Where to go |
 | :--- | :--- |
+| **Read Unobstructed Learning (`40 KB – 8.95 MB` Empty-Cup Organs, Proofs & HF Models)** | [**cloverframework.com/unobstructed-learning/**](https://cloverframework.com/unobstructed-learning/) · [`research/unobstructed-learning/README.md`](research/unobstructed-learning/README.md) · [**Hugging Face Collection**](https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720) |
 | **Understand the Clover Framework** | [**cloverframework.com**](https://cloverframework.com/) · [`QUICKSTART.md`](QUICKSTART.md) · [`docs/README.md`](docs/README.md) · [`docs/case-studies/`](docs/case-studies/) |
 | **Operate any AI agent under Clover** | [`AGENTS.md`](AGENTS.md) — drop-in self-contained operating contract |
 | **Self-Host Clover AI System `v6.0.0` From Source *(Desktop/Mobile GUI Apps: WIP)*** | [**cloverframework.com/ai-system/**](https://cloverframework.com/ai-system/) · [`clover-ai-system/README.md`](clover-ai-system/README.md) · [`download/README.md`](download/README.md) |
