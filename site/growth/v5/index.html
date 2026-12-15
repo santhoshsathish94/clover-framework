@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Growth v5 — Consumer Devices, 18.5× CPU SIMD &amp; Serverless Collective Learning — Clover</title>
+<meta name="description" content="How Clover v5.0-v5.0.7 (November 2026) achieved 18.5x faster CPU prefill via LUT16 SIMD, vendored x-cruncher exact 200,000! arithmetic, replaced keyless OIDC with serverless Ed25519 GitHub collective learning, and forged deterministic runtime guards on laptops and phones.">
+<link rel="canonical" href="https://cloverframework.com/growth/v5/">
+<meta property="og:title" content="Clover v5 — Laptops, Phones, 18.5× CPU SIMD &amp; Serverless Collective Learning">
+<meta property="og:description" content="Every real-device bug on Windows Iris Xe and Samsung Galaxy S23 forged a deterministic system guard.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://cloverframework.com/growth/v5/">
+<meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a6a5f">
+<link rel="icon" type="image/svg+xml" href="../../clover-leaf-favicon.svg">
+<link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=3">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  .vpage { max-width: 1020px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
+  .ver-strip { display: flex; flex-wrap: wrap; gap: 0.42rem; padding: 0.65rem 0.8rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 14px; margin-bottom: 1.8rem; box-shadow: var(--shadow-xs); }
+  .ver-strip a { display: inline-flex; align-items: center; padding: 0.36rem 0.78rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-2) !important; text-decoration: none !important; border: 1px solid transparent; }
+  .ver-strip a:hover { background: #eef7f3; color: var(--accent-hover) !important; border-color: var(--accent-line); }
+  .ver-strip a[aria-current="page"] { background: var(--accent); color: #ffffff !important; }
+  .eyebrow { display: inline-block; padding: 0.24rem 0.74rem; background: #eef7f3; border: 1px solid var(--accent-line); border-radius: 999px; font-size: 0.78rem; font-weight: 800; color: var(--accent-hover); margin-bottom: 0.65rem; }
+  .vpage h1 { font-size: clamp(1.95rem, 4.2vw, 2.85rem); line-height: 1.14; margin: 0 0 0.7rem; }
+  .vpage__sub { font-family: var(--serif); font-size: clamp(1.14rem, 2.1vw, 1.4rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.4rem; max-width: 60ch; }
+  .vis-box { margin: 1.6rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
+  .vis-box__title { font-family: var(--serif); font-size: 1.18rem; font-weight: 700; color: var(--ink); margin: 0 0 0.75rem; }
+  .vis-box svg { display: block; width: 100%; height: auto; }
+  .guard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.95rem; margin: 1.35rem 0; }
+  .guard-card { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.05rem 1.15rem; font-size: 0.89rem; line-height: 1.52; }
+  .guard-card__hit { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #8f510b; margin-bottom: 0.3rem; }
+  .guard-card__fix { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px dashed var(--line); color: var(--accent-hover); font-weight: 700; }
+  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.4rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
+  .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
+  .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
+  .vbtn--next:hover { background: var(--accent-hover); }
+  @media (max-width: 780px) { .guard-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../../">Clover <span>Framework</span></a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><span class="nav-toggle__box" aria-hidden="true"><span></span></span></button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="../../">Framework</a>
+      <a href="../../hg-format/">Engine</a>
+      <a href="../../clover/">Clover</a>
+      <a href="../../atlas/">Atlas</a>
+      <div class="nav-item has-sub"><a href="../" aria-current="true">Growth</a><ul class="subnav"><li><a href="../v1/">v1 &middot; Context First</a></li><li><a href="../v2/">v2 &middot; The Fifth Leaf</a></li><li><a href="../v3/">v3 &middot; Memory Wall</a></li><li><a href="../v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a></li><li><a href="./" aria-current="page">v5 &middot; Devices &amp; SIMD</a></li><li><a href="../v6/">v6 &middot; HG4, System &amp; Team</a></li><li><a href="../v7/">v7 &middot; Unobstructed Learning</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Security</button><ul class="subnav"><li><a href="../../governance/">Governance</a></li><li><a href="../../privacy/">Privacy</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../../glossary/">Glossary</a></li><li><a href="../../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="vpage">
+    <nav class="ver-strip" aria-label="Clover Releases v1 to v7">
+      <a href="../">Timeline (v1&ndash;v7)</a>
+      <a href="../v1/">v1 &middot; Context First</a>
+      <a href="../v2/">v2 &middot; Fifth Leaf</a>
+      <a href="../v3/">v3 &middot; Memory Wall</a>
+      <a href="../v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a>
+      <a href="./" aria-current="page">v5 &middot; Devices &amp; SIMD</a>
+      <a href="../v6/">v6 &middot; HG4 &amp; Atlas</a>
+      <a href="../v7/">v7 &middot; Craft Rule</a>
+    </nav>
+
+    <span class="eyebrow">Release v5.0.0 &ndash; v5.0.7 &middot; November 6 &ndash; 21, 2026</span>
+    <h1>v5 &mdash; Edge Silicon (<code>18.5&times;</code> CPU SIMD), Exact Math &amp; Serverless Collective Learning</h1>
+    <p class="vpage__sub">What happened when we took Clover off research clusters onto an Iris Xe Windows laptop and a Samsung Galaxy S23 phone &mdash; and how every bug we hit forged a capability most agent runtimes still lack.</p>
+
+    <h2>1. Bare-Metal CPU Inference &amp; Exact Arithmetic (<code>v5.0.7</code>)</h2>
+    <p>Most local AI apps wrap generic inference binaries that allocate memory on every token and let small models hallucinate basic arithmetic. In <code>v5.0.7</code>, we fused our open-source <code>x-cruncher</code> engine directly into <code>lfm3_cpu_engine.c</code>:</p>
+    <ul>
+      <li><strong>1-Cycle Register <code>LUT16</code> 4-Bit Kernel (<code>18.5&times;</code> Prefill, <code>5.3&times;</code> Decode):</strong> Single-binary runtime dispatch (<code>AVX-512 VNNI+VBMI &rarr; AVX-VNNI &rarr; AVX2+FMA &rarr; ARM64 &rarr; Scalar</code>) using register shuffle tables (<code>vpermb</code>/<code>vpshufb</code>/<code>vtbl</code>) plus a lock-free <code>2 MB</code> hugepage scratch buffer (<code>0</code> per-pass <code>malloc/free</code>) reached <strong><code>204.5 tok/s</code> prefill</strong> and <strong><code>48.8 tok/s</code> decode</strong> on <code>LFM3-Omni-2B</code> CPU, paired with a zero-dependency C11 Radix-4/2 STFT log-mel audio frontend.</li>
+      <li><strong>Deterministic <code>x-cruncher</code> Math Over Neural Guessing:</strong> Vendored <code>51</code>-bit Lazy Harvey NTT / Crandall-Fagin multiplication, binary-splitting factorials up to <code>200,000!</code>, and zero-storage BBP hexadecimal &pi; so neural weights never guess exact calculations.</li>
+    </ul>
+
+    <div class="vis-box">
+      <div class="vis-box__title">Visual Comparison: Generic Local CPU Runtime vs. Clover v5.0.7 <code>x-cruncher</code> SIMD Engine</div>
+      <svg viewBox="0 0 900 205" role="img" aria-label="Comparison bars: Baseline CPU prefill 11.1 tok/s vs Clover LUT16 SIMD 204.5 tok/s (18.5x faster); Baseline decode 9.2 tok/s vs Clover 48.8 tok/s (5.3x faster), plus 0-malloc 2MB hugepage cache and exact 200,000! math.">
+        <rect x="10" y="10" width="880" height="185" rx="12" fill="#faf8f2" stroke="#d8d2c3"/>
+        <text x="26" y="36" font-family="sans-serif" font-size="12.5" font-weight="800" fill="#1c2a24">LFM3-Omni-2B (4-Bit) Measured CPU Speedup &mdash; Zero Per-Token Heap Allocation</text>
+
+        <text x="26" y="66" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#7a4408">Baseline Scalar/Unfused CPU Prefill (~11.1 tok/s) &amp; Decode (~9.2 tok/s)</text>
+        <rect x="26" y="74" width="46" height="22" rx="4" fill="#c99b63"/>
+        <text x="80" y="89" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#7a4408">1.0&times; Baseline (per-pass malloc + scalar unpack)</text>
+
+        <text x="26" y="120" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#064f47">Clover C11 LUT16 (vpermb / vpshufb / vtbl) + 2 MB Hugepage Scratch + Cgroup Thread Detect</text>
+        <rect x="26" y="128" width="540" height="26" rx="5" fill="#0a6a5f"/>
+        <text x="296" y="145" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="800" fill="#ffffff">204.5 tok/s Prefill (18.5&times; Faster) &middot; 48.8 tok/s Decode (5.3&times; Faster)</text>
+
+        <rect x="584" y="54" width="290" height="122" rx="10" fill="#eef7f3" stroke="#0a6a5f"/>
+        <text x="729" y="78" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#064f47">Zero-Guess Exact Math Organ</text>
+        <text x="729" y="100" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">&bull; 51-bit Lazy Harvey NTT Multiply</text>
+        <text x="729" y="118" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">&bull; Binary-Splitting up to 200,000!</text>
+        <text x="729" y="136" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">&bull; Zero-Storage BBP Hexadecimal &pi;</text>
+        <text x="729" y="156" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#0a6a5f">&bull; C11 Radix-4/2 STFT Audio Mel</text>
+      </svg>
+    </div>
+
+    <h2>2. Four Real-Device Bugs That Forged Permanent Runtime Guards</h2>
+    <p>Across eight rapid point releases in November 2026 (<code>v5.0.0 &rarr; v5.0.7</code>), every failure encountered on real user hardware pushed Clover somewhere cleaner:</p>
+
+    <div class="guard-grid">
+      <div class="guard-card">
+        <div class="guard-card__hit">v5.0.0 &rarr; v5.0.5 &middot; Security Reckoning</div>
+        Our initial Google sign-in lacked a confidential client secret and constructed verification keys from public values, meaning forged contributor packages could be submitted to the collective gateway.
+        <div class="guard-card__fix">Unlocked Serverless Collective Learning: retired the k3 gateway and removed Google sign-in completely; moved to GitHub OAuth device flow + Ed25519-signed releases in a public repo (<code>clover-collective</code>) with fixed-enum strategy text so prompt injection cannot enter shared rules.</div>
+      </div>
+
+      <div class="guard-card">
+        <div class="guard-card__hit">v5.0.6 &middot; The 19-Minute Runaway Tool Loop</div>
+        Python code printing one line 60 times looped across 3 tool rounds to 4,096 tokens &mdash; taking <code>1,145 seconds</code> for a single answer &mdash; while a 512-token cap truncated valid 600-word stories.
+        <div class="guard-card__fix">Unlocked Loop-Trim &amp; Complete-JSON Gate: stops repeating tool arguments on sight, refuses incomplete JSON tool calls with clear feedback, preserves full C3 answer length, and cut that 1,145s turn down to <code>84s</code>.</div>
+      </div>
+
+      <div class="guard-card">
+        <div class="guard-card__hit">v5.0.2 &amp; v5.0.6 &middot; Interrupted Writes &amp; Chat Bleed</div>
+        Closing an Android app mid-write left partial files unmarked, and asking &ldquo;Split that between 3 friends&rdquo; recalled messages from unrelated chats.
+        <div class="guard-card__fix">Unlocked Checked Tool Tasks &amp; Scoped Recall: a write counts as done only after reading back &amp; verifying disk contents (<code>&check; Checked on disk</code>), and active-chat follow-ups never bleed across threads.</div>
+      </div>
+
+      <div class="guard-card">
+        <div class="guard-card__hit">v5.0.3 &amp; v5.0.7 &middot; Unguarded URLs &amp; Fake Fallbacks</div>
+        Asking for &ldquo;the Clover test page&rdquo; caused a model to open <code>https://clover.com</code> (an unrelated company), and missing image models silently drew Matplotlib stick-trees.
+        <div class="guard-card__fix">Unlocked Explicit Provenance &amp; URL Guards: never navigates to unrequested external domains when pages are shared, and removed silent fake-image fallbacks in favor of honest capability reporting.</div>
+      </div>
+    </div>
+
+    <div class="vnav">
+      <a class="vbtn" href="../v4/">&larr; Previous: v4 &middot; 70/70 Lift &amp; 398&rarr;5</a>
+      <a class="vbtn vbtn--next" href="../v6/">Next: v6 &middot; HG4 Quantization, Clubbing &amp; Atlas &rarr;</a>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
+    <p><a href="../../">Framework</a> &middot; <a href="../../hg-format/">Engine</a> &middot; <a href="../../clover/">Clover</a> &middot; <a href="../../atlas/">Atlas</a> &middot; <a href="../">Growth</a> &middot; <a href="../../ai-system/">System</a> &middot; <a href="../../team/">Team</a> &middot; <a href="../../getting-started/">AGENTS.md</a> &middot; <a href="../../governance/">Governance</a> &middot; <a href="../../privacy/">Privacy</a> &middot; <a href="../../glossary/">Glossary</a> &middot; <a href="../../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+  </div>
+</footer>
+<script src="../../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
+</body>
+</html>

@@ -14,7 +14,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a6a5f">
 <link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
-<link rel="stylesheet" href="../botanical-design-system.css?v=6.0.0&amp;r=3">
+<link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=3">
 <script>document.documentElement.className = 'js';</script>
 <style>
   /* Golden Myth-Breaking Clover Leaf Progression (Grey -> Sunlit Golden Amber 1..5) */
@@ -390,26 +390,12 @@
     </button>
     <nav class="site-nav" id="site-nav" aria-label="Primary">
       <a href="../">Framework</a>
-      <a href="../hg-format/" aria-current="page">Engine</a>
-      <a href="../ai-system/">System</a>
-      <a href="../team/">Team</a>
-      <a href="../unobstructed-learning/">Unobstructed</a>
+      <a href="./" aria-current="page">Engine</a>
+      <a href="../clover/">Clover</a>
       <a href="../atlas/">Atlas</a>
-      <div class="nav-item has-sub">
-        <button type="button" class="nav-trigger" aria-expanded="false">Security</button>
-        <ul class="subnav">
-          <li><a href="../governance/">Governance</a></li>
-          <li><a href="../privacy/">Privacy</a></li>
-        </ul>
-      </div>
-      <div class="nav-item has-sub">
-        <button type="button" class="nav-trigger" aria-expanded="false">About</button>
-        <ul class="subnav">
-          <li><a href="../glossary/">Glossary</a></li>
-          <li><a href="../author/">Author</a></li>
-          <li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li>
-        </ul>
-      </div>
+      <div class="nav-item has-sub"><a href="../growth/">Growth</a><ul class="subnav"><li><a href="../growth/v1/">v1 &middot; Context First</a></li><li><a href="../growth/v2/">v2 &middot; The Fifth Leaf</a></li><li><a href="../growth/v3/">v3 &middot; Memory Wall</a></li><li><a href="../growth/v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a></li><li><a href="../growth/v5/">v5 &middot; Devices &amp; SIMD</a></li><li><a href="../growth/v6/">v6 &middot; HG4, System &amp; Team</a></li><li><a href="../growth/v7/">v7 &middot; Unobstructed Learning</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Security</button><ul class="subnav"><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div>
     </nav>
   </div>
 </header>
@@ -464,8 +450,59 @@
         <div>
           <h1>HG Engine</h1>
           <p class="hero__tagline">Five myths around AI &mdash; and what happens when we really understand how AI works.</p>
-          <p class="lede">Five one-word assumptions: <strong>Compute, Memory, Server, Models, and Humans</strong>. Let&rsquo;s break them one at a time with proofs.</p>
-          <p style="margin-top:1rem">Click any leaf on the Clover to jump straight to the broken myth &mdash; or scroll through each story and live proof below.</p>
+          <p class="lede">Five one-word assumptions: <strong>Compute, Memory, Server, Models, and Humans</strong> (<a href="../growth/v3/">born when our <code>v3.5</code> workstation measured <code>82%</code> idle CPU ALUs waiting on memory &rarr;</a>).</p>
+          <p style="margin-top:1rem">Click any leaf on the Clover to jump straight to the broken myth &mdash; or inspect how <code>HG</code> works visually below.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISUAL EXPLANATION: WHY NAIVE INT4 FAILS & HOW CLOVER HG ROTATES OUTLIERS -->
+    <section class="band" id="hg-visual">
+      <div class="wrap">
+        <h2>How <code>HG</code> Shrinks Weights <code>4&times;</code> Without Crushing Quiet Signals</h2>
+        <p class="lede">Neural networks contain rare <code>10&times;</code> outlier spikes next to quiet weights. Naive 4-bit quantization scales to the spike and rounds the quiet signals to zero; Clover <code>HG</code> applies a reversible Block-16 Walsh&ndash;Hadamard orthogonal rotation first so all 16 lanes share balanced height before packing:</p>
+
+        <div style="margin-top:1.15rem;background:#fffefb;border:1.5px solid #d9be84;border-radius:16px;padding:1.1rem;box-shadow:var(--shadow-xs)">
+          <svg viewBox="0 0 760 212" style="display:block;width:100%;height:auto" role="img" aria-label="Side-by-side diagram showing Naive INT4 clipping 7 quiet channels to zero because 1 tall outlier spike sets the quantization scale, versus Clover HG4 rotating the 16-element block via Walsh-Hadamard transform into balanced magnitudes (+7.4 to +20.9 dB SQNR, 0.996-0.9989 cosine) and moving 4x more weights per memory clock.">
+            <!-- Left: Naive INT4 -->
+            <rect x="10" y="10" width="356" height="192" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
+            <text x="188" y="34" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="800" fill="#8f510b">1. Naive 4-Bit Quantization (Reasoning Degrades)</text>
+            <text x="188" y="52" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#5e4f3b">1 thunderclap spike forces wide step size &rarr; quiet weights vanish</text>
+            <line x1="34" y1="146" x2="342" y2="146" stroke="#c9b697" stroke-width="1.5"/>
+            <g fill="#bfa582">
+              <rect x="48"  y="138" width="22" height="8" rx="2"/>
+              <rect x="82"  y="135" width="22" height="11" rx="2"/>
+              <rect x="116" y="140" width="22" height="6" rx="2"/>
+              <rect x="150" y="68"  width="24" height="78" rx="3" fill="#c94a38"/>
+              <rect x="186" y="139" width="22" height="7" rx="2"/>
+              <rect x="220" y="136" width="22" height="10" rx="2"/>
+              <rect x="254" y="141" width="22" height="5" rx="2"/>
+              <rect x="288" y="137" width="22" height="9" rx="2"/>
+            </g>
+            <text x="162" y="63" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="800" fill="#a83222">10&times; Outlier</text>
+            <text x="188" y="172" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#7a4408">BF16 keeps precision, but hogs 4&times; memory bus width</text>
+            <text x="188" y="188" text-anchor="middle" font-family="sans-serif" font-size="9.5" fill="#5e4f3b">(120B BF16 = 240.8 GiB &rarr; 4&times; A100 @ 19.6 tok/s)</text>
+
+            <text x="380" y="110" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="800" fill="#8a5607">&rarr;</text>
+
+            <!-- Right: Clover HG -->
+            <rect x="394" y="10" width="356" height="192" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+            <text x="572" y="34" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">2. Clover HG4-16R (Walsh&ndash;Hadamard Spread)</text>
+            <text x="572" y="52" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">Orthogonal WHT-16 spreads spike evenly &rarr; quiet voices preserved</text>
+            <line x1="418" y1="146" x2="726" y2="146" stroke="#9ec9bc" stroke-width="1.5"/>
+            <g fill="#0a6a5f">
+              <rect x="432" y="102" width="22" height="44" rx="2"/>
+              <rect x="466" y="96"  width="22" height="50" rx="2"/>
+              <rect x="500" y="105" width="22" height="41" rx="2"/>
+              <rect x="534" y="98"  width="22" height="48" rx="2"/>
+              <rect x="568" y="100" width="22" height="46" rx="2"/>
+              <rect x="602" y="95"  width="22" height="51" rx="2"/>
+              <rect x="636" y="103" width="22" height="43" rx="2"/>
+              <rect x="670" y="99"  width="22" height="47" rx="2"/>
+            </g>
+            <text x="572" y="172" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">0.996&ndash;0.9989 Cosine &middot; 4&times; More Weights / Memory Clock</text>
+            <text x="572" y="188" text-anchor="middle" font-family="sans-serif" font-size="9.5" fill="#27463c">(35B fits 1&times; 24GB GPU @ 895&ndash;1,226 tok/s &middot; 120B fits 1&times; H100 @ 53.1 tok/s)</text>
+          </svg>
         </div>
       </div>
     </section>
@@ -724,12 +761,12 @@
 <footer class="site-foot">
   <div class="wrap">
     <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
-    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="../clover/">Clover</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../growth/">Growth</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
   </div>
 </footer>
 
 <div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
-<script src="../website-interaction-controllers.js?v=6.0.0&amp;r=3" defer></script>
+<script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
 <script>
   (function () {
     var mythSections = Array.prototype.slice.call(document.querySelectorAll('[data-myth-step]'));

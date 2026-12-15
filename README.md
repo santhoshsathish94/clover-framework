@@ -10,34 +10,30 @@
 </p>
 
 <p align="center">
-  <a href="https://cloverframework.com/"><strong>cloverframework.com</strong></a>
+  <a href="https://cloverframework.com/"><strong>Framework</strong></a>
   ·
-  <a href="https://cloverframework.com/ai-system/"><strong>AI Studio (v6.0)</strong></a>
+  <a href="https://cloverframework.com/hg-format/"><strong>Engine (HG)</strong></a>
   ·
-  <a href="https://cloverframework.com/hg-format/"><strong>AI Mythbuster</strong></a>
+  <a href="https://cloverframework.com/clover/"><strong>Clover (Unobstructed Learning)</strong></a>
   ·
-  <a href="QUICKSTART.md">Quickstart</a>
+  <a href="https://cloverframework.com/atlas/"><strong>Science Atlas</strong></a>
+  ·
+  <a href="https://cloverframework.com/growth/"><strong>Growth (v1 → v7)</strong></a>
   ·
   <a href="AGENTS.md">AGENTS.md</a>
-  ·
-  <a href="docs/README.md">Docs</a>
 </p>
 
 ---
 
-# Clover (`v6.0.0`)
+# Clover (`v7.0.0`)
 
-**Clover** is a framework and open-source AI system for working with **System, Human, and AI** to produce meaningful outcomes through a repeating five-stage cycle:
+**Clover** rests on **three general pillars** that apply equally to humans, teams, engineering, and learning — served downstream by AI-specific layers (`Clover Engine`, `Clover System`, and `Clover Team`):
 
-```text
-Context → Direction → Execution → Outcome → Growth
-```
-
-- **Context** — establish what is actually true in the system before deciding.
-- **Direction** — define the objective, priorities, and boundaries *(owned by a named, accountable human)*.
-- **Execution** — carry out the work within human Direction and system boundaries.
-- **Outcome** — verify what the real system shows *(never claim unverified output as success)*.
-- **Growth** — carry what the Outcome taught into the next cycle's Context.
+| General Pillar | Role | Core Principle |
+| :--- | :--- | :--- |
+| **1. Clover Framework** | **How to Work** | `Context → Direction → Execution → Outcome → Growth` *(Direction and accountability stay with a named human)* |
+| **2. The Golden Rule** | **How to Look** | ***Look Before You Name*** — observe reality step by step before locking categories, labels, or expected outcomes |
+| **3. The Craft Rule** | **How to Learn** | ***Do, Don't Just Watch*** — work is the teacher; active execution against real outcomes teaches what passive watching and style policing cannot |
 
 > **The model can propose. The system decides. Deterministic tools compute. Evidence verifies. Humans remain accountable.**
 
@@ -47,16 +43,15 @@ Context → Direction → Execution → Outcome → Growth
 
 | What you want to do | Where to go |
 | :--- | :--- |
-| **Read Unobstructed Learning (`40 KB – 8.95 MB` Empty-Cup Organs, Proofs & HF Models)** | [**cloverframework.com/unobstructed-learning/**](https://cloverframework.com/unobstructed-learning/) · [`research/unobstructed-learning/README.md`](research/unobstructed-learning/README.md) · [**Hugging Face Collection**](https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720) |
+| **Explore Growth (`v1.0 → v7.0` Journey: Failures, Pivots & Visual Architecture)** | [**cloverframework.com/growth/**](https://cloverframework.com/growth/) · [`docs/reference/release-v7.md`](docs/reference/release-v7.md) · [`CHANGELOG.md`](CHANGELOG.md) |
+| **Try Unobstructed Learning (`40 KB – 8.95 MB` Organs & `99 KB` Live Browser WASM)** | [**cloverframework.com/clover/**](https://cloverframework.com/clover/) · [`research/unobstructed-learning/README.md`](research/unobstructed-learning/README.md) · [**Hugging Face Collection**](https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720) |
+| **Browse the `2,842`-Study Science Atlas (`Look Without Labels`)** | [**cloverframework.com/atlas/**](https://cloverframework.com/atlas/) · [`site/atlas/index.html`](site/atlas/index.html) |
+| **Adopt the 5-File Autonomous Clover Chain (`Framework → Engine → System → Team`)** | [`AGENTS.md`](AGENTS.md) · [`Clover-Framework.md`](Clover-Framework.md) · [`Clover-Engine.md`](Clover-Engine.md) · [`Clover-System.md`](Clover-System.md) · [`Clover-Team.md`](Clover-Team.md) · [`docs/clover-chain/`](docs/clover-chain/) |
 | **Understand the Clover Framework** | [**cloverframework.com**](https://cloverframework.com/) · [`QUICKSTART.md`](QUICKSTART.md) · [`docs/README.md`](docs/README.md) · [`docs/case-studies/`](docs/case-studies/) |
-| **Operate any AI agent under Clover** | [`AGENTS.md`](AGENTS.md) — drop-in self-contained operating contract |
-| **Self-Host Clover AI System `v6.0.0` From Source *(Desktop/Mobile GUI Apps: WIP)*** | [**cloverframework.com/ai-system/**](https://cloverframework.com/ai-system/) · [`clover-ai-system/README.md`](clover-ai-system/README.md) · [`download/README.md`](download/README.md) |
-| **Read the 5 Myths Around AI Servers & `HG` Format** | [**AI Mythbuster (`cloverframework.com/hg-format/`)**](https://cloverframework.com/hg-format/) · [`site/hg-format/index.html`](site/hg-format/index.html) |
-| **Reproduce the `HG` & AI Server Myth Proofs Locally** | [`site/hg-format/REPRODUCE_AGENTS.md`](site/hg-format/REPRODUCE_AGENTS.md) *(paste into any AI agent)* · [`site/hg-format/reproduce_hg_myths.py`](site/hg-format/reproduce_hg_myths.py) · [`site/hg-format/convert_to_hg.py`](site/hg-format/convert_to_hg.py) |
+| **Read the 5 Myths Around AI Servers & `HG` Engine** | [**cloverframework.com/hg-format/**](https://cloverframework.com/hg-format/) · [`site/hg-format/REPRODUCE_AGENTS.md`](site/hg-format/REPRODUCE_AGENTS.md) · [`site/hg-format/reproduce_hg_myths.py`](site/hg-format/reproduce_hg_myths.py) |
+| **Self-Host Clover System & Team (`Desktop/Mobile GUI Apps: WIP`)** | [**cloverframework.com/ai-system/**](https://cloverframework.com/ai-system/) · [**cloverframework.com/team/**](https://cloverframework.com/team/) · [`clover-ai-system/README.md`](clover-ai-system/README.md) |
 | **Inspect raw public benchmark ledgers (`2026-11-26`)** | [`benchmarks/public-runs-20261126/README.md`](benchmarks/public-runs-20261126/README.md) · [`research/benchmarks/`](research/benchmarks/) |
-| **Read `v6.0.0` Release Notes & Changelog** | [`docs/reference/release-v6.md`](docs/reference/release-v6.md) · [`CHANGELOG.md`](CHANGELOG.md) |
-| **Read the Next Milestone Roadmap (`v6.x → v7.0`: 5 Senses + 1 Brain)** | [`docs/runtime-context/one-brain-five-senses-research-context.md`](docs/runtime-context/one-brain-five-senses-research-context.md) |
-| **Browse full repository layout & historical research** | [`docs/repository-organization.md`](docs/repository-organization.md) · [`research/README.md`](research/README.md) · [`TODO.md`](TODO.md) |
+| **Read Long-Horizon Multi-Sensory Research Context (`v7.x+`)** | [`docs/runtime-context/one-brain-five-senses-research-context.md`](docs/runtime-context/one-brain-five-senses-research-context.md) · [`TODO.md`](TODO.md) |
 
 ---
 

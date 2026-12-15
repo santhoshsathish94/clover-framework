@@ -1,6 +1,20 @@
-# Clover Framework & Clover AI Studio — Master `TODO.md` (`v6.0.0`)
+# Clover Framework & Clover AI System — Master `TODO.md` (`v7.0.0`)
 
-Governed by the canonical Clover Cycle (**`Context → Direction → Execution → Outcome → Growth`** in [`AGENTS.md`](AGENTS.md)).
+Governed by the Three General Pillars (**Clover Framework** · **The Golden Rule** · **The Craft Rule**) in [`Clover-Framework.md`](Clover-Framework.md) and [`AGENTS.md`](AGENTS.md).
+
+---
+
+## Shipped in `v7.0.0` (`2026-12-15`)
+
+- [x] **1. The Three General Pillars & The Craft Rule (`Clover-Framework.md`, `docs/clover-chain/`, `site/clover/`, `site/growth/`)**
+  - Separated **How to Work** (`Clover Framework`), **How to Look** (*The Golden Rule — Look Before You Name*), and **How to Learn** (*The Craft Rule — Do, Don't Just Watch*) from the AI-specific stack (`Engine`, `System`, `Team`).
+  - Published the visual `v1.0 → v7.0` Growth narrative (`site/growth/index.html`) recording what was attempted, what failed, and what grew across every release.
+
+- [x] **2. Unobstructed Learning (`Cycles 1–50`) & `99 KB` Browser WebAssembly Engine (`research/unobstructed-learning/`, `site/clover/`)**
+  - Open-sourced reproducible code, proof ledgers, `40 KB – 8.95 MB` `allow_pickle=False` `.npz` organs, and freestanding C11 `clover-gates.wasm` (`Light + Sound + {AND, OR, XOR}` gates, live 3D webcam/video surfel world, `10M` branchless C benchmarks, and `4,096`-bit gate cells).
+
+- [x] **3. Autonomous 5-File Clover Chain & `2,842`-Study Science Atlas (`docs/clover-chain/`, `site/atlas/`, `site/ai-system/`, `site/team/`)**
+  - Shipped drop-in `AGENTS.md → Clover-Framework.md → Clover-Engine.md → Clover-System.md → Clover-Team.md` chain and strict SHA-256 CSP `/atlas/` workspace.
 
 ---
 
@@ -38,7 +52,7 @@ Governed by the canonical Clover Cycle (**`Context → Direction → Execution �
 
 ---
 
-## Next Major Research Milestone (`v6.x → v7.0`, Recorded & Paused)
+## Next Research Milestones (`v7.x+`, Recorded & In Turtle Cycles)
 
 > **Context & 7-Horizon Step-by-Step Plan (`Cycles 1 → 1,000,000+`):** [`docs/runtime-context/one-brain-five-senses-research-context.md`](docs/runtime-context/one-brain-five-senses-research-context.md)
 

@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Growth — Seven Releases From v1 to v7 — Clover Framework</title>
+<meta name="description" content="A full-width visual timeline from Clover v1.0 to v7.0: what each release discovered across AI governance, memory-bound hardware physics, neuro-symbolic compilation, consumer SIMD, HG4 quantization, multi-GPU clubbing, and Unobstructed Learning.">
+<link rel="canonical" href="https://cloverframework.com/growth/">
+<meta property="og:title" content="Growth — Seven Releases of Clover (v1 → v7)">
+<meta property="og:description" content="Explore the 7 major releases of Clover: what we tried, how every obstacle redirected us further, and why industry stacks still miss most of these breakthroughs.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cloverframework.com/growth/">
+<meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a6a5f">
+<link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
+<link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=3">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  .growth-shell {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem);
+  }
+  .ver-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.42rem;
+    padding: 0.65rem 0.8rem;
+    background: #fffefb;
+    border: 1.5px solid var(--accent-line);
+    border-radius: 14px;
+    margin-bottom: 1.8rem;
+    box-shadow: var(--shadow-xs);
+  }
+  .ver-strip a {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.36rem 0.78rem;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ink-2) !important;
+    text-decoration: none !important;
+    border: 1px solid transparent;
+  }
+  .ver-strip a:hover {
+    background: #eef7f3;
+    color: var(--accent-hover) !important;
+    border-color: var(--accent-line);
+  }
+  .ver-strip a[aria-current="page"] {
+    background: var(--accent);
+    color: #ffffff !important;
+  }
+  .growth-hero h1 {
+    font-size: clamp(2.1rem, 4.6vw, 3.1rem);
+    line-height: 1.12;
+    margin: 0 0 0.75rem;
+  }
+  .growth-hero__sub {
+    font-family: var(--serif);
+    font-size: clamp(1.18rem, 2.2vw, 1.46rem);
+    color: var(--accent-hover);
+    line-height: 1.4;
+    margin: 0 0 0.95rem;
+    max-width: 56ch;
+  }
+  .growth-hero__lede {
+    font-size: 1.02rem;
+    line-height: 1.65;
+    color: var(--ink-2);
+    max-width: 74ch;
+    margin: 0;
+  }
+  .stage-visual-card {
+    margin-top: 2rem;
+    background: #fffefb;
+    border: 1.5px solid var(--accent-line);
+    border-radius: 18px;
+    padding: 1.35rem 1.45rem;
+    box-shadow: var(--shadow-sm);
+  }
+  .stage-visual-card__head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.6rem;
+    margin-bottom: 0.9rem;
+  }
+  .stage-visual-card__title {
+    font-family: var(--serif);
+    font-size: 1.24rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .legend-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.1rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    margin-right: 0.35rem;
+    vertical-align: -1px;
+  }
+  .timeline-rail {
+    position: relative;
+    margin-top: 2.4rem;
+    padding-left: 2.3rem;
+  }
+  .timeline-rail::before {
+    content: "";
+    position: absolute;
+    left: 11px;
+    top: 18px;
+    bottom: 18px;
+    width: 3px;
+    background: linear-gradient(180deg, #8abdb3 0%, #0a6a5f 55%, #17907f 100%);
+    border-radius: 999px;
+  }
+  .tl-card {
+    position: relative;
+    margin-bottom: 1.55rem;
+    background: #fffefb;
+    border: 1.5px solid var(--accent-line);
+    border-radius: 18px;
+    padding: 1.35rem 1.5rem;
+    box-shadow: var(--shadow-xs);
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 1.25rem;
+    align-items: center;
+  }
+  .tl-card::before {
+    content: "";
+    position: absolute;
+    left: -2.3rem;
+    top: 1.55rem;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 4px solid #faf7ef;
+    box-shadow: 0 0 0 1.5px var(--accent);
+    box-sizing: border-box;
+  }
+  .tl-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.45rem;
+  }
+  .tl-ver {
+    display: inline-block;
+    padding: 0.22rem 0.72rem;
+    background: var(--accent);
+    color: #ffffff;
+    border-radius: 999px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.82rem;
+    font-weight: 800;
+  }
+  .tl-date {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .tl-title {
+    font-family: var(--serif);
+    font-size: clamp(1.22rem, 2.1vw, 1.48rem);
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 0.5rem;
+    line-height: 1.24;
+  }
+  .tl-summary {
+    font-size: 0.93rem;
+    line-height: 1.56;
+    color: var(--ink-2);
+    margin: 0 0 0.65rem;
+  }
+  .tl-shift {
+    font-size: 0.84rem;
+    line-height: 1.48;
+    color: #7c4709;
+    background: #fdf6ed;
+    border: 1px solid #e5cca3;
+    border-radius: 10px;
+    padding: 0.58rem 0.8rem;
+    margin-bottom: 0.85rem;
+  }
+  .tl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.52rem 1.08rem;
+    background: #eef7f3;
+    border: 1.5px solid var(--accent);
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: var(--accent-hover) !important;
+    text-decoration: none !important;
+  }
+  .tl-btn:hover {
+    background: var(--accent);
+    color: #ffffff !important;
+  }
+  .tl-visual {
+    background: #faf8f2;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 0.65rem;
+  }
+  .tl-visual svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  @media (max-width: 860px) {
+    .tl-card { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 520px) {
+    .timeline-rail { padding-left: 1.5rem; }
+    .timeline-rail::before { left: 6px; }
+    .tl-card::before { left: -1.5rem; width: 16px; height: 16px; border-width: 3px; }
+    .tl-card, .stage-visual-card { padding: 1rem; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../">Clover <span>Framework</span></a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><span class="nav-toggle__box" aria-hidden="true"><span></span></span></button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="../">Framework</a>
+      <a href="../hg-format/">Engine</a>
+      <a href="../clover/">Clover</a>
+      <a href="../atlas/">Atlas</a>
+      <div class="nav-item has-sub"><a href="./" aria-current="page">Growth</a><ul class="subnav"><li><a href="v1/">v1 &middot; Context First</a></li><li><a href="v2/">v2 &middot; The Fifth Leaf</a></li><li><a href="v3/">v3 &middot; Memory Wall</a></li><li><a href="v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a></li><li><a href="v5/">v5 &middot; Devices &amp; SIMD</a></li><li><a href="v6/">v6 &middot; HG4, System &amp; Team</a></li><li><a href="v7/">v7 &middot; Unobstructed Learning</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Security</button><ul class="subnav"><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="growth-shell">
+    <nav class="ver-strip" aria-label="Clover Releases v1 to v7">
+      <a href="./" aria-current="page">Timeline (v1&ndash;v7)</a>
+      <a href="v1/">v1 &middot; Context First</a>
+      <a href="v2/">v2 &middot; Fifth Leaf</a>
+      <a href="v3/">v3 &middot; Memory Wall</a>
+      <a href="v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a>
+      <a href="v5/">v5 &middot; Devices &amp; SIMD</a>
+      <a href="v6/">v6 &middot; HG4 &amp; Atlas</a>
+      <a href="v7/">v7 &middot; Craft Rule</a>
+    </nav>
+
+    <section class="growth-hero" id="overview">
+      <h1>Growth &mdash; From <code>v1</code> to <code>v7</code></h1>
+      <p class="growth-hero__sub">How one engineer and AI questioned industry defaults across seven releases &mdash; and why every unexpected outcome unlocked a deeper breakthrough.</p>
+      <p class="growth-hero__lede">Large AI labs market polished end states while much of the industry still runs oversized <code>BF16</code> servers, stateless prompt wrappers, unverified citations, and metered clone swarms. Clover grew differently: across seven versions, nothing we tried was ever wasted. Every wall we hit &mdash; gamed maturity scores, fluent false citations, an <code>82%</code>-idle CPU on a <code>1.4 TB</code> model, a <code>398</code>-class sprawl, real phone failures, and stalled gate DSLs &mdash; pushed us directly into what came next. Open any release below (or in the <strong>Growth</strong> submenu) for its full visual stage.</p>
+    </section>
+
+    <div class="stage-visual-card">
+      <div class="stage-visual-card__head">
+        <span class="stage-visual-card__title">Seven Releases at a Glance: Capability Climbed as Complexity Was Stripped Away</span>
+        <div class="legend-inline">
+          <span style="color:#0a6a5f"><span class="legend-dot" style="background:#0a6a5f"></span>Verified Capability &amp; Throughput</span>
+          <span style="color:#b56c1b"><span class="legend-dot" style="background:#b56c1b"></span>Architectural Complexity (Peaked at v4 &rarr; Stripped in v6&ndash;v7)</span>
+        </div>
+      </div>
+      <svg viewBox="0 0 960 300" style="display:block;width:100%;height:auto" role="img" aria-label="Full-width chart of Clover v1 to v7 showing verified capability rising monotonically across all 7 versions while scaffolding complexity climbed to 398 classes in v4 and contracted sharply to 5 objects, 4 steerable parts, and 99 KB WebAssembly.">
+        <rect x="0" y="0" width="960" height="300" rx="12" fill="#faf8f2"/>
+        <g stroke="#e6e0d0" stroke-width="1">
+          <line x1="56" y1="44"  x2="916" y2="44"/>
+          <line x1="56" y1="100" x2="916" y2="100"/>
+          <line x1="56" y1="156" x2="916" y2="156"/>
+          <line x1="56" y1="212" x2="916" y2="212"/>
+        </g>
+        <line x1="56" y1="244" x2="916" y2="244" stroke="#cbc3b0" stroke-width="1.5"/>
+
+        <path d="M 96 214 L 226 196 L 356 140 L 486 52 L 616 126 L 746 200 L 876 228"
+              fill="none" stroke="#c57b24" stroke-width="3" stroke-dasharray="8 5"/>
+        <path d="M 96 226 L 226 194 L 356 162 L 486 126 L 616 94 L 746 60 L 876 32"
+              fill="none" stroke="#0a6a5f" stroke-width="4"/>
+
+        <g font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="800" text-anchor="middle">
+          <rect x="276" y="102" width="160" height="24" rx="6" fill="#fdf4e3" stroke="#e2c285"/>
+          <text x="356" y="118" fill="#8f510b">82% Idle ALU &rarr; Wire Law</text>
+
+          <rect x="408" y="18" width="156" height="24" rx="6" fill="#fdf4e3" stroke="#e2c285"/>
+          <text x="486" y="34" fill="#8f510b">398 Classes &rarr; 5 Objects</text>
+
+          <rect x="664" y="210" width="164" height="24" rx="6" fill="#eef7f3" stroke="#9ec9bc"/>
+          <text x="746" y="226" fill="#064f47">7 Layers &rarr; 4 Simple Parts</text>
+        </g>
+
+        <g font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="800" fill="#064f47" text-anchor="middle">
+          <text x="96"  y="241">AGENTS.md</text>
+          <text x="226" y="215">5th Leaf: Growth</text>
+          <text x="356" y="182">1.4 TB K3 Local</text>
+          <text x="486" y="147">33/70 &rarr; 70/70</text>
+          <text x="616" y="80">18.5&times; CPU SIMD</text>
+          <text x="746" y="45">HG4 + 10,288 tok/s</text>
+          <text x="854" y="20">Craft Rule + 99KB WASM</text>
+        </g>
+
+        <g fill="#c57b24" stroke="#ffffff" stroke-width="2">
+          <circle cx="96" cy="214" r="5"/><circle cx="226" cy="196" r="5"/><circle cx="356" cy="140" r="5"/>
+          <circle cx="486" cy="52" r="6.5"/><circle cx="616" cy="126" r="5"/><circle cx="746" cy="200" r="5"/><circle cx="876" cy="228" r="5"/>
+        </g>
+        <g fill="#0a6a5f" stroke="#ffffff" stroke-width="2">
+          <circle cx="96" cy="226" r="6"/><circle cx="226" cy="194" r="6"/><circle cx="356" cy="162" r="6"/>
+          <circle cx="486" cy="126" r="6"/><circle cx="616" cy="94" r="6"/><circle cx="746" cy="60" r="6.5"/><circle cx="876" cy="32" r="7"/>
+        </g>
+
+        <g font-family="Georgia, serif" font-size="14" font-weight="700" fill="#1c2a24" text-anchor="middle">
+          <text x="96"  y="268">v1</text>
+          <text x="226" y="268">v2</text>
+          <text x="356" y="268">v3</text>
+          <text x="486" y="268">v4</text>
+          <text x="616" y="268">v5</text>
+          <text x="746" y="268">v6</text>
+          <text x="876" y="268">v7</text>
+        </g>
+        <g font-family="system-ui, sans-serif" font-size="11" fill="#5e6d65" text-anchor="middle">
+          <text x="96"  y="286">Aug 2026</text>
+          <text x="226" y="286">Sep 4&ndash;8</text>
+          <text x="356" y="286">Sep 9&ndash;Oct 21</text>
+          <text x="486" y="286">Oct 27&ndash;29</text>
+          <text x="616" y="286">Nov 6&ndash;21</text>
+          <text x="746" y="286">Nov 26&ndash;Dec 13</text>
+          <text x="876" y="286">Dec 15</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="timeline-rail" id="releases">
+
+      <article class="tl-card" id="v1">
+        <div>
+          <div class="tl-meta"><span class="tl-ver">v1.0</span><span class="tl-date">August 2026 &middot; Orchestration Foundation</span></div>
+          <h2 class="tl-title">Putting System Context Before Prompting &amp; Single-File <code>AGENTS.md</code></h2>
+          <p class="tl-summary">Most teams still use AI backwards (<code>Prompt &rarr; Code &rarr; Hope</code>) and measure governance with maturity scorecards. Clover <code>v1.0</code> placed live read-only <strong>System Context</strong> ahead of human <strong>Direction</strong> and compressed the entire operating contract into one drop-in <code>AGENTS.md</code> file.</p>
+          <div class="tl-shift"><strong>Learning That Pushed Us Here:</strong> Our <code>v0.3</code> 6-stage checklist and Rung <code>1&ndash;5</code> / <code>L0&ndash;L4</code> scores got quietly abandoned or gamed &mdash; deleting them forced plain, verifiable evidence reporting.</div>
+          <a class="tl-btn" href="v1/">Open v1 Full Story &amp; Visuals &rarr;</a>
+        </div>
+        <div class="tl-visual">
+          <svg viewBox="0 0 360 132" role="img" aria-label="Industry Direction-Action-Success vs Clover Context-First + AGENTS.md">
+            <rect x="8" y="10" width="344" height="48" rx="8" fill="#fdf6ed" stroke="#e4caa0"/>
+            <text x="180" y="30" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="800" fill="#8f510b">Industry Default: Prompt &rarr; Action &rarr; Guesswork</text>
+            <text x="180" y="47" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#5e4f3b">Context is whatever the human remembered to paste</text>
+            <rect x="8" y="68" width="344" height="54" rx="8" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+            <text x="180" y="90" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#064f47">Clover v1: System Context First + 1-File AGENTS.md</text>
+            <text x="180" y="108" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">Read reality first &middot; Human holds Direction &amp; accountability</text>
+          </svg>
+        </div>
+      </article>
+
+      <article class="tl-card" id="v2">
+        <div>
+          <div class="tl-meta"><span class="tl-ver">v2.0</span><span class="tl-date">September 2026 &middot; The Fifth Stage &amp; Epistemic Rigor</span></div>
+          <h2 class="tl-title">Bringing Growth Inside Everyday Work &amp; Primary-Source Ledgers</h2>
+          <p class="tl-summary">The industry still treats &ldquo;learning&rdquo; as billion-dollar pretraining owned by model vendors. <code>v2.0</code> brought <strong>Growth</strong> inside every single task cycle (<code>Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</code>) so one mistake understood immediately upgrades the next turn.</p>
+          <div class="tl-shift"><strong>Learning That Pushed Us Here:</strong> Opening every primary paper in our <code>v2.3</code> governance dossier exposed 3 fluent AI-summarized citation errors &mdash; creating our mandatory <em>&ldquo;What This Source Does NOT Establish&rdquo;</em> column.</div>
+          <a class="tl-btn" href="v2/">Open v2 Full Story &amp; Visuals &rarr;</a>
+        </div>
+        <div class="tl-visual">
+          <svg viewBox="0 0 360 132" role="img" aria-label="Growth loop feeding Outcome back into Context plus 3-column primary evidence ledger">
+            <rect x="8" y="10" width="344" height="112" rx="10" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+            <text x="180" y="34" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#064f47">Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</text>
+            <path d="M 316 44 C 316 72, 44 72, 44 44" fill="none" stroke="#0a6a5f" stroke-width="2" stroke-dasharray="4 3"/>
+            <rect x="22" y="76" width="316" height="34" rx="6" fill="#ffffff" stroke="#9ec9bc"/>
+            <text x="180" y="97" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#064f47">Ledger Law: Claim &middot; Primary Text &middot; What It Does NOT Show</text>
+          </svg>
+        </div>
+      </article>
+
+      <article class="tl-card" id="v3">
+        <div>
+          <div class="tl-meta"><span class="tl-ver">v3.0 &rarr; v3.5</span><span class="tl-date">Sep &ndash; Oct 2026 &middot; Hardware Physics Discovery</span></div>
+          <h2 class="tl-title">Running <code>1.4 TB</code> <code>Kimi K3</code> on One Box &amp; Proving Compute Was Never the Bottleneck</h2>
+          <p class="tl-summary">While industry consensus demanded multi-server GPU clusters for trillion-parameter models, <code>v3.5</code> ran all 93 layers (<code>1,399.8 GiB</code>) of <code>Kimi K3</code> bit-identically on one <code>Ryzen 9 7950X3D</code> workstation (<code>124 GB</code> RAM) &mdash; uncovering the foundational hardware law behind Clover&rsquo;s engine.</p>
+          <div class="tl-shift"><strong>Learning That Pushed Us Here:</strong> Profiling that <code>3.1 s/token</code> run revealed <strong>CPU arithmetic units sat <code>82%</code> idle (<code>2.11 FLOP/byte</code>)</strong> waiting on memory lanes &mdash; proving wire bandwidth, not FLOPs, governs AI speed.</div>
+          <a class="tl-btn" href="v3/">Open v3 Full Story &amp; Visuals &rarr;</a>
+        </div>
+        <div class="tl-visual">
+          <svg viewBox="0 0 360 132" role="img" aria-label="18% Active Math vs 82% Idle Waiting on Memory Wire">
+            <rect x="8" y="10" width="344" height="112" rx="10" fill="#fffefb" stroke="#d8d2c3"/>
+            <text x="180" y="34" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="800" fill="#1c2a24">93-Layer Kimi K3 Hardware Counter Profile</text>
+            <rect x="22" y="48" width="62" height="32" rx="5" fill="#0a6a5f"/>
+            <text x="53" y="68" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="800" fill="#ffffff">18% ALU</text>
+            <rect x="88" y="48" width="250" height="32" rx="5" fill="#e5b879"/>
+            <text x="213" y="68" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#683905">82% Idle Waiting on Memory Bytes</text>
+            <text x="180" y="104" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#0a6a5f">&rarr; Proved 4&times; Smaller Weights = 4&times; Faster Highway</text>
+          </svg>
+        </div>
+      </article>
+
+      <article class="tl-card" id="v4">
+        <div>
+          <div class="tl-meta"><span class="tl-ver">v4.0 &rarr; v4.1</span><span class="tl-date">October 2026 &middot; Neuro-Symbolic Lift &amp; OOP Contraction</span></div>
+          <h2 class="tl-title">Lifting Local Open Weights <code>47.1% &rarr; 100%</code> (<code>70/70</code>) &amp; Collapsing <code>398</code> Classes to <code>5</code></h2>
+          <p class="tl-summary">Rather than expecting neural weights to guess code syntax and private rules, <code>v4.0</code> surrounded a local model with mid-generation Python/Rust compiler rollback (<code>rustc</code>), Horn-clause GraphRAG, a verified 8-crate Rust host path (<code>148.5 tok/s</code> Direction B VRAM hit rate <code>95.3%</code>), and file-backed memory &mdash; solving <code>70/70</code> tasks and held-out SWE-Bench Pro V2.</p>
+          <div class="tl-shift"><strong>Learning That Pushed Us Here:</strong> Building all 7 layers swelled the codebase to <code>398</code> classes and <code>819</code> clutter files &mdash; giving us the exact map to collapse everything into <strong><code>5</code> canonical domain objects</strong> in <code>v4.1.2</code>.</div>
+          <a class="tl-btn" href="v4/">Open v4 Full Story &amp; Visuals &rarr;</a>
+        </div>
+        <div class="tl-visual">
+          <svg viewBox="0 0 360 132" role="img" aria-label="3-Arm Ablation 33/70 to 57/70 to 70/70">
+            <rect x="8" y="10" width="344" height="112" rx="10" fill="#eef7f3" stroke="#9ec9bc"/>
+            <text x="22" y="31" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">70-Task Controlled Ablation (2.04&times; Lower GPU Cost)</text>
+            <rect x="22" y="40" width="135" height="16" rx="4" fill="#d9a566"/><text x="164" y="52" font-family="sans-serif" font-size="10" font-weight="700" fill="#7a4408">33/70 Raw Model</text>
+            <rect x="22" y="62" width="225" height="16" rx="4" fill="#3f8a7d"/><text x="254" y="74" font-family="sans-serif" font-size="10" font-weight="700" fill="#064f47">57/70 +Compiler</text>
+            <rect x="22" y="84" width="275" height="18" rx="4" fill="#0a6a5f"/><text x="160" y="97" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="800" fill="#ffffff">70/70 Full Clover v4 (100%)</text>
+          </svg>
+        </div>
+      </article>
+
+      <article class="tl-card" id="v5">
+        <div>
+          <div class="tl-meta"><span class="tl-ver">v5.0 &rarr; v5.0.7</span><span class="tl-date">November 2026 &middot; Edge Silicon &amp; Runtime Hardening</span></div>
+          <h2 class="tl-title">Consumer Laptops &amp; Phones, <code>18.5&times;</code> <code>x-cruncher</code> CPU SIMD &amp; Serverless Collective Learning</h2>
+          <p class="tl-summary"><code>v5</code> brought native multimodal AI onto everyday Windows laptops and Android phones: single-binary C11 <code>AVX-512/AVX2/ARM64</code> 1-cycle <code>LUT16</code> dispatch (<code>18.5&times;</code> faster prefill, <code>5.3&times;</code> decode), exact <code>200,000!</code> &amp; BBP-&pi; arithmetic, and zero-server Ed25519-signed collective learning over GitHub.</p>
+          <div class="tl-shift"><strong>Learning That Pushed Us Here:</strong> Real devices exposed keyless Google OIDC token risks, <code>1,145s</code> runaway tool loops, and cross-chat recall bleed &mdash; forging our deterministic runtime guards (<code>84s</code> cap, disk-checked writes, session isolation).</div>
+          <a class="tl-btn" href="v5/">Open v5 Full Story &amp; Visuals &rarr;</a>
+        </div>
+        <div class="tl-visual">
+          <svg viewBox="0 0 360 132" role="img" aria-label="x-cruncher 18.5x CPU prefill speedup and 1145s -> 84s loop guard">
+            <rect x="8" y="10" width="344" height="112" rx="10" fill="#fffefb" stroke="#d8d2c3"/>
+            <g font-family="sans-serif" text-anchor="middle">
+              <rect x="20" y="22" width="154" height="88" rx="8" fill="#eef7f3" stroke="#0a6a5f"/>
+              <text x="97" y="46" font-size="18" font-weight="800" fill="#0a6a5f">18.5&times;</text>
+              <text x="97" y="66" font-size="10" font-weight="700" fill="#064f47">Faster CPU Prefill</text>
+              <text x="97" y="84" font-size="9.5" fill="#27463c">LUT16 + 0-malloc 2MB</text>
+              <text x="97" y="99" font-size="9.5" fill="#27463c">5.3&times; faster decode</text>
+
+              <rect x="186" y="22" width="154" height="88" rx="8" fill="#fdf6ed" stroke="#e4caa0"/>
+              <text x="263" y="46" font-size="15" font-weight="800" fill="#8f510b">1,145s &rarr; 84s</text>
+              <text x="263" y="66" font-size="10" font-weight="700" fill="#7a4408">Runaway Loop Guard</text>
+              <text x="263" y="84" font-size="9.5" fill="#5e4f3b">+ Ed25519 Serverless</text>
+              <text x="263" y="99" font-size="9.5" fill="#5e4f3b">GitHub Collective</text>
+            </g>
+          </svg>
+        </div>
+      </article>
+
+      <article class="tl-card" id="v6">
+        <div>
+          <div class="tl-meta"><span class="tl-ver">v6.0 &rarr; v6.1</span><span class="tl-date">Nov &ndash; Dec 2026 &middot; Engine, System, Team &amp; Science Atlas</span></div>
+          <h2 class="tl-title"><code>HG4-16R</code> Walsh&ndash;Hadamard Quantization, <code>32</code>-Slot Clubbing &amp; <code>2,842</code> Primary Studies</h2>
+          <p class="tl-summary">While industry stacks rent oversized <code>BF16</code> servers, stream <code>207 B/tok</code> HTTP JSON, and spawn expensive clone swarms, <code>v6</code> united calibration-free <strong>Block-16 Walsh&ndash;Hadamard <code>HG4-16R</code></strong> (<code>4&times;</code> smaller across LLMs, Vision, DiT &amp; Protein Folding at <code>0.996&ndash;0.9989</code> cosine), <code>32</code>-slot shared-weight clubbing (<code>up to 10,288 tok/s</code> on <code>35B</code>), <code>4.20 B/tok</code> C11 <code>tsock://</code>, <code>0B</code> exact specialists, and the 5-role Clover Team.</p>
+          <div class="tl-shift"><strong>Learning That Pushed Us Here:</strong> Live telemetry caught <code>2B</code> schema flooding and proved unsteered AI scored <code>0/6</code> (<code>0%</code>) vs. <code>5/6</code> (<code>83.3%</code>, <code>-53%</code> tokens) with Human Direction &mdash; powering our <code>2,842</code>-study Science Atlas.</div>
+          <a class="tl-btn" href="v6/">Open v6 Full Story &amp; Visuals &rarr;</a>
+        </div>
+        <div class="tl-visual">
+          <svg viewBox="0 0 360 132" role="img" aria-label="HG4 895-1226 tok/s on 24GB GPUs vs 100 tok/s on 2x L40S BF16">
+            <rect x="8" y="10" width="344" height="112" rx="10" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+            <text x="180" y="31" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">Qwen3.5-35B: Enterprise BF16 vs. Clover HG4</text>
+            <rect x="22" y="43" width="44" height="22" rx="4" fill="#b99c75"/>
+            <text x="74" y="58" font-family="sans-serif" font-size="10" font-weight="700" fill="#5e4f3b">2&times; L40S BF16 ($3.90/hr): ~100 tok/s</text>
+            <rect x="22" y="74" width="314" height="26" rx="5" fill="#0a6a5f"/>
+            <text x="179" y="91" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#ffffff">Clover HG4: 895&ndash;1,226 tok/s (10,288 clubbed)</text>
+          </svg>
+        </div>
+      </article>
+
+      <article class="tl-card" id="v7">
+        <div>
+          <div class="tl-meta"><span class="tl-ver">v7.0</span><span class="tl-date">December 2026 &middot; The Craft Rule &amp; Bedrock Circuits</span></div>
+          <h2 class="tl-title">Three General Pillars, Unobstructed Learning &amp; <code>99 KB</code> Microsecond WebAssembly</h2>
+          <p class="tl-summary"><code>v7.0</code> separates universal laws of work and learning &mdash; <strong>How to Work</strong> (<em>Clover Framework</em>), <strong>How to Look</strong> (<em>The Golden Rule</em>), and <strong>How to Learn</strong> (<em>The Craft Rule &mdash; Do, Don&rsquo;t Just Watch</em>) &mdash; from AI machinery, proving across 50 cycles what compact (<code>40 KB &ndash; 8.95 MB</code>) models discover when five human barriers are removed.</p>
+          <div class="tl-shift"><strong>Learning That Pushed Us Here:</strong> Stalling in a <code>57</code>-token gate DSL, <code>7.5%</code> human style drills, and a blurry <code>2.21 MB</code> 3D mesh stripped away every illusion until pure <code>{AND, OR, XOR}</code> gates + live <code>~200 &mu;s/frame</code> 3D WebAssembly stood clear.</div>
+          <a class="tl-btn" href="v7/">Open v7 Full Story &amp; Visuals &rarr;</a>
+        </div>
+        <div class="tl-visual">
+          <svg viewBox="0 0 360 132" role="img" aria-label="Three General Pillars plus 99 KB ~200 us/frame Browser WASM">
+            <rect x="8" y="10" width="344" height="112" rx="10" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+            <g font-family="sans-serif" text-anchor="middle">
+              <rect x="18"  y="22" width="102" height="44" rx="6" fill="#ffffff" stroke="#0a6a5f"/><text x="69"  y="41" font-size="9.5" font-weight="800" fill="#064f47">How to Work</text><text x="69"  y="56" font-size="9" fill="#5e6d65">Framework</text>
+              <rect x="129" y="22" width="102" height="44" rx="6" fill="#ffffff" stroke="#0a6a5f"/><text x="180" y="41" font-size="9.5" font-weight="800" fill="#064f47">How to Look</text><text x="180" y="56" font-size="9" fill="#5e6d65">Golden Rule</text>
+              <rect x="240" y="22" width="102" height="44" rx="6" fill="#0a6a5f"/><text x="291" y="41" font-size="9.5" font-weight="800" fill="#ffffff">How to Learn</text><text x="291" y="56" font-size="9" fill="#d9f2ea">Craft Rule</text>
+              <rect x="18" y="76" width="324" height="34" rx="6" fill="#ffffff" stroke="#9ec9bc"/>
+              <text x="180" y="97" font-size="10.5" font-weight="800" fill="#064f47">99 KB WASM &middot; (!ux)==((ux-1)&amp;ux) 3.5&times; &middot; ~200 &mu;s Live 3D</text>
+            </g>
+          </svg>
+        </div>
+      </article>
+
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
+    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="../clover/">Clover</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="./">Growth</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+  </div>
+</footer>
+
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
+<script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
+</body>
+</html>

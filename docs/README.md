@@ -29,6 +29,7 @@ shifting up, because renumbering would break every link that already points at t
 | [08 · Governance](governance/08-governance.md) | Ownership, access and attribution as the cycle scales |
 | [09 · Adoption](guides/09-adoption.md) | How a team gets there, and how it stalls |
 | [10 · Roadmap](guides/10-roadmap.md) | Where it is going, held loosely |
+| [11 · Agent operating specification](framework/11-agent-operating-specification.md) | Complete 22-chapter specification on authority, Dharma, discernment, refusal, and boundaries |
 
 ## Putting it to work
 

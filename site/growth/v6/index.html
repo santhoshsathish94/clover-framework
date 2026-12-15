@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Growth v6 — HG4-16R Quantization, 32-Slot Clubbing, System, Team &amp; Science Atlas — Clover</title>
+<meta name="description" content="Why Clover v6.0-v6.1 (Nov-Dec 2026) outperforms conventional BF16 and naive INT4 stacks: calibration-free Walsh-Hadamard HG4-16R across LLMs, DiTs & protein folding, 32-slot clubbing (up to 10,288 tok/s on 35B), 4.2 B/tok binary sockets, 0B specialists, and the 2,842-study Science Atlas.">
+<link rel="canonical" href="https://cloverframework.com/growth/v6/">
+<meta property="og:title" content="Clover v6 — HG4 Quantization, Multi-Stream Clubbing, System, Team &amp; Atlas">
+<meta property="og:description" content="How calibration-free Hadamard rotation, 4.2 B/tok C11 sockets, 0B computed tools, and N=1 Turtle Cycles reshaped AI throughput and cost.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://cloverframework.com/growth/v6/">
+<meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a6a5f">
+<link rel="icon" type="image/svg+xml" href="../../clover-leaf-favicon.svg">
+<link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=3">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  .vpage { max-width: 1020px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
+  .ver-strip { display: flex; flex-wrap: wrap; gap: 0.42rem; padding: 0.65rem 0.8rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 14px; margin-bottom: 1.8rem; box-shadow: var(--shadow-xs); }
+  .ver-strip a { display: inline-flex; align-items: center; padding: 0.36rem 0.78rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-2) !important; text-decoration: none !important; border: 1px solid transparent; }
+  .ver-strip a:hover { background: #eef7f3; color: var(--accent-hover) !important; border-color: var(--accent-line); }
+  .ver-strip a[aria-current="page"] { background: var(--accent); color: #ffffff !important; }
+  .eyebrow { display: inline-block; padding: 0.24rem 0.74rem; background: #eef7f3; border: 1px solid var(--accent-line); border-radius: 999px; font-size: 0.78rem; font-weight: 800; color: var(--accent-hover); margin-bottom: 0.65rem; }
+  .vpage h1 { font-size: clamp(1.95rem, 4.2vw, 2.85rem); line-height: 1.14; margin: 0 0 0.7rem; }
+  .vpage__sub { font-family: var(--serif); font-size: clamp(1.14rem, 2.1vw, 1.4rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.4rem; max-width: 62ch; }
+  .vis-box { margin: 1.6rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
+  .vis-box__title { font-family: var(--serif); font-size: 1.18rem; font-weight: 700; color: var(--ink); margin: 0 0 0.75rem; }
+  .vis-box svg { display: block; width: 100%; height: auto; }
+  .deep-links { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 1.2rem 0; }
+  .dl-pill { display: inline-flex; align-items: center; padding: 0.48rem 1rem; background: #eef7f3; border: 1.5px solid var(--accent-line); border-radius: 999px; font-size: 0.84rem; font-weight: 800; color: var(--accent-hover) !important; text-decoration: none !important; }
+  .dl-pill:hover { background: var(--accent); color: #ffffff !important; border-color: var(--accent); }
+  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.4rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
+  .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
+  .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
+  .vbtn--next:hover { background: var(--accent-hover); }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../../">Clover <span>Framework</span></a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><span class="nav-toggle__box" aria-hidden="true"><span></span></span></button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="../../">Framework</a>
+      <a href="../../hg-format/">Engine</a>
+      <a href="../../clover/">Clover</a>
+      <a href="../../atlas/">Atlas</a>
+      <div class="nav-item has-sub"><a href="../" aria-current="true">Growth</a><ul class="subnav"><li><a href="../v1/">v1 &middot; Context First</a></li><li><a href="../v2/">v2 &middot; The Fifth Leaf</a></li><li><a href="../v3/">v3 &middot; Memory Wall</a></li><li><a href="../v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a></li><li><a href="../v5/">v5 &middot; Devices &amp; SIMD</a></li><li><a href="./" aria-current="page">v6 &middot; HG4, System &amp; Team</a></li><li><a href="../v7/">v7 &middot; Unobstructed Learning</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Security</button><ul class="subnav"><li><a href="../../governance/">Governance</a></li><li><a href="../../privacy/">Privacy</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../../glossary/">Glossary</a></li><li><a href="../../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="vpage">
+    <nav class="ver-strip" aria-label="Clover Releases v1 to v7">
+      <a href="../">Timeline (v1&ndash;v7)</a>
+      <a href="../v1/">v1 &middot; Context First</a>
+      <a href="../v2/">v2 &middot; Fifth Leaf</a>
+      <a href="../v3/">v3 &middot; Memory Wall</a>
+      <a href="../v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a>
+      <a href="../v5/">v5 &middot; Devices &amp; SIMD</a>
+      <a href="./" aria-current="page">v6 &middot; HG4 &amp; Atlas</a>
+      <a href="../v7/">v7 &middot; Craft Rule</a>
+    </nav>
+
+    <span class="eyebrow">Release v6.0 &ndash; v6.1 &middot; November 26 &ndash; December 13, 2026</span>
+    <h1>v6 &mdash; <code>HG4-16R</code> Quantization, <code>32</code>-Slot Clubbing, Clover System, Team &amp; Science Atlas</h1>
+    <p class="vpage__sub">Where every hardware and orchestration lesson from <code>v1&ndash;v5</code> converged into four breakthroughs much of the AI industry still has not adopted.</p>
+
+    <h2>1. Why Clover <code>HG4-16R</code> Beats Conventional Serving &amp; Naive Quantization</h2>
+    <p>Most production deployments face an ugly trade-off: run upstream <code>BF16</code> weights across expensive multi-GPU servers that sit starved by memory bandwidth, use naive block <code>INT4</code> that clips quiet reasoning signals whenever an outlier spike appears, or fit data-dependent post-training quantization (PTQ) that requires calibration corpora and rarely transfers cleanly to non-text modalities.</p>
+    <p><strong>Clover <code>HG4-16R</code> / <code>HG8-16R</code></strong> solves the physical root cause directly: a data-free, reversible <strong>Block-16 / 128 Walsh&ndash;Hadamard orthogonal rotation</strong> spreads rare <code>10&times;</code> outlier spikes evenly across neighbors <em>before</em> 4-bit packing (preserving sensitive norm/patch/time layers lossless in <code>BF16</code> and running dense/MoE/DiT blocks directly in C11 + CUDA INT8 Tensor Cores <code>k_dev_hg_16r_imma64</code>):</p>
+    <ul>
+      <li><strong><code>+7.36 dB</code> to <code>+20.92 dB</code> higher SQNR</strong> over naive <code>INT4</code> (<code>0.9959&ndash;0.9989</code> cosine fidelity, <code>100.0%</code> top-8 MoE router agreement on <code>Qwen-35B-A3B</code>).</li>
+      <li><strong>One Modality-Independent Format:</strong> Verified across Text/Code/VL (<code>Qwen3.5/4-35B</code> <code>70.4 &rarr; 17.5 GiB</code>; <code>Nemotron-120B</code> <code>240.8 &rarr; 60.5 GiB</code>), Lean 4 Provers (<code>Goedel-32B</code> <code>64 &rarr; 15.8 GiB</code>), 3D Protein Folding (<code>Boltz-2</code> <code>4,007 &rarr; 529.6 MiB = 7.57&times;</code> smaller, live <code>.cif</code> folding), Vision (<code>V-JEPA 2.1</code>), Image/Video DiTs (<code>FLUX</code>, <code>Wan 2.2</code>), and Audio.</li>
+    </ul>
+
+    <div class="vis-box">
+      <div class="vis-box__title">Visual 1: Upstream BF16 vs. Naive/Calibration-Dependent INT4 vs. Clover HG4-16R</div>
+      <svg viewBox="0 0 900 220" role="img" aria-label="Three-column comparison: BF16 (lossless but 4x memory bus bottleneck: 19.6 tok/s on 4x A100), Naive/Calibrated INT4 (outlier spikes clip quiet weights or overfit calibration text), and Clover HG4-16R (data-free orthogonal Walsh-Hadamard spread: +7.4 to +20.9 dB SQNR, 0.996-0.9989 cosine across LLMs, Protein Folding, Vision, Video & Audio).">
+        <rect x="10" y="10" width="280" height="200" rx="12" fill="#faf8f2" stroke="#d8d2c3"/>
+        <text x="150" y="34" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#4f4333">1. Upstream BF16 Serving</text>
+        <text x="150" y="54" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#6b5840">16 bits/weight &middot; 4&times; wire traffic</text>
+        <rect x="30" y="70" width="240" height="58" rx="8" fill="#fffefb" stroke="#d8d2c3"/>
+        <text x="150" y="93" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="800" fill="#7a4408">120B = 240.8 GiB (4&times; A100)</text>
+        <text x="150" y="112" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#5e4f3b">19.6 tok/s @ ~$10.00/hr</text>
+        <text x="150" y="154" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#5e4f3b">Tensor Cores wait on HBM bus;</text>
+        <text x="150" y="170" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#5e4f3b">35B (70 GiB) cannot fit 1&times; 24GB GPU.</text>
+
+        <rect x="306" y="10" width="280" height="200" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
+        <text x="446" y="34" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#8f510b">2. Naive / Calibration-Bound INT4</text>
+        <text x="446" y="54" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#6b5840">Outliers clip quiet channels</text>
+        <g fill="#bfa582">
+          <rect x="346" y="114" width="16" height="8"/><rect x="372" y="112" width="16" height="10"/>
+          <rect x="398" y="70"  width="18" height="52" fill="#c94a38"/>
+          <rect x="426" y="115" width="16" height="7"/><rect x="452" y="113" width="16" height="9"/>
+          <rect x="478" y="116" width="16" height="6"/><rect x="504" y="114" width="16" height="8"/>
+        </g>
+        <text x="446" y="150" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#7a4408">10&times; spike erases subtle reasoning;</text>
+        <text x="446" y="166" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#7a4408">text calibration sets don&rsquo;t cover</text>
+        <text x="446" y="182" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#7a4408">protein folding, DiTs, or audio.</text>
+
+        <rect x="602" y="10" width="288" height="200" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+        <text x="746" y="34" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#064f47">3. Clover HG4-16R (WHT-16 Spread)</text>
+        <text x="746" y="54" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#0a6a5f">Data-free orthogonal rotation + INT8 TC</text>
+        <g fill="#0a6a5f">
+          <rect x="642" y="90" width="16" height="32"/><rect x="668" y="86" width="16" height="36"/>
+          <rect x="694" y="92" width="16" height="30"/><rect x="720" y="88" width="16" height="34"/>
+          <rect x="746" y="89" width="16" height="33"/><rect x="772" y="85" width="16" height="37"/>
+          <rect x="798" y="91" width="16" height="31"/><rect x="824" y="87" width="16" height="35"/>
+        </g>
+        <text x="746" y="148" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">+7.4 to +20.9 dB SQNR &middot; 0.9989 cos</text>
+        <text x="746" y="166" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">120B fits 1&times; H100 (53.1 tok/s, -60% cost)</text>
+        <text x="746" y="182" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">35B fits 1&times; 24GB GPU &middot; Boltz-2 7.57&times; smaller</text>
+      </svg>
+    </div>
+
+    <h2>2. Throughput Multipliers &amp; Decentralized Wire Architecture</h2>
+    <p>Shrinking weights <code>4&times;</code> was only the start. Profiling real GPU servers revealed that once weights sit in VRAM, host boxes show <strong><code>0 B</code> disk I/O, <code>99.5%</code> RAM empty, and <code>95%</code> CPU idle</strong> &mdash; yet industry stacks pay for bloated host servers and stream <code>207 Bytes/token</code> of HTTP JSON SSE between nodes. Clover replaced that entire path:</p>
+
+    <div class="vis-box">
+      <div class="vis-box__title">Visual 2: Four Compounding Clover System Multipliers (<code>v6.0 &ndash; v6.1</code>)</div>
+      <svg viewBox="0 0 900 215" role="img" aria-label="Throughput comparison: 32-slot GPU clubbing (895-1226 tok/s solo-equivalent, up to 10,288 tok/s clubbed on 35B; 60,939 tok/s on 0.6B), 16x GQA + B_E=4 MoE chunk prefill + 0.32ms static prefix restore (33x faster), 4.20 B/tok C11 tsock binary wire (49.4x smaller than HTTP JSON), and 0B deterministic specialists beating 120B LLMs.">
+        <rect x="10" y="10" width="880" height="195" rx="12" fill="#eef7f3" stroke="#9ec9bc"/>
+        <g font-family="sans-serif" text-anchor="middle">
+          <rect x="24"  y="26" width="204" height="162" rx="10" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="126" y="52" font-size="12" font-weight="800" fill="#064f47">1. 32-Slot Clubbing</text>
+          <text x="126" y="78" font-size="16" font-weight="800" fill="#0a6a5f">10,288 tok/s</text>
+          <text x="126" y="96" font-size="9.5" fill="#27463c">Qwen3.5-35B clubbed</text>
+          <text x="126" y="118" font-size="10" font-weight="700" fill="#064f47">895&ndash;1,226 tok/s (8 streams)</text>
+          <text x="126" y="136" font-size="9.5" fill="#5e6d65">vs ~100 tok/s on 2&times; L40S BF16</text>
+          <text x="126" y="156" font-size="9.5" fill="#27463c">(60,939 tok/s on 0.6B)</text>
+
+          <rect x="240" y="26" width="204" height="162" rx="10" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="342" y="52" font-size="12" font-weight="800" fill="#064f47">2. KV &amp; Chunk Prefill</text>
+          <text x="342" y="78" font-size="16" font-weight="800" fill="#0a6a5f">0.32 ms (33&times;)</text>
+          <text x="342" y="96" font-size="9.5" fill="#27463c">Byte-static prefix restore</text>
+          <text x="342" y="118" font-size="10" font-weight="700" fill="#064f47">16&times; GQA + B_E=4 MoE</text>
+          <text x="342" y="136" font-size="9.5" fill="#5e6d65">0 / 248,320 ULP bit-exact</text>
+          <text x="342" y="156" font-size="9.5" fill="#27463c">Session GDN/PLE continuation</text>
+
+          <rect x="456" y="26" width="204" height="162" rx="10" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="558" y="52" font-size="12" font-weight="800" fill="#064f47">3. C11 Binary Wire</text>
+          <text x="558" y="78" font-size="16" font-weight="800" fill="#0a6a5f">4.20 B / tok</text>
+          <text x="558" y="96" font-size="9.5" fill="#27463c">43 KB C11 cloverd + tsock://</text>
+          <text x="558" y="118" font-size="10" font-weight="700" fill="#064f47">49.4&times; Smaller Wire</text>
+          <text x="558" y="136" font-size="9.5" fill="#5e6d65">vs 207 B/tok HTTP JSON SSE</text>
+          <text x="558" y="156" font-size="9.5" fill="#27463c">Lean GPU nodes + 1 central hub</text>
+
+          <rect x="672" y="26" width="204" height="162" rx="10" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="774" y="52" font-size="12" font-weight="800" fill="#064f47">4. 0B + Specialists</text>
+          <text x="774" y="78" font-size="16" font-weight="800" fill="#0a6a5f">66.7% vs 41.7%</text>
+          <text x="774" y="96" font-size="9.5" fill="#27463c">32B Goedel-HG vs 120B (-96% $)</text>
+          <text x="774" y="118" font-size="10" font-weight="700" fill="#064f47">10/10 BigInt &middot; 0.308 MASE</text>
+          <text x="774" y="136" font-size="9.5" fill="#5e6d65">0B Periodogram beats 120B LLM</text>
+          <text x="774" y="156" font-size="9.5" fill="#27463c">180/180 Defeasible Rules</text>
+        </g>
+      </svg>
+    </div>
+
+    <h2>3. How We Use AI: Human Steering (<code>5/6</code> vs. <code>0/6</code>) &amp; Delivering <code>2,842</code> Studies</h2>
+    <p>The industry&rsquo;s biggest myth is that autonomous AI needs no human. In <code>v6.0</code>, unsteered AI alone scored <strong><code>0/6</code> (<code>0.0%</code>)</strong> while burning <code>2&times;</code> tokens; <strong>Human Goals + Expertise Direction</strong> hit <strong><code>5/6</code> (<code>83.3%</code>)</strong> using <code>53%</code> fewer tokens. Putting that into practice with our 5-role <strong>Clover Team</strong> (<code>Lead &middot; Reviewer &middot; Human Architect &middot; HG Engineers &middot; Specialists</code>) via <code>N = 1 &rarr; N = 10 &rarr; Continuous Stream</code> Turtle Cycles screened <code>11,416</code> papers and shipped <strong><code>2,842</code> primary studies in Science Atlas</strong> at <code>$0/1M</code> marginal token cost. <em>(And staying honest on boundaries: standalone desktop <code>.exe</code> and mobile <code>.apk</code> GUI installers remain marked WIP until full packaging UX gates pass, and <code>Kimi K3.1 2.8T</code> live <code>8&times; B200</code> speed numbers remain marked pending hardware availability.)</em></p>
+
+    <div class="deep-links">
+      <a class="dl-pill" href="../../hg-format/">Explore HG Engine &amp; 5 Myths &rarr;</a>
+      <a class="dl-pill" href="../../ai-system/">Explore Clover System &rarr;</a>
+      <a class="dl-pill" href="../../team/">Explore Clover Team &rarr;</a>
+      <a class="dl-pill" href="../../atlas/">Open 2,842-Study Science Atlas &rarr;</a>
+    </div>
+
+    <div class="vnav">
+      <a class="vbtn" href="../v5/">&larr; Previous: v5 &middot; Devices &amp; 18.5&times; SIMD</a>
+      <a class="vbtn vbtn--next" href="../v7/">Next: v7 &middot; Three Pillars &amp; Unobstructed Learning &rarr;</a>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
+    <p><a href="../../">Framework</a> &middot; <a href="../../hg-format/">Engine</a> &middot; <a href="../../clover/">Clover</a> &middot; <a href="../../atlas/">Atlas</a> &middot; <a href="../">Growth</a> &middot; <a href="../../ai-system/">System</a> &middot; <a href="../../team/">Team</a> &middot; <a href="../../getting-started/">AGENTS.md</a> &middot; <a href="../../governance/">Governance</a> &middot; <a href="../../privacy/">Privacy</a> &middot; <a href="../../glossary/">Glossary</a> &middot; <a href="../../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+  </div>
+</footer>
+<script src="../../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
+</body>
+</html>

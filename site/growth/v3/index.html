@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Growth v3 — Running 1.4 TB Kimi K3 on One Box &amp; The 82% Idle ALU Law — Clover</title>
+<meta name="description" content="How Clover v3.0-v3.5 (September-October 2026) proved law only compensates after data exposure, ran all 93 layers (1,399.8 GiB) of Kimi K3 bit-identically on one Ryzen 9 7950X3D workstation, and discovered 82% of CPU compute sat idle waiting on memory bandwidth.">
+<link rel="canonical" href="https://cloverframework.com/growth/v3/">
+<meta property="og:title" content="Clover v3 — Running 1.4 TB Kimi K3 Locally &amp; Discovering the Memory Wall">
+<meta property="og:description" content="How measuring 2.11 FLOP/byte and 82% idle ALUs on one workstation overturned the myth that AI needs bigger FLOPs.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://cloverframework.com/growth/v3/">
+<meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a6a5f">
+<link rel="icon" type="image/svg+xml" href="../../clover-leaf-favicon.svg">
+<link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=3">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  .vpage { max-width: 1020px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
+  .ver-strip { display: flex; flex-wrap: wrap; gap: 0.42rem; padding: 0.65rem 0.8rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 14px; margin-bottom: 1.8rem; box-shadow: var(--shadow-xs); }
+  .ver-strip a { display: inline-flex; align-items: center; padding: 0.36rem 0.78rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-2) !important; text-decoration: none !important; border: 1px solid transparent; }
+  .ver-strip a:hover { background: #eef7f3; color: var(--accent-hover) !important; border-color: var(--accent-line); }
+  .ver-strip a[aria-current="page"] { background: var(--accent); color: #ffffff !important; }
+  .eyebrow { display: inline-block; padding: 0.24rem 0.74rem; background: #eef7f3; border: 1px solid var(--accent-line); border-radius: 999px; font-size: 0.78rem; font-weight: 800; color: var(--accent-hover); margin-bottom: 0.65rem; }
+  .vpage h1 { font-size: clamp(1.95rem, 4.2vw, 2.85rem); line-height: 1.14; margin: 0 0 0.7rem; }
+  .vpage__sub { font-family: var(--serif); font-size: clamp(1.14rem, 2.1vw, 1.4rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.4rem; max-width: 60ch; }
+  .vis-box { margin: 1.6rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
+  .vis-box__title { font-family: var(--serif); font-size: 1.18rem; font-weight: 700; color: var(--ink); margin: 0 0 0.75rem; }
+  .vis-box svg { display: block; width: 100%; height: auto; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.4rem 0; }
+  .card-soft { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; }
+  .card-soft--amber { background: #fdf6ed; border-color: #e4caa0; }
+  .card-soft--green { background: #eef7f3; border: 1.5px solid var(--accent-line); }
+  .card-lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem; display: block; }
+  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.4rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
+  .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
+  .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
+  .vbtn--next:hover { background: var(--accent-hover); }
+  @media (max-width: 780px) { .grid-2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../../">Clover <span>Framework</span></a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><span class="nav-toggle__box" aria-hidden="true"><span></span></span></button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="../../">Framework</a>
+      <a href="../../hg-format/">Engine</a>
+      <a href="../../clover/">Clover</a>
+      <a href="../../atlas/">Atlas</a>
+      <div class="nav-item has-sub"><a href="../" aria-current="true">Growth</a><ul class="subnav"><li><a href="../v1/">v1 &middot; Context First</a></li><li><a href="../v2/">v2 &middot; The Fifth Leaf</a></li><li><a href="./" aria-current="page">v3 &middot; Memory Wall</a></li><li><a href="../v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a></li><li><a href="../v5/">v5 &middot; Devices &amp; SIMD</a></li><li><a href="../v6/">v6 &middot; HG4, System &amp; Team</a></li><li><a href="../v7/">v7 &middot; Unobstructed Learning</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Security</button><ul class="subnav"><li><a href="../../governance/">Governance</a></li><li><a href="../../privacy/">Privacy</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../../glossary/">Glossary</a></li><li><a href="../../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="vpage">
+    <nav class="ver-strip" aria-label="Clover Releases v1 to v7">
+      <a href="../">Timeline (v1&ndash;v7)</a>
+      <a href="../v1/">v1 &middot; Context First</a>
+      <a href="../v2/">v2 &middot; Fifth Leaf</a>
+      <a href="./" aria-current="page">v3 &middot; Memory Wall</a>
+      <a href="../v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a>
+      <a href="../v5/">v5 &middot; Devices &amp; SIMD</a>
+      <a href="../v6/">v6 &middot; HG4 &amp; Atlas</a>
+      <a href="../v7/">v7 &middot; Craft Rule</a>
+    </nav>
+
+    <span class="eyebrow">Release v3.0 &ndash; v3.5.1 &middot; September 9 &ndash; October 21, 2026</span>
+    <h1>v3 &mdash; Running <code>1.4 TB</code> <code>Kimi K3</code> on One Workstation &amp; The 82% Idle ALU Law</h1>
+    <p class="vpage__sub">How closing our governance argument forced us into bare-metal C &mdash; and how a &ldquo;slow&rdquo; 3.1-second-per-token CPU run revealed the physical bottleneck the entire AI server market still misprices.</p>
+
+    <h2>1. From Governance to Bare Metal: Why Law Alone Cannot Protect Your Work</h2>
+    <p>In <code>v3.0</code>, our ninth governance paper traced the timeline of commercial API terms versus opt-out mechanisms and reached a plain physical truth: <strong>the law can compensate after a breach or misuse, but it cannot undo exposure once your data crosses into someone else&rsquo;s server.</strong> Real data sovereignty requires owning the infrastructure the model runs on.</p>
+    <p>Industry wisdom said owning infrastructure for frontier Mixture-of-Experts models (<code>2.78 Trillion</code> parameters, <code>1,399.8 GiB</code> across 93 layers) required multi-million-dollar GPU pods. In <code>v3.5.0</code>, we built <code>clover-kimi-k3/</code> (with all 809 SHA-256-verified shards published to Hugging Face) and ran <strong>all 93 layers bit-identically against the reference chain on one <code>AMD Ryzen 9 7950X3D</code> desktop workstation with <code>124 GB</code> of RAM</strong> &mdash; pruning the trunk from <code>51.30 GiB</code> to <code>33.25 GiB</code> and adding exact recurrent-state rollback speculative decoding.</p>
+
+    <div class="vis-box">
+      <div class="vis-box__title">The v3.5 Hardware Discovery: 82% of Compute Sat Idle Waiting on Memory Wires</div>
+      <svg viewBox="0 0 900 225" role="img" aria-label="Hardware profile of Ryzen 9 7950X3D running 93-layer 1.4 TB Kimi K3: 18% active math vs 82% ALU stall waiting on memory bus (2.11 FLOP/byte, 3.1s/tok), jumping to 71.8 tok/s on 8x RTX 3090 VRAM in v3.5.1 and inspiring Clover HG 4x weight compression.">
+        <rect x="10" y="12" width="510" height="200" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
+        <text x="26" y="38" font-family="sans-serif" font-size="12.5" font-weight="800" fill="#8f510b">v3.5.0 Workstation Profile (Ryzen 9 7950X3D &middot; 124 GB RAM &middot; 93 Layers)</text>
+        <text x="26" y="58" font-family="sans-serif" font-size="10.5" fill="#4f4333">1,000-token prefill: ~0.3 s/tok (bit-exact) &middot; Decode: 3.1&ndash;3.5 s/tok (2.7s w/ draft)</text>
+
+        <rect x="26"  y="76" width="88" height="44" rx="6" fill="#0a6a5f"/>
+        <text x="70"  y="96"  text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="800" fill="#ffffff">18% Active</text>
+        <text x="70"  y="111" text-anchor="middle" font-family="sans-serif" font-size="9.5" fill="#d9f2ea">ALU Math</text>
+
+        <rect x="120" y="76" width="382" height="44" rx="6" fill="#e5b879"/>
+        <text x="311" y="96"  text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#683905">82% CPU Arithmetic Units Sitting Idle</text>
+        <text x="311" y="111" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="700" fill="#683905">Measured Intensity: 2.11 FLOP / Byte &mdash; Starved by Memory Lanes</text>
+
+        <rect x="26" y="136" width="476" height="60" rx="8" fill="#fffefb" stroke="#e2c28e"/>
+        <text x="264" y="158" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="800" fill="#7a4408">Why Most Industry Server Quotes Get This Backwards:</text>
+        <text x="264" y="177" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#4f4333">Buying faster FLOPs without shrinking bytes moved across memory wires leaves chips idle.</text>
+
+        <text x="542" y="115" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="800" fill="#0a6a5f">&rarr;</text>
+
+        <rect x="566" y="12" width="324" height="200" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+        <text x="728" y="38" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="800" fill="#064f47">Direct Chain Unlocked by v3.5</text>
+        <g font-family="sans-serif" text-anchor="middle">
+          <rect x="586" y="54" width="284" height="40" rx="7" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="728" y="71" font-size="10.5" font-weight="800" fill="#064f47">v3.5.1 (Oct 21): 8&times; RTX 3090 VRAM</text>
+          <text x="728" y="86" font-size="9.5" fill="#27463c">71.8 tok/s across 93 layers + 17,869 tok/s NCM</text>
+
+          <rect x="586" y="104" width="284" height="40" rx="7" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="728" y="121" font-size="10.5" font-weight="800" fill="#064f47">v4.0 Direction B Data Movement</text>
+          <text x="728" y="136" font-size="9.5" fill="#27463c">95.3% VRAM hit rate &rarr; 148.5 K3 tok/s (0 D2H)</text>
+
+          <rect x="586" y="154" width="284" height="44" rx="7" fill="#0a6a5f"/>
+          <text x="728" y="172" font-size="10.5" font-weight="800" fill="#ffffff">v6.0 Clover HG4-16R Format</text>
+          <text x="728" y="188" font-size="9.5" fill="#d9f2ea">Shrink weights 4&times; = 4&times; more weights per clock</text>
+        </g>
+      </svg>
+    </div>
+
+    <h2>2. What Broke Along the Way &mdash; And Why Nothing Was Wasted</h2>
+    <div class="grid-2">
+      <div class="card-soft card-soft--amber">
+        <span class="card-lbl" style="color:#8f510b">Friction Hit in v3.5</span>
+        <ul style="margin:0;padding-left:1.2rem;font-size:0.9rem;line-height:1.55">
+          <li><strong>Single-prompt illusions:</strong> Several early observations about 12-layer MoE expert routing held on one benchmark prompt and broke as soon as diverse prompts ran.</li>
+          <li><strong>Prototype sprawl broke CI:</strong> Two early experimental folders (<code>clover-k3/</code> and <code>clover-intelegence/</code>) left 19 broken links that failed CI on every push for days.</li>
+          <li><strong>Case-sensitive Hugging Face redirect bug:</strong> Fresh-machine setup failed on a lowercase repo redirect during download verification.</li>
+        </ul>
+      </div>
+      <div class="card-soft card-soft--green">
+        <span class="card-lbl" style="color:var(--accent-hover)">How Each Lesson Pushed Us Forward</span>
+        <ul style="margin:0;padding-left:1.2rem;font-size:0.9rem;line-height:1.55">
+          <li><strong>Explicit Hypothesis Withdrawals:</strong> Withdrew the single-prompt claims publicly in the research log and established pre-registered multi-prompt gates before naming any hardware law.</li>
+          <li><strong>One Clean Engine Folder:</strong> Consolidated into a single reproducible <code>clover-kimi-k3/</code> tree with SHA-256 TSV manifests tested from a clean machine.</li>
+          <li><strong>The Data-Movement North Star:</strong> Measuring <code>82%</code> idle compute gave us the exact physical target that drove <code>v4</code>, <code>v5</code>, and <code>v6</code>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="vnav">
+      <a class="vbtn" href="../v2/">&larr; Previous: v2 &middot; The Fifth Leaf &amp; Evidence</a>
+      <a class="vbtn vbtn--next" href="../v4/">Next: v4 &middot; 70/70 Lift &amp; 398&rarr;5 Reduction &rarr;</a>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
+    <p><a href="../../">Framework</a> &middot; <a href="../../hg-format/">Engine</a> &middot; <a href="../../clover/">Clover</a> &middot; <a href="../../atlas/">Atlas</a> &middot; <a href="../">Growth</a> &middot; <a href="../../ai-system/">System</a> &middot; <a href="../../team/">Team</a> &middot; <a href="../../getting-started/">AGENTS.md</a> &middot; <a href="../../governance/">Governance</a> &middot; <a href="../../privacy/">Privacy</a> &middot; <a href="../../glossary/">Glossary</a> &middot; <a href="../../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+  </div>
+</footer>
+<script src="../../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
+</body>
+</html>

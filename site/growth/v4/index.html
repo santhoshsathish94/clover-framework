@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Growth v4 — Lifting Local Weights 47% to 100% (70/70) &amp; Collapsing 398 Classes to 5 — Clover</title>
+<meta name="description" content="How Clover v4.0-v4.1.2 (October 2026) lifted a local open model from 33/70 to 70/70 via mid-generation Python/Rust compiler rollback and Horn-clause GraphRAG, verified an 8-crate Rust host path at 148.5 tok/s, and collapsed 398 classes to 5 core objects.">
+<link rel="canonical" href="https://cloverframework.com/growth/v4/">
+<meta property="og:title" content="Clover v4 — 70/70 Neuro-Symbolic Lift, Rust Host Path &amp; 398→5 Contraction">
+<meta property="og:description" content="Why raw model weights fail half of enterprise tasks alone, how compiler + ontology layers reached 70/70 at 2.04x lower GPU cost, and how building 398 classes revealed the 5 objects that matter.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://cloverframework.com/growth/v4/">
+<meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a6a5f">
+<link rel="icon" type="image/svg+xml" href="../../clover-leaf-favicon.svg">
+<link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=3">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  .vpage { max-width: 1020px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
+  .ver-strip { display: flex; flex-wrap: wrap; gap: 0.42rem; padding: 0.65rem 0.8rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 14px; margin-bottom: 1.8rem; box-shadow: var(--shadow-xs); }
+  .ver-strip a { display: inline-flex; align-items: center; padding: 0.36rem 0.78rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-2) !important; text-decoration: none !important; border: 1px solid transparent; }
+  .ver-strip a:hover { background: #eef7f3; color: var(--accent-hover) !important; border-color: var(--accent-line); }
+  .ver-strip a[aria-current="page"] { background: var(--accent); color: #ffffff !important; }
+  .eyebrow { display: inline-block; padding: 0.24rem 0.74rem; background: #eef7f3; border: 1px solid var(--accent-line); border-radius: 999px; font-size: 0.78rem; font-weight: 800; color: var(--accent-hover); margin-bottom: 0.65rem; }
+  .vpage h1 { font-size: clamp(1.95rem, 4.2vw, 2.85rem); line-height: 1.14; margin: 0 0 0.7rem; }
+  .vpage__sub { font-family: var(--serif); font-size: clamp(1.14rem, 2.1vw, 1.4rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.4rem; max-width: 60ch; }
+  .vis-box { margin: 1.6rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
+  .vis-box__title { font-family: var(--serif); font-size: 1.18rem; font-weight: 700; color: var(--ink); margin: 0 0 0.75rem; }
+  .vis-box svg { display: block; width: 100%; height: auto; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.4rem 0; }
+  .card-soft { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; }
+  .card-soft--amber { background: #fdf6ed; border-color: #e4caa0; }
+  .card-soft--green { background: #eef7f3; border: 1.5px solid var(--accent-line); }
+  .card-lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem; display: block; }
+  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.4rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
+  .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
+  .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
+  .vbtn--next:hover { background: var(--accent-hover); }
+  @media (max-width: 780px) { .grid-2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../../">Clover <span>Framework</span></a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><span class="nav-toggle__box" aria-hidden="true"><span></span></span></button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="../../">Framework</a>
+      <a href="../../hg-format/">Engine</a>
+      <a href="../../clover/">Clover</a>
+      <a href="../../atlas/">Atlas</a>
+      <div class="nav-item has-sub"><a href="../" aria-current="true">Growth</a><ul class="subnav"><li><a href="../v1/">v1 &middot; Context First</a></li><li><a href="../v2/">v2 &middot; The Fifth Leaf</a></li><li><a href="../v3/">v3 &middot; Memory Wall</a></li><li><a href="./" aria-current="page">v4 &middot; 70/70 &amp; 398&rarr;5</a></li><li><a href="../v5/">v5 &middot; Devices &amp; SIMD</a></li><li><a href="../v6/">v6 &middot; HG4, System &amp; Team</a></li><li><a href="../v7/">v7 &middot; Unobstructed Learning</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Security</button><ul class="subnav"><li><a href="../../governance/">Governance</a></li><li><a href="../../privacy/">Privacy</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../../glossary/">Glossary</a></li><li><a href="../../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="vpage">
+    <nav class="ver-strip" aria-label="Clover Releases v1 to v7">
+      <a href="../">Timeline (v1&ndash;v7)</a>
+      <a href="../v1/">v1 &middot; Context First</a>
+      <a href="../v2/">v2 &middot; Fifth Leaf</a>
+      <a href="../v3/">v3 &middot; Memory Wall</a>
+      <a href="./" aria-current="page">v4 &middot; 70/70 &amp; 398&rarr;5</a>
+      <a href="../v5/">v5 &middot; Devices &amp; SIMD</a>
+      <a href="../v6/">v6 &middot; HG4 &amp; Atlas</a>
+      <a href="../v7/">v7 &middot; Craft Rule</a>
+    </nav>
+
+    <span class="eyebrow">Release v4.0 &ndash; v4.1.2 &middot; October 27 &ndash; 29, 2026</span>
+    <h1>v4 &mdash; Lifting Local Open Weights <code>47.1% &rarr; 100%</code> (<code>70/70</code>) &amp; Collapsing <code>398</code> Classes to <code>5</code></h1>
+    <p class="vpage__sub">What happened when we built a 7-layer neuro-symbolic &amp; Rust-verified system around an open model &mdash; and why building 398 classes was the exact tuition needed to discover the 5 objects that carry the load.</p>
+
+    <h2>1. Three Engineering Breakthroughs Most Stacks Still Don&rsquo;t Use</h2>
+    <p>Conventional AI deployments still dump entire tasks onto raw token prediction + flat BM25/vector search. In <code>v4.0</code>, verified from a wiped clean-slate machine on <code>8 &times; RTX 3090</code> and <code>Ryzen 9 7950X3D</code>, we built and measured three mechanisms that dramatically changed local capability and host throughput:</p>
+    <ol>
+      <li><strong>Statement-Boundary Generative Compilation with Mid-Stream KV Rollback:</strong> Instead of generating 200 lines of broken code and paying to re-prompt from scratch, partial-program sealors checked Python ASTs and real <code>rustc</code> compilation mid-generation &mdash; rolling back only the offending KV tokens (hitting <code>40/40 = 100%</code> Extended HumanEval and <code>5/5 = 100%</code> Live Rust).</li>
+      <li><strong>Symbolic Horn-Clause GraphRAG Over Lexical RAG:</strong> Multi-hop relational graph + Horn inference hit <code>100.0%</code> recall vs. <code>25.0%</code> for lexical BM25 (<code>+75 pp</code>), cutting stress false-positive token pollution from <code>16/16</code> (<code>9,244</code> tokens) to <code>0/16</code> (<code>0</code> tokens) and solving held-out SWE-Bench Pro V2 repositories (<code>NodeBB</code> <code>311/311</code> tests and Go <code>flipt</code> <code>14/14</code> tests).</li>
+      <li><strong>Direction B Data Movement &amp; Verified 8-Crate Rust Host Path:</strong> Replaced C++ host plumbing with 8 memory-safe Rust crates (<code>slotcache</code>, <code>poolinit</code>, <code>supply</code>, <code>copyq</code>, <code>routetable</code>, <code>planner</code>, <code>loader</code>, <code>engcfg</code> &mdash; <code>213/213</code> tests, <code>0.0</code> max diff), raising VRAM cache hit rate to <strong><code>95.29%</code></strong> with <code>0</code> PCIe D2H writebacks and doubling 93-layer speed from <code>71.8</code> to <strong><code>148.5 tok/s</code></strong>.</li>
+    </ol>
+
+    <div class="vis-box">
+      <div class="vis-box__title">Measured 3-Arm Ablation &amp; The v4.1.2 Contraction Funnel (<code>398 &rarr; 5</code>)</div>
+      <svg viewBox="0 0 900 235" role="img" aria-label="Left: Zero-state 70-task ablation showing Arm 0 Raw Model 33/70 (47.1%, 234 GPU-s/task) -> Arm 1 +Tools & Generative Compiler 57/70 (81.4%) -> Arm 2 +Memory & Horn Ontology 70/70 (100%, 114.5 GPU-s/task = 2.04x lower GPU cost). Right: v4.1.2 OOP funnel collapsing 398 classes and 819 scratch files into 5 canonical domain objects.">
+        <rect x="10" y="10" width="500" height="215" rx="12" fill="#faf8f2" stroke="#d8d2c3"/>
+        <text x="26" y="36" font-family="sans-serif" font-size="12.5" font-weight="800" fill="#1c2a24">Clean-Slate 70-Task Ablation (SHA-256 Verified Scorer)</text>
+
+        <text x="26" y="66" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#7a4408">Arm 0: Underlying Open Model Alone (16/16 memory-stress FP)</text>
+        <rect x="26" y="74" width="198" height="24" rx="5" fill="#d9a566"/>
+        <text x="234" y="90" font-family="sans-serif" font-size="11" font-weight="800" fill="#8f510b">33 / 70 (47.1%) &middot; 234.0 GPU-s/solved</text>
+
+        <text x="26" y="120" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#2e594f">Arm 1: + Live Tools &amp; Mid-Generation Python/Rust Compiler</text>
+        <rect x="26" y="128" width="342" height="24" rx="5" fill="#3f8a7d"/>
+        <text x="378" y="144" font-family="sans-serif" font-size="11" font-weight="800" fill="#064f47">57 / 70 (81.4%)</text>
+
+        <text x="26" y="174" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#064f47">Arm 2: + File Memory Graph &amp; Horn Ontology (0/16 FP)</text>
+        <rect x="26" y="182" width="420" height="26" rx="5" fill="#0a6a5f"/>
+        <text x="236" y="199" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="800" fill="#ffffff">70 / 70 (100.0%) &middot; 114.5 GPU-s/solved (2.04&times; leaner)</text>
+
+        <rect x="526" y="10" width="364" height="215" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+        <text x="708" y="36" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="800" fill="#064f47">v4.1.2 Contraction (48 Hours Later)</text>
+        <g font-family="sans-serif" font-weight="700" text-anchor="middle">
+          <rect x="550" y="52"  width="316" height="26" rx="5" fill="#fdf6ed" stroke="#e4caa0"/><text x="708" y="69"  font-size="10.5" fill="#8f510b">398 Classes + 819 Scratch/Duplicate Files</text>
+          <rect x="586" y="86"  width="244" height="24" rx="5" fill="#ffffff" stroke="#b8d8ce"/><text x="708" y="102" font-size="10" fill="#2e594f">88 &rarr; 24 Cohesive Modules</text>
+          <rect x="618" y="118" width="180" height="24" rx="5" fill="#ffffff" stroke="#8abdb3"/><text x="708" y="134" font-size="10" fill="#064f47">12 Canonical Interfaces</text>
+          <rect x="642" y="150" width="132" height="32" rx="7" fill="#0a6a5f"/><text x="708" y="170" font-size="11" font-weight="800" fill="#ffffff">5 Core Objects</text>
+        </g>
+        <text x="708" y="204" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">All hardcoded ontology rules moved into pure file-backed memory_tree/</text>
+      </svg>
+    </div>
+
+    <h2>2. Honest Boundary &amp; Why Building <code>398</code> Classes Wasn&rsquo;t Wasted</h2>
+    <div class="grid-2">
+      <div class="card-soft card-soft--amber">
+        <span class="card-lbl" style="color:#8f510b">What Is &amp; Isn&rsquo;t Claimed (Zero-Bias Humility)</span>
+        <p style="margin:0;font-size:0.9rem;line-height:1.56">In <code>release-v4.md</code>, we ran standalone <strong>Claude Opus 5.5</strong> (<code>57/58 = 98.3%</code>) and <strong>GPT-6 Astra</strong> (<code>56/58 = 96.6%</code>) on the exact same public prompts and reported plainly that frontier models were already near-perfect in-weights on public tasks (abstaining only on private organizational records not in their prompt). <code>v4</code> proved a <code>+52.9 pp</code> system lift around local sovereign weights &mdash; never a fake leaderboard win.</p>
+      </div>
+      <div class="card-soft card-soft--green">
+        <span class="card-lbl" style="color:var(--accent-hover)">Why Over-Building First Helped Us</span>
+        <p style="margin:0;font-size:0.9rem;line-height:1.56">You cannot simplify a domain you haven&rsquo;t built end-to-end. Constructing all 7 layers (<code>398</code> classes) revealed that five objects &mdash; Session, Direction, Codec, Verified Graph, and Cycle Coordinator &mdash; did 100% of the real work, allowing us to prune <code>819</code> files cleanly in <code>v4.1.2</code> before moving onto laptops and phones in <code>v5</code>.</p>
+      </div>
+    </div>
+
+    <div class="vnav">
+      <a class="vbtn" href="../v3/">&larr; Previous: v3 &middot; Sovereign K3 &amp; Memory Wall</a>
+      <a class="vbtn vbtn--next" href="../v5/">Next: v5 &middot; Laptops, Phones &amp; 18.5&times; SIMD &rarr;</a>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
+    <p><a href="../../">Framework</a> &middot; <a href="../../hg-format/">Engine</a> &middot; <a href="../../clover/">Clover</a> &middot; <a href="../../atlas/">Atlas</a> &middot; <a href="../">Growth</a> &middot; <a href="../../ai-system/">System</a> &middot; <a href="../../team/">Team</a> &middot; <a href="../../getting-started/">AGENTS.md</a> &middot; <a href="../../governance/">Governance</a> &middot; <a href="../../privacy/">Privacy</a> &middot; <a href="../../glossary/">Glossary</a> &middot; <a href="../../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+  </div>
+</footer>
+<script src="../../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
+</body>
+</html>

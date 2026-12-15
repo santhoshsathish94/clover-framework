@@ -90,7 +90,7 @@ And in keeping with the Golden Rule, we publish **what didn't solve yet alongsid
 
 Everything — the `40 KB` to `8.95 MB` zero-pickle `.npz` weights, CUDA bit-universe kernels, verbatim C discoveries, and raw JSON proof ledgers — is open and reproducible today:
 
-- **Full Essay:** https://cloverframework.com/unobstructed-learning/
+- **Full Essay & Live Microsecond Browser Proofs:** https://cloverframework.com/clover/
 - **Hugging Face Model Collection (`40 KB – 8.95 MB`):** https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720
 - **GitHub Code & Proof Ledgers:** https://github.com/santhoshsathish94/clover-framework/tree/main/research/unobstructed-learning
 

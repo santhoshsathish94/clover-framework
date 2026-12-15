@@ -8,10 +8,15 @@ The public site for Clover:
 
 ## Current maintenance contract
 
-All eight HTML files are in scope: eight primary pages (`index`, `hg-format`, `ai-system`,
-`getting-started`, `governance`, `privacy`, `glossary`, and `author`). Use the [repository checks](../docs/repository-organization.md#validation)
-for every content or navigation change. Keep public copy consistent with maintained
-references rather than treating historical journals as current specifications.
+All twenty HTML files are in scope: nineteen content pages (`index`, `hg-format`, `clover`,
+`atlas`, `growth`, `growth/v1`..`growth/v7`, `ai-system`, `team`, `getting-started`, `governance`,
+`privacy`, `glossary`, and `author`) plus one redirect (`unobstructed-learning` &rarr;
+`../clover/`). Primary navigation shows
+**`Framework · Engine · Clover · Atlas · Growth ▾ · Security ▾ · About ▾`**, while `System` and
+`Team` remain linked from `Growth`, the footer, and chain documentation. Use the
+[repository checks](../docs/repository-organization.md#validation) for every content or
+navigation change. Keep public copy consistent with maintained references rather than treating
+historical journals as current specifications.
 
 Shared evidence SVGs are owned by `assets/evidence/`; their `site/assets/` copies must
 match for deployment. Local validation is not a deployment, and does not reproduce
@@ -33,20 +38,27 @@ python -m http.server 8000 --directory site
 
 ```
 site/
-  index.html                             the framework: one cycle, at any scale
-  hg-format/                             AI Mythbuster: 6 AI myths broken with stories, live hardware proofs, REPRODUCE_AGENTS.md, golden 5-leaf + center steering wheel SVG, and Clover HG4 (convert_to_hg.py)
-  ai-system/                             AI Studio (v6.0): 4-Part Steerable Clover System, 0B Computed Specialists, single-user decode tok/s hardware table, and 5-Senses research horizon
-  getting-started/                       AGENTS.md: complete unabridged AGENTS.md (22 chapters) + chapter jump TOC & 1-click Copy Full AGENTS.md
-  governance/                            governance: runtime enforcement (STOP_AND_ASK, deterministic verifiers outside the model, self-hosted local audit trail)
-  privacy/                               privacy policy: self-hosted local runtime (--base), encrypted vault, WIP standalone apps, and signed GitHub collective learning
-  glossary/                              searchable terms
-  author/                                who wrote this, in the first person
-  assets/                                the peacock feather, and the four evidence diagrams (SVG)
-  botanical-design-system.css            minimalist botanical & nature-embodied design system (--constant-* tokens & .storyline)
+  index.html                             Framework: one cycle, at any scale
+  hg-format/                             Engine: AI myths broken with live hardware proofs, REPRODUCE_AGENTS.md, and Clover HG4 (convert_to_hg.py)
+  clover/                                Clover (Unobstructed Learning): Three General Pillars, five barrier leaves (Language..Following), and 99 KB microsecond WASM proofs
+  atlas/                                 Science Atlas: 2,842-study Look-Without-Labels interactive research workspace (SHA-256 CSP)
+  growth/                                Growth: leaf-free v1 -> v7 timeline + seven dedicated visual version pages (v1/..v7/)
+  ai-system/                             System: Persistence, Awareness, Orchestration, Capabilities, and Improvise
+  team/                                  Team: Customizable five-role hybrid team (Lead..Specialist) & Turtle Cycles
+  unobstructed-learning/                 Redirect to ../clover/
+  getting-started/                       AGENTS.md: 5-file Clover Chain + complete unabridged AGENTS.md (22 chapters)
+  governance/                            Governance: runtime enforcement (STOP_AND_ASK, deterministic verifiers outside the model, self-hosted local audit trail)
+  privacy/                               Privacy policy: self-hosted local runtime (--base), encrypted vault, WIP standalone apps, and signed GitHub collective learning
+  glossary/                              Searchable plain-language definitions
+  author/                                Who wrote this, in the first person
+  assets/                                Shared SVGs, Robo Clover mascot, and peacock feather
+  botanical-design-system.css            Minimalist botanical design system (--constant-* tokens & .storyline)
   website-interaction-controllers.js     OOP domain controllers using class_*, function_*, variable_*, flag_*, constant_*
   clover-leaf-favicon.svg                5-leaf Clover favicon
-  validate-website-pages.ps1             run before committing: nav consistency, versions, every link
-  llms.txt                               the repository map for agents
+  validate-website-pages.ps1             Run before committing: nav consistency, versions, every link
+  sitemap.xml                            Canonical URLs for search indexing
+  robots.txt                             Crawler & sitemap declaration
+  llms.txt                               Repository & page map for agents
   .nojekyll
 ```
 

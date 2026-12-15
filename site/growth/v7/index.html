@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Growth v7 — Three General Pillars, The Craft Rule &amp; Unobstructed Learning — Clover</title>
+<meta name="description" content="How Clover v7.0 (December 2026) separated universal laws of work and learning (How to Work, How to Look, How to Learn — The Craft Rule) from AI layers, removed five learning barriers across 50 cycles, and shipped a 99 KB microsecond browser WebAssembly engine.">
+<link rel="canonical" href="https://cloverframework.com/growth/v7/">
+<meta property="og:title" content="Clover v7 — Three General Pillars, The Craft Rule &amp; Unobstructed Learning">
+<meta property="og:description" content="What compact 40 KB to 8.95 MB models discovered when we removed Language, Data, Tests, Rules, and Following barriers — and what is vs. isn't possible.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://cloverframework.com/growth/v7/">
+<meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a6a5f">
+<link rel="icon" type="image/svg+xml" href="../../clover-leaf-favicon.svg">
+<link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=3">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  .vpage { max-width: 1020px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
+  .ver-strip { display: flex; flex-wrap: wrap; gap: 0.42rem; padding: 0.65rem 0.8rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 14px; margin-bottom: 1.8rem; box-shadow: var(--shadow-xs); }
+  .ver-strip a { display: inline-flex; align-items: center; padding: 0.36rem 0.78rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-2) !important; text-decoration: none !important; border: 1px solid transparent; }
+  .ver-strip a:hover { background: #eef7f3; color: var(--accent-hover) !important; border-color: var(--accent-line); }
+  .ver-strip a[aria-current="page"] { background: var(--accent); color: #ffffff !important; }
+  .eyebrow { display: inline-block; padding: 0.24rem 0.74rem; background: #eef7f3; border: 1px solid var(--accent-line); border-radius: 999px; font-size: 0.78rem; font-weight: 800; color: var(--accent-hover); margin-bottom: 0.65rem; }
+  .vpage h1 { font-size: clamp(1.95rem, 4.2vw, 2.85rem); line-height: 1.14; margin: 0 0 0.7rem; }
+  .vpage__sub { font-family: var(--serif); font-size: clamp(1.14rem, 2.1vw, 1.4rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.4rem; max-width: 62ch; }
+  .vis-box { margin: 1.6rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
+  .vis-box__title { font-family: var(--serif); font-size: 1.18rem; font-weight: 700; color: var(--ink); margin: 0 0 0.75rem; }
+  .vis-box svg { display: block; width: 100%; height: auto; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.4rem 0; }
+  .card-soft { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; }
+  .card-soft--amber { background: #fdf6ed; border-color: #e4caa0; }
+  .card-soft--green { background: #eef7f3; border: 1.5px solid var(--accent-line); }
+  .card-lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem; display: block; }
+  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.4rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
+  .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
+  .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
+  .vbtn--next:hover { background: var(--accent-hover); }
+  @media (max-width: 780px) { .grid-2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../../">Clover <span>Framework</span></a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><span class="nav-toggle__box" aria-hidden="true"><span></span></span></button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="../../">Framework</a>
+      <a href="../../hg-format/">Engine</a>
+      <a href="../../clover/">Clover</a>
+      <a href="../../atlas/">Atlas</a>
+      <div class="nav-item has-sub"><a href="../" aria-current="true">Growth</a><ul class="subnav"><li><a href="../v1/">v1 &middot; Context First</a></li><li><a href="../v2/">v2 &middot; The Fifth Leaf</a></li><li><a href="../v3/">v3 &middot; Memory Wall</a></li><li><a href="../v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a></li><li><a href="../v5/">v5 &middot; Devices &amp; SIMD</a></li><li><a href="../v6/">v6 &middot; HG4, System &amp; Team</a></li><li><a href="./" aria-current="page">v7 &middot; Unobstructed Learning</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Security</button><ul class="subnav"><li><a href="../../governance/">Governance</a></li><li><a href="../../privacy/">Privacy</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../../glossary/">Glossary</a></li><li><a href="../../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="vpage">
+    <nav class="ver-strip" aria-label="Clover Releases v1 to v7">
+      <a href="../">Timeline (v1&ndash;v7)</a>
+      <a href="../v1/">v1 &middot; Context First</a>
+      <a href="../v2/">v2 &middot; Fifth Leaf</a>
+      <a href="../v3/">v3 &middot; Memory Wall</a>
+      <a href="../v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a>
+      <a href="../v5/">v5 &middot; Devices &amp; SIMD</a>
+      <a href="../v6/">v6 &middot; HG4 &amp; Atlas</a>
+      <a href="./" aria-current="page">v7 &middot; Craft Rule</a>
+    </nav>
+
+    <span class="eyebrow">Release v7.0.0 &middot; December 15, 2026</span>
+    <h1>v7 &mdash; Three General Pillars, The Craft Rule &amp; Unobstructed Learning</h1>
+    <p class="vpage__sub">A real teacher doesn&rsquo;t teach &mdash; he removes the things that stop you from learning, knowing that true learning comes from doing, not watching.</p>
+
+    <h2>1. Separating Universal Principles From AI Plumbing</h2>
+    <p>Across 50 experimental cycles questioning how models actually form structure, <code>v7.0</code> reached a clean architectural separation: <strong>three principles apply universally to humans, teams, engineering, and learning</strong>, while <code>Engine</code>, <code>System</code>, and <code>Team</code> are AI-specific layers built underneath to serve them:</p>
+
+    <div class="vis-box">
+      <div class="vis-box__title">Visual 1: The Three General Pillars vs. The AI Implementation Stack</div>
+      <svg viewBox="0 0 900 205" role="img" aria-label="Top tier: Three General Pillars (1. How to Work: Clover Framework; 2. How to Look: The Golden Rule - Look Before You Name; 3. How to Learn: The Craft Rule - Do, Don't Just Watch). Bottom tier: AI-Specific Engineering Stack (Clover Engine HG, Clover System, Clover Team).">
+        <rect x="10" y="10" width="880" height="106" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+        <text x="26" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">Universal Principles (Humans, Science, Engineering &amp; Learning)</text>
+        <g font-family="sans-serif" text-anchor="middle">
+          <rect x="26"  y="46" width="272" height="56" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="162" y="68" font-size="11.5" font-weight="800" fill="#064f47">1. How to Work &middot; Clover Framework</text>
+          <text x="162" y="87" font-size="10" fill="#27463c">Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</text>
+
+          <rect x="314" y="46" width="272" height="56" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="450" y="68" font-size="11.5" font-weight="800" fill="#064f47">2. How to Look &middot; The Golden Rule</text>
+          <text x="450" y="87" font-size="10" fill="#27463c">Look Before You Name &mdash; observe reality before labels</text>
+
+          <rect x="602" y="46" width="272" height="56" rx="8" fill="#0a6a5f"/>
+          <text x="738" y="68" font-size="11.5" font-weight="800" fill="#ffffff">3. How to Learn &middot; The Craft Rule</text>
+          <text x="738" y="87" font-size="10" fill="#d9f2ea">Do, Don&rsquo;t Just Watch &mdash; active work is the teacher</text>
+        </g>
+
+        <rect x="10" y="130" width="880" height="64" rx="12" fill="#faf8f2" stroke="#d8d2c3"/>
+        <text x="450" y="156" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#1c2a24">AI-Specific Engineering Layers Serving Those Three Pillars</text>
+        <text x="450" y="177" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#0a6a5f">Clover Engine (HG4-16R) &middot; Clover System (5 Stateful Leaves) &middot; Clover Team (5 Customizable Roles)</text>
+      </svg>
+    </div>
+
+    <h2>2. Five Barriers Removed &mdash; What Compact (<code>40 KB &ndash; 8.95 MB</code>) Organs Discovered</h2>
+    <p>Conventional training pours noisy human text, wrapper-polluted repos, and style policing into giant models first. Across Cycles 1&ndash;50, even our failed prototypes taught us: stalling for <code>639s</code> in a Python gate loop and a <code>57</code>-token gate DSL exposed the <strong>Language</strong> barrier; Cycle 41&rsquo;s <code>0/6</code> unpurified C control exposed <strong>Data</strong> pollution; <code>7.5%</code> human C style drills exposed <strong>Tests</strong> policing style over working outcomes; fixed <code>64</code>-bit word caps exposed human <strong>Rules</strong>; and <code>5/18</code> frozen C imitation + <code>50.61%</code> cold-start XOR wave stalls (<code>&part;XOR/&part;a = 1 &minus; 2(0.5) = 0</code>) exposed why active execution beats passive <strong>Following</strong>.</p>
+
+    <div class="vis-box">
+      <div class="vis-box__title">Visual 2: Five Removed Barriers &amp; Measured Reproducible Results</div>
+      <svg viewBox="0 0 900 220" role="img" aria-label="Five columns for Language (96 KB 6D Hypercube 100% unseen + 29.3s {AND,OR,XOR} 19-bit ALU), Data (6/6 purified C repos vs 0/6 polluted), Tests ((!ux)==((ux-1)&ux) 3.5x faster zero-branch C), Rules (4,096-bit zero-shot gate cells + 40 KB L1 prime periods [2..37]), and Following (2.20x pure C self-tune lift + 2.41s Light+Sound+Gate binding).">
+        <rect x="10" y="10" width="880" height="200" rx="12" fill="#faf8f2" stroke="#d8d2c3"/>
+        <g font-family="sans-serif" text-anchor="middle">
+          <rect x="22"  y="26" width="162" height="168" rx="9" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="103" y="50" font-size="11.5" font-weight="800" fill="#064f47">1. Language</text>
+          <text x="103" y="72" font-size="9.5" fill="#8f510b">57-tok DSL: 639s stall</text>
+          <text x="103" y="98" font-size="11" font-weight="800" fill="#0a6a5f">29.3s Direct Gates</text>
+          <text x="103" y="118" font-size="9.5" fill="#27463c">100% 19-bit ALU</text>
+          <text x="103" y="138" font-size="9.5" fill="#27463c">96 KB 6D Hypercube</text>
+          <text x="103" y="156" font-size="9.5" fill="#27463c">313 KB Log Spiral</text>
+
+          <rect x="195" y="26" width="162" height="168" rx="9" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="276" y="50" font-size="11.5" font-weight="800" fill="#064f47">2. Data</text>
+          <text x="276" y="72" font-size="9.5" fill="#8f510b">Polluted repos: 0/6</text>
+          <text x="276" y="98" font-size="11" font-weight="800" fill="#0a6a5f">6 / 6 Freestanding</text>
+          <text x="276" y="118" font-size="9.5" fill="#27463c">gcc -Wall -Werror</text>
+          <text x="276" y="138" font-size="9.5" fill="#27463c">2.0&times; distinct idioms</text>
+          <text x="276" y="156" font-size="9.5" fill="#27463c">Zero-shot llabs</text>
+
+          <rect x="368" y="26" width="162" height="168" rx="9" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="449" y="50" font-size="11.5" font-weight="800" fill="#064f47">3. Tests</text>
+          <text x="449" y="72" font-size="9.5" fill="#8f510b">Style drills: 7.5%</text>
+          <text x="449" y="98" font-size="11" font-weight="800" fill="#0a6a5f">(!ux)==((ux-1)&amp;ux)</text>
+          <text x="449" y="118" font-size="9.5" fill="#27463c">3.5&times; faster WASM</text>
+          <text x="449" y="138" font-size="9.5" fill="#27463c">(~x)&lt;(~y)?x:y</text>
+          <text x="449" y="156" font-size="9.5" fill="#27463c">86.1&times; AVX2 HG4</text>
+
+          <rect x="541" y="26" width="162" height="168" rx="9" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="622" y="50" font-size="11.5" font-weight="800" fill="#064f47">4. Rules</text>
+          <text x="622" y="72" font-size="9.5" fill="#8f510b">No 64-bit ceiling</text>
+          <text x="622" y="98" font-size="11" font-weight="800" fill="#0a6a5f">4,096-Bit Zero-Shot</text>
+          <text x="622" y="118" font-size="9.5" fill="#27463c">1,233-digit Add/Sub</text>
+          <text x="622" y="138" font-size="9.5" fill="#27463c">40 KB L1 [2..37]</text>
+          <text x="622" y="156" font-size="9.5" fill="#27463c">+ 68.7B CUDA Sieve</text>
+
+          <rect x="714" y="26" width="164" height="168" rx="9" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+          <text x="796" y="50" font-size="11.5" font-weight="800" fill="#064f47">5. Following</text>
+          <text x="796" y="72" font-size="9.5" fill="#8f510b">Frozen: 5/18 &middot; 50.6%</text>
+          <text x="796" y="98" font-size="11" font-weight="800" fill="#0a6a5f">2.20&times; Self-Tune</text>
+          <text x="796" y="118" font-size="9.5" fill="#27463c">2.41s Wave+Gate Bind</text>
+          <text x="796" y="138" font-size="9.5" fill="#27463c">20/20 Lever Physics</text>
+          <text x="796" y="156" font-size="9.5" font-weight="700" fill="#064f47">99 KB ~200 &mu;s WASM</text>
+        </g>
+      </svg>
+    </div>
+
+    <h2>3. What Is Possible vs. What Is Not (Keeping Reality Clear)</h2>
+    <div class="grid-2">
+      <div class="card-soft card-soft--green">
+        <span class="card-lbl" style="color:var(--accent-hover)">Where Compact Unobstructed Organs Shine</span>
+        <p style="margin:0;font-size:0.9rem;line-height:1.56">In closed, executable mediums where reality provides an exact signal &mdash; Boolean circuits, continuous sensor waveforms, modular arithmetic, physical mechanics, and bounded C/WASM superoptimization kernels &mdash; kilobyte-to-megabyte models discover exact geometry and branchless machine code that run in microseconds in any browser (<a href="../../clover/"><strong>try <code>clover-gates.wasm</code> live &rarr;</strong></a>).</p>
+      </div>
+      <div class="card-soft card-soft--amber">
+        <span class="card-lbl" style="color:#8f510b">Why We Discarded Our Blurry 2.21 MB World Mesh</span>
+        <p style="margin:0;font-size:0.9rem;line-height:1.56">In Cycle 51, we trained a <code>2.21 MB</code> prompt-to-<code>64&times;128</code> 3D CVAE and saw plainly that tiny weights cannot invent rich open-world semantics or photorealistic rooms from scratch &mdash; just as our billions-scale prime sweeps ran compiled CUDA Eratosthenes/Miller&ndash;Rabin rather than neural guessing. Knowing where small organs excel, where <code>0B</code> compiled C/CUDA belongs, and where <code>HG</code> models belong is what makes Clover complete.</p>
+      </div>
+    </div>
+
+    <div class="vnav">
+      <a class="vbtn" href="../v6/">&larr; Previous: v6 &middot; HG4, Clubbing &amp; Science Atlas</a>
+      <a class="vbtn vbtn--next" href="../../clover/">Try v7 Live in Your Browser (&mu;s) &rarr;</a>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
+    <p><a href="../../">Framework</a> &middot; <a href="../../hg-format/">Engine</a> &middot; <a href="../../clover/">Clover</a> &middot; <a href="../../atlas/">Atlas</a> &middot; <a href="../">Growth</a> &middot; <a href="../../ai-system/">System</a> &middot; <a href="../../team/">Team</a> &middot; <a href="../../getting-started/">AGENTS.md</a> &middot; <a href="../../governance/">Governance</a> &middot; <a href="../../privacy/">Privacy</a> &middot; <a href="../../glossary/">Glossary</a> &middot; <a href="../../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+  </div>
+</footer>
+<script src="../../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
+</body>
+</html>

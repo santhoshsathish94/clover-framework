@@ -14,7 +14,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a6a5f">
 <link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
-<link rel="stylesheet" href="../botanical-design-system.css?v=6.0.0&amp;r=3">
+<link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=3">
 <script>document.documentElement.className = 'js';</script>
 <style>
   .clover__label { font-size: 5.0px; letter-spacing: 0.03em; }
@@ -133,25 +133,11 @@
     <nav class="site-nav" id="site-nav" aria-label="Primary">
       <a href="../">Framework</a>
       <a href="../hg-format/">Engine</a>
-      <a href="../ai-system/" aria-current="page">System</a>
-      <a href="../team/">Team</a>
-      <a href="../unobstructed-learning/">Unobstructed</a>
+      <a href="../clover/">Clover</a>
       <a href="../atlas/">Atlas</a>
-      <div class="nav-item has-sub">
-        <button type="button" class="nav-trigger" aria-expanded="false">Security</button>
-        <ul class="subnav">
-          <li><a href="../governance/">Governance</a></li>
-          <li><a href="../privacy/">Privacy</a></li>
-        </ul>
-      </div>
-      <div class="nav-item has-sub">
-        <button type="button" class="nav-trigger" aria-expanded="false">About</button>
-        <ul class="subnav">
-          <li><a href="../glossary/">Glossary</a></li>
-          <li><a href="../author/">Author</a></li>
-          <li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li>
-        </ul>
-      </div>
+      <div class="nav-item has-sub"><a href="../growth/">Growth</a><ul class="subnav"><li><a href="../growth/v1/">v1 &middot; Context First</a></li><li><a href="../growth/v2/">v2 &middot; The Fifth Leaf</a></li><li><a href="../growth/v3/">v3 &middot; Memory Wall</a></li><li><a href="../growth/v4/">v4 &middot; 70/70 &amp; 398&rarr;5</a></li><li><a href="../growth/v5/">v5 &middot; Devices &amp; SIMD</a></li><li><a href="../growth/v6/">v6 &middot; HG4, System &amp; Team</a></li><li><a href="../growth/v7/">v7 &middot; Unobstructed Learning</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Security</button><ul class="subnav"><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div>
     </nav>
   </div>
 </header>
@@ -206,8 +192,89 @@
         <div>
           <h1>System</h1>
           <p class="hero__tagline">Why a fast model engine alone is never enough &mdash; and the five things Clover System builds around it so real work endures, coordinates, and adapts.</p>
-          <p class="lede">Five system pillars: <strong>Persistence, Awareness, Orchestration, Capabilities, and Improvise</strong>. <a href="../">Framework</a> sets the rules; <a href="../hg-format/">Engine</a> runs the weights; <strong>System</strong> turns raw model calls into a stateful, self-aware environment.</p>
-          <p style="margin-top:1rem">Click any leaf on the Clover &mdash; or scroll through each pillar and measured system proof below.</p>
+          <p class="lede">Five system pillars: <strong>Persistence, Awareness, Orchestration, Capabilities, and Improvise</strong>. <a href="../">Framework</a> sets the rules; <a href="../hg-format/">Engine</a> runs the weights; <strong>System</strong> turns raw model calls into a stateful, self-aware environment (<a href="../growth/v5/">born out of our <code>v4&ndash;v5</code> laptop &amp; phone crucible &rarr;</a>).</p>
+          <p style="margin-top:1rem">Click any leaf on the Clover &mdash; or inspect the visual architecture comparison below.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISUAL ARCHITECTURE COMPARISON: CONVENTIONAL AGENT STACK VS CLOVER SYSTEM -->
+    <section class="band" id="system-visual">
+      <div class="wrap">
+        <h2>Conventional Agent Glue vs. Clover System in One Diagram</h2>
+        <p class="lede">Most multi-agent wrappers bolt vector search, shared folders, and JSON HTTP streams around a stateless model. Clover System replaces all five failure points at the operating-system level:</p>
+
+        <div style="margin-top:1.15rem;background:#fffefb;border:1.5px solid var(--accent-line);border-radius:16px;padding:1.1rem;box-shadow:var(--shadow-xs)">
+          <svg viewBox="0 0 760 278" style="display:block;width:100%;height:auto" role="img" aria-label="Architecture diagram contrasting Conventional Stateless Stack (Flat Vector RAG, Blind Prompt Stuffing, Shared Checkout Collisions, Single Monolith LLM, Rigid Batch Waves) with Clover System's 5 Leaves (RAM corrects Graph + PostgreSQL, Host Proprioception 0.32ms KV, Isolated Worktrees + 32-Slot C11 Wire, 0B Deterministic Legs First, and SKIP LOCKED Free-Hand Flow).">
+            <!-- Top Row: Conventional -->
+            <rect x="8" y="8" width="744" height="114" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
+            <text x="22" y="30" font-family="sans-serif" font-size="12" font-weight="800" fill="#8f510b">Conventional Agent Wrapper Stack &mdash; Five Places Real Runs Break</text>
+            <g font-family="sans-serif" text-anchor="middle">
+              <rect x="20"  y="42" width="136" height="66" rx="8" fill="#fffefb" stroke="#e2c28e"/>
+              <text x="88"  y="63" font-size="11" font-weight="800" fill="#7a4408">Flat Vector RAG</text>
+              <text x="88"  y="80" font-size="9.5" fill="#5e4f3b">Repeats old errors;</text>
+              <text x="88"  y="94" font-size="9.5" fill="#5e4f3b">SQLite file-locks</text>
+
+              <rect x="166" y="42" width="136" height="66" rx="8" fill="#fffefb" stroke="#e2c28e"/>
+              <text x="234" y="63" font-size="11" font-weight="800" fill="#7a4408">Blind Prompts</text>
+              <text x="234" y="80" font-size="9.5" fill="#5e4f3b">10.6 ms re-prefill;</text>
+              <text x="234" y="94" font-size="9.5" fill="#5e4f3b">OOMs busy GPUs</text>
+
+              <rect x="312" y="42" width="136" height="66" rx="8" fill="#fffefb" stroke="#e2c28e"/>
+              <text x="380" y="63" font-size="11" font-weight="800" fill="#7a4408">Shared Folder</text>
+              <text x="380" y="80" font-size="9.5" fill="#5e4f3b">207 B/tok JSON;</text>
+              <text x="380" y="94" font-size="9.5" fill="#5e4f3b">git &amp; test collisions</text>
+
+              <rect x="458" y="42" width="136" height="66" rx="8" fill="#fffefb" stroke="#e2c28e"/>
+              <text x="526" y="63" font-size="11" font-weight="800" fill="#7a4408">1 Model Guesses</text>
+              <text x="526" y="80" font-size="9.5" fill="#5e4f3b">7/10 big-int math;</text>
+              <text x="526" y="94" font-size="9.5" fill="#5e4f3b">100% schema bloat</text>
+
+              <rect x="604" y="42" width="136" height="66" rx="8" fill="#fffefb" stroke="#e2c28e"/>
+              <text x="672" y="63" font-size="11" font-weight="800" fill="#7a4408">Batch Waves</text>
+              <text x="672" y="80" font-size="9.5" fill="#5e4f3b">1 slow worker stalls</text>
+              <text x="672" y="94" font-size="9.5" fill="#5e4f3b">every peer in wave</text>
+            </g>
+
+            <!-- Down Arrows -->
+            <g font-family="sans-serif" font-size="15" font-weight="800" fill="#0a6a5f" text-anchor="middle">
+              <text x="88"  y="141">&darr;</text>
+              <text x="234" y="141">&darr;</text>
+              <text x="380" y="141">&darr;</text>
+              <text x="526" y="141">&darr;</text>
+              <text x="672" y="141">&darr;</text>
+            </g>
+
+            <!-- Bottom Row: Clover System -->
+            <rect x="8" y="150" width="744" height="120" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+            <text x="22" y="173" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">Clover System &mdash; Five Stateful, Self-Aware Leaves Around the HG Engine</text>
+            <g font-family="sans-serif" text-anchor="middle">
+              <rect x="20"  y="186" width="136" height="70" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
+              <text x="88"  y="206" font-size="11" font-weight="800" fill="#064f47">1. Persistence</text>
+              <text x="88"  y="223" font-size="9.5" fill="#27463c">&lt;0.4 ms RAM Graph</text>
+              <text x="88"  y="238" font-size="9.5" fill="#27463c">corrects + PG MVCC</text>
+
+              <rect x="166" y="186" width="136" height="70" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
+              <text x="234" y="206" font-size="11" font-weight="800" fill="#064f47">2. Awareness</text>
+              <text x="234" y="223" font-size="9.5" fill="#27463c">0.32 ms KV (33&times;)</text>
+              <text x="234" y="238" font-size="9.5" fill="#27463c">Live Host + Boundary</text>
+
+              <rect x="312" y="186" width="136" height="70" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
+              <text x="380" y="206" font-size="11" font-weight="800" fill="#064f47">3. Orchestration</text>
+              <text x="380" y="223" font-size="9.5" fill="#27463c">Isolated Worktrees</text>
+              <text x="380" y="238" font-size="9.5" fill="#27463c">32-Slot 4.2 B/tok C11</text>
+
+              <rect x="458" y="186" width="136" height="70" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
+              <text x="526" y="206" font-size="11" font-weight="800" fill="#064f47">4. Capabilities</text>
+              <text x="526" y="223" font-size="9.5" fill="#27463c">0B Legs First (&lt;1 ms)</text>
+              <text x="526" y="238" font-size="9.5" fill="#27463c">&gt;90% Schema Saved</text>
+
+              <rect x="604" y="186" width="136" height="70" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
+              <text x="672" y="206" font-size="11" font-weight="800" fill="#064f47">5. Improvise</text>
+              <text x="672" y="223" font-size="9.5" fill="#27463c">Free-Hand Switch</text>
+              <text x="672" y="238" font-size="9.5" fill="#27463c">SKIP LOCKED Stream</text>
+            </g>
+          </svg>
         </div>
       </div>
     </section>
@@ -372,11 +439,11 @@ curl -fsSL https://raw.githubusercontent.com/santhoshsathish94/clover-framework/
 <footer class="site-foot">
   <div class="wrap">
     <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
-    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="../clover/">Clover</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../growth/">Growth</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
   </div>
 </footer>
 
 <div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
-<script src="../website-interaction-controllers.js?v=6.0.0&amp;r=3" defer></script>
+<script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
 </body>
 </html>
