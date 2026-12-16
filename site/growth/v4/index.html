@@ -52,11 +52,20 @@
   .code-pane--old .code-pane__lbl { color: #8f510b; }
   .code-pane--new .code-pane__lbl { color: var(--accent-hover); }
   .code-pane pre { margin: 0; padding: 0.75rem 0.85rem; background: #ffffff; border: 1px solid var(--line); border-radius: 9px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem; line-height: 1.48; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+  .pitch-hero { background: linear-gradient(180deg, #eef7f3 0%, #fffefb 100%); border: 2px solid var(--accent); border-radius: 18px; padding: 1.35rem 1.45rem; margin: 1.25rem 0 1.6rem; box-shadow: var(--shadow-sm); }
+  .pitch-hero__kicker { display: inline-block; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #ffffff; background: var(--accent); padding: 0.2rem 0.68rem; border-radius: 999px; margin-bottom: 0.6rem; }
+  .pitch-hero__lead { font-size: 1.02rem; line-height: 1.6; color: var(--ink); margin: 0 0 1.05rem; font-weight: 500; }
+  .hl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
+  .hl-card { background: #ffffff; border: 1.5px solid var(--accent-line); border-radius: 13px; padding: 0.95rem 1rem; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .hl-card__tag { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-bottom: 0.25rem; }
+  .hl-card__win { font-family: var(--serif); font-size: 1.28rem; font-weight: 700; color: var(--ink); line-height: 1.2; margin-bottom: 0.38rem; }
+  .hl-card__vs { font-size: 0.81rem; line-height: 1.44; color: var(--muted); padding-top: 0.42rem; border-top: 1px dashed var(--line); }
+  .hl-card__vs strong { color: #8f510b; }
   .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.5rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
   .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
   .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
   .vbtn--next:hover { background: var(--accent-hover); }
-  @media (max-width: 820px) { .toc-list, .code-pair { grid-template-columns: 1fr; } }
+  @media (max-width: 860px) { .toc-list, .code-pair, .hl-grid-3 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -102,15 +111,43 @@
     </nav>
 
     <span class="eyebrow">Releases v4.0.0 &ndash; v4.1.2 &middot; October 27 &ndash; October 29, 2026</span>
-    <h1>v4 &mdash; Lifting <code>33/70 &rarr; 70/70</code>, Rust Host Engine &amp; Collapsing <code>398</code> Classes to <code>5</code></h1>
-    <p class="vpage__sub">The release where system capability surged by <code>+52.86</code> percentage points &mdash; and where architectural clutter simultaneously peaked at <code>398</code> classes before we forced a 4-step collapse down to <code>5</code> irreducible objects.</p>
+    <h1>v4 &mdash; Turning an Open Model Into a <code>70 / 70</code> (<code>100%</code>) Solver at Half the Compute</h1>
+    <p class="vpage__sub">Proving that compiler-verified execution, symbolic graphs, and a safe Rust host engine around an open model deliver <code>+52.9</code> percentage points of accuracy while cutting GPU cost per solved task in half &mdash; and collapsing <code>398</code> classes down to <code>5</code>.</p>
+
+    <section class="pitch-hero" aria-label="v4 Breakthrough Highlights vs Industry">
+      <span class="pitch-hero__kicker">Why v4 Matters &middot; System Engineering Beats Raw Model Size</span>
+      <p class="pitch-hero__lead">Most teams treat open-weight models as weak substitutes for closed frontier APIs because they run them naked, wait until 150 lines of broken code finish generating, and let PCIe expert misses stall GPUs. <strong>Clover v4 proved the system around the weights changes everything:</strong> statement-boundary compilers, Horn-clause <code>GraphRAG</code>, and VRAM-resident Rust scheduling lifted a local model from <code>47.1%</code> to <strong><code>100.0%</code></strong>.</p>
+      <div class="hl-grid-3">
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">1. Verified System Lift</div>
+            <div class="hl-card__win">33/70 (47%) &rarr; 70/70 (100%)</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. Naked Open Model:</strong> <code>+52.86 pp</code> gain at <code>2.04&times;</code> lower <code>GPU-s / solved task</code>; <code>16/16 &rarr; 0/16</code> stress hallucinations.</div>
+        </div>
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">2. Direction B Rust Host Engine</div>
+            <div class="hl-card__win">71.8 &rarr; 148.5 tok/s (2.07&times;)</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. Policy 1 PCIe Evictions:</strong> <code>11.8&times;&ndash;26.7&times;</code> fewer pass-collision misses, <code>0</code> D2H writebacks, <code>86.51%</code> VRAM hit rate across 8 mutation-tested Rust crates.</div>
+        </div>
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">3. Radical Simplicity</div>
+            <div class="hl-card__win">398 Classes &rarr; 5 Stage Roots</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. Framework Bloat:</strong> Pruned <code>819</code> clutter files &amp; reduced C/CUDA/Rust/Python/JS into 5 clean Clover objects.</div>
+        </div>
+      </div>
+    </section>
 
     <nav class="toc-box" aria-label="Chapters in v4 Deep-Dive">
       <span class="toc-box__lbl">In This Release Deep-Dive (5 Chapters)</span>
       <ol class="toc-list">
         <li><a href="#ch1-ablation">The 70-Task SHA-256 Ablation &amp; Honest Frontier Comparison</a></li>
         <li><a href="#ch2-compiler">Mid-Generation Python/Rust Sealing &amp; Horn-Clause GraphRAG</a></li>
-        <li><a href="#ch3-direction-b">Why Direction A Collapsed to 38.4 tok/s &amp; Direction B Hit 148.5 tok/s</a></li>
+        <li><a href="#ch3-direction-b">Cutting PCIe Misses 11.8&times;&ndash;26.7&times; &amp; Hitting 148.5 tok/s</a></li>
         <li><a href="#ch4-reduction">Hitting Peak Clutter: Collapsing 398 Types &rarr; 88 &rarr; 24 &rarr; 12 &rarr; 5</a></li>
         <li><a href="#ch5-repro">Zero-State GPU &amp; CPU Verification Bundles (1936d4eb0d53)</a></li>
       </ol>
@@ -171,27 +208,26 @@
 
     <!-- CHAPTER 3 -->
     <section class="chapter" id="ch3-direction-b">
-      <span class="chapter__kicker">Chapter 3 &middot; Multi-User Contention &amp; The 8-Crate Safe Rust Host Path</span>
-      <h2>Why <code>Direction A</code> Collapsed Under Load (<code>38.4 tok/s</code>) &amp; How <code>Direction B</code> Hit <code>148.5 tok/s</code></h2>
+      <span class="chapter__kicker">Chapter 3 &middot; PCIe Data Movement &amp; The 8-Crate Rust Host Path</span>
+      <h2>Cutting Pass-Collision Misses <code>11.8&times;&ndash;26.7&times;</code> &amp; Doubling 93-Layer Speed (<code>71.8 &rarr; 148.5 tok/s</code>)</h2>
       <div class="vis-box">
-        <div class="vis-box__title">Single-User Illusion vs. 4-User Concurrent Reality on PCIe / Host-Orchestrated Serving</div>
-        <svg viewBox="0 0 900 185" role="img" aria-label="Direction A looked fast for 1 user (89.2 tok/s) but collapsed to 38.4 tok/s under 4 concurrent users due to PCIe host-to-device thrashing and Python GIL overhead. Direction B (VRAM-resident hot expert slot cache + 8-crate safe Rust host path with 0 unsafe blocks outside FFI) reached 148.5 tok/s aggregate.">
+        <div class="vis-box__title">Baseline Policy 1 (Heat-48) PCIe Evictions vs. Direction B VRAM CardPool + 8-Crate Rust Host Path</div>
+        <svg viewBox="0 0 900 185" role="img" aria-label="Pre-Direction-B baseline ran at 71.8 tok/s across 93 K3 GPU layers with Policy 1 (Heat-48) suffering frequent pass-collision misses across PCIe. Direction B (dynamic VRAM CardPool at 86.51% hit rate, Red-Blue R4 with 0 PCIe D2H writebacks, and 8 mutation-tested Rust host crates) reached 148.5 tok/s (2.07x faster).">
           <rect x="10" y="10" width="430" height="165" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
-          <text x="26" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#8f510b">Direction A (Failed Under 4-User Contention)</text>
-          <text x="26" y="58" font-family="sans-serif" font-size="10.5" fill="#5b3a10">On-demand host-to-GPU expert streaming + Python host loop</text>
-          <rect x="26" y="78" width="215" height="22" rx="4" fill="#c57b24"/>
-          <text x="249" y="93" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#5b3a10">1 User: 89.2 tok/s</text>
-          <rect x="26" y="110" width="93" height="22" rx="4" fill="#b83b2a"/>
-          <text x="127" y="125" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#b83b2a">4 Users: 38.4 tok/s (&minus;57% PCIe thrash!)</text>
-          <text x="26" y="154" font-family="sans-serif" font-size="10" fill="#6f4e23">Different prompts evicted one another&rsquo;s experts across PCIe</text>
+          <text x="26" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#8f510b">Pre-Direction-B Baseline (Policy 1 Heat-48)</text>
+          <text x="26" y="58" font-family="sans-serif" font-size="10.5" fill="#5b3a10">Static expert heat slots + Python host orchestration</text>
+          <rect x="26" y="88" width="142" height="28" rx="5" fill="#c57b24"/>
+          <text x="176" y="106" font-family="sans-serif" font-size="11" font-weight="800" fill="#8f510b">71.8 K3 tok/s (93 GPU layers)</text>
+          <text x="26" y="140" font-family="sans-serif" font-size="10" fill="#6f4e23">&bull; Pass-collision misses stalled multi-candidate verification</text>
+          <text x="26" y="157" font-family="sans-serif" font-size="10" fill="#6f4e23">&bull; Extra PCIe D2H writebacks &amp; host-loop overhead</text>
 
           <rect x="456" y="10" width="434" height="165" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
-          <text x="472" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">Direction B (VRAM Slot Cache + 8-Crate Safe Rust)</text>
-          <text x="472" y="58" font-family="sans-serif" font-size="10.5" fill="#1d4037">VRAM-resident hot expert cache + dynamic batching in safe Rust</text>
+          <text x="472" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">Direction B (VRAM CardPool + 8-Crate Rust Host Path)</text>
+          <text x="472" y="58" font-family="sans-serif" font-size="10.5" fill="#1d4037">86.51% dynamic VRAM hit rate + Red-Blue R4 (0 D2H writebacks)</text>
           <rect x="472" y="88" width="290" height="28" rx="5" fill="#0a6a5f"/>
           <text x="770" y="106" font-family="sans-serif" font-size="11" font-weight="800" fill="#064f47">148.5 tok/s</text>
-          <text x="472" y="142" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#064f47">&bull; 3.87&times; faster than Direction A under load</text>
-          <text x="472" y="159" font-family="sans-serif" font-size="10" fill="#27463c">&bull; 8 modular Rust crates, 0 unsafe blocks outside C/CUDA FFI</text>
+          <text x="472" y="140" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#064f47">&bull; 2.07&times; faster &middot; 11.8&times;&ndash;26.7&times; fewer pass-collision misses</text>
+          <text x="472" y="157" font-family="sans-serif" font-size="10" fill="#27463c">&bull; 8 modular 100% mutation-tested Rust crates behind C ABI</text>
         </svg>
       </div>
     </section>

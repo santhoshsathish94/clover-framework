@@ -69,6 +69,15 @@
   .card-soft--amber { background: #fdf6ed; border-color: #e4caa0; }
   .card-soft--green { background: #eef7f3; border: 1.5px solid var(--accent-line); }
   .card-lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem; display: block; }
+  .pitch-hero { background: linear-gradient(180deg, #eef7f3 0%, #fffefb 100%); border: 2px solid var(--accent); border-radius: 18px; padding: 1.35rem 1.45rem; margin: 0.2rem 0 1.6rem; box-shadow: var(--shadow-sm); }
+  .pitch-hero__kicker { display: inline-block; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #ffffff; background: var(--accent); padding: 0.2rem 0.68rem; border-radius: 999px; margin-bottom: 0.6rem; }
+  .pitch-hero__lead { font-size: 1.02rem; line-height: 1.6; color: var(--ink); margin: 0 0 1.05rem; font-weight: 500; }
+  .hl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
+  .hl-card { background: #ffffff; border: 1.5px solid var(--accent-line); border-radius: 13px; padding: 0.95rem 1rem; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .hl-card__tag { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-bottom: 0.25rem; }
+  .hl-card__win { font-family: var(--serif); font-size: 1.28rem; font-weight: 700; color: var(--ink); line-height: 1.2; margin-bottom: 0.38rem; }
+  .hl-card__vs { font-size: 0.81rem; line-height: 1.44; color: var(--muted); padding-top: 0.42rem; border-top: 1px dashed var(--line); }
+  .hl-card__vs strong { color: #8f510b; }
 
   /* Interactive Live 99 KB WebAssembly Studio */
   .wasm-lab { margin-top: 1.15rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem; box-shadow: var(--shadow-sm); max-width: 100%; box-sizing: border-box; }
@@ -145,7 +154,7 @@
   .vbtn--next:hover { background: var(--accent-hover); }
 
   @media (max-width: 859px) {
-    .toc-list, .code-pair, .grid-2, .mm-grid, .trace-wires, .pc-inputs-row, .race-arena { grid-template-columns: 1fr; }
+    .toc-list, .code-pair, .grid-2, .hl-grid-3, .mm-grid, .trace-wires, .pc-inputs-row, .race-arena { grid-template-columns: 1fr; }
     .lab-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .outputs-5-grid, .outputs-4-grid, .w3d-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #clover-3d-canvas { height: 310px; }
@@ -204,19 +213,47 @@
     </nav>
 
     <span class="eyebrow">Release v7.0.0 Full Engineering Story &amp; Live Browser Lab &middot; December 15, 2026 &middot; Cycles 19 &ndash; 51</span>
-    <h1>v7 &mdash; Unobstructed Learning</h1>
+    <h1>v7 &mdash; Breaking the Final Myth of AI: How Models Learn (Unobstructed Learning)</h1>
     <p class="vpage__sub">A real teacher doesn&rsquo;t teach &mdash; he just removes the things that stop you from learning, knowing that true learning comes from doing, not watching.</p>
     <div class="hero-actions">
       <a class="btn-try-live" href="#live-lab">Run Live 99 KB WebAssembly Studio (&mu;s) &darr;</a>
       <a class="btn-secondary-pill" href="https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720">Hugging Face Open Organs (40 KB &ndash; 8.95 MB) &rarr;</a>
     </div>
 
+    <section class="pitch-hero" aria-label="v7 Breakthrough Highlights vs Industry">
+      <span class="pitch-hero__kicker">Why v7 Matters &middot; The Final Myth Broken: Model Training Itself</span>
+      <p class="pitch-hero__lead">Releases <code>v1</code>&ndash;<code>v6</code> broke the myths of workflow, governance, hardware, quantization, and team scaling. <strong>Clover v7 broke the final myth of AI: how models are trained.</strong> Industry training pours noisy web/repo scrapes, text tokenizers, and human style exams into giant models &mdash; where our 4-GPU A/B run proved <code>2.15</code> &ldquo;better&rdquo; validation perplexity solved <strong><code>0 / 6</code></strong> verified C targets! Removing those five barriers let tiny <code>40 KB &ndash; 8.95 MB</code> empty-cup organs invent faster C11 equations with <code>0%</code> human code and run live 3D vision + sound + logic gates in <strong><code>~200 &mu;s</code></strong> inside <code>99 KB</code> WebAssembly.</p>
+      <div class="hl-grid-3">
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">1. Perplexity Myth Exposed</div>
+            <div class="hl-card__win">6/6 Verified C vs. 0/6 Polluted</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. Industry Token-Loss Training:</strong> Unpurified repo control scored <code>2.15</code> perplexity yet solved <code>0/6</code> verified targets; purified freestanding training hit <code>6/6</code> + <code>2.0&times;</code> idioms.</div>
+        </div>
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">2. 0% Human Code Discovery</div>
+            <div class="hl-card__win">3.54&times; Faster Branchless C11</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. Supervised Imitation:</strong> Empty-cup <code>8.95 MB</code> self-coder invented <code>(!ux) == ((ux - 1ULL) &amp; ux)</code> &amp; lifted solved goals <code>2.20&times;</code> by doing the work.</div>
+        </div>
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">3. Kilobyte Organs &amp; Browser Engine</div>
+            <div class="hl-card__win">99 KB WASM &middot; ~200 &mu;s / Frame</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. 250 MB&ndash;4 GB Cloud Stacks:</strong> <code>96 KB</code> emergent <code>6D</code> Hypercube, <code>2.41s</code> Light+Sound+Gate bind, and live 60-FPS 3D webcam/audio on CPU.</div>
+        </div>
+      </div>
+    </section>
+
     <nav class="toc-box" aria-label="Chapters in v7 Deep-Dive">
       <span class="toc-box__lbl">In This Release Deep-Dive (7 Chapters + Live Browser Engine)</span>
       <ol class="toc-list">
         <li><a href="#ch1-pillars">Three General Pillars, 5 Removed Barriers &amp; The AGENTS.md Test</a></li>
         <li><a href="#ch2-geometry">96 KB Emergent Hypercubes &amp; Spirals Without Digits</a></li>
-        <li><a href="#ch3-perplexity">The Perplexity Trap: How 2.15 Perplexity Compiled 0/6 Files</a></li>
+        <li><a href="#ch3-perplexity">The Perplexity Trap: How 2.15 Perplexity Solved 0/6 C Targets</a></li>
         <li><a href="#ch4-pure-c">0% Human Code: Textbook C vs. Clover&rsquo;s Two&rsquo;s-Complement Math</a></li>
         <li><a href="#ch5-gates">Four Prototypes &amp; Why Cold-Start XOR Stalls at 50.61%</a></li>
         <li><a href="#ch6-boundaries">Honest Boundaries: Primes (40 KB vs. CUDA) &amp; Discarding 2.21 MB 3D</a></li>
@@ -375,7 +412,7 @@
               <td>All <code>5,248</code> raw repo functions (including <code>_toupper_tab_</code> &amp; <code>lua_State</code> private wrappers)</td>
               <td><strong><code>2.15</code></strong> <em>(&ldquo;Best&rdquo; on paper!)</em></td>
               <td><strong><code>77.99%</code></strong></td>
-              <td><strong><code>0 / 6</code> compiled</strong> &mdash; emitted undeclared private macros &amp; broken wrappers</td>
+              <td><strong><code>0 / 6</code> functionally verified</strong> (<code>0/64</code> exact I/O across all 6 targets due to wrapper pollution)</td>
             </tr>
             <tr>
               <td><strong>GPU 1 &middot; Purified + Whole-Ident Tokens</strong></td>
@@ -402,7 +439,7 @@
         </table>
       </div>
 
-      <p><strong>Why did <code>GPU 3</code> score <code>2.15</code> perplexity while failing <code>100%</code> of real compilations?</strong> Because thin 1-line wrapper boilerplate is repetitive and easy to predict token-by-token, flattering validation loss while teaching the model to depend on symbols that don&rsquo;t exist outside that repository! Coupled with Cycle 40&rsquo;s curriculum proof &mdash; where ordering training from simple <code>2&ndash;12</code> line functions (<code>Rung A</code>, perplexity <code>5.57</code>) up to <code>71&ndash;150</code> line systems code (<code>Rung D</code>) cut unseen perplexity by <strong><code>30.8%</code> overall and <code>2.03&times;</code> on complex systems modules</strong> &mdash; clean, compiler-verified foundations beat massive uncurated code dumps.</p>
+      <p><strong>Why did <code>GPU 3</code> score <code>2.15</code> perplexity while solving <code>0 / 6</code> functionally verified targets?</strong> Because thin 1-line wrapper boilerplate is repetitive and easy to predict token-by-token, flattering validation loss while teaching the model private macros and wrapper shortcuts that fail standalone functional verification! Coupled with Cycle 40&rsquo;s curriculum proof &mdash; where ordering training from simple <code>2&ndash;12</code> line functions (<code>Rung A</code>, perplexity <code>5.57</code>) up to <code>71&ndash;150</code> line systems code (<code>Rung D</code>) cut unseen perplexity by <strong><code>30.8%</code> overall and <code>2.03&times;</code> on complex systems modules</strong> &mdash; clean, compiler-verified foundations beat massive uncurated code dumps.</p>
     </section>
 
     <!-- CHAPTER 4 -->

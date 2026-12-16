@@ -49,11 +49,20 @@
   .card-soft--amber { background: #fdf6ed; border-color: #e4caa0; }
   .card-soft--green { background: #eef7f3; border: 1.5px solid var(--accent-line); }
   .card-lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem; display: block; }
+  .pitch-hero { background: linear-gradient(180deg, #eef7f3 0%, #fffefb 100%); border: 2px solid var(--accent); border-radius: 18px; padding: 1.35rem 1.45rem; margin: 1.25rem 0 1.6rem; box-shadow: var(--shadow-sm); }
+  .pitch-hero__kicker { display: inline-block; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #ffffff; background: var(--accent); padding: 0.2rem 0.68rem; border-radius: 999px; margin-bottom: 0.6rem; }
+  .pitch-hero__lead { font-size: 1.02rem; line-height: 1.6; color: var(--ink); margin: 0 0 1.05rem; font-weight: 500; }
+  .hl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
+  .hl-card { background: #ffffff; border: 1.5px solid var(--accent-line); border-radius: 13px; padding: 0.95rem 1rem; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .hl-card__tag { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-bottom: 0.25rem; }
+  .hl-card__win { font-family: var(--serif); font-size: 1.28rem; font-weight: 700; color: var(--ink); line-height: 1.2; margin-bottom: 0.38rem; }
+  .hl-card__vs { font-size: 0.81rem; line-height: 1.44; color: var(--muted); padding-top: 0.42rem; border-top: 1px dashed var(--line); }
+  .hl-card__vs strong { color: #8f510b; }
   .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.5rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
   .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
   .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
   .vbtn--next:hover { background: var(--accent-hover); }
-  @media (max-width: 820px) { .toc-list, .grid-2 { grid-template-columns: 1fr; } }
+  @media (max-width: 860px) { .toc-list, .grid-2, .hl-grid-3 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -98,9 +107,37 @@
       <a href="../v7/">v7 &middot; Craft Rule</a>
     </nav>
 
-    <span class="eyebrow">Releases v0.1 &ndash; v1.0.2 &middot; August 14 &ndash; August 28, 2026</span>
-    <h1>v1 &mdash; Putting System <code>Context</code> Before Prompting &amp; Deleting Gamed Maturity Scores</h1>
-    <p class="vpage__sub">Where Clover began: discovering why the universal industry habit of <code>Direction &rarr; Action &rarr; Success</code> starves AI of reality, why numeric Rung 1&ndash;5 scorecards invite gaming, and how two grueling production investigations forged single-file <code>AGENTS.md</code>.</p>
+    <span class="eyebrow">Release v1.0 &middot; August 2026 &middot; Where Clover Began</span>
+    <h1>v1 &mdash; Traditional Team vs. Accountable, Monitored Human + AI</h1>
+    <p class="vpage__sub">Proving from Day One that when a named Human holds Direction, Responsibility, and Monitoring over live System Context, Human + AI delivers with startling clarity and speed what used to take an entire team months.</p>
+
+    <section class="pitch-hero" aria-label="v1 Breakthrough Highlights vs Industry">
+      <span class="pitch-hero__kicker">Why v1 Matters &middot; The Founding Breakthrough</span>
+      <p class="pitch-hero__lead">While the industry swung between two broken extremes &mdash; slow manual rewrites on one side and unaccountable, unmonitored &ldquo;autonomous&rdquo; agents on the other &mdash; <strong>Clover v1 established the third path</strong>: read the real running System first (<strong>Context</strong>), keep a named Human accountable at the wheel (<strong>Direction</strong>), monitor every system touch during <strong>Execution</strong>, and prove parity against live <strong>Outcomes</strong>.</p>
+      <div class="hl-grid-3">
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">1. CMS API Migration Speed</div>
+            <div class="hl-card__win">~1 Day Code + ~1 Day Parity</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. 8&ndash;10 Wk Full-Project Estimate:</strong> Rewrote <code>7,800</code> lines across <code>200+</code> files with <code>36/36</code> live parity &amp; zero contract breaks (sign-off tracked separately).</div>
+        </div>
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">2. Deep Root-Cause Clarity</div>
+            <div class="hl-card__win">113 &rarr; 0 Pod OOM Restarts</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. Stopping at Workarounds:</strong> Fleet flag halted restarts while profiling disproved 4 wrong fixes &amp; traced the root pin inside React&rsquo;s <code>react-server</code>.</div>
+        </div>
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">3. Accountability &amp; Monitoring</div>
+            <div class="hl-card__win">1-File AGENTS.md + Live Audit</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. Blind Agent Trust:</strong> Inherited human permissions, continuous system-touch monitoring, and zero gamed Rung 1&ndash;5 badges.</div>
+        </div>
+      </div>
+    </section>
 
     <nav class="toc-box" aria-label="Chapters in v1 Deep-Dive">
       <span class="toc-box__lbl">In This Release Deep-Dive (5 Chapters)</span>

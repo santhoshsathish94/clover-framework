@@ -49,11 +49,20 @@
   .card-soft--amber { background: #fdf6ed; border-color: #e4caa0; }
   .card-soft--green { background: #eef7f3; border: 1.5px solid var(--accent-line); }
   .card-lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem; display: block; }
+  .pitch-hero { background: linear-gradient(180deg, #eef7f3 0%, #fffefb 100%); border: 2px solid var(--accent); border-radius: 18px; padding: 1.35rem 1.45rem; margin: 1.25rem 0 1.6rem; box-shadow: var(--shadow-sm); }
+  .pitch-hero__kicker { display: inline-block; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #ffffff; background: var(--accent); padding: 0.2rem 0.68rem; border-radius: 999px; margin-bottom: 0.6rem; }
+  .pitch-hero__lead { font-size: 1.02rem; line-height: 1.6; color: var(--ink); margin: 0 0 1.05rem; font-weight: 500; }
+  .hl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
+  .hl-card { background: #ffffff; border: 1.5px solid var(--accent-line); border-radius: 13px; padding: 0.95rem 1rem; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .hl-card__tag { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-bottom: 0.25rem; }
+  .hl-card__win { font-family: var(--serif); font-size: 1.28rem; font-weight: 700; color: var(--ink); line-height: 1.2; margin-bottom: 0.38rem; }
+  .hl-card__vs { font-size: 0.81rem; line-height: 1.44; color: var(--muted); padding-top: 0.42rem; border-top: 1px dashed var(--line); }
+  .hl-card__vs strong { color: #8f510b; }
   .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.5rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
   .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
   .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
   .vbtn--next:hover { background: var(--accent-hover); }
-  @media (max-width: 820px) { .toc-list, .grid-2 { grid-template-columns: 1fr; } }
+  @media (max-width: 860px) { .toc-list, .grid-2, .hl-grid-3 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -99,8 +108,36 @@
     </nav>
 
     <span class="eyebrow">Releases v2.0.0 &ndash; v2.4.0 &middot; September 4 &ndash; September 8, 2026</span>
-    <h1>v2 &mdash; Making <code>Growth</code> the Fifth Leaf, Catching Bad Citations &amp; Enforcing Outside the Model</h1>
-    <p class="vpage__sub">Why leaving Growth outside the cycle made every session forget what the last session paid to learn &mdash; and how catching three flawed citations and a hard-link bypass forged Clover&rsquo;s governance spine.</p>
+    <h1>v2 &mdash; Responsibility Cannot Be Sidelined: Compounding <code>Growth</code> &amp; OS-Level Boundaries</h1>
+    <p class="vpage__sub">While the industry raced capability forward and treated governance as fine print, v2 forged Clover&rsquo;s moral and architectural spine: Growth inside every cycle, primary-source citation audits, and boundaries enforced by the OS rather than polite prompts.</p>
+
+    <section class="pitch-hero" aria-label="v2 Breakthrough Highlights vs Industry">
+      <span class="pitch-hero__kicker">Why v2 Matters &middot; Governance &amp; Compounding Memory</span>
+      <p class="pitch-hero__lead">Most agent frameworks still repeat yesterday&rsquo;s mistakes in every fresh chat and ask the LLM nicely in a system prompt not to touch forbidden files. <strong>Clover v2 proved why both habits fail:</strong> every cycle must write back its full outcome triad (<strong>Growth</strong>) into tomorrow&rsquo;s <strong>Context</strong>, and real safety boundaries must live outside the model in OS mounts and inode checks.</p>
+      <div class="hl-grid-3">
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">1. Compounding Intelligence</div>
+            <div class="hl-card__win">Growth Is Stage 5 of Every Run</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. Stateless Agent Loops:</strong> Captures attempted + worked + did_not_work so Session N+1 never repeats Session N&rsquo;s dead ends.</div>
+        </div>
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">2. Unbypassable Test Guards</div>
+            <div class="hl-card__win">Inode + Read-Only OS Mounts</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. Prompt-Only Instructions:</strong> Caught hard-link &amp; raw <code>open()</code> bypasses that walk straight past Python/prompt rules.</div>
+        </div>
+        <div class="hl-card">
+          <div>
+            <div class="hl-card__tag">3. Radical Citation Integrity</div>
+            <div class="hl-card__win">Negative-Scope Evidence Ledgers</div>
+          </div>
+          <div class="hl-card__vs"><strong>vs. Fluent AI Summaries:</strong> Caught 3 bad citations manually &amp; deleted our own unblinded self-scoring rubric.</div>
+        </div>
+      </div>
+    </section>
 
     <nav class="toc-box" aria-label="Chapters in v2 Deep-Dive">
       <span class="toc-box__lbl">In This Release Deep-Dive (5 Chapters)</span>
