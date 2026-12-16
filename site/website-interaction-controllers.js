@@ -967,4 +967,110 @@
       } catch (_err) {}
     });
   })();
+
+  // ==========================================================================
+  // 5. `class_ai_perspectives_dock_controller` — Dismissible Homepage Bottom Horizontal-Scroll Dock
+  // ==========================================================================
+
+  class class_ai_perspectives_dock_controller {
+    constructor() {
+      this.variable_dock_element = document.querySelector('[data-model-dock]');
+      this.variable_close_button = document.querySelector('[data-model-dock-close]');
+      this.variable_reopen_button = document.querySelector('[data-model-dock-open]');
+      this.variable_scroll_track = document.querySelector('[data-model-dock-track]');
+      this.variable_prev_button = document.querySelector('[data-model-dock-prev]');
+      this.variable_next_button = document.querySelector('[data-model-dock-next]');
+    }
+
+    function_initialize_perspectives_dock() {
+      if (!this.variable_dock_element || !this.variable_close_button) {
+        return;
+      }
+      var variable_dock = this.variable_dock_element;
+      var variable_close = this.variable_close_button;
+      var variable_reopen = this.variable_reopen_button;
+      var variable_track = this.variable_scroll_track;
+      var constant_dock_closed_key = 'clover.modelPerspectivesClosed';
+
+      var function_set_dock_closed = function (flag_closed, flag_persist) {
+        variable_dock.hidden = flag_closed;
+        if (variable_reopen) {
+          variable_reopen.hidden = !flag_closed;
+        }
+        if (flag_persist) {
+          try {
+            if (window.sessionStorage) {
+              if (flag_closed) {
+                window.sessionStorage.setItem(constant_dock_closed_key, '1');
+              } else {
+                window.sessionStorage.removeItem(constant_dock_closed_key);
+              }
+            }
+          } catch (_err) {}
+        }
+      };
+
+      try {
+        if (window.sessionStorage && window.sessionStorage.getItem(constant_dock_closed_key) === '1') {
+          function_set_dock_closed(true, false);
+        }
+      } catch (_err) {}
+
+      variable_close.addEventListener('click', function () {
+        function_set_dock_closed(true, true);
+        if (variable_reopen) {
+          variable_reopen.focus();
+        }
+      });
+
+      if (variable_reopen) {
+        variable_reopen.addEventListener('click', function () {
+          function_set_dock_closed(false, true);
+          variable_close.focus();
+        });
+      }
+
+      document.addEventListener('keydown', function (variable_key_event) {
+        if (variable_key_event.key === 'Escape' && !variable_dock.hidden) {
+          function_set_dock_closed(true, true);
+        }
+      });
+
+      if (variable_track) {
+        var constant_card_scroll_step = 402;
+        if (this.variable_prev_button) {
+          this.variable_prev_button.addEventListener('click', function () {
+            variable_track.scrollBy({ left: -constant_card_scroll_step, behavior: 'smooth' });
+          });
+        }
+        if (this.variable_next_button) {
+          this.variable_next_button.addEventListener('click', function () {
+            variable_track.scrollBy({ left: constant_card_scroll_step, behavior: 'smooth' });
+          });
+        }
+        variable_track.addEventListener(
+          'wheel',
+          function (variable_wheel_event) {
+            if (
+              Math.abs(variable_wheel_event.deltaY) > Math.abs(variable_wheel_event.deltaX) &&
+              variable_track.scrollWidth > variable_track.clientWidth + 4
+            ) {
+              var flag_at_start = variable_track.scrollLeft <= 0 && variable_wheel_event.deltaY < 0;
+              var flag_at_end =
+                variable_track.scrollLeft + variable_track.clientWidth >=
+                  variable_track.scrollWidth - 2 && variable_wheel_event.deltaY > 0;
+              if (!flag_at_start && !flag_at_end) {
+                variable_wheel_event.preventDefault();
+                variable_track.scrollLeft += variable_wheel_event.deltaY;
+              }
+            }
+          },
+          { passive: false }
+        );
+      }
+    }
+  }
+
+  var variable_ai_perspectives_dock_controller = new class_ai_perspectives_dock_controller();
+  variable_ai_perspectives_dock_controller.function_initialize_perspectives_dock();
 })();
