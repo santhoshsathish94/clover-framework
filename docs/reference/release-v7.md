@@ -1,7 +1,7 @@
-# Clover `v7.0.0` Release Notes (`2026-12-15`)
+# Clover `v7.0.0` Release Notes (`2026-12-16`)
 
-**Status:** Prepared (`VERSION` = `7.0.0`).  
-**Live Pages:** [**Framework (`/`)**](https://cloverframework.com/) · [**Engine (`/hg-format/`)**](https://cloverframework.com/hg-format/) · [**Growth (`/growth/`)**](https://cloverframework.com/growth/) · [**Growth v7 (`/growth/v7/`)**](https://cloverframework.com/growth/v7/) · [**Atlas (`/atlas/`)**](https://cloverframework.com/atlas/)
+**Status:** Released (`VERSION` = `7.0.0`).  
+**Live Pages:** [**Framework (`/`)**](https://cloverframework.com/) · [**Engine (`/hg-format/`)**](https://cloverframework.com/hg-format/) · [**Growth (`/growth/`)**](https://cloverframework.com/growth/) · [**Growth v7 (`/growth/v7/`)**](https://cloverframework.com/growth/v7/) · [**Atlas (`/atlas/`)**](https://cloverframework.com/atlas/) · [**Reviews (`/reviews/`)**](https://cloverframework.com/reviews/)
 
 ---
 
@@ -36,8 +36,8 @@ Downstream files ([`Clover-Engine.md`](../../Clover-Engine.md), [`Clover-System.
 3. **5-File Autonomous Clover Chain ([`docs/clover-chain/`](../../docs/clover-chain/AGENTS.md)) & Five-Leaf System / Team Pages ([`site/ai-system/`](../../site/ai-system/index.html), [`site/team/`](../../site/team/index.html)):**
    - Drop-in self-bootstrapping kit (`AGENTS.md → Clover-Framework.md → Clover-Engine.md → Clover-System.md → Clover-Team.md`) plus customizable 5-role Team (`Lead · Reviewer · Architect · Engineers · Specialist`) and `N = 1` Turtle Cycle rules.
 
-4. **Science Atlas (`2,842` Studies at [`site/atlas/`](../../site/atlas/index.html)):**
-   - Interactive Look-Without-Labels research workspace protected by strict SHA-256 `script-src` Content Security Policy verification.
+4. **Science Atlas (`2,842` Studies at [`site/atlas/`](../../site/atlas/index.html)) & 10-Flagship Reviews ([`site/reviews/`](../../site/reviews/index.html)):**
+   - Interactive Look-Without-Labels research workspace protected by strict SHA-256 `script-src` Content Security Policy verification, alongside unedited cross-model evaluations, star ratings out of `5.0`, substantiated file-level boundaries, and side-by-side industry stack comparisons across 10 flagship AI organizations.
 
 5. **`Qwen4` `16×` GQA + `B_E = 4` MoE Chunk Prefill & Session Continuation (`clover-ai-system/`):**
    - Bit-exact `16×` KV-reuse grouped GQA prefill, `100%`-occupancy expert-grouped `HG4` `dp4a` MoE prefill, `96 MiB` co-resident vision VRAM guard, and owner+session-scoped prompt-end continuation cache.
