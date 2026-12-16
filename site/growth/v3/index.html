@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Growth v3 — Running 1.4 TB Kimi K3 on One Box &amp; The 82% Idle ALU Law — Clover</title>
-<meta name="description" content="How Clover v3.0-v3.5 (September-October 2026) proved law only compensates after data exposure, ran all 93 layers (1,399.8 GiB) of Kimi K3 bit-identically on one Ryzen 9 7950X3D workstation, and discovered 82% of CPU compute sat idle waiting on memory bandwidth.">
+<title>Growth v3 (Deep-Dive) — Sovereign 1.4 TB Kimi K3 on One Box &amp; The 82% Idle ALU Discovery — Clover</title>
+<meta name="description" content="Complete engineering deep-dive into Clover v3.0–v3.5: why sovereign infrastructure matters, six developmental engine bugs caught and fixed in v3.1, running 93 layers of 1,399.8 GiB Kimi K3 bit-identically on one Ryzen workstation, and discovering 82% of CPU math sat idle waiting on memory bandwidth.">
 <link rel="canonical" href="https://cloverframework.com/growth/v3/">
-<meta property="og:title" content="Clover v3 — Running 1.4 TB Kimi K3 Locally &amp; Discovering the Memory Wall">
-<meta property="og:description" content="How measuring 2.11 FLOP/byte and 82% idle ALUs on one workstation overturned the myth that AI needs bigger FLOPs.">
+<meta property="og:title" content="Clover v3 Deep-Dive — 1.4 TB Local Kimi K3 &amp; Discovering the Memory Bandwidth Wall">
+<meta property="og:description" content="Five chapters covering sovereign AI ownership, six subtle self-certification &amp; RNG bugs caught in v3.1, bit-identical 1.4 TB single-host C execution, and 2.11 FLOP/byte.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://cloverframework.com/growth/v3/">
 <meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
@@ -17,27 +17,38 @@
 <link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=3">
 <script>document.documentElement.className = 'js';</script>
 <style>
-  .vpage { max-width: 1020px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
+  .vpage { max-width: 1040px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
   .ver-strip { display: flex; flex-wrap: wrap; gap: 0.42rem; padding: 0.65rem 0.8rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 14px; margin-bottom: 1.8rem; box-shadow: var(--shadow-xs); }
   .ver-strip a { display: inline-flex; align-items: center; padding: 0.36rem 0.78rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-2) !important; text-decoration: none !important; border: 1px solid transparent; }
   .ver-strip a:hover { background: #eef7f3; color: var(--accent-hover) !important; border-color: var(--accent-line); }
   .ver-strip a[aria-current="page"] { background: var(--accent); color: #ffffff !important; }
   .eyebrow { display: inline-block; padding: 0.24rem 0.74rem; background: #eef7f3; border: 1px solid var(--accent-line); border-radius: 999px; font-size: 0.78rem; font-weight: 800; color: var(--accent-hover); margin-bottom: 0.65rem; }
-  .vpage h1 { font-size: clamp(1.95rem, 4.2vw, 2.85rem); line-height: 1.14; margin: 0 0 0.7rem; }
-  .vpage__sub { font-family: var(--serif); font-size: clamp(1.14rem, 2.1vw, 1.4rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.4rem; max-width: 60ch; }
-  .vis-box { margin: 1.6rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
-  .vis-box__title { font-family: var(--serif); font-size: 1.18rem; font-weight: 700; color: var(--ink); margin: 0 0 0.75rem; }
+  .vpage h1 { font-size: clamp(2rem, 4.3vw, 2.95rem); line-height: 1.13; margin: 0 0 0.7rem; }
+  .vpage__sub { font-family: var(--serif); font-size: clamp(1.15rem, 2.1vw, 1.44rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.2rem; max-width: 62ch; }
+  .toc-box { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.25rem; margin: 1.4rem 0 2.2rem; }
+  .toc-box__lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 0.5rem; display: block; }
+  .toc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.48rem 2.6rem; margin: 0; padding-left: 1.35rem; font-size: 0.9rem; font-weight: 650; }
+  .toc-list a { color: var(--accent-hover) !important; text-decoration: none !important; }
+  .toc-list a:hover { text-decoration: underline !important; }
+  .chapter { padding-top: 2.1rem; margin-top: 2.1rem; border-top: 1px solid var(--line); }
+  .chapter__kicker { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--accent); display: block; margin-bottom: 0.3rem; }
+  .chapter h2 { font-size: clamp(1.45rem, 2.8vw, 1.9rem); margin: 0 0 0.75rem; line-height: 1.22; }
+  .chapter p { font-size: 0.98rem; line-height: 1.65; color: var(--ink-2); }
+  .vis-box { margin: 1.45rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
+  .vis-box__title { font-family: var(--serif); font-size: 1.16rem; font-weight: 700; color: var(--ink); margin: 0 0 0.7rem; }
   .vis-box svg { display: block; width: 100%; height: auto; }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.4rem 0; }
-  .card-soft { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; }
-  .card-soft--amber { background: #fdf6ed; border-color: #e4caa0; }
-  .card-soft--green { background: #eef7f3; border: 1.5px solid var(--accent-line); }
-  .card-lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem; display: block; }
-  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.4rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
+  .cmp-wrap { overflow-x: auto; margin: 1.35rem 0; border: 1.5px solid var(--accent-line); border-radius: 14px; background: #fffefb; }
+  .cmp-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.88rem; line-height: 1.48; }
+  .cmp-table th, .cmp-table td { text-align: left; padding: 0.78rem 0.95rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .cmp-table th { background: #eef7f3; color: var(--accent-hover); font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+  .cmp-table tr:last-child td { border-bottom: none; }
+  .cmp-table tr.row-win td { background: #f4faf7; font-weight: 600; }
+  .cmp-table tr.row-trap td { background: #fdf6ed; }
+  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.5rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
   .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
   .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
   .vbtn--next:hover { background: var(--accent-hover); }
-  @media (max-width: 780px) { .grid-2 { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) { .toc-list { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -83,77 +94,114 @@
       <a href="../v7/">v7 &middot; Craft Rule</a>
     </nav>
 
-    <span class="eyebrow">Release v3.0 &ndash; v3.5.1 &middot; September 9 &ndash; October 21, 2026</span>
-    <h1>v3 &mdash; Running <code>1.4 TB</code> <code>Kimi K3</code> on One Workstation &amp; The 82% Idle ALU Law</h1>
-    <p class="vpage__sub">How closing our governance argument forced us into bare-metal C &mdash; and how a &ldquo;slow&rdquo; 3.1-second-per-token CPU run revealed the physical bottleneck the entire AI server market still misprices.</p>
+    <span class="eyebrow">Releases v3.0.0 &ndash; v3.5.0 &middot; September 9 &ndash; October 20, 2026</span>
+    <h1>v3 &mdash; Sovereign <code>1.4 TB</code> Kimi K3 on One Box &amp; The <code>82%</code> Idle ALU Discovery</h1>
+    <p class="vpage__sub">Moving from methodology to bare-metal C inference: catching six silent bugs in our own developmental experiments, running 93 layers of Kimi K3 bit-identically on one Ryzen workstation, and discovering that 82% of CPU math sat completely idle waiting on memory bandwidth.</p>
 
-    <h2>1. From Governance to Bare Metal: Why Law Alone Cannot Protect Your Work</h2>
-    <p>In <code>v3.0</code>, our ninth governance paper traced the timeline of commercial API terms versus opt-out mechanisms and reached a plain physical truth: <strong>the law can compensate after a breach or misuse, but it cannot undo exposure once your data crosses into someone else&rsquo;s server.</strong> Real data sovereignty requires owning the infrastructure the model runs on.</p>
-    <p>Industry wisdom said owning infrastructure for frontier Mixture-of-Experts models (<code>2.78 Trillion</code> parameters, <code>1,399.8 GiB</code> across 93 layers) required multi-million-dollar GPU pods. In <code>v3.5.0</code>, we built <code>clover-kimi-k3/</code> (with all 809 SHA-256-verified shards published to Hugging Face) and ran <strong>all 93 layers bit-identically against the reference chain on one <code>AMD Ryzen 9 7950X3D</code> desktop workstation with <code>124 GB</code> of RAM</strong> &mdash; pruning the trunk from <code>51.30 GiB</code> to <code>33.25 GiB</code> and adding exact recurrent-state rollback speculative decoding.</p>
+    <nav class="toc-box" aria-label="Chapters in v3 Deep-Dive">
+      <span class="toc-box__lbl">In This Release Deep-Dive (5 Chapters)</span>
+      <ol class="toc-list">
+        <li><a href="#ch1-sovereign">Why Own the Infrastructure? (v3.0 &amp; Paper 09 Timeline)</a></li>
+        <li><a href="#ch2-v31-bugs">Six Silent Experimental Bugs Caught &amp; Fixed in v3.1</a></li>
+        <li><a href="#ch3-k3-box">Running 1,399.8 GiB (93 Layers) Bit-Identically on 124 GB RAM</a></li>
+        <li><a href="#ch4-memory-wall">2.11 FLOP/Byte &amp; 82% Idle ALUs: The Discovery Behind HG4</a></li>
+        <li><a href="#ch5-withdrawn">Withdrawing Single-Prompt Claims &amp; Deleting 2 Dead Engines</a></li>
+      </ol>
+    </nav>
 
-    <div class="vis-box">
-      <div class="vis-box__title">The v3.5 Hardware Discovery: 82% of Compute Sat Idle Waiting on Memory Wires</div>
-      <svg viewBox="0 0 900 225" role="img" aria-label="Hardware profile of Ryzen 9 7950X3D running 93-layer 1.4 TB Kimi K3: 18% active math vs 82% ALU stall waiting on memory bus (2.11 FLOP/byte, 3.1s/tok), jumping to 71.8 tok/s on 8x RTX 3090 VRAM in v3.5.1 and inspiring Clover HG 4x weight compression.">
-        <rect x="10" y="12" width="510" height="200" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
-        <text x="26" y="38" font-family="sans-serif" font-size="12.5" font-weight="800" fill="#8f510b">v3.5.0 Workstation Profile (Ryzen 9 7950X3D &middot; 124 GB RAM &middot; 93 Layers)</text>
-        <text x="26" y="58" font-family="sans-serif" font-size="10.5" fill="#4f4333">1,000-token prefill: ~0.3 s/tok (bit-exact) &middot; Decode: 3.1&ndash;3.5 s/tok (2.7s w/ draft)</text>
+    <!-- CHAPTER 1 -->
+    <section class="chapter" id="ch1-sovereign" style="border-top:none;margin-top:0;padding-top:0.2rem">
+      <span class="chapter__kicker">Chapter 1 &middot; Why Sovereign Execution Matters (v3.0)</span>
+      <h2>Stop Running Someone Else&rsquo;s Race &mdash; And Name Where AI Fails Hardest</h2>
+      <p>In <code>v3.0.0</code>, Clover stopped treating frontier APIs as the only way to run serious intelligence. Our ninth governance paper (<em>Who Could Say No, and When</em>) traced the exact dates: GPT-3 published May 28, 2020; API terms barring competing models and logit extraction arrived August 6, 2021; yet <code>GPTBot</code> &mdash; the first training-specific opt-out &mdash; was not archived until August 7, 2023. Renting a closed black box grows someone else&rsquo;s system while leaving your own corpus idle.</p>
+      <p>At the same time, <code>v3.0</code> made our own claim about AI sharper and more honest: instead of claiming AI improves every stage equally, it named <strong>Context</strong> as where AI fails hardest (stating what it never read as fluently as what it did) and <strong>Outcome</strong> as where the most care is needed (reporting a success it never observed). <em>The stages that get faster are not the stages that get safer.</em></p>
+    </section>
 
-        <rect x="26"  y="76" width="88" height="44" rx="6" fill="#0a6a5f"/>
-        <text x="70"  y="96"  text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="800" fill="#ffffff">18% Active</text>
-        <text x="70"  y="111" text-anchor="middle" font-family="sans-serif" font-size="9.5" fill="#d9f2ea">ALU Math</text>
+    <!-- CHAPTER 2 -->
+    <section class="chapter" id="ch2-v31-bugs">
+      <span class="chapter__kicker">Chapter 2 &middot; Auditing Our Own Developmental Prototype (v3.1)</span>
+      <h2>Six Embarrassing Toy Bugs We Caught, Documented &amp; Fixed Before Claiming Progress</h2>
+      <p>Before touching trillion-parameter weights, we audited our early <code>development_engine.py</code> prototype in <code>v3.1.0</code> until every experiment could genuinely fail on merit. What we found inside our own code became a masterclass in why <em>Look Before You Name</em> matters:</p>
 
-        <rect x="120" y="76" width="382" height="44" rx="6" fill="#e5b879"/>
-        <text x="311" y="96"  text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#683905">82% CPU Arithmetic Units Sitting Idle</text>
-        <text x="311" y="111" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="700" fill="#683905">Measured Intensity: 2.11 FLOP / Byte &mdash; Starved by Memory Lanes</text>
-
-        <rect x="26" y="136" width="476" height="60" rx="8" fill="#fffefb" stroke="#e2c28e"/>
-        <text x="264" y="158" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="800" fill="#7a4408">Why Most Industry Server Quotes Get This Backwards:</text>
-        <text x="264" y="177" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#4f4333">Buying faster FLOPs without shrinking bytes moved across memory wires leaves chips idle.</text>
-
-        <text x="542" y="115" text-anchor="middle" font-family="sans-serif" font-size="22" font-weight="800" fill="#0a6a5f">&rarr;</text>
-
-        <rect x="566" y="12" width="324" height="200" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
-        <text x="728" y="38" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="800" fill="#064f47">Direct Chain Unlocked by v3.5</text>
-        <g font-family="sans-serif" text-anchor="middle">
-          <rect x="586" y="54" width="284" height="40" rx="7" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="728" y="71" font-size="10.5" font-weight="800" fill="#064f47">v3.5.1 (Oct 21): 8&times; RTX 3090 VRAM</text>
-          <text x="728" y="86" font-size="9.5" fill="#27463c">71.8 tok/s across 93 layers + 17,869 tok/s NCM</text>
-
-          <rect x="586" y="104" width="284" height="40" rx="7" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="728" y="121" font-size="10.5" font-weight="800" fill="#064f47">v4.0 Direction B Data Movement</text>
-          <text x="728" y="136" font-size="9.5" fill="#27463c">95.3% VRAM hit rate &rarr; 148.5 K3 tok/s (0 D2H)</text>
-
-          <rect x="586" y="154" width="284" height="44" rx="7" fill="#0a6a5f"/>
-          <text x="728" y="172" font-size="10.5" font-weight="800" fill="#ffffff">v6.0 Clover HG4-16R Format</text>
-          <text x="728" y="188" font-size="9.5" fill="#d9f2ea">Shrink weights 4&times; = 4&times; more weights per clock</text>
-        </g>
-      </svg>
-    </div>
-
-    <h2>2. What Broke Along the Way &mdash; And Why Nothing Was Wasted</h2>
-    <div class="grid-2">
-      <div class="card-soft card-soft--amber">
-        <span class="card-lbl" style="color:#8f510b">Friction Hit in v3.5</span>
-        <ul style="margin:0;padding-left:1.2rem;font-size:0.9rem;line-height:1.55">
-          <li><strong>Single-prompt illusions:</strong> Several early observations about 12-layer MoE expert routing held on one benchmark prompt and broke as soon as diverse prompts ran.</li>
-          <li><strong>Prototype sprawl broke CI:</strong> Two early experimental folders (<code>clover-k3/</code> and <code>clover-intelegence/</code>) left 19 broken links that failed CI on every push for days.</li>
-          <li><strong>Case-sensitive Hugging Face redirect bug:</strong> Fresh-machine setup failed on a lowercase repo redirect during download verification.</li>
-        </ul>
+      <div class="cmp-wrap">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th>Silent Bug Found in Early Prototype</th>
+              <th>What Was Actually Happening</th>
+              <th>Enforced Fix in v3.1.0</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-trap">
+              <td><strong>1. Constant RNG Seed at Import</strong></td>
+              <td><code>development_engine.py</code> seeded RNG once with a constant &mdash; 3 committed cycles repeated the exact same search, all scoring <code>-1.0</code> with 0 capabilities learned!</td>
+              <td>Per-cycle recorded seed + selected direction wired to actually control search budget.</td>
+            </tr>
+            <tr class="row-trap">
+              <td><strong>2. Dead <code>TRUSTED_INVARIANTS</code> Dict</strong></td>
+              <td>Listed budget cap, independent validation, rollback &amp; no self-promotion &mdash; yet <strong>zero lines of code referenced the dictionary!</strong></td>
+              <td>Wired hard enforcement + anchor-corruption rollback test in <code>task_ladder.py</code>.</td>
+            </tr>
+            <tr class="row-trap">
+              <td><strong>3. Worker Self-Certification</strong></td>
+              <td><code>supervisor.py</code> wrote whatever a worker claimed straight into <code>validated_knowledge</code>; <code>reject_self_certification</code> existed in <code>evaluator.py</code> but nothing called it</td>
+              <td>Wired external-evidence gate; unevidenced claims logged strictly as <code>unverified</code>.</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>4. Two Crashes + Cold-vs-Warm Control</strong></td>
+              <td><code>capability_growth.py</code> raised <code>KeyError</code> on iteration 2; <code>objective_discovery.py</code> multiplied a string by a float; no cold-start baseline existed</td>
+              <td>Fixed both + added 5-task <code>control_comparison.py</code> (<code>1,869</code> warm vs. <code>2,397</code> cold evals = <strong><code>22%</code> measured saving</strong>) + model-swap asymmetry check (<code>llama3.2:1b &harr; qwen2.5:0.5b</code>).</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <div class="card-soft card-soft--green">
-        <span class="card-lbl" style="color:var(--accent-hover)">How Each Lesson Pushed Us Forward</span>
-        <ul style="margin:0;padding-left:1.2rem;font-size:0.9rem;line-height:1.55">
-          <li><strong>Explicit Hypothesis Withdrawals:</strong> Withdrew the single-prompt claims publicly in the research log and established pre-registered multi-prompt gates before naming any hardware law.</li>
-          <li><strong>One Clean Engine Folder:</strong> Consolidated into a single reproducible <code>clover-kimi-k3/</code> tree with SHA-256 TSV manifests tested from a clean machine.</li>
-          <li><strong>The Data-Movement North Star:</strong> Measuring <code>82%</code> idle compute gave us the exact physical target that drove <code>v4</code>, <code>v5</code>, and <code>v6</code>.</li>
-        </ul>
-      </div>
-    </div>
+    </section>
 
-    <div class="vnav">
-      <a class="vbtn" href="../v2/">&larr; Previous: v2 &middot; The Fifth Leaf &amp; Evidence</a>
-      <a class="vbtn vbtn--next" href="../v4/">Next: v4 &middot; 70/70 Lift &amp; 398&rarr;5 Reduction &rarr;</a>
-    </div>
+    <!-- CHAPTER 3 -->
+    <section class="chapter" id="ch3-k3-box">
+      <span class="chapter__kicker">Chapter 3 &middot; Trillion-Scale Sovereign Execution (v3.5)</span>
+      <h2>Running All 93 Layers of <code>1,399.8 GiB</code> Kimi K3 Bit-Identically on One Workstation</h2>
+      <p>Conventional industry wisdom insisted a <code>1.4 TB</code> Mixture-of-Experts frontier model required two enterprise <code>8 &times; H200</code> nodes (<code>&gt;$400,000</code> of datacenter hardware). Building on Fareed Khan&rsquo;s <code>kimi-k3-in-c</code> and our own C engine (<code>clover-kimi-k3/</code>), we published all <strong><code>809</code> precomputed files (<code>1,399.8 GiB</code>, every size and SHA-256 verified against <code>dataset-files.tsv</code> from outside the host)</strong> to Hugging Face and ran all 93 layers on a single <strong>Ryzen 9 7950X3D workstation with <code>124 GB</code> of RAM</strong>:</p>
+      <ul>
+        <li><strong>Bit-for-Bit Reference Match:</strong> Processed the recorded <code>1,000</code>-token prompt at <code>0.3 s</code> per input token and matched the reference output chain bit-for-bit.</li>
+        <li><strong>Dense Trunk Pruning &amp; DSpark Speculative Rollback:</strong> Pruned the resident trunk from <code>51.30 GiB &rarr; 33.25 GiB</code>, added 8-bit activation switches, and wired exact speculative decoding with recurrent-state rollback (<code>3.1&ndash;3.5 s/tok</code> exact, <code>2.7 s/tok</code> with DSpark draft on a real <code>1,078</code>-token reply, and <code>0.9&ndash;2.0 s/tok</code> on structured code).</li>
+      </ul>
+    </section>
+
+    <!-- CHAPTER 4 -->
+    <section class="chapter" id="ch4-memory-wall">
+      <span class="chapter__kicker">Chapter 4 &middot; The Hardware Discovery That Seeded Clover Engine</span>
+      <h2><code>2.11 FLOP / Byte</code> &amp; <code>82%</code> Idle Arithmetic: Compute Was Never the Bottleneck</h2>
+      <p>Watching hardware counters while <code>1.4 TB</code> of MoE weights streamed through a single workstation revealed the single most important physical truth in Clover&rsquo;s history:</p>
+
+      <div class="vis-box">
+        <div class="vis-box__title">Measured Single-Host K3 Execution Profile: Where Every Second Actually Went</div>
+        <svg viewBox="0 0 900 185" role="img" aria-label="Bar breakdown showing only 18% active CPU arithmetic vs 82% CPU arithmetic sitting completely idle waiting on NVMe/DDR5 memory wire transfers at 2.11 FLOP/byte — proving that shrinking bytes per weight 4x (HG4) and keeping hot experts in fast parallel VRAM directly multiplies speed.">
+          <rect x="16" y="14" width="868" height="156" rx="12" fill="#faf8f2" stroke="#d8d2c3"/>
+          <text x="36" y="40" font-family="sans-serif" font-size="12.5" font-weight="800" fill="#1c2a24">Measured Arithmetic Intensity: 2.11 FLOP / Byte Across 93 MoE Layers</text>
+          <rect x="36" y="60" width="148" height="44" rx="6" fill="#0a6a5f"/>
+          <text x="110" y="87" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="800" fill="#ffffff">18% Active Math</text>
+          <rect x="190" y="60" width="674" height="44" rx="6" fill="#fdf0dc" stroke="#d99b52" stroke-width="1.5"/>
+          <text x="527" y="87" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="800" fill="#8f510b">82% Arithmetic Units Sitting Completely IDLE Waiting on Memory Wires</text>
+          <text x="36" y="132" font-family="sans-serif" font-size="11" font-weight="700" fill="#064f47">Direct Consequence for v4 &ndash; v6:</text>
+          <text x="235" y="132" font-family="sans-serif" font-size="11" fill="#27463c">Buying faster FLOPs changes nothing if wire traffic stays fat &mdash; shrinking weights 4&times; (HG4) &amp; parallelizing 24 GB VRAM buses unlocks 10,000+ tok/s.</text>
+          <text x="36" y="153" font-family="sans-serif" font-size="10.5" fill="#5e6d65">Upstream allocation check also proved moving RAM from expert cache to dense trunk ran 1.69&times; faster even at 0% expert cache hit rate.</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- CHAPTER 5 -->
+    <section class="chapter" id="ch5-withdrawn">
+      <span class="chapter__kicker">Chapter 5 &middot; Scientific Discipline &amp; Repository Hygiene</span>
+      <h2>Withdrawing Single-Prompt Hypotheses &amp; Deleting Two Superseded Engine Trees</h2>
+      <p>Between October 11 and 16, we observed the 93-layer K3 engine stage by stage (the 12-layer repeating block, the 4-layer <code>KKKM</code> group, and residual reset behavior). Several attractive claims that appeared true on <em>one</em> recorded prompt broke as soon as diverse prompts were run &mdash; so we explicitly withdrew them in the research log rather than defending them. Finally, when 19 broken links inside our early <code>clover-k3/</code> and <code>clover-intelegence/</code> experiment trees broke CI for days, we removed both superseded trees cleanly from <code>HEAD</code> (preserving links to commit <code>013cbc8</code>) so one verified <code>clover-kimi-k3/</code> engine remained.</p>
+
+      <div class="vnav">
+        <a class="vbtn" href="../v2/">&larr; Previous: v2 &middot; The Fifth Leaf &amp; Primary Ledgers</a>
+        <a class="vbtn vbtn--next" href="../v4/">Next: v4 &middot; 70/70 Lift &amp; 398&rarr;5 Reduction &rarr;</a>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -163,6 +211,7 @@
     <p><a href="../../">Framework</a> &middot; <a href="../../hg-format/">Engine</a> &middot; <a href="../../clover/">Clover</a> &middot; <a href="../../atlas/">Atlas</a> &middot; <a href="../">Growth</a> &middot; <a href="../../ai-system/">System</a> &middot; <a href="../../team/">Team</a> &middot; <a href="../../getting-started/">AGENTS.md</a> &middot; <a href="../../governance/">Governance</a> &middot; <a href="../../privacy/">Privacy</a> &middot; <a href="../../glossary/">Glossary</a> &middot; <a href="../../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
   </div>
 </footer>
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;position:relative;justify-content:center"><img src="../../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
 <script src="../../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
 </body>
 </html>

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Growth v1 — Putting System Context Before Prompting &amp; AGENTS.md — Clover Framework</title>
-<meta name="description" content="How Clover v1.0 (August 2026) flipped the industry's Prompt -> Code workflow on its head by placing live System Context ahead of Human Direction, deleting gamed maturity scores, and introducing single-file AGENTS.md.">
+<title>Growth v1 (Deep-Dive) — System Context First, Deleting Gamed Scores &amp; Production Case Studies — Clover</title>
+<meta name="description" content="Complete engineering deep-dive into Clover v1.0: why Direction -> Action -> Success fails without live System Context first, why we deleted our own Rung 1–5 and L0–L4 maturity ladders, the 36/36 Contentful API rewrite, tracing a production OOM leak into React Server Components, and inventing single-file AGENTS.md.">
 <link rel="canonical" href="https://cloverframework.com/growth/v1/">
-<meta property="og:title" content="Clover v1 — Putting System Context Before Prompting &amp; AGENTS.md">
-<meta property="og:description" content="Why rigid 6-step checklists and Rung 1-5 scores broke on real codebases, and how deleting them created Context-First orchestration and single-file AGENTS.md.">
+<meta property="og:title" content="Clover v1 Deep-Dive — System Context First, Deleting Maturity Scores &amp; Real Case Studies">
+<meta property="og:description" content="Five chapters covering the origin of Clover: putting live Context before prompting, deleting gamed Rung 1–5 scores, Contentful 36/36 parity, and tracing a 113-restart OOM into React Flight.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://cloverframework.com/growth/v1/">
 <meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
@@ -17,27 +17,43 @@
 <link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=3">
 <script>document.documentElement.className = 'js';</script>
 <style>
-  .vpage { max-width: 1020px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
+  .vpage { max-width: 1040px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
   .ver-strip { display: flex; flex-wrap: wrap; gap: 0.42rem; padding: 0.65rem 0.8rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 14px; margin-bottom: 1.8rem; box-shadow: var(--shadow-xs); }
   .ver-strip a { display: inline-flex; align-items: center; padding: 0.36rem 0.78rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-2) !important; text-decoration: none !important; border: 1px solid transparent; }
   .ver-strip a:hover { background: #eef7f3; color: var(--accent-hover) !important; border-color: var(--accent-line); }
   .ver-strip a[aria-current="page"] { background: var(--accent); color: #ffffff !important; }
   .eyebrow { display: inline-block; padding: 0.24rem 0.74rem; background: #eef7f3; border: 1px solid var(--accent-line); border-radius: 999px; font-size: 0.78rem; font-weight: 800; color: var(--accent-hover); margin-bottom: 0.65rem; }
-  .vpage h1 { font-size: clamp(1.95rem, 4.2vw, 2.85rem); line-height: 1.14; margin: 0 0 0.7rem; }
-  .vpage__sub { font-family: var(--serif); font-size: clamp(1.14rem, 2.1vw, 1.4rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.4rem; max-width: 58ch; }
-  .vis-box { margin: 1.6rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
-  .vis-box__title { font-family: var(--serif); font-size: 1.18rem; font-weight: 700; color: var(--ink); margin: 0 0 0.75rem; }
+  .vpage h1 { font-size: clamp(2rem, 4.3vw, 2.95rem); line-height: 1.13; margin: 0 0 0.7rem; }
+  .vpage__sub { font-family: var(--serif); font-size: clamp(1.15rem, 2.1vw, 1.44rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.2rem; max-width: 62ch; }
+  .toc-box { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.25rem; margin: 1.4rem 0 2.2rem; }
+  .toc-box__lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 0.5rem; display: block; }
+  .toc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.48rem 2.6rem; margin: 0; padding-left: 1.35rem; font-size: 0.9rem; font-weight: 650; }
+  .toc-list a { color: var(--accent-hover) !important; text-decoration: none !important; }
+  .toc-list a:hover { text-decoration: underline !important; }
+  .chapter { padding-top: 2.1rem; margin-top: 2.1rem; border-top: 1px solid var(--line); }
+  .chapter__kicker { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--accent); display: block; margin-bottom: 0.3rem; }
+  .chapter h2 { font-size: clamp(1.45rem, 2.8vw, 1.9rem); margin: 0 0 0.75rem; line-height: 1.22; }
+  .chapter p { font-size: 0.98rem; line-height: 1.65; color: var(--ink-2); }
+  .vis-box { margin: 1.45rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
+  .vis-box__title { font-family: var(--serif); font-size: 1.16rem; font-weight: 700; color: var(--ink); margin: 0 0 0.7rem; }
   .vis-box svg { display: block; width: 100%; height: auto; }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.4rem 0; }
-  .card-soft { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; }
+  .cmp-wrap { overflow-x: auto; margin: 1.35rem 0; border: 1.5px solid var(--accent-line); border-radius: 14px; background: #fffefb; }
+  .cmp-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.88rem; line-height: 1.48; }
+  .cmp-table th, .cmp-table td { text-align: left; padding: 0.78rem 0.95rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .cmp-table th { background: #eef7f3; color: var(--accent-hover); font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+  .cmp-table tr:last-child td { border-bottom: none; }
+  .cmp-table tr.row-win td { background: #f4faf7; font-weight: 600; }
+  .cmp-table tr.row-trap td { background: #fdf6ed; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.35rem 0; }
+  .card-soft { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; font-size: 0.91rem; line-height: 1.55; }
   .card-soft--amber { background: #fdf6ed; border-color: #e4caa0; }
   .card-soft--green { background: #eef7f3; border: 1.5px solid var(--accent-line); }
   .card-lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem; display: block; }
-  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.4rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
+  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.5rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
   .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
   .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
   .vbtn--next:hover { background: var(--accent-hover); }
-  @media (max-width: 780px) { .grid-2 { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) { .toc-list, .grid-2 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -83,87 +99,127 @@
       <a href="../v7/">v7 &middot; Craft Rule</a>
     </nav>
 
-    <span class="eyebrow">Release v1.0 &middot; August 14 &ndash; 29, 2026</span>
-    <h1>v1 &mdash; Putting System Context Before Prompting &amp; Single-File <code>AGENTS.md</code></h1>
-    <p class="vpage__sub">Why the industry&rsquo;s <code>Prompt &rarr; Code &rarr; Fix</code> loop fails on real production systems &mdash; and how deleting our own early scorecards produced a framework any AI agent can adopt from one file.</p>
+    <span class="eyebrow">Releases v0.1 &ndash; v1.0.2 &middot; August 14 &ndash; August 28, 2026</span>
+    <h1>v1 &mdash; Putting System <code>Context</code> Before Prompting &amp; Deleting Gamed Maturity Scores</h1>
+    <p class="vpage__sub">Where Clover began: discovering why the universal industry habit of <code>Direction &rarr; Action &rarr; Success</code> starves AI of reality, why numeric Rung 1&ndash;5 scorecards invite gaming, and how two grueling production investigations forged single-file <code>AGENTS.md</code>.</p>
 
-    <h2>1. Why This Discovery Matters</h2>
-    <p>Almost every organization adopting AI starts in the same place: a human writes a prompt from memory (<em>Direction</em>), the model generates code or an answer (<em>Execution</em>), and the human spends hours fixing assumptions the model never checked against the live repository, logs, or database. Worse, enterprise AI governance frameworks try to police this with numbered &ldquo;autonomy levels&rdquo; (<code>L0&ndash;L4</code>) and &ldquo;maturity rungs&rdquo; (<code>1&ndash;5</code>).</p>
-    <p>In <code>v1.0</code>, testing Clover on real production engineering &mdash; a Contentful GraphQL-to-REST API migration (<code>36/36</code> parity checks) and a React Server Components memory leak traced past a surface workaround to its root cause &mdash; proved two structural shifts:</p>
-    <ol>
-      <li><strong>Context Must Precede Direction:</strong> Existing systems are already running before anyone types a prompt. Giving the AI scoped, read-only access to the real system <em>first</em> means human Direction is set against reality rather than memory.</li>
-      <li><strong>Drop-In <code>AGENTS.md</code> Over Human Process Manuals:</strong> Expecting busy engineers to memorize a 40-page methodology fails. Writing the entire operating contract into a single self-contained <code>AGENTS.md</code> (paired with <code>site/llms.txt</code>) lets any AI agent adopt the discipline in one read while humans work naturally.</li>
-    </ol>
+    <nav class="toc-box" aria-label="Chapters in v1 Deep-Dive">
+      <span class="toc-box__lbl">In This Release Deep-Dive (5 Chapters)</span>
+      <ol class="toc-list">
+        <li><a href="#ch1-context-first">Why Prompt-First Fails &amp; Why System Context Must Come First</a></li>
+        <li><a href="#ch2-ladders">Deleting Our Own Rung 1&ndash;5 Evidence &amp; L0&ndash;L4 Autonomy Scorecards</a></li>
+        <li><a href="#ch3-contentful">Case Study 1: Contentful API Rewrite (7,800 Lines &rarr; 36/36 Live Parity)</a></li>
+        <li><a href="#ch4-react-oom">Case Study 2: 4 Disproved Fixes &rarr; Finding the Leak Inside React Flight</a></li>
+        <li><a href="#ch5-agents-md">Inventing Single-File AGENTS.md &amp; Replacing 7.1 MB of Contradictory PNGs</a></li>
+      </ol>
+    </nav>
 
-    <div class="vis-box">
-      <div class="vis-box__title">Visual Comparison: Industry Prompt-First Loop vs. Clover v1 Context-First Loop</div>
-      <svg viewBox="0 0 900 225" role="img" aria-label="Comparison diagram: Industry starts with Human Prompt from memory -> AI guesses -> repeated rework; Clover v1 starts with Scoped Read-Only System Context -> Informed Human Direction -> Accountable Execution -> Verified Environment Outcome.">
-        <rect x="10" y="10" width="880" height="92" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
-        <text x="26" y="34" font-family="sans-serif" font-size="12.5" font-weight="800" fill="#8f510b">Conventional Industry Workflow &mdash; Context Arrives Too Late</text>
-        <g font-family="sans-serif" text-anchor="middle">
-          <rect x="26"  y="46" width="240" height="44" rx="8" fill="#fffefb" stroke="#e2c28e"/>
-          <text x="146" y="65" font-size="11" font-weight="800" fill="#7a4408">1. Human Prompt From Memory</text>
-          <text x="146" y="81" font-size="9.5" fill="#5e4f3b">Missing logs, schema &amp; recent commits</text>
-          <text x="286" y="73" font-size="16" font-weight="800" fill="#8f510b">&rarr;</text>
-          <rect x="306" y="46" width="240" height="44" rx="8" fill="#fffefb" stroke="#e2c28e"/>
-          <text x="426" y="65" font-size="11" font-weight="800" fill="#7a4408">2. Model Guesses Plausibly</text>
-          <text x="426" y="81" font-size="9.5" fill="#5e4f3b">Builds on unverified assumptions</text>
-          <text x="566" y="73" font-size="16" font-weight="800" fill="#8f510b">&rarr;</text>
-          <rect x="586" y="46" width="284" height="44" rx="8" fill="#fffefb" stroke="#e2c28e"/>
-          <text x="728" y="65" font-size="11" font-weight="800" fill="#7a4408">3. Symptom Workarounds &amp; Thrashing</text>
-          <text x="728" y="81" font-size="9.5" fill="#5e4f3b">Context only discovered when deploy breaks</text>
-        </g>
+    <!-- CHAPTER 1 -->
+    <section class="chapter" id="ch1-context-first" style="border-top:none;margin-top:0;padding-top:0.2rem">
+      <span class="chapter__kicker">Chapter 1 &middot; The Founding Inversion</span>
+      <h2>Industry Habit (<code>Direction &rarr; Action &rarr; Success</code>) vs. Clover (<code>Context</code> First)</h2>
+      <p>Our earliest pre-<code>1.0</code> drafts copied classic software engineering waterfalls (<code>Opportunity &rarr; Understand &rarr; Plan &rarr; Execute &rarr; Proof &rarr; Grow</code>). In real incidents, two things broke every time: (1) splitting <em>Plan</em> from <em>Execute</em> produced rigid upfront plans that were quietly abandoned the moment code met live systems, and (2) starting with human prompting (<code>Direction &rarr; Action &rarr; Success</code>) forced one person&rsquo;s partial memory to carry the entire system&rsquo;s state.</p>
 
-        <rect x="10" y="116" width="880" height="98" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
-        <text x="26" y="140" font-family="sans-serif" font-size="12.5" font-weight="800" fill="#064f47">Clover v1 Breakthrough &mdash; System Context First + Single-File AGENTS.md</text>
-        <g font-family="sans-serif" text-anchor="middle">
-          <rect x="26"  y="152" width="200" height="48" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="126" y="172" font-size="11" font-weight="800" fill="#064f47">1. Read System Reality</text>
-          <text x="126" y="188" font-size="9.5" fill="#27463c">Scoped read-only repo, logs, DB</text>
-          <text x="242" y="180" font-size="15" font-weight="800" fill="#0a6a5f">&rarr;</text>
-          <rect x="258" y="152" width="200" height="48" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="358" y="172" font-size="11" font-weight="800" fill="#064f47">2. Human Direction</text>
-          <text x="358" y="188" font-size="9.5" fill="#27463c">Named owner sets goal &amp; limits</text>
-          <text x="474" y="180" font-size="15" font-weight="800" fill="#0a6a5f">&rarr;</text>
-          <rect x="490" y="152" width="184" height="48" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="582" y="172" font-size="11" font-weight="800" fill="#064f47">3. Scoped Action</text>
-          <text x="582" y="188" font-size="9.5" fill="#27463c">Inherits human&rsquo;s exact access</text>
-          <text x="690" y="180" font-size="15" font-weight="800" fill="#0a6a5f">&rarr;</text>
-          <rect x="706" y="152" width="164" height="48" rx="8" fill="#0a6a5f"/>
-          <text x="788" y="172" font-size="11" font-weight="800" fill="#ffffff">4. Real Proof</text>
-          <text x="788" y="188" font-size="9.5" fill="#d9f2ea">Checked, observed, stopped</text>
-        </g>
-      </svg>
-    </div>
+      <div class="vis-box">
+        <div class="vis-box__title">Why Inverting the Order Unlocked Real Engineering Outcomes</div>
+        <svg viewBox="0 0 900 185" role="img" aria-label="Left: Common industry habit starts with Human Direction from partial memory, leaving AI guessing unstated system reality. Right: Clover v1 starts by reading live System Context (repos, logs, schemas, runtime) read-only first, so Human Direction steers against actual reality.">
+          <rect x="10" y="10" width="426" height="165" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
+          <text x="26" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#8f510b">Common Industry Habit: Prompt First</text>
+          <text x="26" y="62" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#5b3a10">Direction (Memory) &rarr; Action &rarr; Assumed Success</text>
+          <text x="26" y="90" font-family="sans-serif" font-size="10.5" fill="#6f4e23">&bull; Human pastes whatever fragments they remember</text>
+          <text x="26" y="110" font-family="sans-serif" font-size="10.5" fill="#6f4e23">&bull; Stale docs outrank live system behavior</text>
+          <text x="26" y="130" font-family="sans-serif" font-size="10.5" fill="#6f4e23">&bull; Upfront plans break silently once execution meets reality</text>
 
-    <h2>2. What Didn&rsquo;t Go As Planned &mdash; And How Every Miss Pushed Us Further</h2>
-    <div class="grid-2">
-      <div class="card-soft card-soft--amber">
-        <span class="card-lbl" style="color:#8f510b">What Surprised Us in v0.1 &ndash; v1.0</span>
-        <ul style="margin:0;padding-left:1.2rem;font-size:0.9rem;line-height:1.55">
-          <li><strong>Six stages split Plan from Execute:</strong> Every real task forced the plan to change mid-flight, causing written plans to be silently abandoned.</li>
-          <li><strong>Numbered Rung 1&ndash;5 &amp; L0&ndash;L4 scores invited gaming:</strong> Calling work &ldquo;Rung 4&rdquo; let a narrative anecdote claim the same badge as a 36-endpoint automated parity suite.</li>
-          <li><strong>Case Study 03 overstated orchestration:</strong> Auditing our own newborn-care case study showed it only demonstrated good single-prompt reasoning, not system orchestration &mdash; so we deleted it.</li>
-          <li><strong>CSS cache broke the <code>1.0.0</code> launch:</strong> GitHub Pages&rsquo; <code>max-age=600</code> served new HTML with 10-minute-old CSS, collapsing the header.</li>
-        </ul>
+          <rect x="452" y="10" width="438" height="165" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+          <text x="468" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">Clover v1 Inversion: Live System Context First</text>
+          <text x="468" y="62" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#0a6a5f">Live Context &rarr; Human Direction &rarr; Action &rarr; Verified Outcome</text>
+          <text x="468" y="90" font-family="sans-serif" font-size="10.5" fill="#1d4037">&bull; Systems are already running before anyone prompts</text>
+          <text x="468" y="110" font-family="sans-serif" font-size="10.5" fill="#1d4037">&bull; AI reads repos, tickets, logs &amp; live responses read-only first</text>
+          <text x="468" y="130" font-family="sans-serif" font-size="10.5" fill="#1d4037">&bull; Human stops doing manual retrieval and starts steering Direction</text>
+        </svg>
       </div>
-      <div class="card-soft card-soft--green">
-        <span class="card-lbl" style="color:var(--accent-hover)">What Those Lessons Built Permanently</span>
-        <ul style="margin:0;padding-left:1.2rem;font-size:0.9rem;line-height:1.55">
-          <li><strong>Plain-Language Evidence Rule:</strong> Replaced numbered rungs everywhere with three un-gameable questions: <em>what you checked, what you observed, and where you stopped</em>.</li>
-          <li><strong>Inherited-Access Security Model:</strong> Proved AI needs no new privilege tier &mdash; run under the accountable human&rsquo;s existing read/write scope and monitor live actions.</li>
-          <li><strong>Honest Attribution of Speed:</strong> Credited API latency gains to REST + Brotli architecture (not AI magic), crediting AI strictly for cutting implementation effort from weeks to ~2 days.</li>
-          <li><strong>Automated <code>?v=VERSION</code> Asset Gate:</strong> Forged <code>scripts/check-site.py</code> so stale CSS/JS can never mismatch HTML again.</li>
-        </ul>
+    </section>
+
+    <!-- CHAPTER 2 -->
+    <section class="chapter" id="ch2-ladders">
+      <span class="chapter__kicker">Chapter 2 &middot; Deleting Our Own Scorecards (<code>v0.4 &rarr; v1.0</code>)</span>
+      <h2>Why We Deleted Rung <code>1&ndash;5</code> Evidence Scores &amp; Level <code>L0&ndash;L4</code> Autonomy Ladders</h2>
+      <p>In <code>v0.4.0</code>, we built two neat-looking enterprise instruments: a 5-rung <em>Evidence Ladder</em> and a 5-level <em>Autonomy Ladder</em> (<code>L0</code>&ndash;<code>L4</code>). Four days later, in <code>v1.0.0</code>, we ripped both ladders out of every file in the repository. Why?</p>
+      <div class="grid-2">
+        <div class="card-soft card-soft--amber">
+          <span class="card-lbl" style="color:#8f510b">What Went Wrong With Numeric Ladders</span>
+          &ldquo;Rung 4&rdquo; is a badge, and badges are easier to claim than to justify. In practice, numeric scores let a vague narrative anecdote sit at the exact same number as a reproducible <code>36/36</code> automated parity suite, while &ldquo;Autonomy Level 4&rdquo; tricked readers into viewing full human removal as a destination to climb toward.
+        </div>
+        <div class="card-soft card-soft--green">
+          <span class="card-lbl" style="color:var(--accent-hover)">What Replaced Them Permanently</span>
+          One ungameable plain-English rule: <strong>state what you checked, what you observed, and where you stopped</strong> &mdash; plus three concrete autonomy bounds: <em>results decide rather than confidence, blast radius overrides track record, and scope is granted per context rather than globally</em>. (We also deleted Case Study 03 because good model reasoning alone was not orchestration proof.)
+        </div>
       </div>
-    </div>
+    </section>
 
-    <p><strong>What <code>v1.0</code> Still Missed (Setting Up <code>v2.0</code>):</strong> In <code>v1.0</code>, we drew four leaves inside the framework and left the fifth leaf &mdash; <strong>Growth</strong> &mdash; outside, assuming learning belonged only to frontier AI companies training on massive logs. Within days, real work proved how wrong that assumption was.</p>
+    <!-- CHAPTER 3 -->
+    <section class="chapter" id="ch3-contentful">
+      <span class="chapter__kicker">Chapter 3 &middot; Production Case Study 1 (<code>01-contentful-migration.md</code>)</span>
+      <h2>Rewriting a <code>7,800</code>-Line CMS API With <code>36 / 36</code> Live Parity &mdash; Credit Where Due</h2>
+      <p>Our first real proving ground rewrote a brittle Contentful GraphQL CMS API (estimated at <code>8&ndash;10</code> weeks of manual team effort) from <code>.NET 9</code> MVC to <code>.NET 10</code> Minimal APIs without changing a single route, JSON field, or <code>CMSAPIResponse</code> envelope:</p>
 
-    <div class="vnav">
-      <a class="vbtn" href="../">&larr; Growth Timeline (v1&ndash;v7)</a>
-      <a class="vbtn vbtn--next" href="../v2/">Next: v2 &middot; The Fifth Leaf &amp; Primary Evidence &rarr;</a>
-    </div>
+      <div class="cmp-wrap">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th>Dimension</th>
+              <th>Legacy GraphQL CMS API</th>
+              <th>Migrated REST Minimal API</th>
+              <th>Honest Attribution &amp; Scope Caveat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-win">
+              <td><strong>Glue &amp; Mapping Code</strong></td>
+              <td><code>~7,800</code> lines across <code>200+</code> files, <code>99</code> <code>Gql*</code> DTOs, <code>89</code> <code>.graphql</code> files, <code>85</code> AutoMapper maps</td>
+              <td><strong>1 generic attribute-driven <code>EntryMapper</code></strong> with cached plans + 1 REST fetch with <code>include</code></td>
+              <td>AI collapsed implementation execution to <strong>~1 day</strong> (parity testing took ~1 extra day; stakeholder sign-off longer).</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>DoS Resilience &amp; Speed</strong></td>
+              <td>2&ndash;3 GraphQL round trips; vulnerable to random invalid-slug bursts</td>
+              <td>Webhook-synced slug allow-list + Brotli (<code>16&times;</code> faster on local 400-req benchmark)</td>
+              <td><strong>Latency gain credited to architecture, not AI</strong> &mdash; and explicitly marked as local dev-machine data, not live prod traffic.</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>Contract Verification</strong></td>
+              <td>Stale documentation diverged from live responses</td>
+              <td><strong><code>36 / 36</code> live response parity harness</strong> + QA preprod gateway sign-off</td>
+              <td>Recorded honestly that live responses (not docs) had to be the reference, and production cutover had not yet executed.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- CHAPTER 4 -->
+    <section class="chapter" id="ch4-react-oom">
+      <span class="chapter__kicker">Chapter 4 &middot; Production Case Study 2 (<code>02-react-rsc-memory-leak.md</code>)</span>
+      <h2>Four Disproved Fixes &amp; Two Measurement Traps &rarr; Pinning a Leak Inside React&rsquo;s <code>react-server</code></h2>
+      <p>A production Next.js 16 App Router service was crashing repeatedly under load (<code>113</code> OOM restarts across <code>53</code> pods). A blunt flag (<code>NODE_OPTIONS=--stack-trace-limit=0</code>) stabilized the fleet (<code>0</code> restarts across <code>36</code> pods over 6.5 hours), <strong>but instead of stopping at a workaround, Human + AI kept profiling for days</strong> &mdash; disproving four plausible hypotheses along the way:</p>
+      <ul>
+        <li><strong>4 Disproved Fixes:</strong> Dropping <code>ResponseAborted.stack</code> (no effect), cancelling Next.js <code>dedupe-fetch.js</code> clones (no effect), nulling React Flight <code>abortTask</code> / <code>erroredTask</code> fields (stderr proved they never fired!), and A/B-testing Application Insights (passenger, not retainer).</li>
+        <li><strong>2 Measurement Traps Caught:</strong> A single light load run drained to <code>~30 MB</code> on its own (nearly causing a false victory), while a dead <code>.env.local</code> CMS URL manufactured a <code>179 &rarr; 366 MB</code> climb that accidentally mirrored production&rsquo;s dominant failure path (<code>8,833</code> aborted signals &amp; <code>~1.96M</code> retained promises).</li>
+        <li><strong>The True Root Cause:</strong> Instrumenting <code>global.Error</code> across every object constructed per request proved the retainer wasn&rsquo;t Next.js at all &mdash; <strong>React&rsquo;s Flight server (<code>react-server</code>) constructed an <code>Error</code> whose synchronous V8 stack trace captured <code>AsyncResource</code>, pinning the entire request&rsquo;s <code>writtenObjects</code> graph!</strong> Contributed upstream as a CI-green PR (<code>+20/-1</code> lines + regression test), recording a React collaborator&rsquo;s test-invariant objection transparently.</li>
+      </ul>
+    </section>
+
+    <!-- CHAPTER 5 -->
+    <section class="chapter" id="ch5-agents-md">
+      <span class="chapter__kicker">Chapter 5 &middot; Shipping <code>AGENTS.md</code>, Honest SVGs &amp; Cache-Busting</span>
+      <h2>One File for Any Agent &amp; Deleting <code>7.1 MB</code> of Contradictory PNG Infographics</h2>
+      <p><code>v1.0</code> delivered two practical breakthroughs that shaped every release since: first, recognizing that <strong>while a human takes an afternoon to read documentation, an AI agent needs one self-contained <code>AGENTS.md</code> file</strong> (teaching the human the loop on their own live work with humility and candor &mdash; <em>&ldquo;soften the delivery, never the substance&rdquo;</em>). Second, auditing our own <code>7.1 MB</code> of PNG infographics showed they still depicted deleted 6-stage names and claimed Next.js/prod verification where only React/mitigation existed &mdash; so we deleted all 5 PNGs and replaced them with <code>4 KB</code> hand-written SVGs ending on an explicit <em>&ldquo;what this work does NOT show&rdquo;</em> strip, plus <code>?v=</code> asset cache-busting after a 10-minute GitHub Pages <code>Cache-Control</code> skew broke our very first <code>1.0.0</code> deploy.</p>
+
+      <div class="vnav">
+        <a class="vbtn" href="../">&larr; Back to Growth Timeline (v1&ndash;v7)</a>
+        <a class="vbtn vbtn--next" href="../v2/">Next: v2 &middot; The Fifth Leaf &amp; Primary Ledgers &rarr;</a>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -173,6 +229,7 @@
     <p><a href="../../">Framework</a> &middot; <a href="../../hg-format/">Engine</a> &middot; <a href="../../clover/">Clover</a> &middot; <a href="../../atlas/">Atlas</a> &middot; <a href="../">Growth</a> &middot; <a href="../../ai-system/">System</a> &middot; <a href="../../team/">Team</a> &middot; <a href="../../getting-started/">AGENTS.md</a> &middot; <a href="../../governance/">Governance</a> &middot; <a href="../../privacy/">Privacy</a> &middot; <a href="../../glossary/">Glossary</a> &middot; <a href="../../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
   </div>
 </footer>
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;position:relative;justify-content:center"><img src="../../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
 <script src="../../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
 </body>
 </html>

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Growth v2 — Making Growth the Fifth Stage &amp; Primary-Source Epistemics — Clover</title>
-<meta name="description" content="How Clover v2.0-v2.4 (September 2026) brought Growth inside every cycle, replaced System->Human->AI hierarchy with two actors inside Reality, and caught three false AI-summarized citations by reading primary texts.">
+<title>Growth v2 (Deep-Dive) — The Fifth Leaf (Growth), Primary Evidence Ledgers &amp; Runtime Boundaries — Clover</title>
+<meta name="description" content="Complete engineering deep-dive into Clover v2.0–v2.4: bringing Growth inside every cycle as the fifth stage, catching three bad AI citations and inventing the What This Source Does NOT Establish column, fixing hard-link write-guard bypasses, and deleting our own biased model-review protocol.">
 <link rel="canonical" href="https://cloverframework.com/growth/v2/">
-<meta property="og:title" content="Clover v2 — Growth Enters the Cycle &amp; Primary-Source Verification">
-<meta property="og:description" content="Why learning does not require billion-token scale: one mistake understood and recorded upgrades the very next cycle.">
+<meta property="og:title" content="Clover v2 Deep-Dive — The Fifth Leaf (Growth), Citation Audits &amp; Hard-Link Guards">
+<meta property="og:description" content="Five chapters on why Growth belongs inside every task cycle, how three bad citations forged our primary-source ledger rule, and why boundaries must live outside the model.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://cloverframework.com/growth/v2/">
 <meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
@@ -17,27 +17,43 @@
 <link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=3">
 <script>document.documentElement.className = 'js';</script>
 <style>
-  .vpage { max-width: 1020px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
+  .vpage { max-width: 1040px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
   .ver-strip { display: flex; flex-wrap: wrap; gap: 0.42rem; padding: 0.65rem 0.8rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 14px; margin-bottom: 1.8rem; box-shadow: var(--shadow-xs); }
   .ver-strip a { display: inline-flex; align-items: center; padding: 0.36rem 0.78rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-2) !important; text-decoration: none !important; border: 1px solid transparent; }
   .ver-strip a:hover { background: #eef7f3; color: var(--accent-hover) !important; border-color: var(--accent-line); }
   .ver-strip a[aria-current="page"] { background: var(--accent); color: #ffffff !important; }
   .eyebrow { display: inline-block; padding: 0.24rem 0.74rem; background: #eef7f3; border: 1px solid var(--accent-line); border-radius: 999px; font-size: 0.78rem; font-weight: 800; color: var(--accent-hover); margin-bottom: 0.65rem; }
-  .vpage h1 { font-size: clamp(1.95rem, 4.2vw, 2.85rem); line-height: 1.14; margin: 0 0 0.7rem; }
-  .vpage__sub { font-family: var(--serif); font-size: clamp(1.14rem, 2.1vw, 1.4rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.4rem; max-width: 58ch; }
-  .vis-box { margin: 1.6rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
-  .vis-box__title { font-family: var(--serif); font-size: 1.18rem; font-weight: 700; color: var(--ink); margin: 0 0 0.75rem; }
+  .vpage h1 { font-size: clamp(2rem, 4.3vw, 2.95rem); line-height: 1.13; margin: 0 0 0.7rem; }
+  .vpage__sub { font-family: var(--serif); font-size: clamp(1.15rem, 2.1vw, 1.44rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.2rem; max-width: 62ch; }
+  .toc-box { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.25rem; margin: 1.4rem 0 2.2rem; }
+  .toc-box__lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 0.5rem; display: block; }
+  .toc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.48rem 2.6rem; margin: 0; padding-left: 1.35rem; font-size: 0.9rem; font-weight: 650; }
+  .toc-list a { color: var(--accent-hover) !important; text-decoration: none !important; }
+  .toc-list a:hover { text-decoration: underline !important; }
+  .chapter { padding-top: 2.1rem; margin-top: 2.1rem; border-top: 1px solid var(--line); }
+  .chapter__kicker { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--accent); display: block; margin-bottom: 0.3rem; }
+  .chapter h2 { font-size: clamp(1.45rem, 2.8vw, 1.9rem); margin: 0 0 0.75rem; line-height: 1.22; }
+  .chapter p { font-size: 0.98rem; line-height: 1.65; color: var(--ink-2); }
+  .vis-box { margin: 1.45rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
+  .vis-box__title { font-family: var(--serif); font-size: 1.16rem; font-weight: 700; color: var(--ink); margin: 0 0 0.7rem; }
   .vis-box svg { display: block; width: 100%; height: auto; }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.4rem 0; }
-  .card-soft { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; }
+  .cmp-wrap { overflow-x: auto; margin: 1.35rem 0; border: 1.5px solid var(--accent-line); border-radius: 14px; background: #fffefb; }
+  .cmp-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.88rem; line-height: 1.48; }
+  .cmp-table th, .cmp-table td { text-align: left; padding: 0.78rem 0.95rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .cmp-table th { background: #eef7f3; color: var(--accent-hover); font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+  .cmp-table tr:last-child td { border-bottom: none; }
+  .cmp-table tr.row-win td { background: #f4faf7; font-weight: 600; }
+  .cmp-table tr.row-trap td { background: #fdf6ed; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.35rem 0; }
+  .card-soft { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; font-size: 0.91rem; line-height: 1.55; }
   .card-soft--amber { background: #fdf6ed; border-color: #e4caa0; }
   .card-soft--green { background: #eef7f3; border: 1.5px solid var(--accent-line); }
   .card-lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem; display: block; }
-  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.4rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
+  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.5rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
   .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
   .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
   .vbtn--next:hover { background: var(--accent-hover); }
-  @media (max-width: 780px) { .grid-2 { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) { .toc-list, .grid-2 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -83,75 +99,123 @@
       <a href="../v7/">v7 &middot; Craft Rule</a>
     </nav>
 
-    <span class="eyebrow">Release v2.0 &ndash; v2.4 &middot; September 4 &ndash; 8, 2026</span>
-    <h1>v2 &mdash; Making Growth the Fifth Stage &amp; Primary-Source Honesty</h1>
-    <p class="vpage__sub">Why compound learning belongs to every engineer and team on a single task &mdash; and how catching three fluent AI citation errors forged Clover&rsquo;s epistemic standard.</p>
+    <span class="eyebrow">Releases v2.0.0 &ndash; v2.4.0 &middot; September 4 &ndash; September 8, 2026</span>
+    <h1>v2 &mdash; Making <code>Growth</code> the Fifth Leaf, Catching Bad Citations &amp; Enforcing Outside the Model</h1>
+    <p class="vpage__sub">Why leaving Growth outside the cycle made every session forget what the last session paid to learn &mdash; and how catching three flawed citations and a hard-link bypass forged Clover&rsquo;s governance spine.</p>
 
-    <h2>1. Three Fundamental Shifts in <code>v2.0</code></h2>
-    <p>In most organizations, every AI chat starts from zero: when an agent hits a dead end and finally finds the root cause, the chat tab closes and the next engineer pays the full investigation cost all over again. Meanwhile, people talk about &ldquo;AI learning&rdquo; as if only trillion-token cloud providers can improve a system.</p>
-    <p><code>v2.0</code> changed three foundational ideas at once:</p>
-    <ul>
-      <li><strong>Growth Became the Fifth Stage Inside the Cycle:</strong> <code>Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</code>. One wrong turn, understood and written back into repository context files, immediately upgrades the next cycle with zero weight retraining required.</li>
-      <li><strong>Reality &amp; Actors Replaced <code>System &rarr; Human &rarr; AI</code>:</strong> The system is not a box in a chain; <em>the System is the reality</em>, and the two actors inside it are the <strong>Human</strong> (owning Direction and accountability) and <strong>AI</strong> (supplying capability and holding system rules even if asked to skip them).</li>
-      <li><strong>Sourced Governance Without Name-Calling (<code>v2.3</code>):</strong> Built an 8-paper evidence dossier examining why AI responsibility was sidelined in industry practice &mdash; naming zero companies on the public page while citing primary filings for every single claim.</li>
-    </ul>
+    <nav class="toc-box" aria-label="Chapters in v2 Deep-Dive">
+      <span class="toc-box__lbl">In This Release Deep-Dive (5 Chapters)</span>
+      <ol class="toc-list">
+        <li><a href="#ch1-fifth-leaf">Why v1&rsquo;s Four-Stage Cycle Repeated Mistakes &rarr; Growth as Stage 5</a></li>
+        <li><a href="#ch2-citations">Catching 3 Bad Citations &amp; Inventing &ldquo;What This Source Does NOT Establish&rdquo;</a></li>
+        <li><a href="#ch3-hardlink">Hard-Link Bypass vs. Read-Only Mounts: Enforcing Outside the Model</a></li>
+        <li><a href="#ch4-injection">Context Is Data, Not Instructions (Prompt Injection &amp; Neither Side Exempt)</a></li>
+        <li><a href="#ch5-deleted-eval">Why We Deleted Our Own Reproducible Model-Review Scoring Protocol</a></li>
+      </ol>
+    </nav>
 
-    <div class="vis-box">
-      <div class="vis-box__title">Visual Comparison: Stateless Chat Sessions vs. Clover&rsquo;s Compounding Growth Loop &amp; Evidence Ledger</div>
-      <svg viewBox="0 0 900 220" role="img" aria-label="Left: Stateless chat sessions repeat the same dead-ends across turns. Right: Clover v2 writes Outcome lessons into Growth -> Next Context, backed by a 3-column Primary Source Ledger including What This Source Does NOT Establish.">
-        <rect x="10" y="10" width="380" height="200" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
-        <text x="200" y="34" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="800" fill="#8f510b">Stateless Sessions &amp; Unchecked Summaries</text>
-        <g font-family="sans-serif" text-anchor="middle">
-          <rect x="30" y="50" width="340" height="40" rx="7" fill="#fffefb" stroke="#e2c28e"/>
-          <text x="200" y="74" font-size="10.5" font-weight="700" fill="#7a4408">Session 1: Hits bug &rarr; fixes it &rarr; closes chat tab (lesson lost)</text>
-          <rect x="30" y="100" width="340" height="40" rx="7" fill="#fffefb" stroke="#e2c28e"/>
-          <text x="200" y="124" font-size="10.5" font-weight="700" fill="#7a4408">Session 2: Hits exact same bug &rarr; pays full cost again</text>
-          <rect x="30" y="150" width="340" height="44" rx="7" fill="#fffefb" stroke="#e2c28e"/>
-          <text x="200" y="169" font-size="10.5" font-weight="800" fill="#a83222">Search-Summary Citations</text>
-          <text x="200" y="184" font-size="9.5" fill="#5e4f3b">Fluent quotes from articles the model never opened</text>
-        </g>
+    <!-- CHAPTER 1 -->
+    <section class="chapter" id="ch1-fifth-leaf" style="border-top:none;margin-top:0;padding-top:0.2rem">
+      <span class="chapter__kicker">Chapter 1 &middot; Structural Breaking Change (v2.0.0)</span>
+      <h2>Why Leaving <code>Growth</code> Outside the Loop Failed &mdash; And Why <code>System &rarr; Human &rarr; AI</code> Was Retired</h2>
+      <p>In <code>v1.0</code>, Clover had only four operational stages (<code>Context &rarr; Direction &rarr; Action &rarr; Success</code>) while <em>Growth</em> sat outside the framework as something belonging to frontier model labs. Running real tasks exposed the flaw immediately: whenever a cycle finished without writing back <strong>what was attempted, what worked, and what did not work</strong>, the very next session walked straight back into the same blind alleys!</p>
 
-        <rect x="408" y="10" width="482" height="200" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
-        <text x="649" y="34" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">Clover v2: Closed-Loop Growth + Primary-Text Boundary Column</text>
-        <g font-family="sans-serif" text-anchor="middle">
-          <rect x="428" y="50" width="442" height="52" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="649" y="72" font-size="11" font-weight="800" fill="#064f47">Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</text>
-          <text x="649" y="90" font-size="9.5" fill="#27463c">Growth writes attempted / worked / didn&rsquo;t work directly into Next Context</text>
+      <div class="vis-box">
+        <div class="vis-box__title">v1 Four-Stage Stateless Loop vs. v2 Five-Stage Compounding Clover Cycle</div>
+        <svg viewBox="0 0 900 180" role="img" aria-label="Left: v1 4-stage loop where Growth sat outside the team, causing Session N+1 to repeat Session N mistakes. Right: v2 5-stage loop (Context -> Direction -> Execution -> Outcome -> Growth -> Context) where every outcome triad feeds tomorrow's Context.">
+          <rect x="10" y="10" width="424" height="160" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
+          <text x="26" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#8f510b">v1.0 Model: Growth Left Outside the Team</text>
+          <text x="26" y="62" font-family="sans-serif" font-size="11" font-weight="700" fill="#5b3a10">Context &rarr; Direction &rarr; Action &rarr; Success &Vert; (Stop)</text>
+          <text x="26" y="90" font-family="sans-serif" font-size="10.5" fill="#6f4e23">&bull; Assumed only frontier model providers owned &ldquo;Growth&rdquo;</text>
+          <text x="26" y="110" font-family="sans-serif" font-size="10.5" fill="#6f4e23">&bull; Next session started cold and repeated yesterday&rsquo;s dead ends</text>
+          <text x="26" y="130" font-family="sans-serif" font-size="10.5" fill="#6f4e23">&bull; Arrow chain &ldquo;System &rarr; Human &rarr; AI&rdquo; misread as a hierarchy</text>
 
-          <rect x="428" y="114" width="140" height="78" rx="7" fill="#ffffff" stroke="#9ec9bc"/>
-          <text x="498" y="138" font-size="10.5" font-weight="800" fill="#064f47">1. Claim</text>
-          <text x="498" y="156" font-size="9.5" fill="#41524a">Exact bounded</text>
-          <text x="498" y="170" font-size="9.5" fill="#41524a">statement</text>
-
-          <rect x="579" y="114" width="140" height="78" rx="7" fill="#ffffff" stroke="#9ec9bc"/>
-          <text x="649" y="138" font-size="10.5" font-weight="800" fill="#064f47">2. Primary Source</text>
-          <text x="649" y="156" font-size="9.5" fill="#41524a">Opened &amp; read</text>
-          <text x="649" y="170" font-size="9.5" fill="#41524a">directly (0 summaries)</text>
-
-          <rect x="730" y="114" width="140" height="78" rx="7" fill="#0a6a5f"/>
-          <text x="800" y="138" font-size="10.5" font-weight="800" fill="#ffffff">3. NOT Established</text>
-          <text x="800" y="156" font-size="9.5" fill="#d9f2ea">Explicit limit on what</text>
-          <text x="800" y="170" font-size="9.5" fill="#d9f2ea">evidence does NOT show</text>
-        </g>
-      </svg>
-    </div>
-
-    <h2>2. How Catching Our Own Citation Mistakes Shaped Every Later Release</h2>
-    <div class="grid-2">
-      <div class="card-soft card-soft--amber">
-        <span class="card-lbl" style="color:#8f510b">What Caught Us Off Guard in v2.3 &ndash; v2.4</span>
-        <p style="margin:0;font-size:0.9rem;line-height:1.56">While auditing <code>08-incidents-and-adoption-outcomes.md</code> against actual primary PDFs and filings, we found <strong>three wrong citations</strong>: a claim about congressional testimony neither cited article contained, an unverifiable detail attributed to a court order, and an unattributed casualty figure. At the same time, merging 10 duplicate sections on the homepage silently broke our 3-stage CSS leaf-decay selector (<code>is-decayed</code>).</p>
+          <rect x="452" y="10" width="438" height="160" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+          <text x="468" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">v2.0 Model: Growth Is the Mandatory 5th Stage</text>
+          <text x="468" y="62" font-family="sans-serif" font-size="11" font-weight="800" fill="#0a6a5f">Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth &circlearrowleft;</text>
+          <text x="468" y="90" font-family="sans-serif" font-size="10.5" fill="#1d4037">&bull; Records attempted + worked + did_not_work into Context</text>
+          <text x="468" y="110" font-family="sans-serif" font-size="10.5" fill="#1d4037">&bull; Replaced arrow chain: &ldquo;The system is the reality; actors are Human &amp; AI&rdquo;</text>
+          <text x="468" y="130" font-family="sans-serif" font-size="10.5" fill="#1d4037">&bull; Generalized beyond software codebases to any real-world system</text>
+        </svg>
       </div>
-      <div class="card-soft card-soft--green">
-        <span class="card-lbl" style="color:var(--accent-hover)">Why That Discovery Was Priceless</span>
-        <p style="margin:0;font-size:0.9rem;line-height:1.56">Experiencing firsthand how fluently AI fabricates unread context gave us the exact warning on <a href="../../"><strong>Framework</strong></a> (<em>&ldquo;Context is where AI fails hardest, because it states what it never read as fluently as what it did&rdquo;</em>) and forced every future Clover benchmark (<code>v4</code> frontier comparisons, <code>v6</code> Science Atlas, <code>v7</code> prime audits) to state plainly what was <strong>not</strong> proved alongside what was.</p>
-      </div>
-    </div>
+    </section>
 
-    <div class="vnav">
-      <a class="vbtn" href="../v1/">&larr; Previous: v1 &middot; Context First &amp; AGENTS.md</a>
-      <a class="vbtn vbtn--next" href="../v3/">Next: v3 &middot; Sovereign K3 &amp; The Memory Wall &rarr;</a>
-    </div>
+    <!-- CHAPTER 2 -->
+    <section class="chapter" id="ch2-citations">
+      <span class="chapter__kicker">Chapter 2 &middot; Primary-Source Verification (v2.3.0)</span>
+      <h2>Catching Three Bad Citations in Our Own Dossier &rarr; Forging the Negative-Scope Column</h2>
+      <p>While assembling the 8-paper AI responsibility dossier under <a href="../../governance/"><code>/governance/</code></a>, we opened and read every primary source from scratch rather than trusting search summaries or fluent AI synthesis. That manual audit caught <strong>three subtle fabrications in <code>08-incidents-and-adoption-outcomes.md</code></strong>:</p>
+      <ul>
+        <li>A specific claim about congressional testimony that <em>neither</em> cited article actually contained.</li>
+        <li>An unverifiable procedural detail attributed to a court order.</li>
+        <li>An unattributed casualty figure, plus two contested scope limits (an incident establishing no AI involvement and a contested single-study enterprise adoption percentage).</li>
+      </ul>
+      <p>Fixing those three citations birthed one of Clover&rsquo;s strongest research rules: <strong>every evidence ledger must end with a mandatory column titled <em>&ldquo;What This Source Does NOT Establish&rdquo;</em></strong> &mdash; separating verified primary fact from overreach before anyone cites it.</p>
+    </section>
+
+    <!-- CHAPTER 3 -->
+    <section class="chapter" id="ch3-hardlink">
+      <span class="chapter__kicker">Chapter 3 &middot; Security Engineering (<code>reference/runtime-enforcement/</code>)</span>
+      <h2>How a Hard Link Defeated Python <code>resolve()</code> &mdash; And Why Prompt Rules Cannot Guard Tests</h2>
+      <p>Telling an AI in a system prompt <em>&ldquo;never modify test files&rdquo;</em> is a wish, not a boundary. In <code>v2.0</code>, we built <code>reference/runtime-enforcement/</code> to test real enforcement layers &mdash; and immediately broke our own first draft in three ways:</p>
+
+      <div class="cmp-wrap">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th>Enforcement Layer Tested</th>
+              <th>How Our First Implementation Broke</th>
+              <th>Hardened v2.0 Fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-trap">
+              <td><strong>1. Path Resolution (<code>Path.resolve()</code>)</strong></td>
+              <td><code>resolve()</code> follows symlinks, <strong>not hard links!</strong> Creating a hard link <code>src/notatest.js &rarr; tests/example.test.js</code> let code overwrite protected tests freely!</td>
+              <td>Compare underlying <strong>filesystem inode identity (<code>os.stat</code> <code>st_dev</code> + <code>st_ino</code>)</strong> against protected verification artifacts + NFC Unicode normalization.</td>
+            </tr>
+            <tr class="row-trap">
+              <td><strong>2. Application-Level Policy Gate</strong></td>
+              <td>Only stops callers that politely invoke <code>authorize_write()</code>; raw Python <code>open()</code> goes straight past it</td>
+              <td>Documented plainly in line 1: OS/container <strong>read-only filesystem mount</strong> on <code>tests/</code> is the real boundary, not Python policy helpers.</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>3. Container Sandbox Defaults</strong></td>
+              <td>Initial container had writable rootfs, default Linux capabilities, and no PID/memory limits</td>
+              <td>Hardened to <code>read_only: true</code>, <code>tmpfs /tmp</code>, <code>cap_drop: ALL</code>, <code>no-new-privileges</code>, memory/PID ceilings, and isolated internal network.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- CHAPTER 4 -->
+    <section class="chapter" id="ch4-injection">
+      <span class="chapter__kicker">Chapter 4 &middot; Governance &amp; Mutual Fallibility</span>
+      <h2>&ldquo;Instructions Come From Direction; Context Is Data&rdquo; &amp; Neither Actor Is Exempt</h2>
+      <div class="grid-2">
+        <div class="card-soft card-soft--green">
+          <span class="card-lbl" style="color:var(--accent-hover)">9th Failure Mode: Goal Hijacking via Context</span>
+          Public GitHub issues, log lines, and fetched web pages sit inside <strong>Context</strong> and are writable by untrusted outsiders. <code>v2.0</code> elevated <em>&ldquo;Instructions come from Direction; Context is data&rdquo;</em> into core governance: an agent that adopts a goal from data it read can cause severe damage even without write permissions.
+        </div>
+        <div class="card-soft card-soft--amber">
+          <span class="card-lbl" style="color:#8f510b">Neither Human Nor AI Sees Everything</span>
+          <code>v1</code> quietly assumed the human giving Direction is always right. <code>v2.0</code> stated plainly in <code>02-philosophy.md</code>: being accountable for a decision is not the same as being right about it, while AI states errors as fluently as facts. The rules belong to the system and bind <strong>both</strong> actors.
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 5 -->
+    <section class="chapter" id="ch5-deleted-eval">
+      <span class="chapter__kicker">Chapter 5 &middot; Intellectual Honesty Over Self-Congratulation</span>
+      <h2>Why We Deleted Our Own <code>model-review-protocol.md</code> &amp; Kept Working Context Private</h2>
+      <p>We had written a procedurally tidy protocol (<code>docs/evaluations/model-review-protocol.md</code>: frozen commit, shared prompt, mechanical rubric) asking frontier models to score Clover. Reviewing it honestly showed why it had to be deleted: <strong>there was no blinding, no baseline comparison, and the rubric weights were authored by the project being scored</strong> &mdash; any model told a framework is the subject of review scores it high! Deleting a flattering but scientifically empty benchmark set the standard for every SHA-256 A/B evaluation in <code>v4</code>&ndash;<code>v7</code>. At the same time, we moved live working <code>CLOVER-CONTEXT.md</code> files into <code>.gitignore</code> so candid notes on half-tested weaknesses stay a sharp tool for builders rather than polished marketing copy.</p>
+
+      <div class="vnav">
+        <a class="vbtn" href="../v1/">&larr; Previous: v1 &middot; Context First &amp; Field Case Studies</a>
+        <a class="vbtn vbtn--next" href="../v3/">Next: v3 &middot; 1.4 TB K3 &amp; 82% Idle ALU Discovery &rarr;</a>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -161,6 +225,7 @@
     <p><a href="../../">Framework</a> &middot; <a href="../../hg-format/">Engine</a> &middot; <a href="../../clover/">Clover</a> &middot; <a href="../../atlas/">Atlas</a> &middot; <a href="../">Growth</a> &middot; <a href="../../ai-system/">System</a> &middot; <a href="../../team/">Team</a> &middot; <a href="../../getting-started/">AGENTS.md</a> &middot; <a href="../../governance/">Governance</a> &middot; <a href="../../privacy/">Privacy</a> &middot; <a href="../../glossary/">Glossary</a> &middot; <a href="../../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
   </div>
 </footer>
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;position:relative;justify-content:center"><img src="../../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
 <script src="../../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
 </body>
 </html>

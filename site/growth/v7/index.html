@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Growth v7 — Three General Pillars, The Craft Rule &amp; Unobstructed Learning — Clover</title>
-<meta name="description" content="How Clover v7.0 (December 2026) separated universal laws of work and learning (How to Work, How to Look, How to Learn — The Craft Rule) from AI layers, removed five learning barriers across 50 cycles, and shipped a 99 KB microsecond browser WebAssembly engine.">
+<title>Growth v7 (Deep-Dive) — The Craft Rule, Perplexity Traps &amp; 50 Cycles of Unobstructed Learning — Clover</title>
+<meta name="description" content="Complete engineering deep-dive into Clover v7.0: the Three General Pillars, emergent 96 KB 6D Boolean Hypercubes, why 2.15 validation perplexity compiled 0/6 C files in Cycle 42, verbatim untaught C11 discoveries, why cold-start XOR wave binding stalls at 50.61%, and 99 KB microsecond browser WebAssembly.">
 <link rel="canonical" href="https://cloverframework.com/growth/v7/">
-<meta property="og:title" content="Clover v7 — Three General Pillars, The Craft Rule &amp; Unobstructed Learning">
-<meta property="og:description" content="What compact 40 KB to 8.95 MB models discovered when we removed Language, Data, Tests, Rules, and Following barriers — and what is vs. isn't possible.">
+<meta property="og:title" content="Clover v7 Deep-Dive — Unobstructed Learning, Perplexity Traps &amp; 99 KB WASM">
+<meta property="og:description" content="Seven chapters of primary benchmarks, 4-GPU A/B tables, verbatim C discoveries, and honest boundaries from 50 cycles of Unobstructed Learning.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://cloverframework.com/growth/v7/">
 <meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
@@ -17,27 +17,58 @@
 <link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=3">
 <script>document.documentElement.className = 'js';</script>
 <style>
-  .vpage { max-width: 1020px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
+  .vpage { max-width: 1040px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
   .ver-strip { display: flex; flex-wrap: wrap; gap: 0.42rem; padding: 0.65rem 0.8rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 14px; margin-bottom: 1.8rem; box-shadow: var(--shadow-xs); }
   .ver-strip a { display: inline-flex; align-items: center; padding: 0.36rem 0.78rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-2) !important; text-decoration: none !important; border: 1px solid transparent; }
   .ver-strip a:hover { background: #eef7f3; color: var(--accent-hover) !important; border-color: var(--accent-line); }
   .ver-strip a[aria-current="page"] { background: var(--accent); color: #ffffff !important; }
   .eyebrow { display: inline-block; padding: 0.24rem 0.74rem; background: #eef7f3; border: 1px solid var(--accent-line); border-radius: 999px; font-size: 0.78rem; font-weight: 800; color: var(--accent-hover); margin-bottom: 0.65rem; }
-  .vpage h1 { font-size: clamp(1.95rem, 4.2vw, 2.85rem); line-height: 1.14; margin: 0 0 0.7rem; }
-  .vpage__sub { font-family: var(--serif); font-size: clamp(1.14rem, 2.1vw, 1.4rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.4rem; max-width: 62ch; }
-  .vis-box { margin: 1.6rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
-  .vis-box__title { font-family: var(--serif); font-size: 1.18rem; font-weight: 700; color: var(--ink); margin: 0 0 0.75rem; }
+  .vpage h1 { font-size: clamp(2rem, 4.3vw, 2.95rem); line-height: 1.13; margin: 0 0 0.7rem; }
+  .vpage__sub { font-family: var(--serif); font-size: clamp(1.15rem, 2.1vw, 1.44rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.2rem; max-width: 62ch; }
+  .toc-box { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.25rem; margin: 1.4rem 0 2.2rem; }
+  .toc-box__lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 0.5rem; display: block; }
+  .toc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.48rem 2.6rem; margin: 0; padding-left: 1.35rem; font-size: 0.9rem; font-weight: 650; }
+  .toc-list a { color: var(--accent-hover) !important; text-decoration: none !important; }
+  .toc-list a:hover { text-decoration: underline !important; }
+
+  .chapter { padding-top: 2.1rem; margin-top: 2.1rem; border-top: 1px solid var(--line); }
+  .chapter__kicker { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--accent); display: block; margin-bottom: 0.3rem; }
+  .chapter h2 { font-size: clamp(1.45rem, 2.8vw, 1.9rem); margin: 0 0 0.75rem; line-height: 1.22; }
+  .chapter p { font-size: 0.98rem; line-height: 1.65; color: var(--ink-2); }
+
+  .vis-box { margin: 1.45rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
+  .vis-box__title { font-family: var(--serif); font-size: 1.16rem; font-weight: 700; color: var(--ink); margin: 0 0 0.7rem; }
   .vis-box svg { display: block; width: 100%; height: auto; }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.4rem 0; }
-  .card-soft { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; }
+
+  .cmp-wrap { overflow-x: auto; margin: 1.35rem 0; border: 1.5px solid var(--accent-line); border-radius: 14px; background: #fffefb; }
+  .cmp-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.88rem; line-height: 1.48; }
+  .cmp-table th, .cmp-table td { text-align: left; padding: 0.78rem 0.95rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .cmp-table th { background: #eef7f3; color: var(--accent-hover); font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+  .cmp-table tr:last-child td { border-bottom: none; }
+  .cmp-table tr.row-win td { background: #f4faf7; font-weight: 600; }
+  .cmp-table tr.row-trap td { background: #fdf6ed; }
+
+  .code-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.95rem; margin: 1.25rem 0; }
+  .code-pane { border-radius: 14px; padding: 1rem 1.15rem; min-width: 0; }
+  .code-pane--old { background: #fdf6ed; border: 1px solid #e4caa0; }
+  .code-pane--new { background: #eef7f3; border: 1.5px solid var(--accent-line); }
+  .code-pane__lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.45rem; display: block; }
+  .code-pane--old .code-pane__lbl { color: #8f510b; }
+  .code-pane--new .code-pane__lbl { color: var(--accent-hover); }
+  .code-pane pre { margin: 0; padding: 0.75rem 0.85rem; background: #ffffff; border: 1px solid var(--line); border-radius: 9px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.81rem; line-height: 1.48; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+  .code-pane__note { font-size: 0.83rem; margin-top: 0.5rem; line-height: 1.45; color: var(--ink-2); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.35rem 0; }
+  .card-soft { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; font-size: 0.91rem; line-height: 1.55; }
   .card-soft--amber { background: #fdf6ed; border-color: #e4caa0; }
   .card-soft--green { background: #eef7f3; border: 1.5px solid var(--accent-line); }
   .card-lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem; display: block; }
-  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.4rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
+
+  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.5rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
   .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
   .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
   .vbtn--next:hover { background: var(--accent-hover); }
-  @media (max-width: 780px) { .grid-2 { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) { .toc-list, .code-pair, .grid-2 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -83,105 +114,331 @@
       <a href="./" aria-current="page">v7 &middot; Craft Rule</a>
     </nav>
 
-    <span class="eyebrow">Release v7.0.0 &middot; December 15, 2026</span>
-    <h1>v7 &mdash; Three General Pillars, The Craft Rule &amp; Unobstructed Learning</h1>
-    <p class="vpage__sub">A real teacher doesn&rsquo;t teach &mdash; he removes the things that stop you from learning, knowing that true learning comes from doing, not watching.</p>
+    <span class="eyebrow">Release v7.0.0 Full Engineering Story &middot; December 15, 2026 &middot; Cycles 19 &ndash; 51</span>
+    <h1>v7 &mdash; Unobstructed Learning, The Perplexity Trap &amp; Bedrock Logic Gates</h1>
+    <p class="vpage__sub">A real teacher doesn&rsquo;t teach &mdash; he removes the things that stop you from learning, knowing that true learning comes from doing, not watching. Here is the complete story, every failed attempt, every 4-GPU A/B table, and every boundary discovered across 50 experimental cycles.</p>
 
-    <h2>1. Separating Universal Principles From AI Plumbing</h2>
-    <p>Across 50 experimental cycles questioning how models actually form structure, <code>v7.0</code> reached a clean architectural separation: <strong>three principles apply universally to humans, teams, engineering, and learning</strong>, while <code>Engine</code>, <code>System</code>, and <code>Team</code> are AI-specific layers built underneath to serve them:</p>
+    <nav class="toc-box" aria-label="Chapters in v7 Deep-Dive">
+      <span class="toc-box__lbl">In This Release Deep-Dive (7 Chapters)</span>
+      <ol class="toc-list">
+        <li><a href="#ch1-pillars">The Three General Pillars &amp; The 68.7 KB AGENTS.md Test</a></li>
+        <li><a href="#ch2-geometry">96 KB Emergent Hypercubes &amp; Spirals Without Digits</a></li>
+        <li><a href="#ch3-perplexity">The Perplexity Trap: How 2.15 Perplexity Compiled 0/6 Files</a></li>
+        <li><a href="#ch4-pure-c">0% Human Code: Textbook C vs. Clover&rsquo;s Two&rsquo;s-Complement Math</a></li>
+        <li><a href="#ch5-gates">Four Failed Prototypes &amp; Why Cold-Start XOR Stalls at 50.61%</a></li>
+        <li><a href="#ch6-boundaries">Honest Boundaries: Primes (40 KB vs. CUDA) &amp; Discarding 2.21 MB 3D</a></li>
+        <li><a href="#ch7-wasm">Inside the 99 KB Microsecond Browser WebAssembly Engine</a></li>
+      </ol>
+    </nav>
 
-    <div class="vis-box">
-      <div class="vis-box__title">Visual 1: The Three General Pillars vs. The AI Implementation Stack</div>
-      <svg viewBox="0 0 900 205" role="img" aria-label="Top tier: Three General Pillars (1. How to Work: Clover Framework; 2. How to Look: The Golden Rule - Look Before You Name; 3. How to Learn: The Craft Rule - Do, Don't Just Watch). Bottom tier: AI-Specific Engineering Stack (Clover Engine HG, Clover System, Clover Team).">
-        <rect x="10" y="10" width="880" height="106" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
-        <text x="26" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">Universal Principles (Humans, Science, Engineering &amp; Learning)</text>
-        <g font-family="sans-serif" text-anchor="middle">
-          <rect x="26"  y="46" width="272" height="56" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="162" y="68" font-size="11.5" font-weight="800" fill="#064f47">1. How to Work &middot; Clover Framework</text>
-          <text x="162" y="87" font-size="10" fill="#27463c">Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</text>
+    <!-- CHAPTER 1 -->
+    <section class="chapter" id="ch1-pillars" style="border-top:none;margin-top:0;padding-top:0.2rem">
+      <span class="chapter__kicker">Chapter 1 &middot; Architecture &amp; Blind Agent Verification</span>
+      <h2>Separating Universal Laws From AI Plumbing &mdash; Proven With Blind Fresh-Agent Tests</h2>
+      <p>After six releases building inference kernels, memory graphs, and multi-GPU clusters, <code>v7.0</code> stepped back to separate <strong>principles that hold for any human, scientist, or learner</strong> from <strong>machinery specific to AI</strong>. Most industry frameworks tangle prompt tricks, vendor APIs, and engineering methodology into one perishable layer. Clover splits them cleanly:</p>
 
-          <rect x="314" y="46" width="272" height="56" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="450" y="68" font-size="11.5" font-weight="800" fill="#064f47">2. How to Look &middot; The Golden Rule</text>
-          <text x="450" y="87" font-size="10" fill="#27463c">Look Before You Name &mdash; observe reality before labels</text>
-
-          <rect x="602" y="46" width="272" height="56" rx="8" fill="#0a6a5f"/>
-          <text x="738" y="68" font-size="11.5" font-weight="800" fill="#ffffff">3. How to Learn &middot; The Craft Rule</text>
-          <text x="738" y="87" font-size="10" fill="#d9f2ea">Do, Don&rsquo;t Just Watch &mdash; active work is the teacher</text>
-        </g>
-
-        <rect x="10" y="130" width="880" height="64" rx="12" fill="#faf8f2" stroke="#d8d2c3"/>
-        <text x="450" y="156" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#1c2a24">AI-Specific Engineering Layers Serving Those Three Pillars</text>
-        <text x="450" y="177" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#0a6a5f">Clover Engine (HG4-16R) &middot; Clover System (5 Stateful Leaves) &middot; Clover Team (5 Customizable Roles)</text>
-      </svg>
-    </div>
-
-    <h2>2. Five Barriers Removed &mdash; What Compact (<code>40 KB &ndash; 8.95 MB</code>) Organs Discovered</h2>
-    <p>Conventional training pours noisy human text, wrapper-polluted repos, and style policing into giant models first. Across Cycles 1&ndash;50, even our failed prototypes taught us: stalling for <code>639s</code> in a Python gate loop and a <code>57</code>-token gate DSL exposed the <strong>Language</strong> barrier; Cycle 41&rsquo;s <code>0/6</code> unpurified C control exposed <strong>Data</strong> pollution; <code>7.5%</code> human C style drills exposed <strong>Tests</strong> policing style over working outcomes; fixed <code>64</code>-bit word caps exposed human <strong>Rules</strong>; and <code>5/18</code> frozen C imitation + <code>50.61%</code> cold-start XOR wave stalls (<code>&part;XOR/&part;a = 1 &minus; 2(0.5) = 0</code>) exposed why active execution beats passive <strong>Following</strong>.</p>
-
-    <div class="vis-box">
-      <div class="vis-box__title">Visual 2: Five Removed Barriers &amp; Measured Reproducible Results</div>
-      <svg viewBox="0 0 900 220" role="img" aria-label="Five columns for Language (96 KB 6D Hypercube 100% unseen + 29.3s {AND,OR,XOR} 19-bit ALU), Data (6/6 purified C repos vs 0/6 polluted), Tests ((!ux)==((ux-1)&ux) 3.5x faster zero-branch C), Rules (4,096-bit zero-shot gate cells + 40 KB L1 prime periods [2..37]), and Following (2.20x pure C self-tune lift + 2.41s Light+Sound+Gate binding).">
-        <rect x="10" y="10" width="880" height="200" rx="12" fill="#faf8f2" stroke="#d8d2c3"/>
-        <g font-family="sans-serif" text-anchor="middle">
-          <rect x="22"  y="26" width="162" height="168" rx="9" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="103" y="50" font-size="11.5" font-weight="800" fill="#064f47">1. Language</text>
-          <text x="103" y="72" font-size="9.5" fill="#8f510b">57-tok DSL: 639s stall</text>
-          <text x="103" y="98" font-size="11" font-weight="800" fill="#0a6a5f">29.3s Direct Gates</text>
-          <text x="103" y="118" font-size="9.5" fill="#27463c">100% 19-bit ALU</text>
-          <text x="103" y="138" font-size="9.5" fill="#27463c">96 KB 6D Hypercube</text>
-          <text x="103" y="156" font-size="9.5" fill="#27463c">313 KB Log Spiral</text>
-
-          <rect x="195" y="26" width="162" height="168" rx="9" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="276" y="50" font-size="11.5" font-weight="800" fill="#064f47">2. Data</text>
-          <text x="276" y="72" font-size="9.5" fill="#8f510b">Polluted repos: 0/6</text>
-          <text x="276" y="98" font-size="11" font-weight="800" fill="#0a6a5f">6 / 6 Freestanding</text>
-          <text x="276" y="118" font-size="9.5" fill="#27463c">gcc -Wall -Werror</text>
-          <text x="276" y="138" font-size="9.5" fill="#27463c">2.0&times; distinct idioms</text>
-          <text x="276" y="156" font-size="9.5" fill="#27463c">Zero-shot llabs</text>
-
-          <rect x="368" y="26" width="162" height="168" rx="9" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="449" y="50" font-size="11.5" font-weight="800" fill="#064f47">3. Tests</text>
-          <text x="449" y="72" font-size="9.5" fill="#8f510b">Style drills: 7.5%</text>
-          <text x="449" y="98" font-size="11" font-weight="800" fill="#0a6a5f">(!ux)==((ux-1)&amp;ux)</text>
-          <text x="449" y="118" font-size="9.5" fill="#27463c">3.5&times; faster WASM</text>
-          <text x="449" y="138" font-size="9.5" fill="#27463c">(~x)&lt;(~y)?x:y</text>
-          <text x="449" y="156" font-size="9.5" fill="#27463c">86.1&times; AVX2 HG4</text>
-
-          <rect x="541" y="26" width="162" height="168" rx="9" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="622" y="50" font-size="11.5" font-weight="800" fill="#064f47">4. Rules</text>
-          <text x="622" y="72" font-size="9.5" fill="#8f510b">No 64-bit ceiling</text>
-          <text x="622" y="98" font-size="11" font-weight="800" fill="#0a6a5f">4,096-Bit Zero-Shot</text>
-          <text x="622" y="118" font-size="9.5" fill="#27463c">1,233-digit Add/Sub</text>
-          <text x="622" y="138" font-size="9.5" fill="#27463c">40 KB L1 [2..37]</text>
-          <text x="622" y="156" font-size="9.5" fill="#27463c">+ 68.7B CUDA Sieve</text>
-
-          <rect x="714" y="26" width="164" height="168" rx="9" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
-          <text x="796" y="50" font-size="11.5" font-weight="800" fill="#064f47">5. Following</text>
-          <text x="796" y="72" font-size="9.5" fill="#8f510b">Frozen: 5/18 &middot; 50.6%</text>
-          <text x="796" y="98" font-size="11" font-weight="800" fill="#0a6a5f">2.20&times; Self-Tune</text>
-          <text x="796" y="118" font-size="9.5" fill="#27463c">2.41s Wave+Gate Bind</text>
-          <text x="796" y="138" font-size="9.5" fill="#27463c">20/20 Lever Physics</text>
-          <text x="796" y="156" font-size="9.5" font-weight="700" fill="#064f47">99 KB ~200 &mu;s WASM</text>
-        </g>
-      </svg>
-    </div>
-
-    <h2>3. What Is Possible vs. What Is Not (Keeping Reality Clear)</h2>
-    <div class="grid-2">
-      <div class="card-soft card-soft--green">
-        <span class="card-lbl" style="color:var(--accent-hover)">Where Compact Unobstructed Organs Shine</span>
-        <p style="margin:0;font-size:0.9rem;line-height:1.56">In closed, executable mediums where reality provides an exact signal &mdash; Boolean circuits, continuous sensor waveforms, modular arithmetic, physical mechanics, and bounded C/WASM superoptimization kernels &mdash; kilobyte-to-megabyte models discover exact geometry and branchless machine code that run in microseconds in any browser (<a href="../../clover/"><strong>try <code>clover-gates.wasm</code> live &rarr;</strong></a>).</p>
+      <div class="cmp-wrap">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th>Layer</th>
+              <th>Industry Default</th>
+              <th>Clover v7.0 Separation</th>
+              <th>Why the Distinction Matters</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-win">
+              <td><strong>Pillar 1 &middot; How to Work</strong><br>(<code>Clover Framework</code>)</td>
+              <td><code>Prompt &rarr; Generate &rarr; Patch</code> with unaccountable autonomous loops</td>
+              <td><code>Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</code> with a named accountable Human</td>
+              <td>Outlives any model generation; applies identically to a solo bugfix or a 2,842-paper research program.</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>Pillar 2 &middot; How to Look</strong><br>(<code>The Golden Rule</code>)</td>
+              <td>Pre-label categories, benchmarks, and expected curves before running</td>
+              <td><strong><em>Look Before You Name</em></strong> &mdash; run <code>N = 1</code> and observe step by step before naming</td>
+              <td>Catches metric illusions (such as validation perplexity improving while compilation drops to 0%).</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>Pillar 3 &middot; How to Learn</strong><br>(<code>The Craft Rule</code>)</td>
+              <td>Supervised imitation of noisy web/repo dumps + human style grading</td>
+              <td><strong><em>Do, Don&rsquo;t Just Watch</em></strong> &mdash; remove barriers and let active execution teach</td>
+              <td>Allows compact models (<code>40 KB &ndash; 8.95 MB</code>) to discover faster branchless code absent from textbooks.</td>
+            </tr>
+            <tr>
+              <td><strong>AI Engineering Stack</strong><br>(<code>Engine &middot; System &middot; Team</code>)</td>
+              <td>Treated as the product philosophy itself</td>
+              <td>Downstream engineering organs (<code>HG4</code>, <code>/dev/shm</code> graph, 5-role Team) serving the 3 Pillars</td>
+              <td>Hardware and models evolve every quarter; keeping them downstream keeps the core timeless.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <div class="card-soft card-soft--amber">
-        <span class="card-lbl" style="color:#8f510b">Why We Discarded Our Blurry 2.21 MB World Mesh</span>
-        <p style="margin:0;font-size:0.9rem;line-height:1.56">In Cycle 51, we trained a <code>2.21 MB</code> prompt-to-<code>64&times;128</code> 3D CVAE and saw plainly that tiny weights cannot invent rich open-world semantics or photorealistic rooms from scratch &mdash; just as our billions-scale prime sweeps ran compiled CUDA Eratosthenes/Miller&ndash;Rabin rather than neural guessing. Knowing where small organs excel, where <code>0B</code> compiled C/CUDA belongs, and where <code>HG</code> models belong is what makes Clover complete.</p>
-      </div>
-    </div>
 
-    <div class="vnav">
-      <a class="vbtn" href="../v6/">&larr; Previous: v6 &middot; HG4, Clubbing &amp; Science Atlas</a>
-      <a class="vbtn vbtn--next" href="../../clover/">Try v7 Live in Your Browser (&mu;s) &rarr;</a>
-    </div>
+      <p><strong>Testing <code>AGENTS.md</code> Against Reality (Not Assuming):</strong> Right before finalizing <code>v7.0</code>, we ran two blind, zero-hint fresh-agent tests on our own <code>68.7 KB</code> 22-chapter <code>AGENTS.md</code>. The test immediately exposed two flaws: (1) an agent given <em>only</em> <code>AGENTS.md</code> missed both the Golden Rule and the Craft Rule completely (<code>0/2</code>), and (2) an agent inside the repo truncated <code>AGENTS.md</code> at line 150 and skipped Sections 3&ndash;22! Moving the 22-chapter treatise to <code>docs/framework/11-agent-operating-specification.md</code> and distilling root <a href="../../getting-started/"><code>AGENTS.md</code></a> to <strong><code>5.4 KB</code></strong> took blind fresh-agent comprehension from partial/truncated to <strong><code>100%</code> single-read across all 3 Pillars and all 5 chain files</strong>.</p>
+    </section>
+
+    <!-- CHAPTER 2 -->
+    <section class="chapter" id="ch2-geometry">
+      <span class="chapter__kicker">Chapter 2 &middot; Barrier 1: Language &amp; Digit Representation (Cycles 20 &ndash; 27)</span>
+      <h2>96 KB Emergent Hypercubes &amp; Discrete-Log Spirals Without Base-10 Digits</h2>
+      <p>Industry LLMs learn arithmetic by reading billions of base-10 digit strings (<code>"37 + 26 = 63"</code>), forcing a text tokenizer between the model and mathematical structure. In Cycles 20&ndash;27, we tested what forms inside tiny blank weight cubes when we <strong>scramble every number into anonymous random IDs</strong> (<code>perm[0..63]</code> &mdash; zero digits, zero binary bit hints, zero <code>cos/sin</code> features) and train on only <code>45%</code> of operation pairs (<code>11,059</code> seen vs. <code>13,517</code> strictly unseen):</p>
+
+      <div class="vis-box">
+        <div class="vis-box__title">Measured Grokking Curve &amp; Blind Walsh&ndash;Hadamard Tomography (<code>49,152</code> Params = <code>96 KB</code>)</div>
+        <svg viewBox="0 0 900 220" role="img" aria-label="Left: Grokking curve from Epoch 1 (7.9% unseen) to Epoch 25 (94.1%) to 100.00% unseen (13,517/13,517) on bitwise/pointer C semantics. Right: Blind Walsh-Hadamard & DFT tomography showing 73.99% of energy concentrated in the exact 6 powers of two {4, 32, 2, 8, 16, 1} forming a spontaneous 6D Boolean Hypercube, plus DFT(97) circles and a 96-point Discrete-Log Spiral in 313 KB.">
+          <rect x="10" y="10" width="430" height="200" rx="12" fill="#faf8f2" stroke="#d8d2c3"/>
+          <text x="26" y="35" font-family="sans-serif" font-size="12" font-weight="800" fill="#1c2a24">Scrambled IDs perm[0..63] &rarr; Unseen Generalization</text>
+          <text x="26" y="54" font-family="sans-serif" font-size="10" fill="#5e6d65">Trained on 45% of pairs (0 digits, 0 binary hints); tested on 13,517 unseen pairs</text>
+          <line x1="48" y1="176" x2="414" y2="176" stroke="#cbc3b0" stroke-width="1.5"/>
+          <polyline points="56,168 128,82 206,76 290,74 398,70" fill="none" stroke="#0a6a5f" stroke-width="3.5"/>
+          <g fill="#0a6a5f" font-family="sans-serif" font-size="10" font-weight="800" text-anchor="middle">
+            <circle cx="56" cy="168" r="4.5"/><text x="68" y="160">Ep 1: 7.9%</text>
+            <circle cx="128" cy="82" r="4.5"/><text x="134" y="68">Ep 25: 94.1%</text>
+            <circle cx="290" cy="74" r="4.5"/><text x="285" y="60">Arith: 97.7%</text>
+            <circle cx="398" cy="70" r="5.5"/><text x="366" y="54">Bitwise Cube: 100.00%</text>
+          </g>
+          <text x="225" y="196" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#4f4333">16 human C syntax drills forced onto GPU 3 dropped compile rate to 7.5% &rarr; 100% once removed</text>
+
+          <rect x="456" y="10" width="434" height="200" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+          <text x="673" y="35" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">What Blind Post-Hoc Tomography Found Inside</text>
+          <g font-family="sans-serif" text-anchor="middle">
+            <rect x="474" y="50" width="192" height="142" rx="9" fill="#ffffff" stroke="#0a6a5f"/>
+            <text x="570" y="72" font-size="11" font-weight="800" fill="#064f47">96 KB Bitwise/Pointer Cube</text>
+            <text x="570" y="94" font-size="14" font-weight="800" fill="#0a6a5f">6D Boolean Hypercube</text>
+            <text x="570" y="114" font-size="9.5" fill="#27463c">Top-6 of 63 WHT modes =</text>
+            <text x="570" y="130" font-size="10" font-weight="800" fill="#064f47">{4, 32, 2, 8, 16, 1} (73.99%)</text>
+            <text x="570" y="150" font-size="9.5" fill="#5e6d65">XOR discovered as exact</text>
+            <text x="570" y="165" font-size="9.5" fill="#5e6d65">hypercube mirror reflection</text>
+
+            <rect x="680" y="50" width="192" height="142" rx="9" fill="#ffffff" stroke="#0a6a5f"/>
+            <text x="776" y="72" font-size="11" font-weight="800" fill="#064f47">313 KB Mod-97 Math Brain</text>
+            <text x="776" y="94" font-size="13.5" font-weight="800" fill="#0a6a5f">DFT(97) + Log Spiral</text>
+            <text x="776" y="114" font-size="9.5" fill="#27463c">Identified 0, 1, 24/24 primes,</text>
+            <text x="776" y="130" font-size="10" font-weight="800" fill="#064f47">71/71 factorizations (0 labels)</text>
+            <text x="776" y="150" font-size="9.5" fill="#5e6d65">48 quadratic residues split +</text>
+            <text x="776" y="165" font-size="9.5" fill="#5e6d65">finite-diff derivatives (98.1%)</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <!-- CHAPTER 3 -->
+    <section class="chapter" id="ch3-perplexity">
+      <span class="chapter__kicker">Chapter 3 &middot; Barrier 2: Data Purity &amp; Curriculum (Cycles 40 &ndash; 42)</span>
+      <h2>The Perplexity Trap: How Better Validation Loss (<code>2.15</code>) Produced <code>0 / 6</code> Working Code</h2>
+      <p>Across the AI industry, pretraining teams judge dataset quality almost exclusively by <strong>validation perplexity / next-token accuracy</strong>: if validation loss goes down, the dataset is assumed to be better. When we trained a compact <code>4.23M</code>-parameter (<code>8.06 MB</code>) C11 model on <code>5,248</code> functions extracted from 8 respected permissive repositories (<code>musl</code>, <code>OpenBSD libc</code>, <code>PDCLib</code>, <code>picolibc</code>, <code>Lua</code>, <code>libtommath</code>, <code>zlib</code>, <code>lz4</code>), our 4-GPU A/B run exposed a dramatic trap:</p>
+
+      <div class="cmp-wrap">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th>GPU Arm (<code>Cycle 42</code>, <code>4.23M</code> Params)</th>
+              <th>Training Data &amp; Representation</th>
+              <th>Unseen Validation Perplexity</th>
+              <th>Next-Token Accuracy</th>
+              <th>Real <code>gcc -Wall -Werror</code> Unseen Synthesis</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-trap">
+              <td><strong>GPU 3 &middot; Unpurified Repo Control</strong></td>
+              <td>All <code>5,248</code> raw repo functions (including <code>_toupper_tab_</code> &amp; <code>lua_State</code> private wrappers)</td>
+              <td><strong><code>2.15</code></strong> <em>(&ldquo;Best&rdquo; on paper!)</em></td>
+              <td><strong><code>77.99%</code></strong></td>
+              <td><strong><code>0 / 6</code> compiled</strong> &mdash; emitted undeclared private macros &amp; broken wrappers</td>
+            </tr>
+            <tr>
+              <td><strong>GPU 1 &middot; Purified + Whole-Ident Tokens</strong></td>
+              <td><code>275</code> freestanding-verified algorithms + atomic whole-identifier vocab</td>
+              <td><code>36.95</code></td>
+              <td><code>50.21%</code></td>
+              <td>Failed parameter binding when caller signature used unseen variable names</td>
+            </tr>
+            <tr>
+              <td><strong>GPU 2 &middot; Purified + Collapsed <code>K = 1</code></strong></td>
+              <td><code>1,402</code> GCC-verified parameter-bound variants, single-mode bottleneck (<code>K=1</code>)</td>
+              <td><code>12.26</code></td>
+              <td><code>62.89%</code></td>
+              <td><code>6 / 6</code> compiled, but collapsed to half as many distinct library idioms (<code>6</code>)</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>GPU 0 &middot; Purified + Sub-Morpheme + <code>K = 8</code></strong></td>
+              <td>Freestanding <code>gcc -Wall -Werror</code> filter + AST parameter-binding + <code>K=8</code> Craft Eigenmodes</td>
+              <td><code>10.93</code></td>
+              <td><code>63.63%</code></td>
+              <td><strong><code>6 / 6</code> freestanding compiles &middot; <code>12</code> deterministic idioms (<code>2.0&times;</code>) &middot; zero-shot <code>llabs</code> (<code>61/64</code>)</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p><strong>Why did <code>GPU 3</code> score <code>2.15</code> perplexity while failing <code>100%</code> of real compilations?</strong> Because thin 1-line wrapper boilerplate is repetitive and easy to predict token-by-token, flattering validation loss while teaching the model to depend on symbols that don&rsquo;t exist outside that repository! Coupled with Cycle 40&rsquo;s curriculum proof &mdash; where ordering training from simple <code>2&ndash;12</code> line functions (<code>Rung A</code>, perplexity <code>5.57</code>) up to <code>71&ndash;150</code> line systems code (<code>Rung D</code>) cut unseen perplexity by <strong><code>30.8%</code> overall and <code>2.03&times;</code> on complex systems modules</strong> &mdash; this explains why clean, compiler-verified foundations beat massive uncurated code dumps.</p>
+    </section>
+
+    <!-- CHAPTER 4 -->
+    <section class="chapter" id="ch4-pure-c">
+      <span class="chapter__kicker">Chapter 4 &middot; Barriers 3 &amp; 5: Outcome Over Style &amp; Self-Tuning (Cycles 43 &ndash; 48)</span>
+      <h2>Setting Human Code 100% Aside: Textbook C vs. Clover&rsquo;s Untaught Two&rsquo;s-Complement Equations</h2>
+      <p>Even purified human repositories still fill the cup with <em>how humans write C</em>. In Cycles 43&ndash;48, we initialized a blank <strong><code>4,694,568</code>-parameter (<code>8.95 MB</code>)</strong> model with <strong><code>0.0%</code> human code</strong>, gave it only raw C11 operators plus <code>20</code> numerical <code>(input &rarr; output)</code> probes, verified every candidate in real <code>gcc -O1 -std=c11</code> with <code>mmap PROT_NONE</code> hardware guard pages across <code>500</code> unseen 64-bit/array cases, and fine-tuned strictly on Clover&rsquo;s own working discoveries.</p>
+      <p>Letting active execution drive self-fine-tuning multiplied solved goals <strong><code>2.20&times;</code></strong> (<code>11/18</code> in <code>59</code> distinct ways vs. <code>5/18</code> frozen Phase-0 control) &mdash; and because no human style linter penalized unusual expressions, Clover discovered branchless two&rsquo;s-complement identities absent from human textbooks:</p>
+
+      <div class="code-pair">
+        <div class="code-pane code-pane--old">
+          <span class="code-pane__lbl">Human Textbook C (2&ndash;3 Conditions / Branches)</span>
+          <pre>// 1. Unsigned / Positive Power-of-2 Check:
+bool is_pow2(uint64_t ux) {
+    return (ux != 0) &amp;&amp; ((ux &amp; (ux - 1)) == 0);
+}
+
+// 2. Signed max(x, y) &amp; abs(x) Compare to Zero:
+int64_t max2(int64_t x, int64_t y) {
+    return (x &gt; y) ? x : y;
+}
+int64_t abs64(int64_t x) {
+    return (x &lt; 0) ? -x : x;
+}</pre>
+          <div class="code-pane__note">Iterative bit-scan / short-circuit branches suffer CPU branch mispredictions on unpredictable data streams (<code>358.6 ms</code> across 10M WASM items; <code>118.8 ms</code> native C).</div>
+        </div>
+
+        <div class="code-pane code-pane--new">
+          <span class="code-pane__lbl">Clover Verbatim Discoveries (0% Human Code)</span>
+          <pre>// 1. Single-Equality Zero-Branch Power-of-2 (Cycle 43):
+uint64_t f_pow2(uint64_t ux) {
+    return ((!ux) == ((ux - 1ULL) &amp; ux));
+}
+
+// 2. Bitwise-Complement Order Reversal (~x == -x - 1):
+int64_t g4_max(int64_t x, int64_t y) {
+    return (((~x) &lt; (~y)) ? x : y);
+}
+int64_t f_sub(int64_t x, int64_t y) {
+    return ((~y) - (~x)); // (-y - 1) - (-x - 1) == x - y
+}</pre>
+          <div class="code-pane__note">Why <code>(!ux) == ((ux - 1) &amp; ux)</code> works on all 2<sup>64</sup> <code>uint64_t</code>: for <code>0</code>, <code>1 == 0 &rarr; 0</code>; for <code>2<sup>k</sup></code>, <code>0 == 0 &rarr; 1</code>; for &ge;2 bits, <code>(ux-1)&amp;ux</code> clears the lowest bit so it is an even non-zero number &ge;2, hence <code>0 == even &rarr; 0</code>! Runs <strong>3.54&times; faster</strong> in WASM (<code>101.4 ms</code>).</div>
+        </div>
+      </div>
+
+      <p><strong>Recording What Did NOT Solve Yet (Rung 3 vs. Rung 4):</strong> In Cycle 46, Rung 1 (<code>6/6</code>), Rung 2 (<code>2/4</code>), and Rung 4 pointer/array <code>for</code> scans (<code>3/3 = 100%</code>: <code>array_sum</code>, <code>array_max</code>, <code>count_until_zero</code> using <code>*(p + i)</code>) succeeded cleanly, whereas Rung 3 unconstrained <code>while</code> loops scored <code>0/5</code>. Inspecting why revealed exact combinatorics: C&rsquo;s <code>for (init; cond; step)</code> header leaves 1 body statement (<code>~1 in 3,200</code> random density), whereas unconstrained multi-mutation <code>while</code> bodies require two independent statements rolled simultaneously (<code>~1 in 10<sup>7</sup></code>).</p>
+    </section>
+
+    <!-- CHAPTER 5 -->
+    <section class="chapter" id="ch5-gates">
+      <span class="chapter__kicker">Chapter 5 &middot; Cycle 50: Four Failed Attempts &amp; Bedrock {AND, OR, XOR} Gates</span>
+      <h2>Why Three Early Prototypes Failed &mdash; And Why Cold-Start XOR Stalls at <code>50.61%</code></h2>
+      <p>Beneath Python, C, and Assembly, every digital machine is nothing more than <strong><code>{AND, OR, XOR}</code></strong> logic gates, just as Light and Sound are physical vibrations. Yet our first three attempts to let Clover learn at the gate level failed because <em>we</em> got in its way:</p>
+      <ul>
+        <li><strong>Attempt 1 (<code>gate_universe.py</code> &mdash; <code>639s</code> Stall):</strong> A 192-step sequential Python <code>for</code>-loop per gate layer bottlenecked single-core Python dispatch at <code>20%</code> GPU utilization without finishing a single circuit.</li>
+        <li><strong>Attempt 2 (<code>clover_bare_gates.cu</code> &mdash; Deleted):</strong> We rushed into hand-coding Reed&ndash;Muller / Hamming search heuristics in CUDA &mdash; catching ourselves solving the circuit instead of letting Clover learn.</li>
+        <li><strong>Attempt 3 (<code>unified_wave_gate_brain.py</code> &mdash; Deleted):</strong> We invented a <code>57</code>-token symbolic gate DSL with <code>H0..H5</code> macros and dead-wire pruners &mdash; turning hardware gates right back into human text!</li>
+      </ul>
+      <p>In <strong>Attempt 4</strong> (<code>pure_unobstructed_gate_organism.py</code>), we stripped away every token DSL, macro, pruner, and cooling schedule, leaving only 6 parallel layers of 2-wire Boolean gates plus unlabeled <code>RGB [3,32,32]</code> and <code>16 kHz [1,1600]</code> wave autoencoders. Across <code>4 &times; RTX 3090</code> GPUs (<strong><code>43.51s</code> total wall-clock</strong>), comparing <code>GPU 0</code> against <code>GPU 1</code> proved a fundamental law of multimodal learning:</p>
+
+      <div class="vis-box">
+        <div class="vis-box__title">Measured Cycle-50 Curve: Grounded Gates First (<code>GPU 0</code>) vs. Cold-Start Multimodal (<code>GPU 1</code>)</div>
+        <svg viewBox="0 0 900 225" role="img" aria-label="Left chart: GPU 0 learns 19-bit ALU gates in 29.32s (choosing 80.2% XOR = 4,069 XOR, 497 AND, 509 OR), self-grounds waves in 2.41s, then snaps Light+Sound+Gates to 100.00% unseen in 2.41s (Step 100), whereas GPU 1 Cold-Start without prior gate learning flatlines at 50.61% bit accuracy (0.0% exact19) for 24.18s because dXOR/da = 1 - 2(0.5) = 0.">
+          <rect x="10" y="10" width="520" height="205" rx="12" fill="#faf8f2" stroke="#d8d2c3"/>
+          <text x="26" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#1c2a24">Unseen 19-Bit Exact Accuracy During Wave &rarr; Gate Binding</text>
+          <line x1="54" y1="176" x2="504" y2="176" stroke="#cbc3b0" stroke-width="1.5"/>
+          <line x1="54" y1="56"  x2="504" y2="56"  stroke="#e6e0d0" stroke-width="1" stroke-dasharray="4 4"/>
+          <text x="48" y="60" text-anchor="end" font-family="sans-serif" font-size="9.5" font-weight="700" fill="#064f47">100%</text>
+          <text x="48" y="176" text-anchor="end" font-family="sans-serif" font-size="9.5" fill="#5e6d65">0%</text>
+
+          <polyline points="60,174 115,150 170,59 240,56 490,56" fill="none" stroke="#0a6a5f" stroke-width="3.8"/>
+          <circle cx="170" cy="59" r="4.5" fill="#0a6a5f"/>
+          <circle cx="240" cy="56" r="5.5" fill="#0a6a5f"/>
+          <text x="295" y="48" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">GPU 0 (Gates Learned First): 100.00% in 2.41s (33.2 &mu;s/stream)</text>
+
+          <polyline points="60,175 180,175 340,175 490,175" fill="none" stroke="#c57b24" stroke-width="3.2" stroke-dasharray="7 4"/>
+          <text x="285" y="166" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#8f510b">GPU 1 (Cold-Start Without Gate Grounding): 0.0% Exact (50.61% bit) at 24.2s</text>
+          <text x="275" y="198" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#4f4333">100.00% on 2,048 Clean (1&times;) &amp; Noisy (2&times;) waves &middot; 98.99% bit on 3&times; Storm &middot; 0.0% forgetting</text>
+
+          <rect x="546" y="10" width="344" height="205" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+          <text x="718" y="34" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">Why Cold-Start Stalls (Exact Calculus)</text>
+          <rect x="564" y="48" width="308" height="48" rx="8" fill="#ffffff" stroke="#0a6a5f"/>
+          <text x="718" y="69" text-anchor="middle" font-family="monospace" font-size="11.5" font-weight="700" fill="#064f47">XOR(a,b) = a + b - 2ab</text>
+          <text x="718" y="86" text-anchor="middle" font-family="monospace" font-size="11" fill="#8f510b">&part;XOR/&part;a = 1 - 2b = 0 when E[b] = 0.5!</text>
+          <text x="718" y="116" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">Ungrounded sensory spikes average p = 0.5,</text>
+          <text x="718" y="132" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">giving unlearned parity gates identically ZERO</text>
+          <text x="718" y="148" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">first-order gradient! Learning gates first</text>
+          <text x="718" y="164" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#064f47">(80.2% XOR + 4,096-bit Add/Sub on GPU 3)</text>
+          <text x="718" y="180" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">provides a crisp error landscape for waves.</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- CHAPTER 6 -->
+    <section class="chapter" id="ch6-boundaries">
+      <span class="chapter__kicker">Chapter 6 &middot; Zero-Bias Humility: What Compact Organs Can &amp; Cannot Do</span>
+      <h2>Honest Attribution on Primes (<code>40 KB</code> vs. CUDA) &amp; Why We Threw Out Our <code>2.21 MB</code> 3D Model</h2>
+      <p>Credibility in engineering comes from drawing a razor-sharp line between what neural weights actually learned and where deterministic algorithms or larger models belong. Two checks in <code>v7.0</code> kept us strictly honest:</p>
+
+      <div class="grid-2">
+        <div class="card-soft card-soft--green">
+          <span class="card-lbl" style="color:var(--accent-hover)">1. Primes: 40 KB Neural Rhythm Organ vs. 0-Param CUDA</span>
+          On medium numbers (<code>n &le; 200,000</code> inside a <code>10M</code> forward stride field, Cycle 28), a <strong><code>20,000</code>-parameter (<code>40 KB</code>)</strong> L1-sparse model given all 39 candidate periods <code>m = 2..40</code> with zero prime labels genuinely kept all <strong><code>12/12</code> primes <code>[2..37]</code></strong> and zeroed out all <code>27/27</code> redundant composites.<br><br>
+          By contrast, in Cycle 30&rsquo;s giant-number runs &mdash; sweeping <strong><code>68.72 Billion</code> numbers in <code>2.015s</code></strong>, verifying the <code>6,002</code>-digit Mersenne prime <code>2<sup>19937</sup> &minus; 1</code>, and finding the <code>8,192</code>-bit prime <code>2<sup>8191</sup> + 1911</code> &mdash; <strong><code>0</code> neural parameters ran</strong>: those executed classical compiled CUDA Eratosthenes bit-sieves, Lucas&ndash;Lehmer squaring, and 16-base Miller&ndash;Rabin tests. Once structure is known, compiled code beats neural guessing by orders of magnitude.
+        </div>
+
+        <div class="card-soft card-soft--amber">
+          <span class="card-lbl" style="color:#8f510b">2. Cycle 51: Discarding Our Blurry 2.21 MB World-LM</span>
+          To test how far tiny weights could stretch on open-ended world generation, we trained a <code>2.23M</code>-parameter (<code>2.21 MB</code> <code>INT8</code>) text-to-<code>360&deg;</code> RGB-D + <code>ESC-50</code> audio CVAE on <code>53,872</code> real indoor/outdoor scenes and compiled it to WASM (<code>~100 ms</code>).<br><br>
+          While it achieved <code>52.0%</code> unseen R@10 retrieval, viewing its <code>64&times;128</code> 3D mesh in the browser showed blurry green-brown blobs with zero practical value to humans. Instead of dressing up a weak demo with marketing hype, we <strong>removed all <code>5.6 MB</code> of World-LM artifacts from <code>/clover/</code></strong> &mdash; proving that open-world visual semantics require larger <code>HG</code> specialists, whereas compact organs shine on exact closed mediums.
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 7 -->
+    <section class="chapter" id="ch7-wasm">
+      <span class="chapter__kicker">Chapter 7 &middot; Freestanding Browser Execution</span>
+      <h2>Inside the <code>99 KB</code> Zero-Malloc C11 WebAssembly Engine (<code>clover-gates.wasm</code>)</h2>
+      <p>Everything that proved genuinely fast, exact, and useful in Cycles 19&ndash;50 was compiled via <code>zig cc -target wasm32-freestanding -O3 -nostdlib</code> into a single <strong><code>99 KB</code> WebAssembly binary</strong> with zero <code>libc</code>, zero heap <code>malloc</code>, and zero cloud calls &mdash; running in microseconds on any phone or laptop at <a href="../../clover/"><strong><code>cloverframework.com/clover/</code></strong></a>:</p>
+
+      <div class="cmp-wrap">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th>Live Browser Module in <code>clover-gates.wasm</code></th>
+              <th>What Executes Inside Fixed Static WASM Memory</th>
+              <th>Measured Browser Speed</th>
+              <th>Traditional Cloud / Heavy Equivalent</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-win">
+              <td><strong>1. Live Webcam/Video &rarr; 3D Surfel World</strong></td>
+              <td>12&times;9 block 4-quadrant Lucas&ndash;Kanade optical flow + Welford foreground relief + <code>32,768</code>-voxel spatial hash + audio onset 3D beacons + 19-bit gate trigger</td>
+              <td><strong><code>~200 &ndash; 500 &mu;s / frame</code></strong><br>(<code>100</code> frames in <code>~45&ndash;65 ms</code>)</td>
+              <td><code>250 MB &ndash; 4+ GB</code> RGB-D stack @ <code>80,000 &ndash; 450,000 &mu;s/frame</code> + camera upload</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>2. Light + Sound + <code>{AND, OR, XOR}</code> Gates</strong></td>
+              <td>Exported Cycle-50 Retina (<code>[3,32,32]</code>) + Cochlea (<code>16 kHz [1600]</code>) + 16-byte XOR wire switchboard + compacted discrete 2-wire gate DAG</td>
+              <td><strong><code>~80 &ndash; 110 &mu;s</code></strong> stream<br>(<strong><code>~15 &ndash; 30 &mu;s</code></strong> pure gates)</td>
+              <td>PyTorch Python runtime (<code>&gt; 500 MB</code>) + millisecond tensor dispatch overhead</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>3. Untaught Pure C Superoptimization</strong></td>
+              <td>Cycle-43 <code>(!ux) == ((ux - 1ULL) &amp; ux)</code> across <code>10,000,000</code> unpredictable 64-bit values + SWAR <code>HG4</code> nibble unpack + packed odd-only bit-sieve</td>
+              <td><strong><code>3.54&times;</code> faster</strong> than bit-scan loop (exact <code>4,683,735</code> hits)</td>
+              <td>Branched loop mispredictions or multi-agent token reasoning loops</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>4. Zero-Shot <code>4,096</code>-Bit Gate Cells</strong></td>
+              <td>Learned 1-bit <code>Add</code> (67 active gates) &amp; <code>Sub</code> (58 active gates) cells stepped across <code>4,096</code> bits (<code>1,233</code> decimal digits), verified vs. JS <code>BigInt</code></td>
+              <td><strong><code>~35 &mu;s</code></strong> (64-bit) to <strong><code>~600 &mu;s</code></strong> (4,096-bit), <code>100.00%</code> exact</td>
+              <td>Fixed 64-bit hardware ALU word ceilings</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="vnav">
+        <a class="vbtn" href="../v6/">&larr; Previous: v6 &middot; HG4, Clubbing &amp; Science Atlas</a>
+        <a class="vbtn vbtn--next" href="../../clover/">Launch Live 99 KB WebAssembly Studio (&mu;s) &rarr;</a>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -191,6 +448,7 @@
     <p><a href="../../">Framework</a> &middot; <a href="../../hg-format/">Engine</a> &middot; <a href="../../clover/">Clover</a> &middot; <a href="../../atlas/">Atlas</a> &middot; <a href="../">Growth</a> &middot; <a href="../../ai-system/">System</a> &middot; <a href="../../team/">Team</a> &middot; <a href="../../getting-started/">AGENTS.md</a> &middot; <a href="../../governance/">Governance</a> &middot; <a href="../../privacy/">Privacy</a> &middot; <a href="../../glossary/">Glossary</a> &middot; <a href="../../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
   </div>
 </footer>
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
 <script src="../../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
 </body>
 </html>

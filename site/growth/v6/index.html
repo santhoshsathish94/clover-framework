@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Growth v6 — HG4-16R Quantization, 32-Slot Clubbing, System, Team &amp; Science Atlas — Clover</title>
-<meta name="description" content="Why Clover v6.0-v6.1 (Nov-Dec 2026) outperforms conventional BF16 and naive INT4 stacks: calibration-free Walsh-Hadamard HG4-16R across LLMs, DiTs & protein folding, 32-slot clubbing (up to 10,288 tok/s on 35B), 4.2 B/tok binary sockets, 0B specialists, and the 2,842-study Science Atlas.">
+<title>Growth v6 (Deep-Dive) — Calibration-Free HG4, 32-Slot Clubbing, System, Team &amp; Science Atlas — Clover</title>
+<meta name="description" content="Complete engineering deep-dive into Clover v6.0–6.1: why Walsh-Hadamard HG4-16R beats BF16 and naive INT4 across LLMs, DiTs, and Boltz-2, 10,288 tok/s clubbed throughput, 4.2 B/tok C11 sockets, 5-pillar Clover System, 5-role Clover Team, and the 2,842-study Science Atlas.">
 <link rel="canonical" href="https://cloverframework.com/growth/v6/">
-<meta property="og:title" content="Clover v6 — HG4 Quantization, Multi-Stream Clubbing, System, Team &amp; Atlas">
-<meta property="og:description" content="How calibration-free Hadamard rotation, 4.2 B/tok C11 sockets, 0B computed tools, and N=1 Turtle Cycles reshaped AI throughput and cost.">
+<meta property="og:title" content="Clover v6 Deep-Dive — HG4 Engine, System, Team &amp; 2,842-Study Science Atlas">
+<meta property="og:description" content="Six chapters of side-by-side industry comparisons, HG4 outlier-spreading proofs, 10,288 tok/s clubbing benchmarks, and N=1 Turtle Cycles.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://cloverframework.com/growth/v6/">
 <meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
@@ -17,24 +17,43 @@
 <link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=3">
 <script>document.documentElement.className = 'js';</script>
 <style>
-  .vpage { max-width: 1020px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
+  .vpage { max-width: 1040px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
   .ver-strip { display: flex; flex-wrap: wrap; gap: 0.42rem; padding: 0.65rem 0.8rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 14px; margin-bottom: 1.8rem; box-shadow: var(--shadow-xs); }
   .ver-strip a { display: inline-flex; align-items: center; padding: 0.36rem 0.78rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-2) !important; text-decoration: none !important; border: 1px solid transparent; }
   .ver-strip a:hover { background: #eef7f3; color: var(--accent-hover) !important; border-color: var(--accent-line); }
   .ver-strip a[aria-current="page"] { background: var(--accent); color: #ffffff !important; }
   .eyebrow { display: inline-block; padding: 0.24rem 0.74rem; background: #eef7f3; border: 1px solid var(--accent-line); border-radius: 999px; font-size: 0.78rem; font-weight: 800; color: var(--accent-hover); margin-bottom: 0.65rem; }
-  .vpage h1 { font-size: clamp(1.95rem, 4.2vw, 2.85rem); line-height: 1.14; margin: 0 0 0.7rem; }
-  .vpage__sub { font-family: var(--serif); font-size: clamp(1.14rem, 2.1vw, 1.4rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.4rem; max-width: 62ch; }
-  .vis-box { margin: 1.6rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
-  .vis-box__title { font-family: var(--serif); font-size: 1.18rem; font-weight: 700; color: var(--ink); margin: 0 0 0.75rem; }
+  .vpage h1 { font-size: clamp(2rem, 4.3vw, 2.95rem); line-height: 1.13; margin: 0 0 0.7rem; }
+  .vpage__sub { font-family: var(--serif); font-size: clamp(1.15rem, 2.1vw, 1.44rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.2rem; max-width: 62ch; }
+  .toc-box { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.25rem; margin: 1.4rem 0 2.2rem; }
+  .toc-box__lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 0.5rem; display: block; }
+  .toc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.48rem 2.6rem; margin: 0; padding-left: 1.35rem; font-size: 0.9rem; font-weight: 650; }
+  .toc-list a { color: var(--accent-hover) !important; text-decoration: none !important; }
+  .toc-list a:hover { text-decoration: underline !important; }
+  .chapter { padding-top: 2.1rem; margin-top: 2.1rem; border-top: 1px solid var(--line); }
+  .chapter__kicker { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--accent); display: block; margin-bottom: 0.3rem; }
+  .chapter h2 { font-size: clamp(1.45rem, 2.8vw, 1.9rem); margin: 0 0 0.75rem; line-height: 1.22; }
+  .chapter p { font-size: 0.98rem; line-height: 1.65; color: var(--ink-2); }
+  .vis-box { margin: 1.45rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
+  .vis-box__title { font-family: var(--serif); font-size: 1.16rem; font-weight: 700; color: var(--ink); margin: 0 0 0.7rem; }
   .vis-box svg { display: block; width: 100%; height: auto; }
-  .deep-links { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 1.2rem 0; }
-  .dl-pill { display: inline-flex; align-items: center; padding: 0.48rem 1rem; background: #eef7f3; border: 1.5px solid var(--accent-line); border-radius: 999px; font-size: 0.84rem; font-weight: 800; color: var(--accent-hover) !important; text-decoration: none !important; }
-  .dl-pill:hover { background: var(--accent); color: #ffffff !important; border-color: var(--accent); }
-  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.4rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
+  .cmp-wrap { overflow-x: auto; margin: 1.35rem 0; border: 1.5px solid var(--accent-line); border-radius: 14px; background: #fffefb; }
+  .cmp-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.88rem; line-height: 1.48; }
+  .cmp-table th, .cmp-table td { text-align: left; padding: 0.78rem 0.95rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .cmp-table th { background: #eef7f3; color: var(--accent-hover); font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+  .cmp-table tr:last-child td { border-bottom: none; }
+  .cmp-table tr.row-win td { background: #f4faf7; font-weight: 600; }
+  .cmp-table tr.row-trap td { background: #fdf6ed; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1.35rem 0; }
+  .card-soft { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.2rem; font-size: 0.91rem; line-height: 1.55; }
+  .card-soft--amber { background: #fdf6ed; border-color: #e4caa0; }
+  .card-soft--green { background: #eef7f3; border: 1.5px solid var(--accent-line); }
+  .card-lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.35rem; display: block; }
+  .vnav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; margin-top: 2.5rem; padding-top: 1.35rem; border-top: 1px solid var(--line); }
   .vbtn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.6rem 1.15rem; border-radius: 999px; font-size: 0.88rem; font-weight: 700; text-decoration: none !important; background: #eef7f3; border: 1.5px solid var(--accent-line); color: var(--accent-hover) !important; }
   .vbtn--next { background: var(--accent); border-color: var(--accent); color: #ffffff !important; }
   .vbtn--next:hover { background: var(--accent-hover); }
+  @media (max-width: 820px) { .toc-list, .grid-2 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -80,115 +99,209 @@
       <a href="../v7/">v7 &middot; Craft Rule</a>
     </nav>
 
-    <span class="eyebrow">Release v6.0 &ndash; v6.1 &middot; November 26 &ndash; December 13, 2026</span>
-    <h1>v6 &mdash; <code>HG4-16R</code> Quantization, <code>32</code>-Slot Clubbing, Clover System, Team &amp; Science Atlas</h1>
-    <p class="vpage__sub">Where every hardware and orchestration lesson from <code>v1&ndash;v5</code> converged into four breakthroughs much of the AI industry still has not adopted.</p>
+    <span class="eyebrow">Releases v6.0.0 &ndash; v6.1 &middot; November 26 &ndash; December 13, 2026</span>
+    <h1>v6 &mdash; Calibration-Free <code>HG4</code>, 32-Slot Clubbing, System, Team &amp; Science Atlas</h1>
+    <p class="vpage__sub">How one mathematical transform (<code>WHT-16</code>) broke five industry hardware myths across text, image, video, audio, and 3D protein folding &mdash; and how stripping 7 layers down to 4 simple parts built a <code>2,842</code>-study Science Atlas at <code>40.3 papers/min</code>.</p>
 
-    <h2>1. Why Clover <code>HG4-16R</code> Beats Conventional Serving &amp; Naive Quantization</h2>
-    <p>Most production deployments face an ugly trade-off: run upstream <code>BF16</code> weights across expensive multi-GPU servers that sit starved by memory bandwidth, use naive block <code>INT4</code> that clips quiet reasoning signals whenever an outlier spike appears, or fit data-dependent post-training quantization (PTQ) that requires calibration corpora and rarely transfers cleanly to non-text modalities.</p>
-    <p><strong>Clover <code>HG4-16R</code> / <code>HG8-16R</code></strong> solves the physical root cause directly: a data-free, reversible <strong>Block-16 / 128 Walsh&ndash;Hadamard orthogonal rotation</strong> spreads rare <code>10&times;</code> outlier spikes evenly across neighbors <em>before</em> 4-bit packing (preserving sensitive norm/patch/time layers lossless in <code>BF16</code> and running dense/MoE/DiT blocks directly in C11 + CUDA INT8 Tensor Cores <code>k_dev_hg_16r_imma64</code>):</p>
-    <ul>
-      <li><strong><code>+7.36 dB</code> to <code>+20.92 dB</code> higher SQNR</strong> over naive <code>INT4</code> (<code>0.9959&ndash;0.9989</code> cosine fidelity, <code>100.0%</code> top-8 MoE router agreement on <code>Qwen-35B-A3B</code>).</li>
-      <li><strong>One Modality-Independent Format:</strong> Verified across Text/Code/VL (<code>Qwen3.5/4-35B</code> <code>70.4 &rarr; 17.5 GiB</code>; <code>Nemotron-120B</code> <code>240.8 &rarr; 60.5 GiB</code>), Lean 4 Provers (<code>Goedel-32B</code> <code>64 &rarr; 15.8 GiB</code>), 3D Protein Folding (<code>Boltz-2</code> <code>4,007 &rarr; 529.6 MiB = 7.57&times;</code> smaller, live <code>.cif</code> folding), Vision (<code>V-JEPA 2.1</code>), Image/Video DiTs (<code>FLUX</code>, <code>Wan 2.2</code>), and Audio.</li>
-    </ul>
+    <nav class="toc-box" aria-label="Chapters in v6 Deep-Dive">
+      <span class="toc-box__lbl">In This Release Deep-Dive (6 Chapters)</span>
+      <ol class="toc-list">
+        <li><a href="#ch1-hg4">Why HG4-16R Beats BF16, GPTQ/AWQ &amp; Naive INT4 Across All Modalities</a></li>
+        <li><a href="#ch2-myths">Five Broken AI Hardware &amp; Model Myths (Measured Cost &amp; Speed)</a></li>
+        <li><a href="#ch3-simplicity">Radical Contraction: 7 Layers &rarr; 4 Simple Parts &amp; 4.2 B/tok Sockets</a></li>
+        <li><a href="#ch4-system">Clover System: /dev/shm Graph, PostgreSQL MVCC &amp; 0.32 ms Prefixes</a></li>
+        <li><a href="#ch5-team">Clover Team &amp; N=1 Turtle Cycles on the 2,842-Study Science Atlas</a></li>
+        <li><a href="#ch6-telemetry">Live Telemetry Regressions &amp; Why Unsteered AI Scored 0 / 6</a></li>
+      </ol>
+    </nav>
 
-    <div class="vis-box">
-      <div class="vis-box__title">Visual 1: Upstream BF16 vs. Naive/Calibration-Dependent INT4 vs. Clover HG4-16R</div>
-      <svg viewBox="0 0 900 220" role="img" aria-label="Three-column comparison: BF16 (lossless but 4x memory bus bottleneck: 19.6 tok/s on 4x A100), Naive/Calibrated INT4 (outlier spikes clip quiet weights or overfit calibration text), and Clover HG4-16R (data-free orthogonal Walsh-Hadamard spread: +7.4 to +20.9 dB SQNR, 0.996-0.9989 cosine across LLMs, Protein Folding, Vision, Video & Audio).">
-        <rect x="10" y="10" width="280" height="200" rx="12" fill="#faf8f2" stroke="#d8d2c3"/>
-        <text x="150" y="34" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#4f4333">1. Upstream BF16 Serving</text>
-        <text x="150" y="54" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#6b5840">16 bits/weight &middot; 4&times; wire traffic</text>
-        <rect x="30" y="70" width="240" height="58" rx="8" fill="#fffefb" stroke="#d8d2c3"/>
-        <text x="150" y="93" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="800" fill="#7a4408">120B = 240.8 GiB (4&times; A100)</text>
-        <text x="150" y="112" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#5e4f3b">19.6 tok/s @ ~$10.00/hr</text>
-        <text x="150" y="154" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#5e4f3b">Tensor Cores wait on HBM bus;</text>
-        <text x="150" y="170" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#5e4f3b">35B (70 GiB) cannot fit 1&times; 24GB GPU.</text>
+    <!-- CHAPTER 1 -->
+    <section class="chapter" id="ch1-hg4" style="border-top:none;margin-top:0;padding-top:0.2rem">
+      <span class="chapter__kicker">Chapter 1 &middot; Clover Engine (HG4-16R-OP / HG8-16R / K31H)</span>
+      <h2>Why Calibration-Free Walsh&ndash;Hadamard <code>HG4</code> Beats Standard Quantization Everywhere</h2>
+      <p>Standard 4-bit quantization (<code>NF4</code>, naive symmetric <code>INT4</code>) crushes reasoning, diffusion color gradients, and 3D protein coordinates because neural weights contain rare <strong>outlier channels <code>10&times;</code> larger than their neighbors</strong> &mdash; turning down the quantizer scale for one spike erases the quiet weights around it. Meanwhile, calibration-heavy methods (<code>GPTQ</code>, <code>AWQ</code>) overfit to English text samples and cannot quantize Diffusion Transformers (<code>Wan 2.2</code>, <code>Qwen-Image-Edit</code>), Music DiTs (<code>ACE-Step</code>), or 3D structure folders (<code>Boltz-2</code>) cleanly.</p>
+      <p><strong>Clover&rsquo;s native C11 + CUDA/ROCm <code>HG</code> Engine</strong> applies an exact, reversible <strong>Block-16 / 128-element Walsh&ndash;Hadamard orthogonal rotation</strong> (<code>H<sub>16</sub> &middot; H<sub>16</sub><sup>T</sup> = I</code>) with zero calibration data, spreading outlier energy evenly across all 16 neighbors before packing into 4 bits and executing directly inside <code>dp4a</code> / <code>IMMA</code> INT8 Tensor Cores (<code>k_dev_hg_16r_imma64</code>) while keeping tiny sensitive norm/AdaLN/patch heads lossless:</p>
 
-        <rect x="306" y="10" width="280" height="200" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
-        <text x="446" y="34" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#8f510b">2. Naive / Calibration-Bound INT4</text>
-        <text x="446" y="54" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#6b5840">Outliers clip quiet channels</text>
-        <g fill="#bfa582">
-          <rect x="346" y="114" width="16" height="8"/><rect x="372" y="112" width="16" height="10"/>
-          <rect x="398" y="70"  width="18" height="52" fill="#c94a38"/>
-          <rect x="426" y="115" width="16" height="7"/><rect x="452" y="113" width="16" height="9"/>
-          <rect x="478" y="116" width="16" height="6"/><rect x="504" y="114" width="16" height="8"/>
-        </g>
-        <text x="446" y="150" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#7a4408">10&times; spike erases subtle reasoning;</text>
-        <text x="446" y="166" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#7a4408">text calibration sets don&rsquo;t cover</text>
-        <text x="446" y="182" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#7a4408">protein folding, DiTs, or audio.</text>
+      <div class="vis-box">
+        <div class="vis-box__title">Outlier Suppression &amp; Cross-Modality Compression Without Calibration Data</div>
+        <svg viewBox="0 0 900 220" role="img" aria-label="Left: Naive INT4 clips or crushes quiet weights around a 10x outlier spike; GPTQ/AWQ requires calibration text; Clover HG4-16R spreads the spike evenly via reversible Walsh-Hadamard rotation (+6.0 to +20.92 dB SQNR, 0.996-0.9985 cosine). Right: Single 24 GB consumer GPU running Qwen-35B (17.5 GiB), Qwen-Image-Edit (15.96 GiB), Wan 2.2 720p Video (9.0 GiB), Goedel-Prover-32B (15.8 GiB), and Boltz-2 3D Folding (529.5 MiB, pLDDT 0.926).">
+          <rect x="10" y="10" width="430" height="200" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
+          <text x="26" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#8f510b">Naive INT4 &amp; Calibration-Bound GPTQ / AWQ</text>
+          <line x1="34" y1="126" x2="210" y2="126" stroke="#c8b79c"/>
+          <rect x="46" y="118" width="12" height="8" fill="#c57b24"/><rect x="66" y="116" width="12" height="10" fill="#c57b24"/>
+          <rect x="86" y="50" width="14" height="76" fill="#b83b2a"/>
+          <text x="93" y="45" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="800" fill="#b83b2a">10&times; Spike</text>
+          <rect x="108" y="120" width="12" height="6" fill="#c57b24"/><rect x="128" y="117" width="12" height="9" fill="#c57b24"/>
+          <rect x="148" y="121" width="12" height="5" fill="#c57b24"/><rect x="168" y="119" width="12" height="7" fill="#c57b24"/>
+          <text x="230" y="72" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#5b3a10">&bull; Quiet weights crushed to 0</text>
+          <text x="230" y="92" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#5b3a10">&bull; Calibration overfits text</text>
+          <text x="230" y="112" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#5b3a10">&bull; Breaks Image/Video DiTs</text>
+          <text x="225" y="166" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#6f4e23">Result: Operators fall back to 4&times; bigger BF16 GPUs</text>
+          <text x="225" y="184" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#6f4e23">(~$10/hr 4&times; A100 instead of 1&times; 24 GB GPU)</text>
 
-        <rect x="602" y="10" width="288" height="200" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
-        <text x="746" y="34" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="800" fill="#064f47">3. Clover HG4-16R (WHT-16 Spread)</text>
-        <text x="746" y="54" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#0a6a5f">Data-free orthogonal rotation + INT8 TC</text>
-        <g fill="#0a6a5f">
-          <rect x="642" y="90" width="16" height="32"/><rect x="668" y="86" width="16" height="36"/>
-          <rect x="694" y="92" width="16" height="30"/><rect x="720" y="88" width="16" height="34"/>
-          <rect x="746" y="89" width="16" height="33"/><rect x="772" y="85" width="16" height="37"/>
-          <rect x="798" y="91" width="16" height="31"/><rect x="824" y="87" width="16" height="35"/>
-        </g>
-        <text x="746" y="148" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">+7.4 to +20.9 dB SQNR &middot; 0.9989 cos</text>
-        <text x="746" y="166" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">120B fits 1&times; H100 (53.1 tok/s, -60% cost)</text>
-        <text x="746" y="182" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#27463c">35B fits 1&times; 24GB GPU &middot; Boltz-2 7.57&times; smaller</text>
-      </svg>
-    </div>
+          <rect x="456" y="10" width="434" height="200" rx="12" fill="#eef7f3" stroke="#0a6a5f" stroke-width="1.5"/>
+          <text x="474" y="34" font-family="sans-serif" font-size="12" font-weight="800" fill="#064f47">Clover HG4-16R (Zero Calibration, Orthogonal WHT-16)</text>
+          <line x1="476" y1="126" x2="652" y2="126" stroke="#8abdb3"/>
+          <g fill="#0a6a5f">
+            <rect x="486" y="92" width="14" height="34" rx="2"/><rect x="506" y="96" width="14" height="30" rx="2"/>
+            <rect x="526" y="88" width="14" height="38" rx="2"/><rect x="546" y="94" width="14" height="32" rx="2"/>
+            <rect x="566" y="90" width="14" height="36" rx="2"/><rect x="586" y="95" width="14" height="31" rx="2"/>
+            <rect x="606" y="91" width="14" height="35" rx="2"/><rect x="626" y="93" width="14" height="33" rx="2"/>
+          </g>
+          <text x="562" y="79" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="800" fill="#064f47">Uniform Gaussian Dynamic Range</text>
+          <text x="668" y="70" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">&bull; +6.0 to +20.92 dB SQNR</text>
+          <text x="668" y="90" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">&bull; 0.9959&ndash;0.9985 Cosine</text>
+          <text x="668" y="110" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">&bull; 86/86 Exact Token Parity</text>
+          <text x="673" y="164" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">Works Identically Across LLMs, VLMs, Image/Video DiTs,</text>
+          <text x="673" y="182" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="700" fill="#27463c">Music Audio &amp; Boltz-2 3D Biomolecular Folding (pLDDT 0.926)</text>
+        </svg>
+      </div>
 
-    <h2>2. Throughput Multipliers &amp; Decentralized Wire Architecture</h2>
-    <p>Shrinking weights <code>4&times;</code> was only the start. Profiling real GPU servers revealed that once weights sit in VRAM, host boxes show <strong><code>0 B</code> disk I/O, <code>99.5%</code> RAM empty, and <code>95%</code> CPU idle</strong> &mdash; yet industry stacks pay for bloated host servers and stream <code>207 Bytes/token</code> of HTTP JSON SSE between nodes. Clover replaced that entire path:</p>
+      <div class="cmp-wrap">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th>Model &amp; Modality</th>
+              <th>Upstream BF16 Footprint &amp; Hardware</th>
+              <th>Clover <code>HG</code> Footprint</th>
+              <th>Measured Fidelity &amp; Single-Card Execution</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-win">
+              <td><strong>Qwen3.5 / Qwen4-35B-A3B</strong> (Code/VL)</td>
+              <td><code>70.4 GiB</code> (Requires <code>2&times; L40S-48GB</code>)</td>
+              <td><strong><code>17.2 &ndash; 17.5 GiB</code> <code>HG4-16R-OP</code></strong></td>
+              <td>100% resident on <strong><code>1&times; 24 GB</code> GPU</strong>; <code>86/86</code> deterministic token match; <code>895&ndash;1,226 tok/s</code> across 8 streams.</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>Nemotron-3.5-Super-VL 120B</strong></td>
+              <td><code>240.8 GiB</code> (<code>4&times; A100-80GB</code> @ <code>~$10/hr</code>)</td>
+              <td><strong><code>58.2 &ndash; 60.5 GiB</code> <code>HG4-16R-OP</code></strong></td>
+              <td>Fits <strong><code>1&times; H100-80GB</code></strong> (<code>53.1 tok/s</code> solo, <code>279</code> clubbed, <code>-60%</code> cost) or <code>4&times; 24 GB</code> consumer cards (<code>-72%</code> cost).</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>Boltz-2 Biomolecular 3D Folding</strong></td>
+              <td><code>4,007 MiB</code> FP32/BF16</td>
+              <td><strong><code>529.55 MiB</code> <code>HG4-16R</code></strong> (<code>7.57&times;</code> smaller)</td>
+              <td><code>0.995939</code> cosine, <code>+20.92 dB</code> SQNR; live 3D <code>.cif</code> folding <code>pLDDT = 0.926</code> in <code>40.6 s</code>.</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>Qwen-Image-Edit-2511 &amp; Wan 2.2 Video</strong></td>
+              <td><code>55.3 GiB</code> &amp; <code>31.8 GiB</code> (OOM on 24 GB)</td>
+              <td><strong><code>15.96 GiB</code> &amp; <code>9.0 GiB</code> <code>HG</code></strong></td>
+              <td>5-reference character lock &amp; <code>720p@24fps</code> video 100% resident on <strong><code>1&times; 24 GB</code> GPU</strong> with zero PCIe CPU offload.</td>
+            </tr>
+            <tr>
+              <td><strong>Kimi K3.1 Pro 2.8T</strong></td>
+              <td><code>1,393 GiB</code> (Requires 2&times; 8-H200 nodes)</td>
+              <td><strong><code>741 &ndash; 753 GiB</code> <code>K31H</code></strong></td>
+              <td>All 92 layers packed &amp; byte-verified to fit <strong>1 single 8-GPU node</strong> (<code>&ge;780 GB</code> same-rack VRAM).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-    <div class="vis-box">
-      <div class="vis-box__title">Visual 2: Four Compounding Clover System Multipliers (<code>v6.0 &ndash; v6.1</code>)</div>
-      <svg viewBox="0 0 900 215" role="img" aria-label="Throughput comparison: 32-slot GPU clubbing (895-1226 tok/s solo-equivalent, up to 10,288 tok/s clubbed on 35B; 60,939 tok/s on 0.6B), 16x GQA + B_E=4 MoE chunk prefill + 0.32ms static prefix restore (33x faster), 4.20 B/tok C11 tsock binary wire (49.4x smaller than HTTP JSON), and 0B deterministic specialists beating 120B LLMs.">
-        <rect x="10" y="10" width="880" height="195" rx="12" fill="#eef7f3" stroke="#9ec9bc"/>
-        <g font-family="sans-serif" text-anchor="middle">
-          <rect x="24"  y="26" width="204" height="162" rx="10" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="126" y="52" font-size="12" font-weight="800" fill="#064f47">1. 32-Slot Clubbing</text>
-          <text x="126" y="78" font-size="16" font-weight="800" fill="#0a6a5f">10,288 tok/s</text>
-          <text x="126" y="96" font-size="9.5" fill="#27463c">Qwen3.5-35B clubbed</text>
-          <text x="126" y="118" font-size="10" font-weight="700" fill="#064f47">895&ndash;1,226 tok/s (8 streams)</text>
-          <text x="126" y="136" font-size="9.5" fill="#5e6d65">vs ~100 tok/s on 2&times; L40S BF16</text>
-          <text x="126" y="156" font-size="9.5" fill="#27463c">(60,939 tok/s on 0.6B)</text>
+    <!-- CHAPTER 2 -->
+    <section class="chapter" id="ch2-myths">
+      <span class="chapter__kicker">Chapter 2 &middot; Five Hardware &amp; Model Myths Broken</span>
+      <h2>Side-by-Side: Industry Default Infrastructure vs. Measured Clover v6 Proofs</h2>
+      <p>Every claim on <a href="../../hg-format/"><code>cloverframework.com/hg-format/</code></a> ships with raw JSON ledgers in <code>benchmarks/public-runs-20261126/</code> and a standalone <code>&lt; 5s</code> zero-GPU Python verifier (<code>reproduce_hg_myths.py</code>, <code>6/6 PASS</code> under <code>-W error</code>):</p>
 
-          <rect x="240" y="26" width="204" height="162" rx="10" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="342" y="52" font-size="12" font-weight="800" fill="#064f47">2. KV &amp; Chunk Prefill</text>
-          <text x="342" y="78" font-size="16" font-weight="800" fill="#0a6a5f">0.32 ms (33&times;)</text>
-          <text x="342" y="96" font-size="9.5" fill="#27463c">Byte-static prefix restore</text>
-          <text x="342" y="118" font-size="10" font-weight="700" fill="#064f47">16&times; GQA + B_E=4 MoE</text>
-          <text x="342" y="136" font-size="9.5" fill="#5e6d65">0 / 248,320 ULP bit-exact</text>
-          <text x="342" y="156" font-size="9.5" fill="#27463c">Session GDN/PLE continuation</text>
+      <div class="cmp-wrap">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th>Myth</th>
+              <th>What the Industry Buys</th>
+              <th>What Clover Measured Live</th>
+              <th>Verified Outcome</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-win">
+              <td><strong>1. Compute</strong><br><em>&ldquo;Need bigger chips&rdquo;</em></td>
+              <td><code>4&times; A100-80GB</code> (<code>~$10.00/hr</code>) for <code>19.6 tok/s</code> BF16</td>
+              <td><code>HG4</code> shrinks wire traffic <code>4&times;</code> across memory lanes</td>
+              <td><strong><code>53.1 tok/s</code> solo / <code>279</code> clubbed</strong> on <code>1&times; H100</code> (<code>-60%</code> cost) or <code>623 tok/s</code> on <code>2&times;4&times;4090</code>.</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>2. Memory</strong><br><em>&ldquo;Need 1 giant memory&rdquo;</em></td>
+              <td><code>128&ndash;256 GB</code> host RAM + <code>2&times; L40S-48GB</code> (<code>~100 tok/s</code>)</td>
+              <td>Expanding RAM <code>2 &rarr; 128 GB</code> added <strong><code>+0.0 tok/s</code></strong>; parallel small VRAM buses scale bandwidth</td>
+              <td><strong><code>1,226 tok/s</code> solo / <code>10,288 tok/s</code> clubbed</strong> on <code>Qwen3.5-35B</code> (<code>60,939 tok/s</code> on <code>0.6B</code>).</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>3. Server</strong><br><em>&ldquo;Need fat enterprise boxes&rdquo;</em></td>
+              <td><code>256 GB</code> RAM + NVMe RAID + <code>100G</code> NIC per GPU box + JSON HTTP SSE (<code>~207 B/tok</code>)</td>
+              <td>Once weights load in VRAM: <strong><code>0 B</code> disk I/O, <code>99.5%</code> RAM empty, <code>95%</code> CPU idle</strong></td>
+              <td>Lean GPU nodes linked via <code>43 KB</code> C11 <code>tsock://</code> binary wire (<strong><code>4.20 B/tok</code> = <code>49.4&times;</code> smaller</strong>).</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>4. Models</strong><br><em>&ldquo;120B monolith beats all&rdquo;</em></td>
+              <td>Prompting a <code>120B</code> LLM (<code>~$10/hr</code>) for formal proofs, exact math &amp; forecasting</td>
+              <td><code>120B</code> scored <code>41.7%</code> Lean 4, <code>7/10</code> math, and <code>0/3</code> time-series</td>
+              <td><code>Goedel-32B-HG4</code> (<code>$0.35/hr</code>) + <code>0B</code> hit <strong><code>66.7%</code> Lean 4, <code>10/10</code> math (<code>&lt;1 ms</code>) &amp; <code>0.3084 MASE</code> (<code>-96%</code> cost)</strong>.</td>
+            </tr>
+            <tr class="row-win">
+              <td><strong>5. Humans</strong><br><em>&ldquo;Full autonomy needs no human&rdquo;</em></td>
+              <td>Unsteered multi-agent loops burning retry budgets</td>
+              <td>Unsteered AI-alone solved <strong><code>0 / 6</code> (<code>0.0%</code>)</strong> at <code>2&times;</code> token burn</td>
+              <td>Named Human Direction + AI solved <strong><code>5 / 6</code> (<code>83.3%</code>)</strong> in <code>1.17</code> cycles with <strong><code>53%</code> fewer tokens</strong>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-          <rect x="456" y="26" width="204" height="162" rx="10" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="558" y="52" font-size="12" font-weight="800" fill="#064f47">3. C11 Binary Wire</text>
-          <text x="558" y="78" font-size="16" font-weight="800" fill="#0a6a5f">4.20 B / tok</text>
-          <text x="558" y="96" font-size="9.5" fill="#27463c">43 KB C11 cloverd + tsock://</text>
-          <text x="558" y="118" font-size="10" font-weight="700" fill="#064f47">49.4&times; Smaller Wire</text>
-          <text x="558" y="136" font-size="9.5" fill="#5e6d65">vs 207 B/tok HTTP JSON SSE</text>
-          <text x="558" y="156" font-size="9.5" fill="#27463c">Lean GPU nodes + 1 central hub</text>
+    <!-- CHAPTER 3 -->
+    <section class="chapter" id="ch3-simplicity">
+      <span class="chapter__kicker">Chapter 3 &middot; Radical Contraction &amp; Qwen4 Prefill Kernels</span>
+      <h2>Stripping 7 Heavy Layers Down to 4 Simple Parts &amp; <code>16&times;</code> Grouped GQA Prefill</h2>
+      <p>Earlier in <code>v4</code>, Clover carried 7 tightly coupled layers. In <code>v6.0</code>, we stripped the entire agentic harness down to <strong>4 transparent files</strong>: <code>AGENTS.md</code> + <code>mcp.json</code> + <code>&lt;task_id&gt;.md</code> Context + <code>CloverTodoStore</code> prerequisite graph. Alongside this contraction, we solved two subtle GPU bottlenecks in <code>Qwen4</code> serving: bit-exact <strong><code>16&times;</code> KV-reuse grouped GQA chunk prefill</strong> (<code>k_hg_gqa_prefill_grouped_slotted</code>), <strong><code>B_E = 4</code> <code>100%</code>-occupancy expert-grouped <code>HG4</code> <code>dp4a</code> MoE prefill</strong>, owner+session-scoped GDN/conv/PLE/MTP continuation caches, and a <code>96 MiB</code> co-resident vision VRAM headroom guard.</p>
+    </section>
 
-          <rect x="672" y="26" width="204" height="162" rx="10" fill="#ffffff" stroke="#0a6a5f"/>
-          <text x="774" y="52" font-size="12" font-weight="800" fill="#064f47">4. 0B + Specialists</text>
-          <text x="774" y="78" font-size="16" font-weight="800" fill="#0a6a5f">66.7% vs 41.7%</text>
-          <text x="774" y="96" font-size="9.5" fill="#27463c">32B Goedel-HG vs 120B (-96% $)</text>
-          <text x="774" y="118" font-size="10" font-weight="700" fill="#064f47">10/10 BigInt &middot; 0.308 MASE</text>
-          <text x="774" y="136" font-size="9.5" fill="#5e6d65">0B Periodogram beats 120B LLM</text>
-          <text x="774" y="156" font-size="9.5" fill="#27463c">180/180 Defeasible Rules</text>
-        </g>
-      </svg>
-    </div>
+    <!-- CHAPTER 4 -->
+    <section class="chapter" id="ch4-system">
+      <span class="chapter__kicker">Chapter 4 &middot; Clover System: Hitting the SQLite Concurrency Wall</span>
+      <h2>Why SQLite Locked Under Multi-GPU Workers &mdash; And How the 5 System Pillars Run</h2>
+      <p>When 32-slot clubbed GPU workers began hammering shared task queues and telemetry simultaneously, local SQLite hit file-locking contention, and storing state inside rented GPU containers risked losing work on preemption. That real wall forged the five pillars of <a href="../../ai-system/"><strong>Clover System</strong></a>:</p>
+      <div class="grid-2">
+        <div class="card-soft card-soft--amber">
+          <span class="card-lbl" style="color:#8f510b">What Hit the Wall Under Fleet Load</span>
+          &bull; SQLite file locks stalled concurrent multi-GPU worker claims.<br>
+          &bull; Mutating system prompts with live host/clock timestamps invalidated KV caches on every turn.<br>
+          &bull; Shared working directories caused parallel coding agents to overwrite one another&rsquo;s files or weaken tests.
+        </div>
+        <div class="card-soft card-soft--green">
+          <span class="card-lbl" style="color:var(--accent-hover)">Clover System Architecture (v6)</span>
+          &bull; <strong>PostgreSQL 16 MVCC</strong> (<code>FOR UPDATE SKIP LOCKED</code>) on a persistent host + <code>/dev/shm/clover-memory</code> typed graph (<code>&lt;0.4 ms</code> <code>corrects</code> collapse).<br>
+          &bull; <strong>100% Byte-Static <code>messages[0]</code> Prefix</strong> (<code>0.32 ms</code> restore = <strong><code>33&times;</code> faster prefill</strong>) with dynamic host awareness injected on the user turn.<br>
+          &bull; <strong>Isolated <code>git worktree</code>s</strong> per worker + hardware write-locked <code>tests/**</code> outside the model.
+        </div>
+      </div>
+    </section>
 
-    <h2>3. How We Use AI: Human Steering (<code>5/6</code> vs. <code>0/6</code>) &amp; Delivering <code>2,842</code> Studies</h2>
-    <p>The industry&rsquo;s biggest myth is that autonomous AI needs no human. In <code>v6.0</code>, unsteered AI alone scored <strong><code>0/6</code> (<code>0.0%</code>)</strong> while burning <code>2&times;</code> tokens; <strong>Human Goals + Expertise Direction</strong> hit <strong><code>5/6</code> (<code>83.3%</code>)</strong> using <code>53%</code> fewer tokens. Putting that into practice with our 5-role <strong>Clover Team</strong> (<code>Lead &middot; Reviewer &middot; Human Architect &middot; HG Engineers &middot; Specialists</code>) via <code>N = 1 &rarr; N = 10 &rarr; Continuous Stream</code> Turtle Cycles screened <code>11,416</code> papers and shipped <strong><code>2,842</code> primary studies in Science Atlas</strong> at <code>$0/1M</code> marginal token cost. <em>(And staying honest on boundaries: standalone desktop <code>.exe</code> and mobile <code>.apk</code> GUI installers remain marked WIP until full packaging UX gates pass, and <code>Kimi K3.1 2.8T</code> live <code>8&times; B200</code> speed numbers remain marked pending hardware availability.)</em></p>
+    <!-- CHAPTER 5 -->
+    <section class="chapter" id="ch5-team">
+      <span class="chapter__kicker">Chapter 5 &middot; Clover Team &amp; The 2,842-Study Science Atlas</span>
+      <h2>Why Scaling Early Failed &mdash; And How <code>N = 1</code> Turtle Cycles Built <a href="../../atlas/"><code>/atlas/</code></a></h2>
+      <p>When we began building the <strong><code>2,842</code>-study Science Atlas</strong> across <code>11,416</code> screened papers, two early mistakes taught us Law B of <a href="../../team/"><strong>Clover Team</strong></a>: first, jumping straight to multi-node fleet plumbing before perfecting <strong><code>1</code> single paper</strong> multiplied rework; second, framing prompts around &ldquo;vivid magazine storytelling&rdquo; subtly pressured engineers toward sensational phrasing instead of plain primary science.</p>
+      <p>Resetting to <strong><code>N = 1 &rarr; N = 10 &rarr; Continuous Non-Batched Stream</code></strong> changed everything: Lead (<code>Carbon</code>) + Reviewer (<code>Claude Opus 5.5</code>) + Human Architect perfected 1 Paracetamol pilot paper end-to-end first, codified every flaw into <code>0B</code> NCBI/arXiv/ExactSymbolTape gates, ran a 10-paper multi-stream pilot, and then streamed all <code>2,842</code> articles with zero wave barriers at <strong><code>965.1 decode tok/s</code> (<code>40.3 papers/min</code>)</strong> while scaling rented <code>24 GB</code> GPUs elastically <code>1 &rarr; 6 &rarr; 0</code> (back to <code>$0/hr</code> the minute the queue emptied).</p>
+    </section>
 
-    <div class="deep-links">
-      <a class="dl-pill" href="../../hg-format/">Explore HG Engine &amp; 5 Myths &rarr;</a>
-      <a class="dl-pill" href="../../ai-system/">Explore Clover System &rarr;</a>
-      <a class="dl-pill" href="../../team/">Explore Clover Team &rarr;</a>
-      <a class="dl-pill" href="../../atlas/">Open 2,842-Study Science Atlas &rarr;</a>
-    </div>
+    <!-- CHAPTER 6 -->
+    <section class="chapter" id="ch6-telemetry">
+      <span class="chapter__kicker">Chapter 6 &middot; Live Telemetry Catching Hidden Regressions</span>
+      <h2>What <code>CloverMetricsLedger</code> Caught on Day One</h2>
+      <p>Instead of assuming tools were helping, <code>v6.0</code> wired thread-safe <code>CloverMetricsLedger</code> telemetry tracking <code>used_vs_unused</code> models/tools, <code>decode_tok_per_s</code> percentiles, and <code>solver_cycles</code>. On its very first live sweep, the ledger exposed two hidden bugs no unit test had caught: (1) <code>LFM3-2B</code> was flooding planning tools on simple single-function code prompts, dragging pass rate down to <code>18.90%</code> (fixed immediately to <code>39.02%</code> via a Tier-0 Tool-Exposure Gate), and (2) <code>studio_xcruncher_verifier.py</code> lacked exact binary exponentiation for <code>A^B</code> / <code>A**B</code> expressions (fixed with <code>43/43</code> <code>-W error</code> tests passing).</p>
 
-    <div class="vnav">
-      <a class="vbtn" href="../v5/">&larr; Previous: v5 &middot; Devices &amp; 18.5&times; SIMD</a>
-      <a class="vbtn vbtn--next" href="../v7/">Next: v7 &middot; Three Pillars &amp; Unobstructed Learning &rarr;</a>
-    </div>
+      <div class="vnav">
+        <a class="vbtn" href="../v5/">&larr; Previous: v5 &middot; Devices, SIMD &amp; Collective</a>
+        <a class="vbtn vbtn--next" href="../v7/">Next: v7 &middot; Craft Rule &amp; 99 KB WASM &rarr;</a>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -198,6 +311,7 @@
     <p><a href="../../">Framework</a> &middot; <a href="../../hg-format/">Engine</a> &middot; <a href="../../clover/">Clover</a> &middot; <a href="../../atlas/">Atlas</a> &middot; <a href="../">Growth</a> &middot; <a href="../../ai-system/">System</a> &middot; <a href="../../team/">Team</a> &middot; <a href="../../getting-started/">AGENTS.md</a> &middot; <a href="../../governance/">Governance</a> &middot; <a href="../../privacy/">Privacy</a> &middot; <a href="../../glossary/">Glossary</a> &middot; <a href="../../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
   </div>
 </footer>
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;position:relative;justify-content:center"><img src="../../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
 <script src="../../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
 </body>
 </html>
