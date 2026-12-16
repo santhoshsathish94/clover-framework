@@ -8,11 +8,11 @@ The public site for Clover:
 
 ## Current maintenance contract
 
-All twenty HTML files are in scope: eighteen content pages (`index`, `hg-format`, `growth`,
-`growth/v1`..`growth/v7`, `atlas`, `ai-system`, `team`, `getting-started`, `governance`,
+All twenty-one HTML files are in scope: nineteen content pages (`index`, `hg-format`, `growth`,
+`growth/v1`..`growth/v7`, `atlas`, `reviews`, `ai-system`, `team`, `getting-started`, `governance`,
 `privacy`, `glossary`, and `author`) plus two redirects (`clover` and `unobstructed-learning` &rarr;
 `../growth/v7/`). Primary navigation shows
-**`Framework · Engine · Growth ▾ · Atlas · Security ▾ · About ▾`**, while `System` and
+**`Framework · Engine · Growth ▾ · Atlas · Reviews · Security ▾ · About ▾`**, while `System` and
 `Team` remain linked from `Growth`, the footer, and chain documentation. Use the
 [repository checks](../docs/repository-organization.md#validation) for every content or
 navigation change. Keep public copy consistent with maintained references rather than treating
