@@ -1,7 +1,7 @@
 # Clover `v7.0.0` Release Notes (`2026-12-15`)
 
 **Status:** Prepared (`VERSION` = `7.0.0`).  
-**Live Pages:** [**Framework (`/`)**](https://cloverframework.com/) · [**Engine (`/hg-format/`)**](https://cloverframework.com/hg-format/) · [**Clover (`/clover/`)**](https://cloverframework.com/clover/) · [**Atlas (`/atlas/`)**](https://cloverframework.com/atlas/) · [**Growth (`/growth/`)**](https://cloverframework.com/growth/)
+**Live Pages:** [**Framework (`/`)**](https://cloverframework.com/) · [**Engine (`/hg-format/`)**](https://cloverframework.com/hg-format/) · [**Growth (`/growth/`)**](https://cloverframework.com/growth/) · [**Growth v7 (`/growth/v7/`)**](https://cloverframework.com/growth/v7/) · [**Atlas (`/atlas/`)**](https://cloverframework.com/atlas/)
 
 ---
 
@@ -21,14 +21,14 @@ Downstream files ([`Clover-Engine.md`](../../Clover-Engine.md), [`Clover-System.
 
 ## 2. Key Deliverables in `v7.0.0`
 
-1. **Unobstructed Learning & `99 KB` Native Browser WebAssembly Engine ([`site/clover/`](../../site/clover/index.html), [`research/unobstructed-learning/`](../../research/unobstructed-learning/README.md)):**
+1. **Unobstructed Learning & `99 KB` Native Browser WebAssembly Engine ([`site/growth/v7/`](../../site/growth/v7/index.html), [`research/unobstructed-learning/`](../../research/unobstructed-learning/README.md)):**
    - Documents and proves the **five learning barriers** removed (`Language · Data · Tests · Rules · Following`):
      - **Language:** Wiring discrete `{AND, OR, XOR}` gates directly (`29.3s` to `100.00%` across all `19` ALU outputs; `2.41s` Light + `16 kHz` Sound + Gate binding) vs. stalling for `639s` in a `57`-token text DSL; `96 KB` `6D` Boolean Hypercube (`100%` unseen) and `313 KB` `DFT(96)` Discrete-Log Spiral without digit strings.
      - **Data:** Purifying 8 permissive C repositories through freestanding `gcc -Wall -Werror` (`6/6` unseen compiles & `12` distinct idioms vs. `0/6` on the wrapper-polluted control).
      - **Tests:** Replacing human style drills (`7.5%` compile rate) with functional outcome checks (`500` unseen 64-bit probes, `100%` compile rate), discovering `(!x) == ((x - 1) & x)` (`2.4×–3.9×` faster on unpredictable streams).
      - **Rules:** Zero-shot generalization of learned `1`-bit `Add`/`Sub` gate cells to `4,096`-bit (`1,233`-digit) arithmetic, and a `40 KB` L1 organ keeping `12/12` primes `[2..37]` (paired transparently with compiled `sm_86` CUDA sweeping `68.72B` numbers in `2.015s`).
      - **Following:** Execution self-fine-tuning lifting solved pure C goals `2.20×` (`11/18` vs. `5/18` frozen) and locking unseen lever mechanics to `R² = 0.999999` (`20/20` launches).
-   - Ships `site/clover/clover-gates.wasm` (`99 KB` freestanding C11, `0` malloc, `0` cloud calls) with live webcam/video 3D surfel reconstruction (`~200–500 µs/frame`), Light + Sound + Gate execution, `10M` pure C & sieve benchmarks, and `4,096`-bit gate math.
+   - Ships `site/growth/v7/clover-gates.wasm` (`99 KB` freestanding C11, `0` malloc, `0` cloud calls) with live webcam/video 3D surfel reconstruction (`~200–500 µs/frame`), Light + Sound + Gate execution, `10M` pure C & sieve benchmarks, and `4,096`-bit gate math.
 
 2. **Visual `v1.0 → v7.0` Growth Narrative ([`site/growth/`](../../site/growth/index.html)):**
    - Dedicated `Growth` navigation page chronicling every major era (`v1` through `v7`) using the full Growth Triad (*what was attempted, what failed/broke, and how Human + AI grew*) with visual diagrams and links to each deep-dive page.

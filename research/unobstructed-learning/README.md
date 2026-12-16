@@ -5,7 +5,7 @@
        alt="Unobstructed Learning — Empty Cup + Raw Primitives + Real Execution = Emergent Geometry">
 </p>
 
-- **Live Website & Browser WebAssembly Proofs:** [**cloverframework.com/clover/**](https://cloverframework.com/clover/)
+- **Live Website & Browser WebAssembly Proofs:** [**cloverframework.com/growth/v7/**](https://cloverframework.com/growth/v7/)
 - **Hugging Face Model Collection (`allow_pickle=False` `.npz` weights):** [**Clover — Unobstructed Learning (`Santhoshsathish94`)**](https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720)
 - **LinkedIn Article Draft:** [`docs/articles/unobstructed-learning-linkedin.md`](../../docs/articles/unobstructed-learning-linkedin.md)
 
@@ -29,7 +29,7 @@ Every Clover organ is compact (`40 KB` to `8.95 MB` in `BF16` — roughly **`100
 
 | Clover Organ | Exact Parameters | `BF16` / Binary Size | What Emerged Without Human Answers | Artifact / Repo |
 | :--- | ---: | ---: | :--- | :--- |
-| **Unified Light + Sound + `{AND, OR, XOR}` Gates (`Cycle 50`)** | Discrete 2-wire gate DAGs + `~93K`-MAC wave receptors | **`99 KB`** `.wasm` / `171 KB` `.npz` | `100.00%` discrete 19-bit ALU (`29.3s`), `2.41s` Light + `16 kHz` Sound + Gate binding, `HG4` `int4×int4` mul, zero-shot `4,096`-bit gate cells + `~200 µs/frame` live 3D surfel engine | [`../../site/clover/clover-gates.wasm`](../../site/clover/clover-gates.wasm) · [`proofs/clover_c50_unified_light_sound_gates.npz`](proofs/clover_c50_unified_light_sound_gates.npz) |
+| **Unified Light + Sound + `{AND, OR, XOR}` Gates (`Cycle 50`)** | Discrete 2-wire gate DAGs + `~93K`-MAC wave receptors | **`99 KB`** `.wasm` / `171 KB` `.npz` | `100.00%` discrete 19-bit ALU (`29.3s`), `2.41s` Light + `16 kHz` Sound + Gate binding, `HG4` `int4×int4` mul, zero-shot `4,096`-bit gate cells + `~200 µs/frame` live 3D surfel engine | [`../../site/growth/v7/clover-gates.wasm`](../../site/growth/v7/clover-gates.wasm) · [`proofs/clover_c50_unified_light_sound_gates.npz`](proofs/clover_c50_unified_light_sound_gates.npz) |
 | **Unobstructed Pure C Self-Coder (`Cup 2` / `Cup 3`)** | **`4,694,568`** (`Cup 2`) / `4,731,432` (`Cup 3`) | **`8.95 MB`** / `9.02 MB` | **`0.0%` human code**: `2.20×` solved goals (`11/18` vs. `5/18` frozen; `12/18` combined), invented `(!x) == ((x - 1) & x)`, `(~x) < x`, `((~x) < (~y)) ? x : y`, `(~y) - (~x)`, `*(p + i)` loops | [`Clover-Unobstructed-Pure-C-4.7M`](https://huggingface.co/Santhoshsathish94/Clover-Unobstructed-Pure-C-4.7M) |
 | **Prime Rhythm Simplicity Organ (`Cycle 28`)** | **`20,000`** (`20K`) | **`40 KB`** | `0` prime labels up to `10M`: uniform L1 kept `12/12` primes `[2..37]` & shed `27/27` composites | [`Clover-Emergent-Geometry-And-Math-160K`](https://huggingface.co/Santhoshsathish94/Clover-Emergent-Geometry-And-Math-160K) |
 | **Emergent C Geometry Cube (`Cycles 20–21`)** | **`49,152`** (`49K`, `16.4K`/seed) | **`96 KB`** | Scrambled `perm[0..63]`, `0` hints: invented exact **`6D` Boolean Hypercube** (`73.99%` energy, `100%` unseen) + Circular DFT | [`Clover-Emergent-Geometry-And-Math-160K`](https://huggingface.co/Santhoshsathish94/Clover-Emergent-Geometry-And-Math-160K) |

@@ -14,11 +14,9 @@
   ·
   <a href="https://cloverframework.com/hg-format/"><strong>Engine (HG)</strong></a>
   ·
-  <a href="https://cloverframework.com/clover/"><strong>Clover (Unobstructed Learning)</strong></a>
+  <a href="https://cloverframework.com/growth/"><strong>Growth (v1 → v7)</strong></a>
   ·
   <a href="https://cloverframework.com/atlas/"><strong>Science Atlas</strong></a>
-  ·
-  <a href="https://cloverframework.com/growth/"><strong>Growth (v1 → v7)</strong></a>
   ·
   <a href="AGENTS.md">AGENTS.md</a>
 </p>
@@ -44,7 +42,7 @@
 | What you want to do | Where to go |
 | :--- | :--- |
 | **Explore Growth (`v1.0 → v7.0` Journey: Failures, Pivots & Visual Architecture)** | [**cloverframework.com/growth/**](https://cloverframework.com/growth/) · [`docs/reference/release-v7.md`](docs/reference/release-v7.md) · [`CHANGELOG.md`](CHANGELOG.md) |
-| **Try Unobstructed Learning (`40 KB – 8.95 MB` Organs & `99 KB` Live Browser WASM)** | [**cloverframework.com/clover/**](https://cloverframework.com/clover/) · [`research/unobstructed-learning/README.md`](research/unobstructed-learning/README.md) · [**Hugging Face Collection**](https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720) |
+| **Try Unobstructed Learning (`40 KB – 8.95 MB` Organs & `99 KB` Live Browser WASM)** | [**cloverframework.com/growth/v7/**](https://cloverframework.com/growth/v7/) · [`research/unobstructed-learning/README.md`](research/unobstructed-learning/README.md) · [**Hugging Face Collection**](https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720) |
 | **Browse the `2,842`-Study Science Atlas (`Look Without Labels`)** | [**cloverframework.com/atlas/**](https://cloverframework.com/atlas/) · [`site/atlas/index.html`](site/atlas/index.html) |
 | **Adopt the 5-File Autonomous Clover Chain (`Framework → Engine → System → Team`)** | [`AGENTS.md`](AGENTS.md) · [`Clover-Framework.md`](Clover-Framework.md) · [`Clover-Engine.md`](Clover-Engine.md) · [`Clover-System.md`](Clover-System.md) · [`Clover-Team.md`](Clover-Team.md) · [`docs/clover-chain/`](docs/clover-chain/) |
 | **Understand the Clover Framework** | [**cloverframework.com**](https://cloverframework.com/) · [`QUICKSTART.md`](QUICKSTART.md) · [`docs/README.md`](docs/README.md) · [`docs/case-studies/`](docs/case-studies/) |

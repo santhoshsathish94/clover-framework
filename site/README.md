@@ -8,11 +8,11 @@ The public site for Clover:
 
 ## Current maintenance contract
 
-All twenty HTML files are in scope: nineteen content pages (`index`, `hg-format`, `clover`,
-`atlas`, `growth`, `growth/v1`..`growth/v7`, `ai-system`, `team`, `getting-started`, `governance`,
-`privacy`, `glossary`, and `author`) plus one redirect (`unobstructed-learning` &rarr;
-`../clover/`). Primary navigation shows
-**`Framework · Engine · Clover · Atlas · Growth ▾ · Security ▾ · About ▾`**, while `System` and
+All twenty HTML files are in scope: eighteen content pages (`index`, `hg-format`, `growth`,
+`growth/v1`..`growth/v7`, `atlas`, `ai-system`, `team`, `getting-started`, `governance`,
+`privacy`, `glossary`, and `author`) plus two redirects (`clover` and `unobstructed-learning` &rarr;
+`../growth/v7/`). Primary navigation shows
+**`Framework · Engine · Growth ▾ · Atlas · Security ▾ · About ▾`**, while `System` and
 `Team` remain linked from `Growth`, the footer, and chain documentation. Use the
 [repository checks](../docs/repository-organization.md#validation) for every content or
 navigation change. Keep public copy consistent with maintained references rather than treating
@@ -40,12 +40,12 @@ python -m http.server 8000 --directory site
 site/
   index.html                             Framework: one cycle, at any scale
   hg-format/                             Engine: AI myths broken with live hardware proofs, REPRODUCE_AGENTS.md, and Clover HG4 (convert_to_hg.py)
-  clover/                                Clover (Unobstructed Learning): Three General Pillars, five barrier leaves (Language..Following), and 99 KB microsecond WASM proofs
+  growth/                                Growth: leaf-free v1 -> v7 timeline + seven multi-chapter deep-dive pages (v1/..v7/, including the 99 KB WASM studio in v7/)
   atlas/                                 Science Atlas: 2,842-study Look-Without-Labels interactive research workspace (SHA-256 CSP)
-  growth/                                Growth: leaf-free v1 -> v7 timeline + seven dedicated visual version pages (v1/..v7/)
   ai-system/                             System: Persistence, Awareness, Orchestration, Capabilities, and Improvise
   team/                                  Team: Customizable five-role hybrid team (Lead..Specialist) & Turtle Cycles
-  unobstructed-learning/                 Redirect to ../clover/
+  clover/                                Redirect to ../growth/v7/
+  unobstructed-learning/                 Redirect to ../growth/v7/
   getting-started/                       AGENTS.md: 5-file Clover Chain + complete unabridged AGENTS.md (22 chapters)
   governance/                            Governance: runtime enforcement (STOP_AND_ASK, deterministic verifiers outside the model, self-hosted local audit trail)
   privacy/                               Privacy policy: self-hosted local runtime (--base), encrypted vault, WIP standalone apps, and signed GitHub collective learning

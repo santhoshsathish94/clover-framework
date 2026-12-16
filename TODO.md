@@ -6,11 +6,11 @@ Governed by the Three General Pillars (**Clover Framework** · **The Golden Rule
 
 ## Shipped in `v7.0.0` (`2026-12-15`)
 
-- [x] **1. The Three General Pillars & The Craft Rule (`Clover-Framework.md`, `docs/clover-chain/`, `site/clover/`, `site/growth/`)**
+- [x] **1. The Three General Pillars & The Craft Rule (`Clover-Framework.md`, `docs/clover-chain/`, `site/growth/`)**
   - Separated **How to Work** (`Clover Framework`), **How to Look** (*The Golden Rule — Look Before You Name*), and **How to Learn** (*The Craft Rule — Do, Don't Just Watch*) from the AI-specific stack (`Engine`, `System`, `Team`).
-  - Published the visual `v1.0 → v7.0` Growth narrative (`site/growth/index.html`) recording what was attempted, what failed, and what grew across every release.
+  - Published the visual `v1.0 → v7.0` Growth narrative (`site/growth/index.html` + `site/growth/v1..v7/`) recording what was attempted, what failed, and what grew across every release.
 
-- [x] **2. Unobstructed Learning (`Cycles 1–50`) & `99 KB` Browser WebAssembly Engine (`research/unobstructed-learning/`, `site/clover/`)**
+- [x] **2. Unobstructed Learning (`Cycles 1–50`) & `99 KB` Browser WebAssembly Engine (`research/unobstructed-learning/`, `site/growth/v7/`)**
   - Open-sourced reproducible code, proof ledgers, `40 KB – 8.95 MB` `allow_pickle=False` `.npz` organs, and freestanding C11 `clover-gates.wasm` (`Light + Sound + {AND, OR, XOR}` gates, live 3D webcam/video surfel world, `10M` branchless C benchmarks, and `4,096`-bit gate cells).
 
 - [x] **3. Autonomous 5-File Clover Chain & `2,842`-Study Science Atlas (`docs/clover-chain/`, `site/atlas/`, `site/ai-system/`, `site/team/`)**
