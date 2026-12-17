@@ -730,6 +730,75 @@
       });
       this.function_bind_glossary_live_filter();
       this.function_annotate_responsive_data_table_labels();
+      this.function_bind_copy_target_and_tab_jump_buttons();
+    }
+
+    function_bind_copy_target_and_tab_jump_buttons() {
+      var variable_copy_buttons = Array.prototype.slice.call(
+        document.querySelectorAll('[data-copy-target]')
+      );
+      variable_copy_buttons.forEach(function (variable_copy_button) {
+        var variable_default_label = variable_copy_button.textContent;
+        variable_copy_button.addEventListener('click', function () {
+          var variable_target_id = variable_copy_button.getAttribute('data-copy-target') || '';
+          var variable_source_element = document.getElementById(variable_target_id);
+          if (!variable_source_element) {
+            return;
+          }
+          var variable_payload_text = (variable_source_element.textContent || '').trim();
+          var function_show_copied_feedback = function () {
+            variable_copy_button.textContent = 'Copied to Clipboard \u2713';
+            variable_copy_button.classList.add('is-copied');
+            setTimeout(function () {
+              variable_copy_button.textContent = variable_default_label;
+              variable_copy_button.classList.remove('is-copied');
+            }, 2200);
+          };
+          var function_fallback_textarea_copy = function () {
+            var variable_temp_textarea = document.createElement('textarea');
+            variable_temp_textarea.value = variable_payload_text;
+            variable_temp_textarea.setAttribute('readonly', '');
+            variable_temp_textarea.style.position = 'fixed';
+            variable_temp_textarea.style.opacity = '0';
+            document.body.appendChild(variable_temp_textarea);
+            variable_temp_textarea.select();
+            try {
+              document.execCommand('copy');
+              function_show_copied_feedback();
+            } catch (_err) {}
+            document.body.removeChild(variable_temp_textarea);
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard
+              .writeText(variable_payload_text)
+              .then(function_show_copied_feedback)
+              .catch(function_fallback_textarea_copy);
+          } else {
+            function_fallback_textarea_copy();
+          }
+        });
+      });
+
+      var variable_tab_jump_buttons = Array.prototype.slice.call(
+        document.querySelectorAll('[data-switch-tab]')
+      );
+      variable_tab_jump_buttons.forEach(function (variable_jump_button) {
+        variable_jump_button.addEventListener('click', function () {
+          var variable_target_tab_id = variable_jump_button.getAttribute('data-switch-tab') || '';
+          var variable_target_tab_button = document.getElementById(variable_target_tab_id);
+          if (!variable_target_tab_button) {
+            return;
+          }
+          variable_target_tab_button.click();
+          if (history.replaceState) {
+            history.replaceState(null, '', '#' + variable_target_tab_id);
+          }
+          var variable_tablist = variable_target_tab_button.closest('[role="tablist"]');
+          if (variable_tablist) {
+            variable_tablist.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        });
+      });
     }
 
     function_annotate_responsive_data_table_labels() {
