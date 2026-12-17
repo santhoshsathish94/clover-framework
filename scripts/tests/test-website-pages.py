@@ -91,6 +91,19 @@ class SiteChecks(unittest.TestCase):
         self.write("site/index.html", self.page("./", "<div></span>"))
         self.assertTrue(self.errors())
 
+    def test_footer_parity_when_home_has_footer(self):
+        home_html = self.page("./", "").replace(
+            "</body>", '<footer class="site-foot"><a href="./">Home</a></footer></body>'
+        )
+        self.write("site/index.html", home_html)
+        self.write("site/new/index.html", self.page("../", ""))
+        self.assertTrue(any("missing site-foot footer" in error for error in self.errors()))
+        matching_sub = self.page("../", "").replace(
+            "</body>", '<footer class="site-foot"><a href="../">Home</a></footer></body>'
+        )
+        self.write("site/new/index.html", matching_sub)
+        self.assertEqual(self.errors(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

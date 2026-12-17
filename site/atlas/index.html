@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-sKC+EdxpeOcjMf7gpBhmFevsJZbpJNWefj3jbiCr7SI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-VDVDNNRTREupwUTWnq6itaNdc1TFEVFbXV4xlAS7Gow=' 'sha256-HP3i6nbKl0Ul/bbMFwKxlGtHcy6K+U5Hr4LQlbA/aqM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://santhoshsathish94.github.io data:; connect-src 'self' https://santhoshsathish94.github.io;">
 <title>Atlas — 2,842 Scientific Studies in Plain Language — Clover</title>
 <meta name="description" content="Bridging dense scientific papers and everyday reading across 2,842 verified studies in 12 research streams — plain summaries, data graphs, full articles, and direct links to the original peer-reviewed papers.">
 <link rel="canonical" href="https://cloverframework.com/atlas/">
@@ -15,6 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a6a5f">
 <link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
+<link rel="preconnect" href="https://santhoshsathish94.github.io" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -2035,6 +2036,7 @@ curl -fsSL https://raw.githubusercontent.com/santhoshsathish94/clover-framework/
 </footer>
 
 <script src="../website-interaction-controllers.js?v=7.0.0"></script>
+<script src="atlas-seed.js?v=7.0.0"></script>
 <script>
 window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-atlas/';
 (function () {
@@ -2068,7 +2070,10 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
     return ASSET_BASE ? ASSET_BASE + s.replace(/^\//, "") : s;
   }
 
-  let PAPERS = Array.isArray(window.ATLAS_PAPERS) ? window.ATLAS_PAPERS : [];
+  let FULL_CATALOG_READY = Array.isArray(window.ATLAS_PAPERS) && window.ATLAS_PAPERS.length > 0;
+  let PAPERS = FULL_CATALOG_READY
+    ? window.ATLAS_PAPERS
+    : (Array.isArray(window.ATLAS_SEED_PAPERS) ? window.ATLAS_SEED_PAPERS : []);
   let FULL_INDEX = Array.isArray(window.ATLAS_INDEX_2842) ? window.ATLAS_INDEX_2842 : [];
   const STREAM_LABEL_BY_ID = Object.create(null);
   STREAM_CATALOG.forEach(function (s) {
@@ -2077,10 +2082,17 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
   const PAPER_BY_ID = Object.create(null);
   const STREAM_CHUNK_LOADED = Object.create(null);
   function indexPapers(arr) {
-    PAPERS = arr;
     arr.forEach(function (p) {
+      const prev = PAPER_BY_ID[p.id];
+      if (prev && prev.articleHtml && !p.articleHtml) {
+        p.articleHtml = prev.articleHtml;
+        p.chart = prev.chart;
+        p.dek = prev.dek;
+        p.heroCaption = prev.heroCaption;
+      }
       PAPER_BY_ID[p.id] = p;
     });
+    PAPERS = arr;
   }
   indexPapers(PAPERS);
 
@@ -2226,12 +2238,13 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
   }
 
   function renderStreams() {
+    const usePlannedCounts = !FULL_CATALOG_READY && PAPERS.length > 0;
     if (pilotCountPillEl) {
-      pilotCountPillEl.textContent = PAPERS.length + " Live";
+      pilotCountPillEl.textContent = (usePlannedCounts ? 2842 : PAPERS.length) + " Live";
     }
     streamListEl.textContent = "";
     STREAM_CATALOG.forEach(function (stream) {
-      const liveCount = countForStream(stream.id);
+      const liveCount = usePlannedCounts ? stream.totalPlanned : countForStream(stream.id);
       const li = document.createElement("li");
       const btn = document.createElement("button");
       btn.type = "button";
@@ -2265,21 +2278,27 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
     });
   }
 
-  function buildPaperCard(paper) {
+  function buildPaperCard(paper, cardIdx) {
     const card = document.createElement("article");
     card.className = "paper-card";
     card.tabIndex = 0;
+    card.setAttribute("data-paper-id", paper.id);
     card.setAttribute("role", "link");
     card.setAttribute("aria-label", "Read full article: " + paper.title);
 
     const media = document.createElement("div");
     media.className = "paper-card-media";
     const img = document.createElement("img");
-    img.src = resolveAsset(paper.image);
     img.alt = paper.imageAlt || paper.title;
     img.width = 768;
     img.height = 576;
-    img.loading = "lazy";
+    img.decoding = "async";
+    if (typeof cardIdx === "number" && cardIdx < 2) {
+      img.fetchPriority = "high";
+    } else {
+      img.loading = "lazy";
+    }
+    img.src = resolveAsset(paper.image);
     media.appendChild(img);
 
     const content = document.createElement("div");
@@ -2392,7 +2411,6 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
   }
 
   function renderBrowseFeed() {
-    paperListEl.textContent = "";
     const activeObj = STREAM_CATALOG.find(function (s) {
       return s.id === state.activeStream;
     }) || STREAM_CATALOG[0];
@@ -2416,17 +2434,41 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
 
     if (filtered.length > 0) {
       const visibleSlice = filtered.slice(0, state.feedLimit);
-      visibleSlice.forEach(function (p) {
-        paperListEl.appendChild(buildPaperCard(p));
-      });
-      if (filtered.length > state.feedLimit) {
+      const existingCards = Array.from(paperListEl.querySelectorAll(":scope > .paper-card"));
+      const canPreservePrefix =
+        !q &&
+        existingCards.length > 0 &&
+        existingCards.length <= visibleSlice.length &&
+        existingCards.every(function (el, idx) {
+          return el.getAttribute("data-paper-id") === visibleSlice[idx].id;
+        });
+
+      if (canPreservePrefix) {
+        Array.from(paperListEl.children).forEach(function (child) {
+          if (!child.classList.contains("paper-card")) {
+            paperListEl.removeChild(child);
+          }
+        });
+        for (let idx = existingCards.length; idx < visibleSlice.length; idx++) {
+          paperListEl.appendChild(buildPaperCard(visibleSlice[idx], idx));
+        }
+      } else {
+        paperListEl.textContent = "";
+        visibleSlice.forEach(function (p, idx) {
+          paperListEl.appendChild(buildPaperCard(p, idx));
+        });
+      }
+      const totalForMore = (!FULL_CATALOG_READY && !q) ? activeObj.totalPlanned : filtered.length;
+      if (totalForMore > visibleSlice.length) {
         const moreWrap = document.createElement("div");
         moreWrap.className = "catalog-more-wrap";
         const moreBtn = document.createElement("button");
         moreBtn.type = "button";
         moreBtn.className = "back-link";
-        moreBtn.textContent =
-          "Show more papers (" + visibleSlice.length + " of " + filtered.length + " shown)";
+        moreBtn.textContent = !FULL_CATALOG_READY
+          ? "Loading remaining " + (totalForMore - visibleSlice.length) + " studies in background…"
+          : "Show more papers (" + visibleSlice.length + " of " + totalForMore + " shown)";
+        moreBtn.disabled = !FULL_CATALOG_READY;
         moreBtn.addEventListener("click", function () {
           state.feedLimit += 25;
           renderBrowseFeed();
@@ -2434,6 +2476,8 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
         moreWrap.appendChild(moreBtn);
         paperListEl.appendChild(moreWrap);
       }
+    } else {
+      paperListEl.textContent = "";
     }
 
     // When searching, also check the remaining 2,832 indexed papers so users see what is in the 2,842 catalog!
@@ -3226,10 +3270,27 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
     applyView();
   }
 
-  if (PAPERS.length === 0) {
+  const initialParams = new URLSearchParams(window.location.search);
+  const pendingDeepPaper = initialParams.get("paper");
+  const waitingForDeepPaper = Boolean(pendingDeepPaper && !PAPER_BY_ID[pendingDeepPaper] && !FULL_CATALOG_READY);
+
+  if (waitingForDeepPaper) {
+    welcomeBackdropEl.hidden = true;
+    viewBrowseEl.hidden = true;
+    viewArticleEl.hidden = false;
+    articleTitleEl.textContent = "Opening study…";
+  } else if (PAPERS.length > 0 || FULL_CATALOG_READY) {
+    bootApp();
+  }
+
+  if (!FULL_CATALOG_READY) {
+    if (searchInputEl) {
+      searchInputEl.placeholder = "Loading full 2,842-paper search…";
+    }
     fetch((ASSET_BASE || "") + "data/cards_2842.json")
       .then(function (r) { return r.json(); })
       .then(function (cards) {
+        FULL_CATALOG_READY = true;
         indexPapers(cards);
         FULL_INDEX = cards.map(function (c) {
           return [
@@ -3241,13 +3302,29 @@ window.CLOVER_ATLAS_BASE = 'https://santhoshsathish94.github.io/clover-science-a
             c.id
           ];
         });
-        bootApp();
+        if (searchInputEl) {
+          searchInputEl.placeholder = "Search 2,842 indexed papers…";
+        }
+        if (waitingForDeepPaper || PAPERS.length === cards.length) {
+          if (waitingForDeepPaper) {
+            bootApp();
+          } else if (state.view === "browse") {
+            renderBrowseFeed();
+            renderStreams();
+          } else if (state.view === "index") {
+            renderIndexView();
+          }
+        }
       })
       .catch(function () {
-        bootApp();
+        FULL_CATALOG_READY = true;
+        if (searchInputEl) {
+          searchInputEl.placeholder = "Search indexed papers…";
+        }
+        if (waitingForDeepPaper) {
+          bootApp();
+        }
       });
-  } else {
-    bootApp();
   }
 })();
 
