@@ -22,6 +22,10 @@ class Checker(HTMLParser):
         self.nav_count = 0
         self.in_nav = False
         self.nav_link = None
+        self.footer = []
+        self.foot_count = 0
+        self.in_foot = False
+        self.foot_link = None
         self.redirect = False
         self.standalone_app = False
         self.code_depth = 0
@@ -52,10 +56,17 @@ class Checker(HTMLParser):
             self.nav_count += 1
         if self.in_nav and tag == "a":
             self.nav_link = [attributes.get("href", ""), []]
+        if tag == "footer" and "site-foot" in attributes.get("class", "").split():
+            self.in_foot = True
+            self.foot_count += 1
+        if self.in_foot and tag == "a":
+            self.foot_link = [attributes.get("href", ""), []]
 
     def handle_data(self, data):
         if self.nav_link is not None:
             self.nav_link[1].append(data)
+        if self.foot_link is not None:
+            self.foot_link[1].append(data)
         if self.code_depth == 0 and "**" in data:
             self.errors.append("line %d: unrendered Markdown '**' in HTML text" % self.getpos()[0])
 
@@ -68,6 +79,12 @@ class Checker(HTMLParser):
             self.nav_link = None
         if tag == "nav":
             self.in_nav = False
+        if tag == "a" and self.foot_link is not None:
+            target, pieces = self.foot_link
+            self.footer.append((target, " ".join("".join(pieces).split())))
+            self.foot_link = None
+        if tag == "footer":
+            self.in_foot = False
         if tag in VOID:
             return
         if not self.stack:
@@ -104,6 +121,7 @@ def check_site(root):
     pages = {}
     errors = []
     signatures = {}
+    foot_signatures = {}
     for page in sorted(site.rglob("*.html")):
         parser = Checker()
         parser.feed(page.read_text(encoding="utf-8"))
@@ -115,6 +133,8 @@ def check_site(root):
             errors.append(label + ": unclosed HTML tags")
         if not parser.redirect and not parser.standalone_app and parser.nav_count != 1:
             errors.append(label + ": expected one primary navigation")
+        if parser.foot_count > 1:
+            errors.append(label + ": expected at most one site-foot footer")
         if parser.nav_count:
             signature = []
             for target, text in parser.navigation:
@@ -122,6 +142,13 @@ def check_site(root):
                 normalized = str(destination) + "#" + parsed.fragment if destination else target
                 signature.append((normalized, text))
             signatures[page] = signature
+        if parser.foot_count:
+            fsig = []
+            for target, text in parser.footer:
+                destination, parsed = resolve_target(site, page, target)
+                normalized = str(destination) + "#" + parsed.fragment if destination else target
+                fsig.append((normalized, text))
+            foot_signatures[page] = fsig
 
     home = site / "index.html"
     if home not in pages:
@@ -132,6 +159,14 @@ def check_site(root):
     for page, signature in signatures.items():
         if signature != baseline:
             errors.append(page.relative_to(site).as_posix() + ": navigation differs from home")
+    foot_baseline = foot_signatures.get(home, [])
+    if foot_baseline:
+        for page, parser in pages.items():
+            if not parser.redirect and not parser.standalone_app:
+                if page not in foot_signatures:
+                    errors.append(page.relative_to(site).as_posix() + ": missing site-foot footer")
+                elif foot_signatures[page] != foot_baseline:
+                    errors.append(page.relative_to(site).as_posix() + ": footer differs from home")
 
     for page, parser in pages.items():
         label = page.relative_to(site).as_posix()
@@ -235,7 +270,7 @@ def check_site(root):
                     if embedded_app.startswith(prefix) and embedded_app.endswith("\n"):
                         embedded_app = embedded_app[len(prefix):-1]
                     app_sha = hashlib.sha256(embedded_app.encode("utf-8")).hexdigest()
-                    expected_app_sha = "32d24ced530fd9885b26546392a4f26dbd2c29a2694752a18598e1133b63aeba"
+                    expected_app_sha = "d99679bb1d328f18f57a18929de9781c276461ce109cd7fd5ccf65b5d61f5a49"
                     if app_sha != expected_app_sha:
                         errors.append(f"atlas/index.html: inline app.js sha256 {app_sha} != signed {expected_app_sha}")
 
