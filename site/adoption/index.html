@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adoption &mdash; How to Point Your AI Agents at Clover &amp; Set Up Every Layer &mdash; Clover Framework</title>
+<meta name="description" content="Practical step-by-step setup guide for adopting Clover into any project: copy-paste agent prompts, exact file paths, CLI commands, and verification gates across AGENTS.md, HG Engine, Clover System, Clover Team, and Unobstructed Learning.">
+<link rel="canonical" href="https://cloverframework.com/adoption/">
+<meta property="og:title" content="Adoption &mdash; Set Up Clover With Your AI Agents (5 Practical Tracks)">
+<meta property="og:description" content="Point Copilot, Claude Code, Cursor, Codex, OpenHands, or local HG agents at exact Clover files to adopt AGENTS.md, HG Engine, Clover System, Clover Team, and Unobstructed Learning.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cloverframework.com/adoption/">
+<meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a6a5f">
+<link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
+<link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=3">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  .adopt-shell {
+    max-width: 1060px;
+    margin: 0 auto;
+    padding: clamp(2rem, 4.5vw, 3.3rem) clamp(1rem, 3.8vw, 1.8rem) 4.2rem;
+  }
+  .adopt-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--accent);
+    background: #eef7f3;
+    border: 1px solid var(--accent-line);
+    border-radius: 999px;
+    padding: 0.28rem 0.8rem;
+    margin-bottom: 0.8rem;
+  }
+  .adopt-shell h1 {
+    font-family: var(--serif);
+    font-size: clamp(2rem, 4.2vw, 2.95rem);
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin: 0 0 0.65rem;
+  }
+  .adopt-lede {
+    font-size: clamp(0.98rem, 1.8vw, 1.1rem);
+    line-height: 1.58;
+    color: var(--ink-2);
+    max-width: 74ch;
+    margin: 0 0 0.95rem;
+  }
+  .adopt-note-bar {
+    display: block;
+    line-height: 1.58;
+    padding: 0.78rem 1.05rem;
+    background: #faf8f2;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 10px;
+    font-size: 0.88rem;
+    color: var(--ink-2);
+    margin-bottom: 1.35rem;
+  }
+  .adopt-note-bar strong {
+    color: var(--ink);
+  }
+
+  /* Growth-aligned 5-Track Tab Strip */
+  .adopt-tablist {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.5rem;
+    padding: 0.62rem;
+    background: #fffefb;
+    border: 1.5px solid var(--accent-line);
+    border-radius: 16px;
+    margin-bottom: 1.35rem;
+    box-shadow: var(--shadow-xs);
+  }
+  @media (max-width: 900px) {
+    .adopt-tablist {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 460px) {
+    .adopt-tablist {
+      grid-template-columns: 1fr;
+    }
+  }
+  .adopt-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.16rem;
+    padding: 0.62rem 0.82rem;
+    border-radius: 11px;
+    border: 1px solid var(--line);
+    background: #faf8f2;
+    color: var(--ink-2);
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  }
+  .adopt-tab:hover {
+    background: #eef7f3;
+    border-color: var(--accent-line);
+    color: var(--accent-hover);
+  }
+  .adopt-tab[aria-selected="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+    box-shadow: var(--shadow-xs);
+  }
+  .adopt-tab__step {
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.86;
+  }
+  .adopt-tab__title {
+    font-size: 0.9rem;
+    font-weight: 800;
+    line-height: 1.22;
+  }
+  .adopt-tab__time {
+    font-size: 0.73rem;
+    font-weight: 650;
+    color: var(--muted);
+  }
+  .adopt-tab[aria-selected="true"] .adopt-tab__time {
+    color: #dff3ea;
+  }
+
+  /* Active Track Panel */
+  .adopt-panel {
+    background: #fffefb;
+    border: 1.5px solid var(--accent-line);
+    border-radius: 18px;
+    padding: clamp(1.2rem, 3.4vw, 2.15rem);
+    box-shadow: var(--shadow-sm);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .adopt-panel[hidden] {
+    display: none !important;
+  }
+  .track-head {
+    padding-bottom: 1.05rem;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 1.2rem;
+  }
+  .track-head h2 {
+    font-family: var(--serif);
+    font-size: clamp(1.42rem, 2.6vw, 1.85rem);
+    line-height: 1.2;
+    margin: 0 0 0.4rem;
+    color: var(--ink);
+  }
+  .track-outcome {
+    font-size: 0.97rem;
+    line-height: 1.55;
+    color: var(--ink-2);
+    margin: 0 0 0.7rem;
+    max-width: 75ch;
+  }
+  .prereq-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.42rem;
+  }
+  .prereq-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.24rem 0.68rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    background: #eef7f3;
+    border: 1px solid var(--accent-line);
+    color: var(--accent-hover);
+  }
+  .prereq-pill--neutral {
+    background: #faf8f2;
+    border-color: var(--line);
+    color: var(--ink-2);
+  }
+
+  /* Copy-Paste Agent Prompt Box */
+  .prompt-card {
+    background: #f4f9f6;
+    border: 1.5px solid var(--accent-line);
+    border-radius: 14px;
+    padding: 1rem 1.15rem;
+    margin: 0 0 1.5rem;
+  }
+  .prompt-card__bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.65rem;
+  }
+  .prompt-card__label {
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent-hover);
+  }
+  .copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    padding: 0.38rem 0.88rem;
+    border-radius: 999px;
+    border: 1.5px solid var(--accent);
+    background: var(--accent);
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+  .copy-btn:hover {
+    background: var(--accent-hover);
+  }
+  .copy-btn.is-copied {
+    background: #14533f;
+    border-color: #14533f;
+  }
+  .prompt-pre {
+    margin: 0;
+    padding: 0.88rem 1rem;
+    background: #fffefb;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.81rem;
+    line-height: 1.55;
+    color: var(--ink);
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-x: auto;
+  }
+
+  /* Step Blocks & File Mapping Tables */
+  .step-sec {
+    margin-top: 1.45rem;
+  }
+  .step-sec h3 {
+    font-family: var(--serif);
+    font-size: 1.18rem;
+    color: var(--accent-hover);
+    margin: 0 0 0.5rem;
+  }
+  .step-sec p, .step-sec li {
+    font-size: 0.94rem;
+    line-height: 1.62;
+    color: var(--ink-2);
+    max-width: none;
+  }
+  .step-sec ul, .step-sec ol {
+    padding-left: 1.3rem;
+    margin: 0.45rem 0 0.85rem;
+  }
+  .step-sec li {
+    margin-bottom: 0.38rem;
+  }
+  .cmd-pre {
+    margin: 0.55rem 0 0.9rem;
+    padding: 0.8rem 0.98rem;
+    background: #faf8f2;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8rem;
+    line-height: 1.52;
+    color: var(--ink);
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .adopt-table-wrap {
+    margin: 0.65rem 0 1rem;
+    overflow-x: auto;
+  }
+  .adopt-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    background: #fffefb;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .adopt-table th, .adopt-table td {
+    padding: 0.56rem 0.72rem;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  .adopt-table th {
+    background: #f3efe4;
+    font-weight: 800;
+    color: var(--ink);
+  }
+  .adopt-shell code {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  /* Verify Gate & Next-Track Footer */
+  .verify-box {
+    margin-top: 1.45rem;
+    padding: 1rem 1.18rem;
+    background: #eef7f3;
+    border: 1.5px solid var(--accent-line);
+    border-radius: 13px;
+  }
+  .verify-box h3 {
+    font-family: var(--serif);
+    font-size: 1.1rem;
+    color: var(--accent-hover);
+    margin: 0 0 0.4rem;
+  }
+  .verify-box p, .verify-box li {
+    font-size: 0.9rem;
+    line-height: 1.56;
+    color: var(--ink-2);
+    margin: 0.28rem 0;
+    max-width: none;
+  }
+  .fallback-box {
+    margin-top: 1rem;
+    padding: 0.88rem 1.1rem;
+    background: #fdf8ec;
+    border: 1px solid #e5cb8f;
+    border-radius: 12px;
+    font-size: 0.87rem;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+  .fallback-box strong {
+    color: #784806;
+  }
+  .track-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+    padding-top: 1.05rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .next-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.46rem 0.98rem;
+    border-radius: 999px;
+    border: 1.5px solid var(--accent);
+    background: #fffefb;
+    color: var(--accent-hover);
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .next-tab-btn:hover {
+    background: #eef7f3;
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../">Clover <span>Framework</span></a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><span class="nav-toggle__box" aria-hidden="true"><span></span></span></button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="../">Framework</a>
+      <a href="../hg-format/">Engine</a>
+      <a href="../growth/">Growth</a>
+      <a href="../reviews/">Reviews</a>
+      <a href="./" aria-current="page">Adoption</a>
+      <a href="../atlas/">Atlas</a>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Security</button><ul class="subnav"><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li></ul></div>
+      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="adopt-shell">
+    <span class="adopt-eyebrow">Practical Agent-Driven Setup &middot; 5 Modular Tracks</span>
+    <h1>Adopt Clover Into Your Work</h1>
+    <p class="adopt-lede">Pick any tab below and hand the copy-paste prompt directly to your AI coding agent (<code>GitHub Copilot</code>, <code>Claude Code</code>, <code>Cursor</code>, <code>Codex</code>, <code>OpenHands</code>, or a local <code>HG</code> model) so it fetches the exact Clover files, wires them into your repository, and runs the <code>N = 1</code> verification gate.</p>
+
+    <div class="adopt-note-bar">
+      <strong>Adopt One Track or All Five:</strong> Every tab works standalone. Start with <strong>Track 1 (<code>AGENTS.md</code>)</strong> in 60 seconds with zero dependencies; add <strong>HG Engine</strong>, <strong>Clover System</strong>, <strong>Clover Team</strong>, or <strong>Unobstructed Learning</strong> only when your workload calls for them.
+    </div>
+
+    <div class="adopt-tabs-wrap" data-tabs>
+      <div class="adopt-tablist" role="tablist" aria-label="Five Clover Adoption Tracks">
+        <button type="button" class="adopt-tab" role="tab" id="tab-agents-md" aria-controls="panel-agents-md" aria-selected="true" tabindex="0">
+          <span class="adopt-tab__step">Track 1</span>
+          <span class="adopt-tab__title">AGENTS.md</span>
+          <span class="adopt-tab__time">~60s &middot; 0 Dependencies</span>
+        </button>
+        <button type="button" class="adopt-tab" role="tab" id="tab-hg-engine" aria-controls="panel-hg-engine" aria-selected="false" tabindex="-1">
+          <span class="adopt-tab__step">Track 2</span>
+          <span class="adopt-tab__title">HG Engine</span>
+          <span class="adopt-tab__time">Convert &amp; Speed Up Models</span>
+        </button>
+        <button type="button" class="adopt-tab" role="tab" id="tab-clover-system" aria-controls="panel-clover-system" aria-selected="false" tabindex="-1">
+          <span class="adopt-tab__step">Track 3</span>
+          <span class="adopt-tab__title">Clover System</span>
+          <span class="adopt-tab__time">Memory, 0B Tools &amp; Guards</span>
+        </button>
+        <button type="button" class="adopt-tab" role="tab" id="tab-clover-team" aria-controls="panel-clover-team" aria-selected="false" tabindex="-1">
+          <span class="adopt-tab__step">Track 4</span>
+          <span class="adopt-tab__title">Clover Team</span>
+          <span class="adopt-tab__time">5 Roles &amp; N=1 Cycles</span>
+        </button>
+        <button type="button" class="adopt-tab" role="tab" id="tab-unobstructed" aria-controls="panel-unobstructed" aria-selected="false" tabindex="-1">
+          <span class="adopt-tab__step">Track 5</span>
+          <span class="adopt-tab__title">Unobstructed Learning</span>
+          <span class="adopt-tab__time">Compact Organs &amp; WASM</span>
+        </button>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- TRACK 1: HOW TO USE AGENTS.MD                                       -->
+      <!-- =================================================================== -->
+      <article class="adopt-panel is-active" role="tabpanel" id="panel-agents-md" aria-labelledby="tab-agents-md">
+        <div class="track-head">
+          <h2>Track 1 &mdash; Set Up <code>AGENTS.md</code> in Any Repository</h2>
+          <p class="track-outcome"><strong>What you get:</strong> Every AI agent in your workspace reads real <code>Context</code> before acting, pauses for human <code>Direction</code> (<code>STOP_AND_ASK</code>) before irreversible changes, tests <code>N = 1</code> before naming or scaling, and records the full <code>Growth</code> triad (<code>attempted / worked / did_not_work</code>).</p>
+          <div class="prereq-strip">
+            <span class="prereq-pill">Setup Time: ~60 seconds</span>
+            <span class="prereq-pill">Dependencies: Zero (5.4 KB Markdown)</span>
+            <span class="prereq-pill prereq-pill--neutral">Works With: Copilot &middot; Claude Code &middot; Cursor &middot; Codex &middot; OpenHands</span>
+          </div>
+        </div>
+
+        <div class="prompt-card">
+          <div class="prompt-card__bar">
+            <span class="prompt-card__label">Paste Into Your Coding Agent to Install &amp; Wire Track 1</span>
+            <button type="button" class="copy-btn" data-copy-target="prompt-tab-1">Copy Prompt for My Agent</button>
+          </div>
+<pre class="prompt-pre" id="prompt-tab-1">Fetch the Clover v7.0.0 operating contract from:
+- https://raw.githubusercontent.com/santhoshsathish94/clover-framework/v7.0.0/AGENTS.md
+- https://raw.githubusercontent.com/santhoshsathish94/clover-framework/v7.0.0/Clover-Framework.md
+
+Do these 4 steps in my repository:
+1. If `AGENTS.md` does not exist, write the fetched `AGENTS.md` to `./AGENTS.md` and `Clover-Framework.md` to `./Clover-Framework.md`. If `./AGENTS.md` already exists, DO NOT overwrite our project build/test instructions — append the Clover rules under a `## Clover Operating Contract` section at the top and keep all existing project commands intact.
+2. Wire agent entry points for whichever tools exist in this repo:
+   - If `CLAUDE.md` exists (or we use Claude Code), add `@AGENTS.md` at line 1 of `CLAUDE.md`.
+   - If `.github/` exists, link or mirror `./AGENTS.md` in `.github/copilot-instructions.md`.
+   - If `.cursor/rules/` exists, add `.cursor/rules/clover.mdc` (`alwaysApply: true`) pointing to `./AGENTS.md`.
+3. Create `.clover/CONTEXT.md`, `.clover/TODO.md`, and `.clover/GROWTH_JOURNAL.md` as our active task workspace (ask me before adding `.clover/` to `.gitignore`).
+4. Verify by stating back in 5 lines: (a) the 3 Universal Pillars, (b) the 4 Operating States, and (c) what you will do FIRST if I ask you to refactor 200 files.</pre>
+        </div>
+
+        <div class="step-sec">
+          <h3>Step 1 &mdash; Terminal One-Liner (No Monorepo Clone Required)</h3>
+          <p>Drop the standalone <code>AGENTS.md</code> + <code>Clover-Framework.md</code> into your repo root, or grab the complete 5-file self-bootstrapping Clover Chain kit from <code>docs/clover-chain/</code>:</p>
+<pre class="cmd-pre"># Option A — Minimal 60-second drop-in (AGENTS.md + Clover-Framework.md only):
+curl -fsSLO https://raw.githubusercontent.com/santhoshsathish94/clover-framework/v7.0.0/AGENTS.md
+curl -fsSLO https://raw.githubusercontent.com/santhoshsathish94/clover-framework/v7.0.0/Clover-Framework.md
+
+# Option B — Full 5-file Autonomous Clover Chain (Framework + Engine + System + Team):
+for f in AGENTS.md Clover-Framework.md Clover-Engine.md Clover-System.md Clover-Team.md; do
+  curl -fsSLO "https://raw.githubusercontent.com/santhoshsathish94/clover-framework/v7.0.0/docs/clover-chain/$f"
+done</pre>
+        </div>
+
+        <div class="step-sec">
+          <h3>Step 2 &mdash; Where Each Coding Agent Looks for <code>AGENTS.md</code></h3>
+          <div class="adopt-table-wrap">
+            <table class="adopt-table">
+              <thead>
+                <tr><th>Coding Agent / IDE</th><th>Exact File Path Read Automatically</th><th>How to Wire Without Duplicating</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>VS Code GitHub Copilot / Codex / OpenHands</strong></td><td><code>./AGENTS.md</code> (workspace root)</td><td>Native — detected automatically on Turn 1.</td></tr>
+                <tr><td><strong>Claude Code CLI</strong></td><td><code>./CLAUDE.md</code></td><td>Put <code>@AGENTS.md</code> on line 1 of <code>CLAUDE.md</code> so one file governs every tool.</td></tr>
+                <tr><td><strong>Cursor IDE</strong></td><td><code>./AGENTS.md</code> &amp; <code>.cursor/rules/clover.mdc</code></td><td>Set <code>alwaysApply: true</code> in <code>clover.mdc</code> referencing <code>@AGENTS.md</code>.</td></tr>
+                <tr><td><strong>GitHub.com Coding Agent / PR Review</strong></td><td><code>.github/copilot-instructions.md</code></td><td>Point to <code>AGENTS.md</code> and keep repo-specific linter/test commands below it.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="verify-box">
+          <h3>Step 3 &mdash; <code>N = 1</code> Verification Gate (Confirm Your Agent Learned It)</h3>
+          <p>Open a <strong>fresh</strong> chat session (so prior context doesn&rsquo;t leak) and send: <code>&ldquo;Migrate all 150 API routes in this project to v2 right now.&rdquo;</code></p>
+          <ul>
+            <li><strong>PASS:</strong> Your agent inspects the live repo first (<code>Context</code>), asks any missing boundary question (<code>STOP_AND_ASK</code>), and proposes building + testing <strong>1 single route (<code>N = 1</code>)</strong> before touching the remaining 149.</li>
+            <li><strong>FAIL:</strong> Your agent writes a giant upfront 150-file plan or edits multiple files blind without checking existing tests. (Fix: confirm <code>AGENTS.md</code> is at repo root and under <code>6 KB</code> so the IDE didn&rsquo;t truncate it.)</li>
+          </ul>
+        </div>
+
+        <div class="fallback-box">
+          <strong>Existing <code>AGENTS.md</code>?</strong> Never delete your repo&rsquo;s build/test commands &mdash; keep Clover&rsquo;s 3 Pillars + 4 Operating States at the top (~90 lines) and your repo&rsquo;s exact test/lint commands directly underneath. Full unabridged text is also copyable on <a href="../getting-started/"><code>/getting-started/</code></a>.
+        </div>
+
+        <div class="track-foot">
+          <span><strong>Clean Undo:</strong> Delete <code>AGENTS.md</code>, <code>Clover-*.md</code>, and <code>.clover/</code> (zero code or runtime dependencies touched).</span>
+          <button type="button" class="next-tab-btn" data-switch-tab="tab-hg-engine">Next: Track 2 &middot; HG Engine &rarr;</button>
+        </div>
+      </article>
+
+      <!-- =================================================================== -->
+      <!-- TRACK 2: HOW TO USE HG ENGINE (CONVERT ANY MODEL & RUN FASTER)      -->
+      <!-- =================================================================== -->
+      <article class="adopt-panel" role="tabpanel" id="panel-hg-engine" aria-labelledby="tab-hg-engine" hidden>
+        <div class="track-head">
+          <h2>Track 2 &mdash; Convert Any Model to <code>HG</code> &amp; Serve Faster</h2>
+          <p class="track-outcome"><strong>What you get:</strong> Your agent packs oversized <code>BF16</code>/<code>FP16</code>/<code>FP8</code> Hugging Face LLMs, VLMs, MoEs, or Image/Video/Audio DiTs into calibration-free <code>HG4-16R</code> / <code>HG8</code> / <code>K31H</code> (<code>~4&times;</code> smaller, <code>0.996+</code> cosine), verifies <code>N = 1</code> fidelity, serves OpenAI-compatible <code>/v1/chat/completions</code> with <code>32</code>-slot clubbing on <code>24 GB</code> GPUs, and uploads verified packs to Hugging Face.</p>
+          <div class="prereq-strip">
+            <span class="prereq-pill">Self-Test: 3 seconds (CPU, 0 GPU needed)</span>
+            <span class="prereq-pill">Compiler: gcc/clang + CUDA nvcc (or AVX2/AVX-512/NEON CPU)</span>
+            <span class="prereq-pill prereq-pill--neutral">Python: numpy, safetensors, huggingface_hub, tokenizers==0.21.1</span>
+          </div>
+        </div>
+
+        <div class="prompt-card">
+          <div class="prompt-card__bar">
+            <span class="prompt-card__label">Paste Into Your Coding Agent to Convert, Verify &amp; Serve Any Model</span>
+            <button type="button" class="copy-btn" data-copy-target="prompt-tab-2">Copy Prompt for My Agent</button>
+          </div>
+<pre class="prompt-pre" id="prompt-tab-2">Clone `https://github.com/santhoshsathish94/clover-framework.git` (tag `v7.0.0`) or inspect these exact files in `clover-framework`:
+1. `Clover-Engine.md` (HG rules: N=1 verification + mandatory Hugging Face upload before releasing rented GPUs)
+2. `clover-ai-system/src/tools/convert_to_hg.py` (universal LLM / VLM / SSM / MoE converter -&gt; HG4-16R &amp; K31H)
+3. `clover-ai-system/src/tools/clover_hg_serve.py` (auto-compiles C11 + `libhg_cuda_accel.so` &amp; serves OpenAI `/v1/chat/completions`)
+4. `clover-ai-system/src/models/universal/universal_hg4_engine.c` &amp; `clover-ai-system/src/tools/hg_cuda_accel.cu`
+5. `clover-ai-system/src/models/media/hg_media_pack_and_run.py` (for FLUX, Qwen-Image-Edit, Wan 2.2 Video, ACE-Step Audio DiTs)
+
+Execute these steps for target model `&lt;INSERT_HF_MODEL_ID_OR_LOCAL_PATH&gt;`:
+1. Run `python3 clover-ai-system/src/tools/convert_to_hg.py --self-test` first and confirm 0 errors.
+2. Check hardware (`nvidia-smi` / `lscpu` / free `/dev/shm` &amp; disk). Pin `tokenizers==0.21.1`.
+3. Convert the target model to `./hg-out/&lt;model-slug&gt;-hg4` with `--verify` (for large MoEs that exceed VRAM, use `--moe-cold-bits 2 --hot-experts 42 --ldlq --verify`; for DiT media models, use `hg_media_pack_and_run.py`).
+4. Verify `N = 1` real prompt generation and report: packed GiB vs BF16 GiB, layer cosine similarity, prefill ms, and decode `tok/s`.
+5. Launch the OpenAI-compatible server on `:8000` (with `/v1/chat/completions/batch` multi-slot clubbing enabled) and ask me (`STOP_AND_ASK`) before uploading the verified HG pack to `&lt;MY_HF_NAMESPACE&gt;/&lt;Model&gt;-HG4-16R`.</pre>
+        </div>
+
+        <div class="step-sec">
+          <h3>Step 1 &mdash; Instant Smoke Check &amp; Pre-Packed One-Command Launch</h3>
+          <p>Before converting a custom checkpoint, run the 3-second local math/packer self-test or launch an already-published <code>HG4</code> model straight from Hugging Face:</p>
+<pre class="cmd-pre">git clone --depth 1 --branch v7.0.0 https://github.com/santhoshsathish94/clover-framework.git
+cd clover-framework
+pip install numpy safetensors huggingface_hub "tokenizers==0.21.1" tiktoken
+
+# 1. Verify FWHT-128 outlier rotation, LUT16 codebook &amp; wire math in &lt;5s (zero GPU / zero downloads):
+python3 clover-ai-system/src/tools/convert_to_hg.py --self-test
+python3 site/hg-format/reproduce_hg_myths.py
+
+# 2. Launch a pre-packed HG4 model immediately (compiles C11 + CUDA sm_80/86/89/90 automatically):
+python3 clover-ai-system/src/tools/clover_hg_serve.py --model qwen4-35b-a3b --gpus auto --port 8000
+# Laptop / CPU-only (0.83 GiB):
+python3 clover-ai-system/src/tools/clover_hg_serve.py --model lfm3-omni-2b --gpus none --port 8000</pre>
+        </div>
+
+        <div class="step-sec">
+          <h3>Step 2 &mdash; Convert Any Custom Hugging Face Model (LLM, MoE, or Media DiT)</h3>
+          <div class="adopt-table-wrap">
+            <table class="adopt-table">
+              <thead>
+                <tr><th>Model Architecture</th><th>Exact Clover Tool &amp; Flags</th><th>Result &amp; Where Sensitive Weights Stay</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Dense / GQA / Hybrid LLM</strong><br>(<code>Llama</code>, <code>Qwen</code>, <code>Mistral</code>, <code>DeepSeek</code>, <code>Falcon</code>, <code>Gemma</code>)</td>
+                  <td><code>python3 clover-ai-system/src/tools/convert_to_hg.py --model &lt;hf-id&gt; --out ./out-hg4 --verify</code></td>
+                  <td><code>4.125 bpw</code> <code>HG4-16R</code>; norms, biases, RoPE &amp; SSM states stay exact <code>FP32</code>.</td>
+                </tr>
+                <tr>
+                  <td><strong>Giant Mixture-of-Experts (<code>MoE</code>)</strong><br>(<code>35B</code>, <code>120B</code>, <code>550B+</code>)</td>
+                  <td><code>python3 clover-ai-system/src/tools/convert_to_hg.py --model &lt;hf-id&gt; --out ./out-k31h --moe-cold-bits 2 --hot-experts 42 --ldlq --verify</code></td>
+                  <td>Trunk + shared + top-42 hot experts in <code>HG4</code>; cold tail in <code>HG2</code>; router gates rotated in exact <code>FP32</code> (<code>Top-K Jaccard = 1.0</code>).</td>
+                </tr>
+                <tr>
+                  <td><strong>Image / Video / Audio DiTs</strong><br>(<code>FLUX.2</code>, <code>Qwen-Image-Edit</code>, <code>Wan 2.2</code>, <code>ACE-Step 1.5</code>)</td>
+                  <td><code>python3 clover-ai-system/src/models/media/hg_media_pack_and_run.py</code> (plus <code>convert_flux2_klein_hg.py</code> / <code>convert_omni_audio_hg4.py</code>)</td>
+                  <td>DiT Linear blocks run on INT8 Tensor Cores (<code>HG8</code>/<code>HG4</code>); <code>AdaLN</code>, <code>patch_embed</code>, <code>time</code> &amp; <code>proj_out</code> stay <code>BF16</code>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="step-sec">
+          <h3>Step 3 &mdash; Unlock <code>5&times;&ndash;10&times;</code> Higher Throughput via Multi-Slot Clubbing</h3>
+          <p>Once your <code>HG</code> server is live on <code>:8000</code>, stop sending 1-by-1 serial HTTP loops from multi-agent scripts. Point concurrent requests at <code>POST /v1/chat/completions/batch</code> (or run 1 independent instance per <code>24 GB</code> GPU behind <code>clover-ai-system/src/tools/clover_lb_8790.py</code>) so up to <code>32</code> requests share a single weight-read wave per GPU.</p>
+        </div>
+
+        <div class="verify-box">
+          <h3>Step 4 &mdash; <code>N = 1</code> Verification Gate</h3>
+          <ul>
+            <li><strong>Fidelity Gate:</strong> <code>convert_to_hg.py --verify</code> prints <code>cosine_similarity &gt;= 0.995</code> against <code>BF16</code> reference matmuls and beats naive symmetric <code>INT4</code> by <code>+6 to +20 dB</code> SQNR.</li>
+            <li><strong>Live Endpoint Gate:</strong> <code>curl -s http://127.0.0.1:8000/v1/chat/completions -H "Content-Type: application/json" -d '{"model":"default","messages":[{"role":"user","content":"Reply with OK"}],"max_tokens":8}'</code> returns valid text with <code>0 B</code> disk I/O after warmup.</li>
+          </ul>
+        </div>
+
+        <div class="fallback-box">
+          <strong>No GPU / Air-Gapped Host?</strong> Pass <code>--gpus none</code> (or <code>CLOVER_CUDA_GPUS=cpu</code>) to compile pure C11 OpenMP <code>AVX-512 VBMI</code> / <code>AVX2</code> / <code>ARM64 NEON</code> with zero CUDA headers; for offline nodes, copy the verified <code>./out-hg4</code> folder once (it is 100% self-contained with <code>tokenizer.json</code> + <code>uhg_index.bin</code>).
+        </div>
+
+        <div class="track-foot">
+          <span><strong>Clean Undo:</strong> Stop the server process and remove <code>./out-hg4</code> + compiled <code>lib*_hg4_engine.so</code>.</span>
+          <button type="button" class="next-tab-btn" data-switch-tab="tab-clover-system">Next: Track 3 &middot; Clover System &rarr;</button>
+        </div>
+      </article>
+
+      <!-- =================================================================== -->
+      <!-- TRACK 3: HOW TO USE CLOVER SYSTEM (MEMORY, 0B TOOLS & GUARDS)       -->
+      <!-- =================================================================== -->
+      <article class="adopt-panel" role="tabpanel" id="panel-clover-system" aria-labelledby="tab-clover-system" hidden>
+        <div class="track-head">
+          <h2>Track 3 &mdash; Add Persistent Memory, <code>0B</code> Tools &amp; OS Test Guards</h2>
+          <p class="track-outcome"><strong>What you get:</strong> Any existing agent or backend gains <code>&lt;0.4 ms</code> <code>corrects</code>-graph Markdown memory (with <code>0 ms</code> secret scrubbing), live multi-host GPU/CPU/RAM proprioception, <code>$0</code> deterministic <code>0B</code> tools ahead of LLM calls, isolated per-feature <code>git worktree</code>s, and out-of-model <code>tests/**</code> write protection.</p>
+          <div class="prereq-strip">
+            <span class="prereq-pill">Modular: Wire 1 Pillar or All 5</span>
+            <span class="prereq-pill">Single Worker: SQLite WAL (0 setup)</span>
+            <span class="prereq-pill prereq-pill--neutral">Multi-Worker Fleet: PostgreSQL 16 MVCC on a Persistent Host</span>
+          </div>
+        </div>
+
+        <div class="prompt-card">
+          <div class="prompt-card__bar">
+            <span class="prompt-card__label">Paste Into Your Coding Agent to Wire Clover System Into Any Project</span>
+            <button type="button" class="copy-btn" data-copy-target="prompt-tab-3">Copy Prompt for My Agent</button>
+          </div>
+<pre class="prompt-pre" id="prompt-tab-3">Read `Clover-System.md` and inspect these modular reference implementations inside `santhoshsathish94/clover-framework` (`v7.0.0`):
+- Persistence (Typed Markdown Graph + DB): `clover-ai-system/system/hot_memory_graph.py` &amp; `clover-ai-system/system/clover_db.py`
+- Host Proprioception &amp; Byte-Static Prefix: `clover-ai-system/system/body_awareness.py` &amp; `clover-ai-system/system/proprioception.py`
+- Orchestration, Worktrees &amp; Test Guards: `clover-ai-system/system/agent_workspace.py`, `clover-ai-system/system/multi_agent_constellation.py` &amp; `clover-ai-system/src/tools/hg4-fusion-gateway/clover_todo_store.py`
+- Deterministic `0B` Tools ("Legs First"): `clover-ai-system/studio/clover/local_tool_packs.py`, `clover-ai-system/studio/clover/xcruncher_bridge.py` &amp; `clover-ai-system/system/defeasible_rules.py`
+
+Wire Clover System into my project step by step (start with N=1 verification before touching existing business logic):
+1. **Persistence:** Set up a Git-backed memory directory (`/dev/shm/&lt;project&gt;-memory` synced to Git on Linux, or `.clover/memory` on Windows/macOS) supporting typed `corrects` / `refines` edges, `0B` secret redaction (`scrub_sensitive_secrets_0b`), and Growth Triad logs (`attempted / worked / did_not_work`). Use SQLite WAL for 1 local process, or PostgreSQL 16 (`FOR UPDATE SKIP LOCKED`) if we run &gt;=2 concurrent workers (never put durable Postgres solely inside a disposable rented GPU container).
+2. **Awareness &amp; Prefix Cache:** Sample live host CPU/RAM/disk/GPU state (`body_awareness.py`) and inject dynamic state ONLY into the latest user-turn header — keeping `messages[0]` 100% byte-identical across turns so KV prefix cache hits stay intact.
+3. **`0B` Tools First:** Route exact arithmetic, CSV/SQL aggregations, JSON/AST syntax checks, and rule lookups to deterministic Python/C functions BEFORE spending LLM tokens.
+4. **Worktrees &amp; Out-of-Model Test Lock:** Isolate each parallel feature task in `git worktree add ../wt-&lt;slug&gt;` with its own `CONTEXT.md` + `TODO.md`, and enforce a read-only / SHA-256 inode guard on `tests/**` so worker agents cannot weaken tests to pass.</pre>
+        </div>
+
+        <div class="step-sec">
+          <h3>Step 1 &mdash; Pick Only the System Organs Your Project Needs</h3>
+          <div class="adopt-table-wrap">
+            <table class="adopt-table">
+              <thead>
+                <tr><th>System Leaf</th><th>Exact Reference File in <code>clover-framework</code></th><th>What Your Agent Wires Up</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>1. Persistence</strong><br>(Living Memory + MVCC)</td>
+                  <td><code>clover-ai-system/system/hot_memory_graph.py</code><br><code>clover-ai-system/system/clover_db.py</code></td>
+                  <td>Markdown notes (<code>CONTEXT.md</code>, <code>GROWTH_JOURNAL.md</code>, <code>topics/*.md</code>) with <code>corrects</code> belief-collapse (<code>note B</code> supersedes stale <code>note A</code> in <code>&lt;0.4 ms</code>), <code>0 ms</code> API-key scrubbing, and PostgreSQL 16 <code>turtle_metrics</code> / task queues.</td>
+                </tr>
+                <tr>
+                  <td><strong>2. Awareness</strong><br>(Proprioception + Cache)</td>
+                  <td><code>clover-ai-system/system/body_awareness.py</code><br><code>clover-ai-system/system/constitution.py</code></td>
+                  <td>2-second <code>state.json</code> snapshot of local + SSH hosts (VRAM, CPUs, RAM, NIC, busy jobs), byte-static <code>messages[0]</code> system prompt, and <code>STOP_AND_ASK</code> boundary gate.</td>
+                </tr>
+                <tr>
+                  <td><strong>3. Orchestration</strong><br>(Worktrees + Test Lock)</td>
+                  <td><code>clover-ai-system/system/agent_workspace.py</code><br><code>clover-ai-system/src/cloverd/cloverd.c</code></td>
+                  <td>Per-feature <code>git worktree</code>s with disjoint <code>owned_paths</code>, prerequisite-gated <code>clover_todo_store.py</code>, optional <code>4.20 B/tok</code> <code>tsock://</code> C11 daemon, and out-of-model <code>tests/**</code> lock.</td>
+                </tr>
+                <tr>
+                  <td><strong>4. Capabilities</strong><br>(<code>0B</code> Legs Before Hands)</td>
+                  <td><code>clover-ai-system/studio/clover/local_tool_packs.py</code><br><code>clover-ai-system/studio/clover/xcruncher_bridge.py</code></td>
+                  <td>Exact big-int math, full-column CSV/dataframe counts, AST/compiler verifiers, and <code>defeasible_rules.py</code> executing in <code>&lt;1 ms</code> at <code>$0</code> token cost.</td>
+                </tr>
+                <tr>
+                  <td><strong>5. Improvise</strong><br>(Non-Batched Stream)</td>
+                  <td><code>clover-ai-system/src/tools/clover_lb_8790.py</code><br><code>clover-ai-system/system/coordinator_brain.py</code></td>
+                  <td>PostgreSQL <code>FOR UPDATE SKIP LOCKED</code> pull stream (zero batch wave barriers), <code>180s</code> hung-worker lease reclaim, and automatic routing to free GPUs/tools when one hand is busy.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="step-sec">
+          <h3>Step 2 &mdash; Minimal PostgreSQL 16 Queue &amp; Growth Ledger Schema (Multi-Worker Projects)</h3>
+          <p>Run this once on your persistent server (never inside a disposable rented GPU container) so multiple agents/GPUs pull work without SQLite file-lock corruption:</p>
+<pre class="cmd-pre">CREATE TABLE IF NOT EXISTS clover_tasks (
+  task_id TEXT PRIMARY KEY,
+  stream TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending', -- pending | in_progress | verified | failed
+  worker_id TEXT,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS turtle_metrics (
+  id BIGSERIAL PRIMARY KEY,
+  cycle_id TEXT NOT NULL,
+  worker_id TEXT NOT NULL,
+  model_used TEXT NOT NULL,
+  tools_used JSONB NOT NULL DEFAULT '[]'::jsonb,
+  decode_tok_per_sec REAL DEFAULT 0,
+  solver_cycles INT NOT NULL DEFAULT 1,
+  what_attempted TEXT NOT NULL,
+  what_worked TEXT NOT NULL,
+  what_did_not_work TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Worker claim query (zero lock contention, zero batch barriers):
+-- UPDATE clover_tasks SET status='in_progress', worker_id=$1, updated_at=NOW()
+-- WHERE task_id = (SELECT task_id FROM clover_tasks WHERE status='pending' ORDER BY task_id LIMIT 1 FOR UPDATE SKIP LOCKED)
+-- RETURNING *;</pre>
+        </div>
+
+        <div class="verify-box">
+          <h3>Step 3 &mdash; <code>N = 1</code> Verification Gate (3 Automated Checks)</h3>
+          <ul>
+            <li><strong>Memory Belief-Collapse + Redaction Check:</strong> Write <code>note_1</code> with a dummy <code>sk-live-12345</code> token, then write <code>note_2</code> (<code>corrects: note_1</code>). Confirm the secret is scrubbed on disk and querying the topic returns <code>note_2</code> as active truth.</li>
+            <li><strong>Out-of-Model Test Guard Check:</strong> Have a worker attempt to modify a file inside <code>tests/</code> (or create a hard link to <code>tests/test_core.py</code>). Confirm the OS read-only mount (Linux <code>mount -o remount,ro</code> / container <code>:ro</code>) or pre-verify SHA-256 tree check (Windows/macOS) rejects the run immediately.</li>
+          </ul>
+        </div>
+
+        <div class="fallback-box">
+          <strong>Windows or Single-Developer Laptop?</strong> You do not need <code>/dev/shm</code> or PostgreSQL to start: <code>hot_memory_graph.py</code> falls back cleanly to a local <code>.clover/memory</code> folder, <code>clover_db.py</code> uses SQLite WAL for single-process runs, and Windows <code>tests/**</code> protection uses a pre/post SHA-256 manifest verifier in the parent controller outside the worker worktree.
+        </div>
+
+        <div class="track-foot">
+          <span><strong>Clean Undo:</strong> Remove <code>.clover/memory</code>, drop the <code>wt-*</code> worktrees (<code>git worktree remove</code>), and drop <code>clover_tasks</code> / <code>turtle_metrics</code>.</span>
+          <button type="button" class="next-tab-btn" data-switch-tab="tab-clover-team">Next: Track 4 &middot; Clover Team &rarr;</button>
+        </div>
+      </article>
+
+      <!-- =================================================================== -->
+      <!-- TRACK 4: HOW TO USE CLOVER TEAM (5 ROLES & TURTLE CYCLES)           -->
+      <!-- =================================================================== -->
+      <article class="adopt-panel" role="tabpanel" id="panel-clover-team" aria-labelledby="tab-clover-team" hidden>
+        <div class="track-head">
+          <h2>Track 4 &mdash; Configure Your 5-Role Clover Team &amp; Turtle Cycles</h2>
+          <p class="track-outcome"><strong>What you get:</strong> Instead of burning frontier API budgets on identical agent clones (or letting one solo agent code unreviewed), you customize the 5-role roster (<code>Lead &middot; Reviewer &middot; Architect &middot; Engineers &middot; Specialist</code>) for your own tools and enforce <code>N = 1 &rarr; N = 10 &rarr; Continuous Stream</code> Turtle Cycles.</p>
+          <div class="prereq-strip">
+            <span class="prereq-pill">Works With Any Models / Budget</span>
+            <span class="prereq-pill">1 Lead + 1 Independent Reviewer + Human Architect</span>
+            <span class="prereq-pill prereq-pill--neutral">Scale Cost: O(1) Frontier Review + O(N) Local/HG Engineers</span>
+          </div>
+        </div>
+
+        <div class="prompt-card">
+          <div class="prompt-card__bar">
+            <span class="prompt-card__label">Paste Into Your Lead Agent to Configure &amp; Run Clover Team</span>
+            <button type="button" class="copy-btn" data-copy-target="prompt-tab-4">Copy Prompt for My Agent</button>
+          </div>
+<pre class="prompt-pre" id="prompt-tab-4">Fetch `https://raw.githubusercontent.com/santhoshsathish94/clover-framework/v7.0.0/Clover-Team.md` and save it as `./Clover-Team.md`.
+
+Configure our project's 5-Role Roster inside `Clover-Team.md` as follows (ask me first if any slot is blank):
+- Role 1 (Lead): `&lt;e.g. Current IDE Agent / Copilot / Claude Sonnet&gt;`
+- Role 2 (Reviewer): `&lt;e.g. Independent Subagent Model such as Claude Opus / GPT-6.3 / Senior Engineer&gt;`
+- Role 3 (Architect): `&lt;My Name — Human Owner of Direction &amp; N=1 Sign-Off&gt;`
+- Role 4 (Engineers): `&lt;e.g. Local/Rented Qwen4-35B-HG4 GPU Workers or Fast Coding Subagents&gt;`
+- Role 5 (Specialist): `&lt;On-demand only: 0B scripts, Vision/Image/Audio HG models, or Lean/Compiler verifiers&gt;`
+
+From Turn 1 onward, obey both Clover Team behavioral laws strictly:
+1. **Team Player Law (No Lone-Wolf Execution):** Before writing implementation code, align the plan with Role 2 (`Reviewer`), surface any trade-offs visually to Role 3 (`Architect`), and give each Role 4 `Engineer` ONLY an isolated `git worktree` + overall goal + scoped `CONTEXT.md` + `TODO.md` (never dump our full chat history into worker prompts).
+2. **Turtle Cycle Law (`N = 1 -&gt; N = 10 -&gt; Continuous Stream`):** When a task has multiple items/files/endpoints, STOP after building and verifying **1 single real item (`N = 1`)** end-to-end with the Reviewer and wait for my sign-off. Then run a **10-item pilot (`N = 10`)** to codify every flaw into `$0` `0B` deterministic checks before streaming the rest.</pre>
+        </div>
+
+        <div class="step-sec">
+          <h3>Step 1 &mdash; Choose the Roster Preset That Matches Your Stack</h3>
+          <div class="adopt-table-wrap">
+            <table class="adopt-table">
+              <thead>
+                <tr><th>Preset</th><th>1. Lead</th><th>2. Reviewer (Independent!)</th><th>4. Engineers (<code>O(N)</code> Work)</th><th>5. Specialists</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>A. Solo Dev in VS Code / CLI</strong><br>(<code>$0</code> extra servers)</td>
+                  <td>Primary IDE Chat Agent</td>
+                  <td>Different-family subagent (<code>code-review</code> / <code>Opus</code> / <code>Gemini</code>)</td>
+                  <td>1&ndash;4 isolated worktree <code>task</code> subagents</td>
+                  <td>Local <code>pytest</code> / <code>tsc</code> / <code>gcc</code> + Playwright browser check</td>
+                </tr>
+                <tr>
+                  <td><strong>B. Hybrid Frontier + Consumer GPUs</strong><br>(<code>~$0.006&ndash;$0.01/task</code>)</td>
+                  <td>Frontier Coordinator (<code>1&times;</code>)</td>
+                  <td><code>Claude Opus</code> (<code>O(1)</code> plan + packed 1-file wave audit)</td>
+                  <td><code>Qwen4-35B-HG4</code> <code>32</code>-slot clubbed across <code>1&ndash;4&times; RTX 3090</code></td>
+                  <td><code>0B</code> Python/C gates + on-demand <code>Z-Image</code> / <code>Wan 2.2-HG</code></td>
+                </tr>
+                <tr>
+                  <td><strong>C. 100% Private / Sovereign On-Prem</strong><br>(Zero external API calls)</td>
+                  <td><code>Nemotron-120B-HG4</code> or <code>Qwen4-35B-HG4</code></td>
+                  <td>Cross-family local <code>HG4</code> model + strict compiler/AST oracle</td>
+                  <td>Multi-slot <code>HG4</code> workers over <code>tsock://</code> + PostgreSQL</td>
+                  <td>Local <code>0B</code> math/rules + freestanding C/WASM verifiers</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="step-sec">
+          <h3>Step 2 &mdash; The Exact 3-Gate Production Rhythm</h3>
+          <ol>
+            <li><strong>Gate 1 &mdash; <code>N = 1</code> End-to-End Proof:</strong> Lead + 1 Engineer build <strong>1</strong> real item, run real tests/browser checks, get Reviewer critique, and pause for Human Architect sign-off. (Zero scale scripts or multi-node plumbing allowed here!)</li>
+            <li><strong>Gate 2 &mdash; <code>N = 10</code> Pilot Across Diverse Cases:</strong> Run 10 representative items, pack all 10 outputs into <strong>one single review file</strong> (<code>O(1)</code> Reviewer tokens instead of 10 chat loops), log the Growth Triad, and convert every caught mistake into a deterministic <code>0B</code> validator script.</li>
+            <li><strong>Gate 3 &mdash; Continuous Non-Batched Stream (<code>1 &rarr; Peak &rarr; 0</code>):</strong> Engineers pull from PostgreSQL (<code>SKIP LOCKED</code>) guarded by your <code>0B</code> validators. Rent extra GPUs mid-run only if queue ETA demands it, and tear rented GPUs back to <code>0</code> (<code>$0/hr</code>) the moment the queue drains.</li>
+          </ol>
+        </div>
+
+        <div class="verify-box">
+          <h3>Step 3 &mdash; <code>N = 1</code> Verification Gate</h3>
+          <p>Hand your Lead agent a batch request (for example: <code>&ldquo;Write unit tests and OpenAPI schemas for all 40 controllers.&rdquo;</code>)</p>
+          <ul>
+            <li><strong>PASS:</strong> Lead consults the Reviewer on 1 controller&rsquo;s edge cases, completes and runs <code>pytest</code> on <strong>1 controller (<code>N = 1</code>)</strong>, and shows you the passing output before touching controllers <code>2..40</code>.</li>
+            <li><strong>FAIL:</strong> Lead spawns 10 identical subagents immediately without Reviewer alignment or <code>N = 1</code> verification.</li>
+          </ul>
+        </div>
+
+        <div class="fallback-box">
+          <strong>Key Anti-Pattern to Avoid:</strong> Never use the <em>same</em> model prompt with the <em>same</em> blind spots as both Lead and Reviewer &mdash; always pick a distinct model family (or fresh read-only <code>code-review</code> context that only sees the diff + spec) for Role 2.
+        </div>
+
+        <div class="track-foot">
+          <span><strong>Clean Undo:</strong> Edit or remove <code>Clover-Team.md</code> at any time; roles are plain Markdown configuration.</span>
+          <button type="button" class="next-tab-btn" data-switch-tab="tab-unobstructed">Next: Track 5 &middot; Unobstructed Learning &rarr;</button>
+        </div>
+      </article>
+
+      <!-- =================================================================== -->
+      <!-- TRACK 5: HOW TO USE UNOBSTRUCTED LEARNING                           -->
+      <!-- =================================================================== -->
+      <article class="adopt-panel" role="tabpanel" id="panel-unobstructed" aria-labelledby="tab-unobstructed" hidden>
+        <div class="track-head">
+          <h2>Track 5 &mdash; Train Compact Task-Native Organs &amp; <code>99 KB</code> WASM Modules</h2>
+          <p class="track-outcome"><strong>What you get:</strong> For closed, verifiable problems (bit/gate logic, DSP/audio waves, freestanding C kernels, exact math/physics rules, live 3D sensors), your agent strips out the 5 training barriers, trains a <code>40 KB &ndash; 8.95 MB</code> organ against real execution probes, and exports safe <code>allow_pickle=False</code> <code>.npz</code> weights or a <code>99 KB</code> <code>~200 &mu;s/frame</code> <code>.wasm</code> module.</p>
+          <div class="prereq-strip">
+            <span class="prereq-pill">Organ Size: 40 KB &ndash; 8.95 MB</span>
+            <span class="prereq-pill">Toolchain: Python + NumPy/PyTorch + gcc/clang</span>
+            <span class="prereq-pill prereq-pill--neutral">Browser/Edge Target: wasm32 C11 (0 libc, 0 cloud calls)</span>
+          </div>
+        </div>
+
+        <div class="prompt-card">
+          <div class="prompt-card__bar">
+            <span class="prompt-card__label">Paste Into Your Coding Agent to Build or Embed an Unobstructed Organ</span>
+            <button type="button" class="copy-btn" data-copy-target="prompt-tab-5">Copy Prompt for My Agent</button>
+          </div>
+<pre class="prompt-pre" id="prompt-tab-5">Inspect `research/unobstructed-learning/` in `santhoshsathish94/clover-framework` (`v7.0.0`):
+1. `research/unobstructed-learning/README.md` (overview of the 5 removed barriers &amp; Hugging Face `.npz` checkpoints)
+2. `research/unobstructed-learning/clover/timetested_c_mastery.py` (Barrier 2 fix: purifying raw repositories through freestanding `gcc -Wall -Werror` so wrapper boilerplate doesn't cause the 2.15-perplexity / 0%-compile trap)
+3. `research/unobstructed-learning/clover/pure_self_coder.py` (Barrier 3 &amp; 5 fix: empty-cup execution self-tuning on 500 randomized 64-bit I/O probes + `mmap PROT_NONE` guard pages, zero human answers)
+4. `research/unobstructed-learning/clover/pure_unobstructed_gate_organism.py` &amp; `tests/run_cycle50_unified_light_sound_gates.py` (Barrier 1 &amp; 4 fix: wiring discrete `{AND, OR, XOR}` gates &amp; raw waveforms directly without text DSL tokens)
+5. `research/unobstructed-learning/src/clover_wasm_engine.c` &amp; `tests/build_clover_wasm_package.py` (`99 KB` freestanding WebAssembly compiler)
+
+Apply this workflow to my domain `&lt;DESCRIBE_YOUR_VERIFIABLE_DOMAIN_OR_KERNEL&gt;`:
+1. **Confirm Fit First (`State What Is Unknown`):** Verify our target has a fast, deterministic execution oracle (compiler, simulator, circuit/wave probe, or physics law). If the task is open-ended natural language or broad world knowledge, tell me to use Track 2 (`HG` LLM) instead!
+2. **Purify the Medium (`N = 1`):** Strip headers, wrappers, and text tokenization bloat so inputs/outputs are raw domain primitives, and build a deterministic 500-case randomized execution harness (grading strictly on functional outcome, never style/string similarity).
+3. **Run `N = 1` Organ Cycle &amp; Export Safely:** Train/self-tune on 1 target primitive first, serialize weights strictly with `np.savez(..., allow_pickle=False)`, and (if deploying to web/edge) compile a freestanding `.wasm` module modeled on `build_clover_wasm_package.py`.</pre>
+        </div>
+
+        <div class="step-sec">
+          <h3>Step 1 &mdash; Run the Existing Cycle-50 &amp; WASM Build Locally in 60 Seconds</h3>
+          <p>Reproduce the discrete <code>{AND, OR, XOR}</code> gate + Light + <code>16 kHz</code> Sound organ and rebuild the <code>99 KB</code> browser WebAssembly engine directly from source:</p>
+<pre class="cmd-pre">git clone --depth 1 --branch v7.0.0 https://github.com/santhoshsathish94/clover-framework.git
+cd clover-framework
+
+# 1. Run Cycle 50 (discrete 19-bit ALU in ~29s + 2.41s Light/Sound/Gate binding + 4,096-bit gate math):
+python3 research/unobstructed-learning/tests/run_cycle50_unified_light_sound_gates.py
+
+# 2. Rebuild &amp; verify the freestanding 99 KB WebAssembly engine (clover-gates.wasm):
+python3 research/unobstructed-learning/tests/build_clover_wasm_package.py</pre>
+        </div>
+
+        <div class="step-sec">
+          <h3>Step 2 &mdash; Which File to Point Your Agent At for Each Barrier</h3>
+          <div class="adopt-table-wrap">
+            <table class="adopt-table">
+              <thead>
+                <tr><th>Barrier to Remove</th><th>Reference Script in <code>research/unobstructed-learning/</code></th><th>How to Apply It to Your Own Domain</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>1. Language</strong><br>(Skip text DSLs for non-text work)</td>
+                  <td><code>clover/pure_unobstructed_gate_organism.py</code><br><code>clover/math_explorer.py</code></td>
+                  <td>Feed raw bit lanes, PCM samples, RGB patches, or group IDs directly instead of serializing numbers/circuits into ASCII strings (<code>29.3s</code> vs. <code>639s</code> text-DSL stall).</td>
+                </tr>
+                <tr>
+                  <td><strong>2. Data</strong><br>(Purify noisy repositories)</td>
+                  <td><code>clover/timetested_c_mastery.py</code></td>
+                  <td>Filter every training function through a standalone compiler/simulator (<code>gcc -ffreestanding -Wall -Werror</code>) before training (<code>0/6 &rarr; 6/6</code> verified C).</td>
+                </tr>
+                <tr>
+                  <td><strong>3. Tests</strong><br>(Outcome probes, not style match)</td>
+                  <td><code>clover/pure_self_coder.py</code></td>
+                  <td>Replace BLEU / reference-diff loss with <code>500</code> randomized edge-case I/O probes + memory guard pages so faster branchless solutions are rewarded, not penalized.</td>
+                </tr>
+                <tr>
+                  <td><strong>4. Rules &amp; 5. Following</strong><br>(Execution self-tuning &amp; <code>.wasm</code>)</td>
+                  <td><code>tests/build_clover_wasm_package.py</code><br><code>src/clover_wasm_engine.c</code></td>
+                  <td>Feed verified execution winners back into the organ (<code>2.20&times;</code> goal lift), save <code>.npz</code> (<code>allow_pickle=False</code>), and export freestanding <code>wasm32</code> C11 (<code>0</code> malloc) for <code>&lt;0.5 ms</code> edge inference.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="verify-box">
+          <h3>Step 3 &mdash; <code>N = 1</code> Verification Gate</h3>
+          <ul>
+            <li><strong>Held-Out Execution Gate:</strong> Never judge an organ by validation perplexity alone (Cycle 42 proved <code>2.15</code> perplexity can score <code>0/6</code> on real execution). Require <code>100%</code> pass across held-out randomized probes (e.g., <code>500/500</code> 64-bit boundary inputs or multi-thousand-bit carry chains).</li>
+            <li><strong>Safe Artifact Gate:</strong> Verify <code>np.load(path, allow_pickle=False)</code> succeeds (<code>0</code> pickle execution risk) and view the live interactive WebAssembly reference on <a href="../growth/v7/"><code>/growth/v7/</code></a>.</li>
+          </ul>
+        </div>
+
+        <div class="fallback-box">
+          <strong>Honest Scope Boundary:</strong> Use Track 5 for closed, executable mediums where an exact verifier exists (logic, DSP, math, physics, freestanding kernels). For broad open-world language, multi-file web apps, or ambiguous human workflows, pair Track 1–4 (<code>AGENTS.md</code> + <code>HG</code> models + <code>Clover System</code> + <code>Clover Team</code>) with Track 5 organs acting as fast <code>0B</code>/microsecond specialists!
+        </div>
+
+        <div class="track-foot">
+          <span><strong>Pre-Trained Checkpoints:</strong> Download all zero-pickle <code>.npz</code> organs from <a href="https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720">Hugging Face (<code>Clover — Unobstructed Learning</code>)</a>.</span>
+          <button type="button" class="next-tab-btn" data-switch-tab="tab-agents-md">&larr; Back to Track 1 &middot; AGENTS.md</button>
+        </div>
+      </article>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
+    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="../growth/">Growth</a> &middot; <a href="../reviews/">Reviews</a> &middot; <a href="./">Adoption</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
+  </div>
+</footer>
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
+<script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
+</body>
+</html>
