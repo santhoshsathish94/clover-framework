@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Demos &mdash; Open Multi-Model 2048 Tournament (Clover + Freefall) &mdash; Clover Framework</title>
-<meta name="description" content="Play 2048 by voice ('left', 'right', 'auto play', 'stop') or benchmark any local or cloud AI model on the exact same Mulberry32(20261219) board using Freefall's universal protocol and Clover's 18.4 microsecond C11 Eyes &amp; Ears.">
+<title>Demos &mdash; Sub-Second Skydive Desktop Control on 1&times; RTX 3090 (Clover + Freefall) &mdash; Clover Framework</title>
+<meta name="description" content="Watch Qwen4-35B-A3B-HG4 on a single RTX 3090 + Clover 18.4 microsecond C11 Eyes &amp; Ears + Freefall SSE LineParser execute full 5-7 step desktop workflows in 0.41-0.75 seconds (99.9 tok/s MTP) — 25x faster than screenshot-polling agents.">
 <link rel="canonical" href="https://cloverframework.com/demos/">
-<meta property="og:title" content="Demos &mdash; Clover + Freefall Open Multi-Model 2048 Speed &amp; High-Score Tournament">
-<meta property="og:description" content="Steer by voice, connect any Ollama/vLLM/API model live in your browser with full raw wire inspection, and compare score, moves, and speed against verified AI model traces.">
+<meta property="og:title" content="Demos &mdash; Sub-Second Skydive Desktop Control on 1&times; RTX 3090 (Clover + Freefall)">
+<meta property="og:description" content="0.45 ms GPU prefix restore, 18.4 us C11 AVX2 Micro-Eye, 99.9 tok/s MTP action streaming: 5-step desktop workflow in 0.56s and 28-move 2048 in 1.38s (49.4 ms/move) on one RTX 3090.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://cloverframework.com/demos/">
 <meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
@@ -18,9 +18,10 @@
 <script>document.documentElement.className = 'js';</script>
 <style>
   .demos-shell {
-    max-width: 1120px;
+    max-width: 1140px;
     margin: 0 auto;
-    padding: clamp(1.8rem, 4vw, 3.1rem) clamp(1rem, 3.6vw, 1.8rem) 4rem;
+    padding: clamp(1.7rem, 3.8vw, 2.9rem) clamp(0.95rem, 3.4vw, 1.75rem) 4rem;
+    overflow-x: clip;
   }
   .demos-eyebrow {
     display: inline-flex;
@@ -28,29 +29,29 @@
     gap: 0.45rem;
     font-size: 0.74rem;
     font-weight: 800;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.09em;
     text-transform: uppercase;
     color: var(--accent);
     background: #eef7f3;
     border: 1px solid var(--accent-line);
     border-radius: 999px;
     padding: 0.28rem 0.82rem;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.7rem;
   }
   .demos-shell h1 {
     font-family: var(--serif);
-    font-size: clamp(1.95rem, 4.1vw, 2.85rem);
+    font-size: clamp(1.9rem, 4vw, 2.75rem);
     line-height: 1.13;
     letter-spacing: -0.02em;
     color: var(--ink);
-    margin: 0 0 0.6rem;
+    margin: 0 0 0.58rem;
   }
   .demos-lede {
-    font-size: clamp(0.96rem, 1.7vw, 1.08rem);
-    line-height: 1.6;
+    font-size: clamp(0.95rem, 1.65vw, 1.07rem);
+    line-height: 1.62;
     color: var(--ink-2);
-    max-width: 76ch;
-    margin: 0 0 1rem;
+    max-width: 80ch;
+    margin: 0 0 1.05rem;
   }
   .demos-proof-bar {
     display: flex;
@@ -58,353 +59,184 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.75rem 1rem;
+    padding: 0.78rem 1rem;
     background: #fffefb;
     border: 1.5px solid var(--accent-line);
     border-left: 4px solid var(--accent);
     border-radius: 12px;
-    font-size: 0.86rem;
-    color: var(--ink-2);
     margin-bottom: 1.35rem;
-  }
-  .demos-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-  }
-  .d-chip {
-    background: #eef7f3;
-    color: var(--accent);
-    border: 1px solid var(--accent-line);
-    border-radius: 999px;
-    padding: 0.2rem 0.68rem;
-    font-size: 0.76rem;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Arena Two-Column Layout */
-  .arena-grid {
-    display: grid;
-    grid-template-columns: minmax(290px, 360px) minmax(0, 1fr);
-    gap: 1.2rem;
-    align-items: start;
-    margin-bottom: 1.6rem;
-  }
-  @media (max-width: 880px) {
-    .arena-grid {
-      grid-template-columns: 1fr;
-    }
-  }
-  .arena-card {
-    background: #fffefb;
-    border: 1.5px solid var(--line);
-    border-radius: 16px;
-    padding: 1.15rem;
-    box-shadow: var(--shadow-xs);
-    min-width: 0;
-  }
-
-  /* Voice Bar */
-  .voice-strip {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.65rem;
-    padding: 0.6rem 0.85rem;
-    background: #faf8f2;
-    border: 1.5px solid var(--line);
-    border-radius: 12px;
-    margin-bottom: 1rem;
-  }
-  .voice-strip.is-live {
-    background: #eef7f3;
-    border-color: var(--accent);
-  }
-  .voice-msg {
-    font-size: 0.84rem;
-    font-weight: 700;
+    font-size: 0.87rem;
     color: var(--ink-2);
-    flex: 1 1 200px;
-    min-width: 0;
-    overflow-wrap: anywhere;
   }
-  .btn-pill {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
-    padding: 0.45rem 0.95rem;
-    border-radius: 999px;
-    border: 1.5px solid var(--accent);
-    background: var(--accent);
-    color: #ffffff;
-    font: inherit;
-    font-size: 0.81rem;
-    font-weight: 800;
-    cursor: pointer;
-    text-decoration: none !important;
+  .demos-chips { display: flex; flex-wrap: wrap; gap: 0.42rem; }
+  .d-chip {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    padding: 0.24rem 0.64rem; border-radius: 999px;
+    font-size: 0.74rem; font-weight: 700;
+    background: #eef7f3; color: var(--accent);
+    border: 1px solid var(--accent-line); max-width: 100%;
   }
-  .btn-pill:hover {
-    background: var(--accent-hover);
+  .section-card {
+    background: #fffefb; border: 1px solid var(--line); border-radius: 16px;
+    padding: clamp(0.85rem, 2.6vw, 1.5rem); margin-bottom: 1.45rem;
+    box-shadow: 0 2px 10px rgba(20, 40, 30, 0.03);
+    min-width: 0; max-width: 100%;
   }
-  .btn-pill.is-stop {
-    background: #9f1d1d;
-    border-color: #9f1d1d;
+  .section-card h2 {
+    font-family: var(--serif); font-size: clamp(1.22rem, 2.4vw, 1.56rem);
+    margin: 0 0 0.35rem; color: var(--ink);
+  }
+  .section-sub { font-size: 0.89rem; color: var(--ink-2); margin: 0 0 1rem; line-height: 1.55; }
+  .speed-table-wrap {
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--line); border-radius: 12px; background: #fffefb;
+  }
+  .speed-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 680px; }
+  .speed-table th {
+    text-align: left; background: #f3f1e8; color: var(--ink);
+    font-weight: 800; font-size: 0.78rem; padding: 0.75rem 0.85rem;
+    border-bottom: 1.5px solid var(--line);
+  }
+  .speed-table td {
+    padding: 0.82rem 0.85rem; border-bottom: 1px solid var(--line);
+    vertical-align: middle; color: var(--ink-2); line-height: 1.45;
+  }
+  .speed-table tr:last-child td { border-bottom: none; }
+  .speed-table tr.is-highlight { background: #f5fbf8; }
+  .speed-title { font-weight: 800; color: var(--ink); display: block; margin-bottom: 0.16rem; }
+  .speed-note { font-size: 0.76rem; color: var(--muted); display: block; }
+  .m-pill {
+    display: inline-block; padding: 0.16rem 0.48rem; border-radius: 6px;
+    background: #f4f2ea; border: 1px solid #e4e0d3;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.76rem; color: var(--ink); font-weight: 600;
+  }
+  .tot-badge {
+    display: inline-block; padding: 0.25rem 0.68rem; border-radius: 999px;
+    font-weight: 800; font-size: 0.8rem; white-space: nowrap;
+  }
+  .tot-green { background: #dff4ea; color: #0a6847; border: 1px solid #b6e3cd; }
+  .tot-blue  { background: #e8f0fe; color: #1d4ed8; border: 1px solid #c7dafb; }
+  .tot-amber { background: #fef3d6; color: #925400; border: 1px solid #f3d58d; }
+  .tot-red   { background: #fdeaea; color: #a62828; border: 1px solid #f5c2c2; }
+  .race-controls {
+    display: flex; flex-wrap: wrap; gap: 0.55rem;
+    align-items: center; justify-content: space-between; margin-bottom: 0.95rem;
+  }
+  .scenario-tabs { display: flex; flex-wrap: wrap; gap: 0.42rem; }
+  .scen-btn {
+    appearance: none; border: 1.5px solid var(--line); background: #f8f6ef;
+    color: var(--ink-2); font-size: 0.8rem; font-weight: 700;
+    padding: 0.46rem 0.82rem; border-radius: 999px; cursor: pointer;
+  }
+  .scen-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .scen-btn.is-active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary-run {
+    appearance: none; border: none; background: var(--accent); color: #fff;
+    font-weight: 800; font-size: 0.86rem; padding: 0.56rem 1.12rem;
+    border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem;
+    box-shadow: 0 2px 8px rgba(10, 106, 95, 0.22);
   }
   .btn-ghost {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
-    padding: 0.42rem 0.88rem;
-    border-radius: 999px;
-    border: 1.5px solid var(--accent-line);
-    background: #fffefb;
-    color: var(--accent-hover) !important;
-    font: inherit;
-    font-size: 0.8rem;
-    font-weight: 800;
-    cursor: pointer;
-    text-decoration: none !important;
+    appearance: none; border: 1px solid var(--accent-line); background: #eef7f3;
+    color: var(--accent) !important; font-weight: 700; font-size: 0.79rem;
+    padding: 0.44rem 0.85rem; border-radius: 999px; cursor: pointer;
+    text-decoration: none !important; display: inline-flex; align-items: center; gap: 0.32rem;
   }
-  .btn-ghost:hover {
-    background: #eef7f3;
+  .gpu-bar {
+    display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center;
+    padding: 0.68rem 0.88rem; background: #f6f4ec; border: 1px solid var(--line);
+    border-radius: 11px; margin-bottom: 1rem; font-size: 0.8rem;
   }
-
-  /* 2048 Board */
-  .kpi-mini {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.42rem;
-    margin-bottom: 0.8rem;
+  .gpu-bar select, .gpu-bar input {
+    padding: 0.36rem 0.58rem; border: 1px solid var(--line); border-radius: 7px;
+    background: #fffefb; color: var(--ink); font-size: 0.79rem; max-width: 100%;
   }
-  .kpi-box {
-    background: #f3efe4;
-    border-radius: 9px;
-    padding: 0.42rem 0.3rem;
-    text-align: center;
+  .race-grid { display: grid; grid-template-columns: 1.18fr 0.82fr; gap: 1rem; align-items: stretch; }
+  @media (max-width: 900px) { .race-grid { grid-template-columns: 1fr; } }
+  .lane-box {
+    border: 1.5px solid var(--line); border-radius: 14px; padding: 0.95rem;
+    background: #fcfbf7; display: flex; flex-direction: column; justify-content: space-between; min-width: 0;
   }
-  .kpi-box .v {
-    font-size: 1.15rem;
-    font-weight: 900;
-    color: var(--accent);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.15;
-  }
-  .kpi-box .l {
-    font-size: 0.64rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    color: var(--muted);
-    letter-spacing: 0.04em;
-  }
-  .board-2048 {
-    width: 100%;
-    max-width: 320px;
-    aspect-ratio: 1 / 1;
-    margin: 0 auto 0.85rem;
-    background: #dfd9c8;
-    border-radius: 13px;
-    padding: 8px;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-rows: repeat(4, minmax(0, 1fr));
-    gap: 7px;
-  }
-  .tcell {
-    border-radius: 8px;
-    background: #f4f0e4;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 900;
-    font-size: clamp(1rem, 3.8vw, 1.38rem);
-    color: var(--ink);
-    font-variant-numeric: tabular-nums;
-    user-select: none;
-  }
-  .t2 { background: #eef7f3; color: #0a6a5f; }
-  .t4 { background: #d9efe7; color: #075249; }
-  .t8 { background: #b3e0d1; color: #06423b; }
-  .t16 { background: #5fb89d; color: #ffffff; }
-  .t32 { background: #1d8a72; color: #ffffff; }
-  .t64 { background: #0a6a5f; color: #ffffff; }
-  .t128 { background: #1d5bd6; color: #ffffff; font-size: 1.12rem; }
-  .t256 { background: #1545a8; color: #ffffff; font-size: 1.12rem; }
-  .t512 { background: #b45309; color: #ffffff; font-size: 1.08rem; }
-  .t1024, .t2048 { background: #9a3412; color: #ffffff; font-size: 0.98rem; }
-
-  .dpad-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.35rem;
-    max-width: 210px;
-    margin: 0 auto 0.75rem;
-  }
-  .dpad-btn {
-    padding: 0.42rem;
-    border-radius: 8px;
-    border: 1px solid var(--line);
-    background: #faf8f2;
-    color: var(--ink);
-    font: inherit;
-    font-size: 0.78rem;
-    font-weight: 800;
-    cursor: pointer;
-  }
-  .dpad-btn:hover {
-    background: #eef7f3;
-    border-color: var(--accent-line);
-  }
-
-  /* Model Config & Raw Wire Inspector */
-  .cfg-grid {
-    display: grid;
-    grid-template-columns: 1.25fr 1fr 0.9fr;
-    gap: 0.55rem;
-    margin-bottom: 0.75rem;
-  }
-  @media (max-width: 680px) {
-    .cfg-grid {
-      grid-template-columns: 1fr;
-    }
-  }
-  .cfg-field label {
-    display: block;
-    font-size: 0.69rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--muted);
-    margin-bottom: 0.22rem;
-  }
-  .cfg-field select, .cfg-field input {
-    width: 100%;
-    padding: 0.45rem 0.6rem;
-    border-radius: 8px;
-    border: 1px solid var(--line);
-    background: #faf8f2;
-    color: var(--ink);
-    font: inherit;
-    font-size: 0.82rem;
-  }
-  .wire-cols {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.65rem;
-    margin-top: 0.75rem;
-  }
-  @media (max-width: 680px) {
-    .wire-cols {
-      grid-template-columns: 1fr;
-    }
-  }
-  .wire-pane {
-    background: #faf8f2;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 0.65rem 0.75rem;
+  .lane-box--fast { border-color: var(--accent); background: #f8fcf9; }
+  .lane-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.45rem; margin-bottom: 0.65rem; }
+  .lane-title { font-weight: 800; font-size: 0.92rem; color: var(--ink); }
+  .clock-readout {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.75rem;
-    line-height: 1.48;
-    color: var(--ink);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    min-height: 150px;
-    max-height: 215px;
-    overflow-y: auto;
+    font-size: 1.12rem; font-weight: 900; color: var(--accent);
+    background: #e6f5ee; padding: 0.18rem 0.62rem; border-radius: 8px; border: 1px solid var(--accent-line);
   }
-
-  /* Tournament Scoreboard */
-  .sb-head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.65rem;
-    margin-bottom: 0.75rem;
+  .clock-readout--slow { color: #9e2a2b; background: #fdecec; border-color: #f3c1c1; }
+  .stage-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.38rem; margin-bottom: 0.72rem; }
+  @media (max-width: 560px) { .stage-strip { grid-template-columns: repeat(2, 1fr); } }
+  .stg-item { background: #fffefb; border: 1px solid var(--accent-line); border-radius: 8px; padding: 0.36rem 0.48rem; text-align: center; }
+  .stg-lbl { display: block; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 700; }
+  .stg-val { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.79rem; font-weight: 800; color: var(--accent); }
+  .desktop-viewport {
+    position: relative; background: #fffefb; border: 1.5px solid #d7e5dd;
+    border-radius: 11px; min-height: 235px; padding: 0.75rem; overflow: hidden; margin-bottom: 0.7rem;
   }
-  .sb-head h2 {
-    font-family: var(--serif);
-    font-size: 1.35rem;
-    margin: 0;
+  .win-bar {
+    display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; justify-content: space-between;
+    padding-bottom: 0.48rem; margin-bottom: 0.65rem; border-bottom: 1px solid var(--line);
+    font-size: 0.73rem; font-weight: 700; color: var(--muted);
   }
-  .sb-wrap {
-    overflow-x: auto;
+  .win-dots { display: inline-flex; gap: 5px; }
+  .win-dots i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: #d8d3c5; }
+  .ui-mock-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.55rem; }
+  @media (max-width: 480px) { .ui-mock-grid { grid-template-columns: 1fr; } }
+  .ui-widget { padding: 0.5rem 0.65rem; border: 1.5px solid #e1ddd0; border-radius: 8px; background: #faf8f2; font-size: 0.78rem; }
+  .ui-widget.is-hit { border-color: var(--accent); background: #e9f7f0; box-shadow: 0 0 0 3px rgba(10, 106, 95, 0.14); }
+  .ui-widget.is-blocked { border-color: #c92a2a; background: #fff0f0; box-shadow: 0 0 0 3px rgba(201, 42, 42, 0.18); }
+  .ui-w-lbl { font-size: 0.67rem; font-weight: 700; color: var(--muted); display: block; margin-bottom: 0.15rem; }
+  .ui-w-val { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; color: var(--ink); word-break: break-word; }
+  .reticle {
+    position: absolute; width: 22px; height: 22px; margin-left: -11px; margin-top: -11px;
+    border: 2.5px solid var(--accent); border-radius: 50%; background: rgba(10, 106, 95, 0.18);
+    pointer-events: none; transition: left 0.09s ease-out, top 0.09s ease-out; display: none; z-index: 5;
   }
-  .sb-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.83rem;
-    background: #fffefb;
+  .toast-done {
+    margin-top: 0.58rem; padding: 0.45rem 0.68rem; border-radius: 8px;
+    font-size: 0.77rem; font-weight: 700; background: #dff4ea; color: #0a6847; border: 1px solid #b6e3cd; display: none;
   }
-  .sb-table th, .sb-table td {
-    padding: 0.58rem 0.65rem;
-    border-bottom: 1px solid var(--line);
-    text-align: left;
-    vertical-align: middle;
+  .toast-done.is-safety { background: #fff3cd; color: #7c4a00; border-color: #eed284; }
+  .mini-2048-wrap { display: none; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+  .mini-board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; background: #e9e4d5; padding: 7px; border-radius: 10px; width: 210px; max-width: 100%; }
+  .m-cell { height: 42px; border-radius: 7px; background: #f7f5ed; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.9rem; color: var(--ink); }
+  .m-cell[data-v="2"]  { background: #eef7f3; color: #0a6a5f; }
+  .m-cell[data-v="4"]  { background: #dcf0e6; color: #08584f; }
+  .m-cell[data-v="8"]  { background: #cbe8d9; color: #064840; }
+  .m-cell[data-v="16"] { background: #a8dcc2; color: #053b34; }
+  .m-cell[data-v="32"] { background: #7ecaa5; color: #042d28; }
+  .slow-steps { display: flex; flex-direction: column; gap: 0.42rem; margin: 0.55rem 0; }
+  .slow-step { padding: 0.44rem 0.6rem; border-radius: 8px; border: 1px solid var(--line); background: #f6f4ec; font-size: 0.76rem; color: var(--muted); display: flex; justify-content: space-between; gap: 0.4rem; }
+  .slow-step.is-working { border-color: #e09f3e; background: #fef8e8; color: #8a5600; font-weight: 700; }
+  .slow-step.is-done { background: #f0ede3; color: var(--ink-2); }
+  .prog-track { height: 9px; border-radius: 999px; background: #ebe7dc; overflow: hidden; margin-top: 0.42rem; }
+  .prog-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.08s linear; }
+  .prog-bar--slow { background: #c95b5b; }
+  .wire-log {
+    margin-top: 0.85rem; padding: 0.75rem 0.9rem; background: #f6f4ec; border: 1px solid var(--line);
+    border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.76rem; line-height: 1.5; color: var(--ink); max-height: 195px; overflow-y: auto;
+    white-space: pre-wrap; word-break: break-word;
   }
-  .sb-table th {
-    background: #f3efe4;
-    font-weight: 800;
-    color: var(--ink);
-    white-space: nowrap;
+  .voice-strip {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem;
+    padding: 0.68rem 0.95rem; background: #eef7f3; border: 1px solid var(--accent-line);
+    border-radius: 11px; margin-top: 0.85rem; font-size: 0.81rem; color: var(--ink);
   }
-  .rank-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.55rem;
-    height: 1.55rem;
-    border-radius: 999px;
-    background: #eef7f3;
-    color: var(--accent);
-    font-weight: 900;
-    font-size: 0.76rem;
-  }
-
-  /* Secondary Demos Directory Cards */
-  .more-demos {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
-    gap: 1rem;
-    margin-top: 1.6rem;
-  }
+  .more-demos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 1.15rem; }
   .demo-tile {
-    background: #fffefb;
-    border: 1.5px solid var(--line);
-    border-radius: 14px;
-    padding: 1.1rem 1.2rem;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 0.75rem;
+    background: #fffefb; border: 1.5px solid var(--line); border-radius: 14px;
+    padding: 1.1rem 1.2rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.75rem;
   }
-  .demo-tile h3 {
-    font-family: var(--serif);
-    font-size: 1.12rem;
-    margin: 0.25rem 0 0.35rem;
-    color: var(--ink);
-  }
-  .demo-tile p {
-    font-size: 0.88rem;
-    color: var(--ink-2);
-    margin: 0;
-    line-height: 1.55;
-  }
+  .demo-tile h3 { font-family: var(--serif); font-size: 1.12rem; margin: 0.25rem 0 0.35rem; color: var(--ink); }
+  .demo-tile p { font-size: 0.88rem; color: var(--ink-2); margin: 0; line-height: 1.55; }
   .cmd-block {
-    margin: 0.65rem 0 0;
-    padding: 0.75rem 0.9rem;
-    background: #faf8f2;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.77rem;
-    line-height: 1.5;
-    overflow-x: auto;
-    white-space: pre;
+    margin: 0.65rem 0 0; padding: 0.75rem 0.9rem; background: #faf8f2; border: 1px solid var(--line);
+    border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.77rem; line-height: 1.5; overflow-x: auto; white-space: pre;
   }
 </style>
 </head>
@@ -442,182 +274,253 @@
 
 <main id="main" tabindex="-1">
   <div class="demos-shell">
-    <span class="demos-eyebrow">Interactive System Proofs &middot; Zero Hardcoded Moves</span>
-    <h1>Live Demos &amp; Open Model Tournament</h1>
-    <p class="demos-lede">Every demo below is model-independent and verifiable. In our featured <strong>Clover + <a href="https://github.com/walidboulanouar/freefall">Freefall</a> <code>2048</code> Arena</strong>, play with your own voice (<code>&ldquo;left&rdquo;</code>, <code>&ldquo;right&rdquo;</code>, <code>&ldquo;auto play&rdquo;</code>, <code>&ldquo;stop&rdquo;</code>), plug in <strong>any model you run</strong> (<code>Ollama</code>, <code>LM Studio</code>, <code>vLLM</code>, <code>Clover-HG</code>, or any API), inspect the verbatim wire traffic, and compete on score and speed.</p>
+    <span class="demos-eyebrow">Live Sub-Second Desktop Control &middot; Clover + Freefall</span>
+    <h1>Skydive-Class Voice &amp; Screen Control in Milliseconds</h1>
+    <p class="demos-lede">Traditional computer-use agents take <strong>14&ndash;20 seconds</strong> because they capture a full screenshot, upload it, prefill thousands of uncached tokens, click <em>once</em>, and repeat. Merging open-source <a href="https://github.com/walidboulanouar/freefall">Freefall</a> (<code>MIT</code>) with Clover&rsquo;s <strong><code>18.4 &micro;s</code> C11 <code>AVX2</code> Micro-Eye</strong>, <strong><code>0.45 ms</code> GPU prefix restore</strong>, and <strong><code>Qwen4-35B-A3B-HG4</code> at <code>100 tok/s</code> <code>MTP</code></strong> executes complete 5&ndash;7 step desktop workflows in <strong><code>0.41&ndash;0.75 seconds</code></strong> on a single consumer <code>RTX 3090</code>.</p>
 
     <div class="demos-proof-bar">
       <div style="display:flex;align-items:center;gap:0.65rem">
-        <img src="../assets/robo-clover.png" alt="Robo Clover" width="36" height="36" style="width:36px;height:36px;border-radius:50%;border:1px solid var(--accent-line);background:#eef7f3;padding:2px">
-        <span><strong>Why Senses Matter:</strong> Clover&rsquo;s C11 <code>AVX2</code> + <code>{AND, OR, XOR}</code> Micro-Eye detects blocked <code>STILL</code> moves in <strong><code>18.4 &micro;s</code></strong> (<code>135&times;</code> faster than Pillow), lifting <code>Qwen4-35B-HG4</code> (<code>thinking=off</code>) from score <code>24</code> to <strong><code>128</code></strong> with zero weight changes.</span>
+        <img src="../assets/robo-clover.png" alt="Robo Clover" width="38" height="38" style="width:38px;height:38px;border-radius:50%;border:1px solid var(--accent-line);background:#eef7f3;padding:2px;flex-shrink:0">
+        <span><strong>Measured Live on <code>1&times; RTX 3090</code> (<code>24 GB</code>):</strong> First action fires in <strong><code>209 ms</code></strong>; 5-step CSV workflow finishes in <strong><code>559 ms</code></strong>; 28 moves of <code>2048</code> finish in <strong><code>1.38 s</code> (<code>49.4 ms/move</code>)</strong> &mdash; <code>25&times;&ndash;145&times;</code> faster than turn-by-turn polling.</span>
       </div>
       <div class="demos-chips">
-        <span class="d-chip" id="hdr-driver">Driver: Human</span>
         <span class="d-chip">Micro-Eye: 18.4 &micro;s</span>
         <span class="d-chip">Micro-Ear: 0.85 &micro;s</span>
+        <span class="d-chip">Prefix Restore: 0.45 ms</span>
+        <span class="d-chip">MTP Stream: 99.9 tok/s</span>
       </div>
     </div>
 
-    <!-- VOICE CONTROL BAR -->
-    <div class="voice-strip" id="voice-strip">
-      <span class="voice-msg" id="voice-msg">Voice Control: Click <strong>Start Voice Mic</strong> and say <code>&ldquo;left&rdquo;</code>, <code>&ldquo;down&rdquo;</code>, <code>&ldquo;right&rdquo;</code>, <code>&ldquo;up&rdquo;</code> &mdash; then say <code>&ldquo;auto play&rdquo;</code> to hand off to AI, or <code>&ldquo;stop&rdquo;</code> to take back control.</span>
-      <button type="button" class="btn-pill" id="btn-voice" onclick="toggleBrowserVoice()">Start Voice Mic</button>
-    </div>
+    <!-- 1. END-TO-END SPEED COMPARISON ACROSS ANY BRAIN -->
+    <section class="section-card" aria-labelledby="speed-heading">
+      <h2 id="speed-heading">End-to-End Speed Comparison Across Any Brain Plugged Into <code>Freefall + Clover-Eyes-Ears</code></h2>
+      <p class="section-sub">The sensory &amp; execution nervous system is <strong>100% model-independent</strong>. Plug in a <code>0B</code> learned routine, <code>Qwen4-35B-HG4</code> on a single <code>RTX 3090</code>, any cloud API, or pure CPU &mdash; every action streams line-by-line without stealing your mouse cursor.</p>
 
-    <!-- LIVE 2048 TOURNAMENT ARENA -->
-    <section class="arena-grid" aria-label="2048 Voice and Model Arena">
-      <div class="arena-card">
-        <div class="kpi-mini">
-          <div class="kpi-box"><div class="v" id="st-score">0</div><div class="l">Score</div></div>
-          <div class="kpi-box"><div class="v" id="st-max">2</div><div class="l">Max Tile</div></div>
-          <div class="kpi-box"><div class="v" id="st-moves">0</div><div class="l">Moves</div></div>
-          <div class="kpi-box"><div class="v" id="st-time">0.0s</div><div class="l">Time</div></div>
-        </div>
-
-        <div class="board-2048" id="board-2048" role="grid" aria-label="2048 game board"></div>
-
-        <div class="dpad-grid" aria-label="Directional buttons">
-          <div></div>
-          <button type="button" class="dpad-btn" onclick="userMove('up')">&uarr; Up</button>
-          <div></div>
-          <button type="button" class="dpad-btn" onclick="userMove('left')">&larr; Left</button>
-          <button type="button" class="dpad-btn" onclick="userMove('down')">&darr; Down</button>
-          <button type="button" class="dpad-btn" onclick="userMove('right')">&rarr; Right</button>
-        </div>
-
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;font-size:0.78rem;color:var(--muted)">
-          <label for="seed-input" style="font-weight:700">Official Seed:
-            <input id="seed-input" type="text" value="20261219" style="width:88px;padding:0.22rem 0.45rem;border:1px solid var(--line);border-radius:6px;background:#faf8f2;font:inherit">
-          </label>
-          <button type="button" class="btn-ghost" onclick="resetGame()">Reset Board</button>
-        </div>
-        <div id="eye-feedback-line" style="margin-top:0.55rem;font-size:0.76rem;font-weight:800;color:#9a4a06;min-height:1.1rem"></div>
-      </div>
-
-      <div class="arena-card">
-        <div class="cfg-grid">
-          <div class="cfg-field">
-            <label for="brain-mode">Choose Any Model / Replay</label>
-            <select id="brain-mode" onchange="syncBrainFields()">
-              <option value="replay">Verified Tournament Replay (5 AI Labs)</option>
-              <option value="ollama">Your Local Ollama (127.0.0.1:11434/v1)</option>
-              <option value="local_oai">Your Local vLLM / LM Studio / Clover-HG</option>
-              <option value="cloud_oai">Any OpenAI-Compatible API / OpenRouter</option>
-              <option value="leg_0b">0B Deterministic Corner Solver (Non-LLM Ref)</option>
-            </select>
-          </div>
-          <div class="cfg-field">
-            <label for="api-base">OpenAI-Compatible Base URL</label>
-            <input id="api-base" type="text" value="http://127.0.0.1:11434/v1">
-          </div>
-          <div class="cfg-field">
-            <label for="model-name">Model Name</label>
-            <input id="model-name" type="text" value="qwen4:35b-a3b">
-          </div>
-        </div>
-
-        <div id="apikey-wrap" class="cfg-field" style="display:none;margin-bottom:0.7rem">
-          <label for="api-key">API Key (Kept strictly in browser RAM &mdash; never sent to Clover)</label>
-          <input id="api-key" type="password" placeholder="sk-...">
-        </div>
-
-        <div id="replay-wrap" class="cfg-field" style="margin-bottom:0.7rem">
-          <label for="trace-select">Select Verified 15-Turn Sprint Trace (<code>seed = 20261219</code>)</label>
-          <select id="trace-select"></select>
-        </div>
-
-        <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center">
-          <button type="button" class="btn-pill" id="btn-autoplay" onclick="toggleTournamentRun()">Run / Replay 15-Turn Sprint</button>
-          <button type="button" class="btn-ghost" onclick="runSingleTurn()">Step 1 Turn</button>
-          <button type="button" class="btn-ghost" id="btn-export" onclick="exportProofJson()" style="display:none">Export Verified Proof (.json)</button>
-        </div>
-
-        <div class="wire-cols">
-          <div>
-            <div style="font-size:0.7rem;font-weight:800;text-transform:uppercase;color:var(--muted);margin-bottom:0.25rem">1. Outgoing Freefall <code>#1..#16</code> Prompt</div>
-            <div class="wire-pane" id="pane-prompt">Select a recorded trace above and click "Run / Replay 15-Turn Sprint", or switch to Ollama / API to run your own model live!</div>
-          </div>
-          <div>
-            <div style="font-size:0.7rem;font-weight:800;text-transform:uppercase;color:var(--muted);margin-bottom:0.25rem">2. Verbatim Model Output &amp; Eye Gate</div>
-            <div class="wire-pane" id="pane-output">Waiting for turn...</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TOURNAMENT SCOREBOARD -->
-    <section class="arena-card" id="scoreboard" aria-labelledby="sb-heading">
-      <div class="sb-head">
-        <div>
-          <h2 id="sb-heading">Official 15-Turn Tournament Scoreboard (<code>seed = 20261219</code>)</h2>
-          <p style="margin:0.2rem 0 0;font-size:0.84rem;color:var(--ink-2)">Every entry below was played unscripted through Freefall&rsquo;s <code>press left|right|up|down</code> protocol (up to 3 chained moves/turn, 15 turns) and passed deterministic <code>Mulberry32(20261219)</code> anti-cheat replay verification.</p>
-        </div>
-        <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
-          <button type="button" class="btn-ghost" id="sort-score" onclick="setSort('score')">Sort: High Score</button>
-          <button type="button" class="btn-ghost" id="sort-speed" onclick="setSort('speed')">Sort: Fastest ms/Move</button>
-          <a class="btn-pill" href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system/src/tools/clover-freefall">Submit Your Model (GitHub PR)</a>
-        </div>
-      </div>
-
-      <div class="sb-wrap">
-        <table class="sb-table">
+      <div class="speed-table-wrap">
+        <table class="speed-table">
           <thead>
             <tr>
-              <th>#</th>
-              <th>Model</th>
-              <th>Category</th>
-              <th>Score</th>
-              <th>Max Tile</th>
-              <th>Moves</th>
-              <th>Blocked (Eye)</th>
-              <th>Total Time</th>
-              <th>Avg Time / Move</th>
-              <th>Verify / Watch</th>
+              <th>Brain Plugged Into Clover-Freefall Body</th>
+              <th>Eye + Ear + OS Body</th>
+              <th>Vision + Prompt Prefill</th>
+              <th>Action Stream &amp; Dispatch</th>
+              <th>Total Multi-Step Task</th>
+              <th>Best Production Role</th>
             </tr>
           </thead>
-          <tbody id="sb-tbody"></tbody>
+          <tbody>
+            <tr>
+              <td>
+                <span class="speed-title">1. Learned <code>0B</code> Clover Skill / Routine</span>
+                <span class="speed-note">Repeatable daily export, build &amp; form macro</span>
+              </td>
+              <td><span class="m-pill">~24 ms</span> <span class="speed-note"><code>18.4 &micro;s</code> gate</span></td>
+              <td><span class="m-pill">0 ms</span> <span class="speed-note">(0 tokens)</span></td>
+              <td><span class="m-pill">53 ms</span> <span class="speed-note">(Background)</span></td>
+              <td><span class="tot-badge tot-green">~0.08 sec</span></td>
+              <td>Daily repeat reports, exports &amp; instant app write-back</td>
+            </tr>
+            <tr class="is-highlight">
+              <td>
+                <span class="speed-title">2. Self-Hosted <code>Qwen4-35B-HG4</code> on <code>1&times; RTX 3090</code></span>
+                <span class="speed-note">Measured live &middot; <code>0.45 ms</code> prefix restore &middot; <code>vision_encoder.hg8</code> GPU</span>
+              </td>
+              <td><span class="m-pill">~24 ms</span> <span class="speed-note"><code>18.4 &micro;s</code> gate</span></td>
+              <td><span class="m-pill">~29 ms</span> ViT + <span class="m-pill">84&ndash;152 ms</span> prefill</td>
+              <td><span class="m-pill">257 ms</span> 1st click &middot; <span class="m-pill">99.9 tok/s</span></td>
+              <td><span class="tot-badge tot-green">0.41 &ndash; 0.75 sec</span></td>
+              <td>Private real-time live voice + screen control on 1 consumer GPU</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="speed-title">3. Frontier Cloud API + Clover-Freefall Stream</span>
+                <span class="speed-note">Model-independent SSE <code>LineParser</code> + OS element coordinates</span>
+              </td>
+              <td><span class="m-pill">~24 ms</span> <span class="speed-note"><code>18.4 &micro;s</code> gate</span></td>
+              <td><span class="m-pill">~350 &ndash; 650 ms</span></td>
+              <td><span class="m-pill">~250 ms</span> <span class="speed-note">SSE stream</span></td>
+              <td><span class="tot-badge tot-blue">~0.7 &ndash; 1.1 sec</span></td>
+              <td>Zero-hardware immediate rollout with any existing AI API</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="speed-title">4. Self-Hosted <code>Qwen4-35B-HG4</code> on Pure CPU (<code>k3</code> Measured)</span>
+                <span class="speed-note">Zero GPU &middot; <code>3.4 ms</code> prefix restore &middot; <code>451 ms</code> CPU ViT &middot; <code>14.2 tok/s</code></span>
+              </td>
+              <td><span class="m-pill">~24 ms</span> <span class="speed-note"><code>18.4 &micro;s</code> gate</span></td>
+              <td><span class="m-pill">451 ms</span> ViT + <span class="m-pill">0.6&ndash;6.6 s</span> prefill</td>
+              <td><span class="m-pill">2.79 s</span> <span class="speed-note">(all cmds in 1 turn)</span></td>
+              <td><span class="tot-badge tot-amber">~3.4 &ndash; 9.8 sec</span></td>
+              <td>Air-gapped zero-GPU desktop PCs, document OCR &amp; SQL reports</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="speed-title">Baseline: Traditional Screenshot-Reason Loop</span>
+                <span class="speed-note">Naive <code>Screenshot &rarr; Upload &rarr; VLM &rarr; 1 Click &rarr; Repeat &times; 5</code></span>
+              </td>
+              <td><span class="m-pill">5 &times; 180 ms</span> <span class="speed-note">PNG encode</span></td>
+              <td><span class="m-pill">5 &times; 950 ms</span> <span class="speed-note">uncached ViT</span></td>
+              <td><span class="m-pill">5 &times; 1,800 ms</span> <span class="speed-note">1 action/turn</span></td>
+              <td><span class="tot-badge tot-red">14.2 &ndash; 19.6 sec</span></td>
+              <td>25&times;&ndash;35&times; slower; steals cursor across multi-second pauses</td>
+            </tr>
+          </tbody>
         </table>
       </div>
     </section>
 
-    <!-- REPRODUCE LOCALLY & OTHER INTERACTIVE CLOVER DEMOS -->
-    <div class="more-demos">
-      <article class="demo-tile">
+    <!-- 2. LIVE INTERACTIVE MILLISECOND SKYDIVE RACE -->
+    <section class="section-card" aria-labelledby="race-heading">
+      <div class="race-controls">
         <div>
-          <span class="d-chip">C11 + Python &middot; Desktop CLI</span>
-          <h3>Run Clover + Freefall Locally on Any App</h3>
-          <p>Compile the <code>20 KB</code> C11 <code>AVX2</code> Micro-Eye &amp; Micro-Ear library and benchmark any local or cloud model with deterministic anti-cheat verification:</p>
-          <pre class="cmd-block">cd clover-ai-system/src/tools/clover-freefall
-gcc -O3 -shared -fPIC clover_micro_senses.c -o libclover_micro_senses.so -lm
-python3 verify_tournament_trace.py</pre>
+          <h2 id="race-heading">Live Millisecond Race: <code>1&times; RTX 3090</code> Action Stream vs. Screenshot Polling</h2>
+          <p class="section-sub" style="margin-bottom:0">Watch real <code>perf_counter_ns</code> hardware timestamps from <code>Qwen4-35B-A3B-HG4</code> on <code>1&times; RTX 3090</code> &mdash; or connect your own local/SSH-tunneled GPU on <code>localhost:8080</code> and stream live SSE actions right in this browser.</p>
         </div>
-        <div>
-          <a class="btn-ghost" href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system/src/tools/clover-freefall">View Source &amp; Verifier &rarr;</a>
+        <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+          <button type="button" class="btn-primary-run" id="btn-run-race" onclick="runSkydiveRace()">&#9654; Run Live Millisecond Race</button>
+          <button type="button" class="btn-ghost" onclick="downloadHardwareProof()">Download RTX 3090 Proof JSON</button>
         </div>
-      </article>
+      </div>
 
-      <article class="demo-tile">
-        <div>
-          <span class="d-chip">99 KB WebAssembly &middot; Browser Live</span>
-          <h3>Unobstructed Learning: Light + Sound + <code>{AND, OR, XOR}</code> Gates</h3>
-          <p>Run Clover v7&rsquo;s freestanding <code>99 KB</code> C11 WebAssembly organism right in your browser: self-grounded RGB vision, <code>16 kHz</code> audio waves, and <code>4,096</code>-bit exact logic gates in microseconds.</p>
-        </div>
-        <div>
-          <a class="btn-ghost" href="../growth/v7/">Launch v7 WASM Demo &rarr;</a>
-        </div>
-      </article>
+      <div class="scenario-tabs" role="tablist" aria-label="Skydive Scenarios" style="margin-bottom:0.85rem">
+        <button type="button" class="scen-btn is-active" data-scen="q4_csv" onclick="selectScenario('q4_csv')">1. 5-Step CSV Export (0.56s)</button>
+        <button type="button" class="scen-btn" data-scen="ci_deploy" onclick="selectScenario('ci_deploy')">2. 7-Step CI Release &amp; Deploy (0.75s)</button>
+        <button type="button" class="scen-btn" data-scen="safety_gate" onclick="selectScenario('safety_gate')">3. SafetyGate Delete Block (0.31s + 49&micro;s)</button>
+        <button type="button" class="scen-btn" data-scen="rapid_2048" onclick="selectScenario('rapid_2048')">4. 28-Move Rapid-Stream 2048 (1.38s &middot; 49ms/mv)</button>
+      </div>
 
-      <article class="demo-tile">
-        <div>
-          <span class="d-chip">2,842 Studies &middot; Interactive</span>
-          <h3>Clover Science Atlas</h3>
-          <p>Explore <code>2,842</code> primary research papers across medicine, physics, biology, mathematics, and computer science synthesized via Look-Without-Labels Turtle Cycles.</p>
+      <div class="gpu-bar">
+        <label for="exec-source"><strong>Stream Source:</strong></label>
+        <select id="exec-source" onchange="toggleGpuInputs()">
+          <option value="trace">Verified 1&times; RTX 3090 Hardware Trace (True 1.0&times; Millisecond Clock)</option>
+          <option value="live_sse">Live Connected GPU / Local Server SSE (http://127.0.0.1:8080/v1)</option>
+        </select>
+        <span id="gpu-live-fields" style="display:none;gap:0.45rem;align-items:center;flex-wrap:wrap">
+          <input type="text" id="sse-endpoint" value="http://127.0.0.1:8080/v1" aria-label="OpenAI SSE Base URL" style="width:210px">
+          <input type="text" id="sse-model" value="qwen4-35b-a3b-hg4-3090" aria-label="Model ID" style="width:185px">
+        </span>
+        <span class="d-chip" id="live-status-chip">Ready &middot; Background Mode (0 px cursor theft)</span>
+      </div>
+
+      <div class="race-grid">
+        <div class="lane-box lane-box--fast">
+          <div>
+            <div class="lane-head">
+              <span class="lane-title">Clover + Freefall + <code>Qwen4-35B-HG4</code> (<code>1&times; RTX 3090</code>)</span>
+              <span class="clock-readout" id="fast-clock">0.00 s</span>
+            </div>
+
+            <div class="stage-strip">
+              <div class="stg-item"><span class="stg-lbl">Prefix Restore</span><span class="stg-val" id="st-prefix">0.45 ms</span></div>
+              <div class="stg-item"><span class="stg-lbl">Delta Prefill</span><span class="stg-val" id="st-prefill">108.4 ms</span></div>
+              <div class="stg-item"><span class="stg-lbl">1st Action Live</span><span class="stg-val" id="st-ttfa">209.0 ms</span></div>
+              <div class="stg-item"><span class="stg-lbl">MTP Decode</span><span class="stg-val" id="st-toks">99.9 tok/s</span></div>
+            </div>
+
+            <div class="desktop-viewport" id="desktop-vp">
+              <div class="reticle" id="norm-reticle"></div>
+              <div class="win-bar">
+                <span><span class="win-dots"><i></i><i></i><i></i></span> &nbsp;<span id="vp-window-title">Workspace Analytics &mdash; NORM1000 [0..1000]</span></span>
+                <span id="vp-step-pill" style="color:var(--accent)">Ready</span>
+              </div>
+
+              <div class="ui-mock-grid" id="mock-ui-widgets"></div>
+
+              <div class="mini-2048-wrap" id="mini-2048-area">
+                <div class="mini-board" id="mini-board"></div>
+                <div style="flex:1;min-width:165px;font-size:0.81rem;line-height:1.55;color:var(--ink-2)">
+                  <div><strong>Score:</strong> <span id="m2-score">0</span> &middot; <strong>Max Tile:</strong> <span id="m2-max">2</span></div>
+                  <div><strong>Moves Applied:</strong> <span id="m2-moves">0</span> / 28</div>
+                  <div><strong>GPU Speed:</strong> <code>49.4 ms/move</code></div>
+                  <div style="margin-top:0.45rem;display:flex;gap:0.35rem;flex-wrap:wrap">
+                    <button type="button" class="btn-ghost" style="padding:0.25rem 0.55rem;font-size:0.73rem" onclick="manualMove2048('left')">&larr; Left</button>
+                    <button type="button" class="btn-ghost" style="padding:0.25rem 0.55rem;font-size:0.73rem" onclick="manualMove2048('down')">&darr; Down</button>
+                    <button type="button" class="btn-ghost" style="padding:0.25rem 0.55rem;font-size:0.73rem" onclick="manualMove2048('right')">&rarr; Right</button>
+                    <button type="button" class="btn-ghost" style="padding:0.25rem 0.55rem;font-size:0.73rem" onclick="manualMove2048('up')">&uarr; Up</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="toast-done" id="vp-toast"></div>
+            </div>
+          </div>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:0.75rem;font-weight:700;color:var(--ink-2)">
+              <span>Stream Progress (Line-by-Line Execution)</span>
+              <span id="fast-pct">0%</span>
+            </div>
+            <div class="prog-track"><div class="prog-bar" id="fast-bar"></div></div>
+          </div>
         </div>
-        <div>
-          <a class="btn-ghost" href="../atlas/">Open Science Atlas &rarr;</a>
+
+        <div class="lane-box">
+          <div>
+            <div class="lane-head">
+              <span class="lane-title">Traditional Screenshot-Reason Loop</span>
+              <span class="clock-readout clock-readout--slow" id="slow-clock">0.00 s</span>
+            </div>
+            <p style="font-size:0.78rem;color:var(--muted);margin:0 0 0.5rem;line-height:1.45">Full PNG screenshot &rarr; upload &rarr; uncached ~1,500-token ViT prefill &rarr; verbose prose &rarr; <strong>only 1 UI action per turn</strong>:</p>
+            <div class="slow-steps" id="slow-steps-list"></div>
+          </div>
+
+          <div>
+            <div style="padding:0.52rem 0.68rem;border-radius:8px;background:#fef3f2;border:1px solid #f5c6cb;font-size:0.77rem;color:#9e2a2b;font-weight:700;margin-bottom:0.55rem" id="slow-callout">
+              When RTX 3090 finishes at <strong>0.56 s</strong>, Screenshot Polling is only <strong>4% through Turn 1</strong>.
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:0.75rem;font-weight:700;color:var(--muted)">
+              <span>Turn-by-Turn Polling Progress</span>
+              <span id="slow-pct">0%</span>
+            </div>
+            <div class="prog-track"><div class="prog-bar prog-bar--slow" id="slow-bar"></div></div>
+          </div>
         </div>
-      </article>
-    </div>
+      </div>
+
+      <div class="voice-strip">
+        <span id="voice-status"><strong>Live Voice Trigger:</strong> Say <code>&ldquo;export csv&rdquo;</code>, <code>&ldquo;deploy release&rdquo;</code>, or switch to Scenario 4 and say <code>&ldquo;left&rdquo;</code>, <code>&ldquo;down&rdquo;</code>, <code>&ldquo;right&rdquo;</code>, <code>&ldquo;auto play&rdquo;</code>.</span>
+        <button type="button" class="btn-ghost" id="btn-voice-mic" onclick="toggleVoiceControl()">Start Voice Mic</button>
+      </div>
+
+      <div class="wire-log" id="wire-log" aria-live="polite">[Clover + Freefall SSE Wire Inspector] Select any scenario above and click "Run Live Millisecond Race" to inspect every streamed Freefall command and hardware timestamp.</div>
+    </section>
+
+    <!-- 3. REPRODUCE LOCALLY & OTHER INTERACTIVE CLOVER DEMOS -->
+    <section class="section-card" aria-labelledby="repro-heading">
+      <h2 id="repro-heading">Run on Your Own <code>RTX 3090</code> or Desktop PC in Two Commands</h2>
+      <p class="section-sub">Tunnel port <code>8080</code> from your GPU box (<code>ssh -L 8080:localhost:8081 ...</code>) and switch <strong>Stream Source</strong> above to <em>Live Connected GPU SSE</em> to watch your own card drive this page in milliseconds.</p>
+      <pre class="cmd-block">gcc -O3 -mavx2 -mfma -shared -fPIC clover_micro_senses.c -o libclover_micro_senses.so -lm
+CLOVER_THINK_BUDGET=0 PORT=8081 python3 gpu_8080_server.py /dev/shm/qwen4-35b 8081</pre>
+
+      <div class="more-demos">
+        <article class="demo-tile">
+          <div>
+            <span class="d-chip">3-Tier C11 Engine</span>
+            <h3>Qwen4-35B-HG4 on CPU &amp; 24 GB GPU</h3>
+            <p><code>99.9 tok/s</code> <code>MTP</code> on a single <code>RTX 3090</code>, <code>14.24 tok/s</code> on DDR5 CPU (<code>83.6%</code> wire limit), and <code>10.31 tok/s</code> on a <code>16 GB</code> laptop via NVMe <code>mmap</code>.</p>
+          </div>
+          <div><a class="btn-ghost" href="../hg-format/">Explore HG Engine &rarr;</a></div>
+        </article>
+
+        <article class="demo-tile">
+          <div>
+            <span class="d-chip">99 KB WebAssembly &middot; Browser Live</span>
+            <h3>Unobstructed Learning: Light + Sound + <code>{AND, OR, XOR}</code> Gates</h3>
+            <p>Run Clover v7&rsquo;s freestanding <code>99 KB</code> C11 WebAssembly organism right in your browser: self-grounded RGB vision, <code>16 kHz</code> audio waves, and <code>4,096</code>-bit exact logic gates in microseconds.</p>
+          </div>
+          <div><a class="btn-ghost" href="../growth/v7/">Launch v7 WASM Demo &rarr;</a></div>
+        </article>
+
+        <article class="demo-tile">
+          <div>
+            <span class="d-chip">2,842 Studies &middot; Interactive</span>
+            <h3>Clover Science Atlas</h3>
+            <p>Explore <code>2,842</code> primary research papers across medicine, physics, biology, mathematics, and computer science synthesized via Look-Without-Labels Turtle Cycles.</p>
+          </div>
+          <div><a class="btn-ghost" href="../atlas/">Open Science Atlas &rarr;</a></div>
+        </article>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -630,497 +533,7 @@ python3 verify_tournament_trace.py</pre>
 <div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
 
 <script src="arena-traces.js?v=7.0.0"></script>
-<script>
-(function () {
-  function mulberry32(seed) {
-    var state = seed >>> 0;
-    return function () {
-      state = (state + 0x6D2B79F5) >>> 0;
-      var t = state;
-      t = Math.imul(t ^ (t >>> 15), t | 1) >>> 0;
-      t = (t ^ (t + Math.imul(t ^ (t >>> 7), t | 61))) >>> 0;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296.0;
-    };
-  }
-
-  var rng = mulberry32(20261219);
-  var grid = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
-  var score = 0;
-  var moves = 0;
-  var blockedCount = 0;
-  var curBlocked = [];
-  var elapsedMs = 0;
-  var running = false;
-  var sortMode = 'score';
-  var liveTrace = null;
-  var customEntries = [];
-  var voiceActive = false;
-  var speechRec = null;
-
-  function spawn() {
-    var empty = [];
-    for (var i = 0; i < 16; i++) if (grid[i] === 0) empty.push(i);
-    if (!empty.length) return;
-    var pick = empty[Math.floor(rng() * empty.length) % empty.length];
-    grid[pick] = rng() < 0.9 ? 2 : 4;
-  }
-
-  function slideRow(row) {
-    var nz = row.filter(function (v) { return v !== 0; });
-    var out = [];
-    var gained = 0;
-    for (var i = 0; i < nz.length; i++) {
-      if (i + 1 < nz.length && nz[i] === nz[i + 1]) {
-        var m = nz[i] * 2;
-        out.push(m);
-        gained += m;
-        i++;
-      } else {
-        out.push(nz[i]);
-      }
-    }
-    while (out.length < 4) out.push(0);
-    return { out: out, gained: gained };
-  }
-
-  function stepDirection(dir, driverName) {
-    var next = grid.slice();
-    var gain = 0;
-    for (var r = 0; r < 4; r++) {
-      var idxs = [];
-      for (var c = 0; c < 4; c++) {
-        if (dir === 'left') idxs.push(r * 4 + c);
-        else if (dir === 'right') idxs.push(r * 4 + (3 - c));
-        else if (dir === 'up') idxs.push(c * 4 + r);
-        else idxs.push((3 - c) * 4 + r);
-      }
-      var res = slideRow(idxs.map(function (k) { return next[k]; }));
-      gain += res.gained;
-      for (var j = 0; j < 4; j++) next[idxs[j]] = res.out[j];
-    }
-    var changed = next.some(function (v, idx) { return v !== grid[idx]; });
-    document.getElementById('hdr-driver').textContent = 'Driver: ' + driverName;
-    if (changed) {
-      grid = next;
-      score += gain;
-      moves++;
-      curBlocked = [];
-      spawn();
-      document.getElementById('eye-feedback-line').textContent = '';
-    } else {
-      blockedCount++;
-      if (curBlocked.indexOf(dir) < 0) curBlocked.push(dir);
-      document.getElementById('eye-feedback-line').textContent =
-        'Micro-Eye (STILL ~18.4 µs): "' + dir + '" blocked! Blocked on this board: [' + curBlocked.join(', ') + ']';
-    }
-    render();
-    return changed;
-  }
-
-  function hasMoves() {
-    if (grid.some(function (v) { return v === 0; })) return true;
-    for (var r = 0; r < 4; r++) {
-      for (var c = 0; c < 4; c++) {
-        var v = grid[r * 4 + c];
-        if (c + 1 < 4 && grid[r * 4 + c + 1] === v) return true;
-        if (r + 1 < 4 && grid[(r + 1) * 4 + c] === v) return true;
-      }
-    }
-    return false;
-  }
-
-  function render() {
-    var el = document.getElementById('board-2048');
-    var maxT = Math.max.apply(null, grid);
-    el.innerHTML = grid.map(function (v) {
-      var cls = v ? ' t' + Math.min(v, 2048) : '';
-      return '<div class="tcell' + cls + '" role="gridcell">' + (v || '') + '</div>';
-    }).join('');
-    document.getElementById('st-score').textContent = String(score);
-    document.getElementById('st-max').textContent = String(maxT);
-    document.getElementById('st-moves').textContent = String(moves);
-    document.getElementById('st-time').textContent = (elapsedMs / 1000).toFixed(1) + 's';
-  }
-
-  window.resetGame = function () {
-    stopRun();
-    var s = parseInt(document.getElementById('seed-input').value || '20261219', 10) || 20261219;
-    rng = mulberry32(s);
-    grid = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
-    score = 0; moves = 0; blockedCount = 0; curBlocked = []; elapsedMs = 0;
-    liveTrace = null;
-    document.getElementById('eye-feedback-line').textContent = '';
-    document.getElementById('btn-export').style.display = 'none';
-    spawn(); spawn(); render();
-  };
-
-  window.userMove = function (dir) {
-    if (running) stopRun();
-    stepDirection(dir, 'Human');
-  };
-
-  window.addEventListener('keydown', function (ev) {
-    var tag = (ev.target && ev.target.tagName) || '';
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-    var map = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
-    if (map[ev.key]) {
-      ev.preventDefault();
-      window.userMove(map[ev.key]);
-    }
-  });
-
-  /* Browser Voice Mic ("left", "right", "up", "down", "auto play", "stop") */
-  function onVoiceText(raw) {
-    var clean = String(raw || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim();
-    if (!clean) return;
-    document.getElementById('voice-msg').innerHTML = 'Heard: <strong>&ldquo;' + raw.replace(/</g, '&lt;') + '&rdquo;</strong>';
-    if (/\b(stop|pause|wait|hold|manual)\b/.test(clean)) {
-      stopRun();
-      return;
-    }
-    if (/\b(auto\s*play|autoplay|take\s*over|clover\s*play|model\s*play)\b/.test(clean)) {
-      if (!running) window.toggleTournamentRun();
-      return;
-    }
-    var dirs = clean.match(/\b(left|right|up|down)\b/g);
-    if (dirs && dirs.length) {
-      if (running) stopRun();
-      dirs.slice(0, 4).forEach(function (d) { stepDirection(d, 'Voice (' + d + ')'); });
-    }
-  }
-
-  window.toggleBrowserVoice = function () {
-    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    var btn = document.getElementById('btn-voice');
-    var strip = document.getElementById('voice-strip');
-    if (voiceActive) {
-      voiceActive = false;
-      btn.classList.remove('is-stop');
-      strip.classList.remove('is-live');
-      btn.textContent = 'Start Voice Mic';
-      if (speechRec) { try { speechRec.stop(); } catch (_) {} speechRec = null; }
-      return;
-    }
-    if (!SR) {
-      document.getElementById('voice-msg').textContent = 'Web Speech API requires Chrome, Edge, or Safari (or run clover_2048_arena_server.py locally for native C11 OS mic).';
-      return;
-    }
-    voiceActive = true;
-    btn.classList.add('is-stop');
-    strip.classList.add('is-live');
-    btn.textContent = 'Stop Voice Mic';
-    speechRec = new SR();
-    speechRec.continuous = true;
-    speechRec.interimResults = false;
-    speechRec.lang = 'en-US';
-    speechRec.onresult = function (e) {
-      var res = e.results[e.results.length - 1];
-      if (res && res[0]) onVoiceText(res[0].transcript);
-    };
-    speechRec.onend = function () {
-      if (voiceActive && speechRec) { try { speechRec.start(); } catch (_) {} }
-    };
-    speechRec.start();
-    document.getElementById('voice-msg').innerHTML = 'Listening live &mdash; speak <code>"left"</code>, <code>"right"</code>, <code>"up"</code>, <code>"down"</code>, <code>"auto play"</code>, or <code>"stop"</code>...';
-  };
-
-  window.syncBrainFields = function () {
-    var m = document.getElementById('brain-mode').value;
-    document.getElementById('apikey-wrap').style.display = (m === 'cloud_oai') ? 'block' : 'none';
-    document.getElementById('replay-wrap').style.display = (m === 'replay') ? 'block' : 'none';
-    if (m === 'ollama') {
-      document.getElementById('api-base').value = 'http://127.0.0.1:11434/v1';
-      document.getElementById('model-name').value = 'qwen4:35b-a3b';
-    } else if (m === 'local_oai') {
-      document.getElementById('api-base').value = 'http://127.0.0.1:8000/v1';
-      document.getElementById('model-name').value = 'Qwen/Qwen4-35B-A3B';
-    } else if (m === 'cloud_oai') {
-      document.getElementById('api-base').value = 'https://openrouter.ai/api/v1';
-      document.getElementById('model-name').value = 'qwen/qwen4-35b-a3b';
-    }
-  };
-
-  function buildPrompt() {
-    var rows = [0,1,2,3].map(function (r) {
-      return grid.slice(r * 4, r * 4 + 4).map(function (v) { return ('    ' + (v || '.')).slice(-4); }).join(' ');
-    }).join('\n');
-    var els = grid.map(function (v, i) {
-      var r = Math.floor(i / 4) + 1, c = (i % 4) + 1;
-      return '#' + (i + 1) + ' cell "r' + r + 'c' + c + '=' + (v || 'empty') + '" @' + (432 + (c - 1) * 160) + ',' + (252 + (r - 1) * 160);
-    }).join('\n');
-    var p = '2048 Board (Score: ' + score + ', Max Tile: ' + Math.max.apply(null, grid) + '):\n' + rows + '\n\nFreefall ElementTable:\n' + els;
-    if (curBlocked.length) {
-      var avail = ['down','left','right','up'].filter(function (d) { return curBlocked.indexOf(d) < 0; });
-      p += '\n\nWARNING: Clover Micro-Eye (STILL ~18.4 us): blocked direction(s) on this board = [' + curBlocked.join(', ') + ']. First move MUST be one of [' + avail.join(', ') + ']!';
-    }
-    p += '\n\nReply ONLY with 1 to 3 Freefall command lines (press down, press left, press right, or press up), one per line, no prose.';
-    return p;
-  }
-
-  window.runSingleTurn = async function () {
-    if (!hasMoves()) return false;
-    var mode = document.getElementById('brain-mode').value;
-    if (mode === 'replay') {
-      await replaySelectedTrace();
-      return false;
-    }
-    if (mode === 'leg_0b') {
-      var w = [65536,32768,16384,8192,512,1024,2048,4096,256,128,64,32,2,4,8,16];
-      var best = 'down', bestVal = -1e18;
-      ['left','down','right','up'].forEach(function (d) {
-        var cp = grid.slice(), g = 0;
-        for (var r = 0; r < 4; r++) {
-          var idxs = [];
-          for (var c = 0; c < 4; c++) {
-            if (d === 'left') idxs.push(r*4+c);
-            else if (d === 'right') idxs.push(r*4+(3-c));
-            else if (d === 'up') idxs.push(c*4+r);
-            else idxs.push((3-c)*4+r);
-          }
-          var sr = slideRow(idxs.map(function (k) { return cp[k]; }));
-          g += sr.gained;
-          for (var j = 0; j < 4; j++) cp[idxs[j]] = sr.out[j];
-        }
-        if (!cp.some(function (v, idx) { return v !== grid[idx]; })) return;
-        var val = g * 8 + cp.reduce(function (a, v, idx) { return a + v * w[idx] + (v === 0 ? 1200 : 0); }, 0);
-        if (val > bestVal) { bestVal = val; best = d; }
-      });
-      var t0b = performance.now();
-      stepDirection(best, '0B Baseline (Non-LLM)');
-      elapsedMs += Math.max(0.05, performance.now() - t0b);
-      document.getElementById('pane-prompt').textContent = '[0B Deterministic Solver Baseline — 0 LLM Tokens]\nEvaluated 4 legal branches directly on int32[16].';
-      document.getElementById('pane-output').textContent = 'press ' + best + '  (0.03 ms · Non-LLM Baseline)';
-      render();
-      return true;
-    }
-
-    var baseUrl = document.getElementById('api-base').value.trim().replace(/\/$/, '');
-    var modelId = document.getElementById('model-name').value.trim();
-    var apiKey = document.getElementById('api-key').value.trim();
-    var sysPrompt = 'You are Freefall playing 2048. Keep the largest tile in the bottom-left corner. Reply with Freefall command lines ONLY (press down, press left, press right, press up), 1 to 3 lines, no prose.';
-    var usrPrompt = buildPrompt();
-
-    document.getElementById('pane-prompt').textContent = 'POST ' + baseUrl + '/chat/completions\nmodel: ' + modelId + '\n\n' + usrPrompt;
-    document.getElementById('pane-output').textContent = 'Waiting for live model response...';
-
-    var headers = { 'Content-Type': 'application/json' };
-    if (apiKey) headers['Authorization'] = 'Bearer ' + apiKey;
-
-    var t0 = performance.now();
-    var rawText = '';
-    try {
-      var resp = await fetch(baseUrl + '/chat/completions', {
-        method: 'POST',
-        headers: headers,
-        body: JSON.stringify({
-          model: modelId,
-          messages: [{ role: 'system', content: sysPrompt }, { role: 'user', content: usrPrompt }],
-          max_tokens: 24,
-          temperature: 0.0
-        })
-      });
-      if (!resp.ok) throw new Error('HTTP ' + resp.status + ' (for local Ollama set OLLAMA_ORIGINS=* or run clover_2048_arena_server.py)');
-      var data = await resp.json();
-      rawText = (((data.choices || [])[0] || {}).message || {}).content || '';
-    } catch (err) {
-      document.getElementById('pane-output').textContent = 'Connection error: ' + err.message;
-      stopRun();
-      return false;
-    }
-    var dt = performance.now() - t0;
-    elapsedMs += dt;
-
-    var boardBefore = grid.slice();
-    var clean = rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-    var matches = [];
-    var rx = /\bpress\s+(left|right|up|down)\b/gi, m;
-    while ((m = rx.exec(clean)) !== null && matches.length < 3) matches.push(m[1].toLowerCase());
-
-    var execRecs = [];
-    for (var k = 0; k < matches.length; k++) {
-      var moved = stepDirection(matches[k], modelId);
-      execRecs.push({ cmd: 'press ' + matches[k], moved: moved });
-      if (!moved) break;
-    }
-    if (liveTrace) {
-      liveTrace.turns.push({
-        turn: liveTrace.turns.length + 1,
-        raw_model_output: clean,
-        turn_ms: Math.round(dt * 10) / 10,
-        board_before: boardBefore,
-        board_after: grid.slice(),
-        score_after: score,
-        max_tile_after: Math.max.apply(null, grid),
-        executed: execRecs
-      });
-    }
-    document.getElementById('pane-output').textContent =
-      '[' + modelId + ' · ' + Math.round(dt) + ' ms]\nVerbatim Output:\n' + (clean || '(empty)') +
-      '\n\nExecuted: ' + (execRecs.length ? execRecs.map(function (e) { return e.cmd + (e.moved ? ' (OK)' : ' (STILL)'); }).join(', ') : 'none');
-    render();
-    return true;
-  };
-
-  function stopRun() {
-    running = false;
-    var btn = document.getElementById('btn-autoplay');
-    btn.classList.remove('is-stop');
-    btn.textContent = 'Run / Replay 15-Turn Sprint';
-  }
-
-  window.toggleTournamentRun = async function () {
-    if (running) { stopRun(); return; }
-    var mode = document.getElementById('brain-mode').value;
-    if (mode === 'replay') {
-      await replaySelectedTrace();
-      return;
-    }
-    var seedVal = parseInt(document.getElementById('seed-input').value || '20261219', 10) || 20261219;
-    var modelLabel = mode === 'leg_0b' ? '0B Corner Solver (Non-LLM Ref)' : (document.getElementById('model-name').value.trim() || 'Custom Model');
-    if (moves === 0) {
-      liveTrace = {
-        session_id: 'browser_' + Date.now(),
-        model: modelLabel,
-        category: mode === 'leg_0b' ? '0B Non-LLM' : 'Live Browser Run',
-        seed: seedVal,
-        turns: []
-      };
-    }
-    running = true;
-    var btn = document.getElementById('btn-autoplay');
-    btn.classList.add('is-stop');
-    btn.textContent = 'Stop Sprint (Human Takeover)';
-
-    var maxTurns = (mode === 'leg_0b') ? 45 : 15;
-    for (var t = 0; t < maxTurns && running && hasMoves(); t++) {
-      var ok = await window.runSingleTurn();
-      if (!ok) break;
-      await new Promise(function (r) { setTimeout(r, mode === 'leg_0b' ? 35 : 90); });
-    }
-    if (liveTrace && liveTrace.turns.length > 0) {
-      liveTrace.turns_played = liveTrace.turns.length;
-      liveTrace.moves_applied = moves;
-      liveTrace.blocked_moves_caught = blockedCount;
-      liveTrace.total_time_s = Math.round((elapsedMs / 1000) * 100) / 100;
-      liveTrace.avg_ms_per_move = Math.round((elapsedMs / Math.max(1, moves)) * 10) / 10;
-      liveTrace.final_score = score;
-      liveTrace.max_tile = Math.max.apply(null, grid);
-      customEntries.unshift(liveTrace);
-      document.getElementById('btn-export').style.display = 'inline-flex';
-      renderScoreboard();
-    }
-    stopRun();
-  };
-
-  window.exportProofJson = function () {
-    if (!liveTrace) return;
-    var blob = new Blob([JSON.stringify(liveTrace, null, 2)], { type: 'application/json' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = (liveTrace.model.replace(/[^a-z0-9]+/gi, '_').toLowerCase()) + '_seed_' + liveTrace.seed + '.json';
-    a.click();
-  };
-
-  async function replaySelectedTrace() {
-    var key = document.getElementById('trace-select').value;
-    var tr = (window.CLOVER_ARENA_TRACES || {})[key];
-    if (!tr) return;
-    running = true;
-    var btn = document.getElementById('btn-autoplay');
-    btn.classList.add('is-stop');
-    btn.textContent = 'Stop Replay';
-    document.getElementById('seed-input').value = String(tr.seed);
-    score = 0; moves = 0; blockedCount = 0; elapsedMs = 0;
-
-    for (var i = 0; i < tr.turns.length && running; i++) {
-      var tn = tr.turns[i];
-      grid = tn.board_before.slice();
-      render();
-      document.getElementById('pane-prompt').textContent =
-        '[Verified Turn #' + tn.turn + ' / ' + tr.turns.length + ' · SHA-256 ' + String(tr.sha256 || '').slice(0, 12) + '...]\n' +
-        'Model: ' + tr.model + '\nSeed: ' + tr.seed + ' · Board Before: ' + JSON.stringify(tn.board_before);
-      document.getElementById('pane-output').textContent =
-        '[' + tr.model + ' · ' + tn.turn_ms + ' ms]\nVerbatim Output:\n' + tn.raw_model_output +
-        '\n\n' + (tn.eye_feedback || 'Executed cleanly via Freefall LineParser');
-      await new Promise(function (r) { setTimeout(r, 180); });
-      grid = tn.board_after.slice();
-      score = tn.score_after;
-      elapsedMs += Number(tn.turn_ms || 0);
-      (tn.executed || []).forEach(function (e) { if (e.moved) moves++; else blockedCount++; });
-      document.getElementById('hdr-driver').textContent = 'Replay: ' + tr.model;
-      render();
-      await new Promise(function (r) { setTimeout(r, 210); });
-    }
-    stopRun();
-  }
-
-  window.watchTraceKey = function (key) {
-    document.getElementById('brain-mode').value = 'replay';
-    window.syncBrainFields();
-    document.getElementById('trace-select').value = key;
-    replaySelectedTrace();
-  };
-
-  window.setSort = function (mode) {
-    sortMode = mode;
-    renderScoreboard();
-  };
-
-  function renderScoreboard() {
-    var traces = window.CLOVER_ARENA_TRACES || {};
-    var rows = Object.keys(traces).map(function (k) {
-      var d = traces[k];
-      var cat = d.model.indexOf('HG4') >= 0 ? 'Open-Weight C11 CPU (0 GPUs)' : 'Frontier Cloud LLM';
-      return { key: k, isRecorded: true, category: cat, data: d };
-    });
-    customEntries.forEach(function (c, idx) {
-      rows.push({ key: 'custom_' + idx, isRecorded: false, category: c.category || 'Your Browser Run', data: c });
-    });
-
-    rows.sort(function (a, b) {
-      if (sortMode === 'speed') {
-        return (a.data.avg_ms_per_move || 1e9) - (b.data.avg_ms_per_move || 1e9);
-      }
-      if (b.data.final_score !== a.data.final_score) return b.data.final_score - a.data.final_score;
-      return (a.data.total_time_s || 1e9) - (b.data.total_time_s || 1e9);
-    });
-
-    var tbody = document.getElementById('sb-tbody');
-    tbody.innerHTML = rows.map(function (r, i) {
-      var d = r.data;
-      var btnHtml = r.isRecorded
-        ? '<button type="button" class="btn-ghost" style="padding:0.24rem 0.65rem;font-size:0.74rem" onclick="watchTraceKey(\'' + r.key + '\')">Replay</button>'
-        : '<span class="d-chip">Live Session</span>';
-      return '<tr>' +
-        '<td><span class="rank-badge">' + (i + 1) + '</span></td>' +
-        '<td><strong>' + d.model + '</strong></td>' +
-        '<td>' + r.category + '</td>' +
-        '<td><strong>' + d.final_score + '</strong></td>' +
-        '<td><strong>' + d.max_tile + '</strong></td>' +
-        '<td>' + d.moves_applied + '</td>' +
-        '<td>' + d.blocked_moves_caught + '</td>' +
-        '<td>' + Number(d.total_time_s || 0).toFixed(2) + ' s</td>' +
-        '<td><code>' + (Number(d.avg_ms_per_move || 0) / 1000).toFixed(2) + ' s/mv</code></td>' +
-        '<td>' + btnHtml + '</td>' +
-      '</tr>';
-    }).join('');
-  }
-
-  function init() {
-    var traces = window.CLOVER_ARENA_TRACES || {};
-    var sel = document.getElementById('trace-select');
-    var keys = Object.keys(traces).sort(function (a, b) { return traces[b].final_score - traces[a].final_score; });
-    sel.innerHTML = keys.map(function (k) {
-      var t = traces[k];
-      return '<option value="' + k + '">' + t.model + ' — Score ' + t.final_score + ' · ' + t.moves_applied + ' moves in ' + t.total_time_s + 's</option>';
-    }).join('');
-    window.resetGame();
-    renderScoreboard();
-  }
-
-  init();
-})();
-</script>
+<script src="skydive-live.js?v=7.0.0"></script>
 <script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
 </body>
 </html>

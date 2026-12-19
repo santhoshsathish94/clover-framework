@@ -1,0 +1,803 @@
+{
+  "session_id": "browser_1797653381454",
+  "model": "Qwen4-35B-A3B-HG4 (1x RTX 3090 GPU)",
+  "category": "Live Browser Run",
+  "seed": 20261219,
+  "turns": [
+    {
+      "turn": 1,
+      "raw_model_output": "press left\npress down",
+      "turn_ms": 2149.9,
+      "board_before": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0
+      ],
+      "board_after": [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        0,
+        0,
+        2
+      ],
+      "score_after": 4,
+      "max_tile_after": 4,
+      "executed": [
+        {
+          "cmd": "press left",
+          "moved": true
+        },
+        {
+          "cmd": "press down",
+          "moved": true
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "raw_model_output": "press left\npress down",
+      "turn_ms": 1182.3,
+      "board_before": [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        0,
+        0,
+        2
+      ],
+      "board_after": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        2,
+        0,
+        0,
+        0,
+        4,
+        2,
+        0,
+        2
+      ],
+      "score_after": 4,
+      "max_tile_after": 4,
+      "executed": [
+        {
+          "cmd": "press left",
+          "moved": true
+        },
+        {
+          "cmd": "press down",
+          "moved": true
+        }
+      ]
+    },
+    {
+      "turn": 3,
+      "raw_model_output": "press left\npress down",
+      "turn_ms": 1210.3,
+      "board_before": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        2,
+        0,
+        0,
+        0,
+        4,
+        2,
+        0,
+        2
+      ],
+      "board_after": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        2,
+        2,
+        0,
+        4,
+        4,
+        0,
+        0
+      ],
+      "score_after": 12,
+      "max_tile_after": 4,
+      "executed": [
+        {
+          "cmd": "press left",
+          "moved": true
+        },
+        {
+          "cmd": "press down",
+          "moved": true
+        }
+      ]
+    },
+    {
+      "turn": 4,
+      "raw_model_output": "press left\npress down",
+      "turn_ms": 2153,
+      "board_before": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        2,
+        2,
+        0,
+        4,
+        4,
+        0,
+        0
+      ],
+      "board_after": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        2,
+        0,
+        0,
+        8,
+        4,
+        2,
+        0
+      ],
+      "score_after": 24,
+      "max_tile_after": 8,
+      "executed": [
+        {
+          "cmd": "press left",
+          "moved": true
+        },
+        {
+          "cmd": "press down",
+          "moved": true
+        }
+      ]
+    },
+    {
+      "turn": 5,
+      "raw_model_output": "press left\npress down",
+      "turn_ms": 1329.5,
+      "board_before": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        2,
+        0,
+        0,
+        8,
+        4,
+        2,
+        0
+      ],
+      "board_after": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        2,
+        0,
+        0,
+        8,
+        4,
+        2,
+        0
+      ],
+      "score_after": 24,
+      "max_tile_after": 8,
+      "executed": [
+        {
+          "cmd": "press left",
+          "moved": false
+        }
+      ]
+    },
+    {
+      "turn": 6,
+      "raw_model_output": "press down\npress left\npress down",
+      "turn_ms": 1557.1,
+      "board_before": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        2,
+        0,
+        0,
+        8,
+        4,
+        2,
+        0
+      ],
+      "board_after": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        2,
+        0,
+        0,
+        8,
+        4,
+        2,
+        0
+      ],
+      "score_after": 24,
+      "max_tile_after": 8,
+      "executed": [
+        {
+          "cmd": "press down",
+          "moved": false
+        }
+      ]
+    },
+    {
+      "turn": 7,
+      "raw_model_output": "press up\npress left\npress down",
+      "turn_ms": 2201,
+      "board_before": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4,
+        2,
+        0,
+        0,
+        8,
+        4,
+        2,
+        0
+      ],
+      "board_after": [
+        0,
+        0,
+        0,
+        0,
+        4,
+        0,
+        0,
+        0,
+        8,
+        0,
+        4,
+        0,
+        2,
+        8,
+        0,
+        4
+      ],
+      "score_after": 36,
+      "max_tile_after": 8,
+      "executed": [
+        {
+          "cmd": "press up",
+          "moved": true
+        },
+        {
+          "cmd": "press left",
+          "moved": true
+        },
+        {
+          "cmd": "press down",
+          "moved": true
+        }
+      ]
+    },
+    {
+      "turn": 8,
+      "raw_model_output": "press left\npress down",
+      "turn_ms": 1213.2,
+      "board_before": [
+        0,
+        0,
+        0,
+        0,
+        4,
+        0,
+        0,
+        0,
+        8,
+        0,
+        4,
+        0,
+        2,
+        8,
+        0,
+        4
+      ],
+      "board_after": [
+        0,
+        0,
+        0,
+        0,
+        4,
+        2,
+        0,
+        0,
+        8,
+        4,
+        0,
+        0,
+        2,
+        8,
+        4,
+        0
+      ],
+      "score_after": 36,
+      "max_tile_after": 8,
+      "executed": [
+        {
+          "cmd": "press left",
+          "moved": true
+        },
+        {
+          "cmd": "press down",
+          "moved": false
+        }
+      ]
+    },
+    {
+      "turn": 9,
+      "raw_model_output": "press up\npress left",
+      "turn_ms": 1436.1,
+      "board_before": [
+        0,
+        0,
+        0,
+        0,
+        4,
+        2,
+        0,
+        0,
+        8,
+        4,
+        0,
+        0,
+        2,
+        8,
+        4,
+        0
+      ],
+      "board_after": [
+        4,
+        2,
+        4,
+        0,
+        8,
+        4,
+        0,
+        0,
+        2,
+        8,
+        2,
+        0,
+        0,
+        0,
+        0,
+        4
+      ],
+      "score_after": 36,
+      "max_tile_after": 8,
+      "executed": [
+        {
+          "cmd": "press up",
+          "moved": true
+        },
+        {
+          "cmd": "press left",
+          "moved": true
+        }
+      ]
+    },
+    {
+      "turn": 10,
+      "raw_model_output": "press left\npress down",
+      "turn_ms": 2315.1,
+      "board_before": [
+        4,
+        2,
+        4,
+        0,
+        8,
+        4,
+        0,
+        0,
+        2,
+        8,
+        2,
+        0,
+        0,
+        0,
+        0,
+        4
+      ],
+      "board_after": [
+        4,
+        0,
+        0,
+        0,
+        8,
+        2,
+        0,
+        2,
+        2,
+        4,
+        4,
+        0,
+        4,
+        8,
+        2,
+        2
+      ],
+      "score_after": 36,
+      "max_tile_after": 8,
+      "executed": [
+        {
+          "cmd": "press left",
+          "moved": true
+        },
+        {
+          "cmd": "press down",
+          "moved": true
+        }
+      ]
+    },
+    {
+      "turn": 11,
+      "raw_model_output": "press left\npress down",
+      "turn_ms": 1355.5,
+      "board_before": [
+        4,
+        0,
+        0,
+        0,
+        8,
+        2,
+        0,
+        2,
+        2,
+        4,
+        4,
+        0,
+        4,
+        8,
+        2,
+        2
+      ],
+      "board_after": [
+        4,
+        0,
+        0,
+        4,
+        8,
+        0,
+        0,
+        0,
+        2,
+        4,
+        0,
+        0,
+        4,
+        16,
+        4,
+        2
+      ],
+      "score_after": 68,
+      "max_tile_after": 16,
+      "executed": [
+        {
+          "cmd": "press left",
+          "moved": true
+        },
+        {
+          "cmd": "press down",
+          "moved": true
+        }
+      ]
+    },
+    {
+      "turn": 12,
+      "raw_model_output": "press left\npress down",
+      "turn_ms": 1244.7,
+      "board_before": [
+        4,
+        0,
+        0,
+        4,
+        8,
+        0,
+        0,
+        0,
+        2,
+        4,
+        0,
+        0,
+        4,
+        16,
+        4,
+        2
+      ],
+      "board_after": [
+        0,
+        0,
+        0,
+        0,
+        16,
+        0,
+        0,
+        0,
+        2,
+        4,
+        0,
+        2,
+        4,
+        16,
+        4,
+        4
+      ],
+      "score_after": 96,
+      "max_tile_after": 16,
+      "executed": [
+        {
+          "cmd": "press left",
+          "moved": true
+        },
+        {
+          "cmd": "press down",
+          "moved": true
+        }
+      ]
+    },
+    {
+      "turn": 13,
+      "raw_model_output": "press left\npress down",
+      "turn_ms": 2172.5,
+      "board_before": [
+        0,
+        0,
+        0,
+        0,
+        16,
+        0,
+        0,
+        0,
+        2,
+        4,
+        0,
+        2,
+        4,
+        16,
+        4,
+        4
+      ],
+      "board_after": [
+        0,
+        0,
+        0,
+        2,
+        16,
+        0,
+        0,
+        0,
+        2,
+        4,
+        4,
+        0,
+        4,
+        16,
+        8,
+        0
+      ],
+      "score_after": 108,
+      "max_tile_after": 16,
+      "executed": [
+        {
+          "cmd": "press left",
+          "moved": true
+        },
+        {
+          "cmd": "press down",
+          "moved": true
+        }
+      ]
+    },
+    {
+      "turn": 14,
+      "raw_model_output": "press down\npress left",
+      "turn_ms": 1299.1,
+      "board_before": [
+        0,
+        0,
+        0,
+        2,
+        16,
+        0,
+        0,
+        0,
+        2,
+        4,
+        4,
+        0,
+        4,
+        16,
+        8,
+        0
+      ],
+      "board_after": [
+        2,
+        0,
+        0,
+        0,
+        16,
+        0,
+        0,
+        0,
+        2,
+        8,
+        2,
+        0,
+        4,
+        16,
+        8,
+        2
+      ],
+      "score_after": 116,
+      "max_tile_after": 16,
+      "executed": [
+        {
+          "cmd": "press down",
+          "moved": true
+        },
+        {
+          "cmd": "press left",
+          "moved": true
+        }
+      ]
+    },
+    {
+      "turn": 15,
+      "raw_model_output": "press left\npress down",
+      "turn_ms": 1361.3,
+      "board_before": [
+        2,
+        0,
+        0,
+        0,
+        16,
+        0,
+        0,
+        0,
+        2,
+        8,
+        2,
+        0,
+        4,
+        16,
+        8,
+        2
+      ],
+      "board_after": [
+        2,
+        0,
+        0,
+        0,
+        16,
+        0,
+        0,
+        0,
+        2,
+        8,
+        2,
+        0,
+        4,
+        16,
+        8,
+        2
+      ],
+      "score_after": 116,
+      "max_tile_after": 16,
+      "executed": [
+        {
+          "cmd": "press left",
+          "moved": false
+        }
+      ]
+    }
+  ],
+  "turns_played": 15,
+  "moves_applied": 24,
+  "blocked_moves_caught": 4,
+  "total_time_s": 24.18,
+  "avg_ms_per_move": 1007.5,
+  "final_score": 116,
+  "max_tile": 16,
+  "sha256": "c7e0818a2e620d986524ca770d31e6827316e57e29b95932b8144213a5c7a935"
+}

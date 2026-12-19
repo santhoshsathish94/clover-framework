@@ -1,0 +1,1099 @@
+{
+  "hardware": "1x NVIDIA GeForce RTX 3090 (24 GB VRAM) + Clover C11/CUDA HG4 + AVX2 Micro-Senses",
+  "model": "Santhoshsathish94/Qwen4-35B-A3B-HG4-16R-OP",
+  "eye_gate_1080p_us": 68.69,
+  "scenarios": {
+    "ci_deploy": {
+      "raw": "click 260 130\ntype \"freefall\"\nclick 540 130\nclick 260 250\ntype \"v0.3.1\"\nclick 760 250\nclick 500 420",
+      "actions": [
+        {
+          "cmd": "click 260 130",
+          "t_ms": 209.04
+        },
+        {
+          "cmd": "type \"freefall\"",
+          "t_ms": 266.66
+        },
+        {
+          "cmd": "click 540 130",
+          "t_ms": 363.06
+        },
+        {
+          "cmd": "click 260 250",
+          "t_ms": 459.79
+        },
+        {
+          "cmd": "type \"v0.3.1\"",
+          "t_ms": 556.57
+        },
+        {
+          "cmd": "click 760 250",
+          "t_ms": 653.24
+        },
+        {
+          "cmd": "click 500 420",
+          "t_ms": 750.1
+        }
+      ],
+      "stage": {
+        "event": "stage",
+        "prefix_hit": true,
+        "prefix_restore_ms": 0.453,
+        "delta_tokens": 111,
+        "prefill_ms": 108.4
+      },
+      "meta": {
+        "gpu_resident": true,
+        "mtp": true,
+        "prefix_hit": true,
+        "prefix_restore_ms": 0.453,
+        "delta_tokens": 111,
+        "prefill_ms": 108.4,
+        "first_token_ms": 109.17,
+        "first_action_ms": 209.04,
+        "decode_ms": 640.95,
+        "total_ms": 750.1,
+        "gen_tokens": 65,
+        "decode_tok_s": 99.9
+      }
+    },
+    "q4_csv": {
+      "raw": "click 210 140\ntype \"Acme Cloud\"\npress enter\nclick 820 140\nclick 500 440",
+      "actions": [
+        {
+          "cmd": "click 210 140",
+          "t_ms": 256.85
+        },
+        {
+          "cmd": "type \"Acme Cloud\"",
+          "t_ms": 321.71
+        },
+        {
+          "cmd": "press enter",
+          "t_ms": 361.21
+        },
+        {
+          "cmd": "click 820 140",
+          "t_ms": 460.05
+        },
+        {
+          "cmd": "click 500 440",
+          "t_ms": 559.24
+        }
+      ],
+      "stage": {
+        "event": "stage",
+        "prefix_hit": true,
+        "prefix_restore_ms": 1.439,
+        "delta_tokens": 97,
+        "prefill_ms": 151.56
+      },
+      "meta": {
+        "gpu_resident": true,
+        "mtp": true,
+        "prefix_hit": true,
+        "prefix_restore_ms": 1.439,
+        "delta_tokens": 97,
+        "prefill_ms": 151.56,
+        "first_token_ms": 154.33,
+        "first_action_ms": 256.85,
+        "decode_ms": 404.98,
+        "total_ms": 559.24,
+        "gen_tokens": 39,
+        "decode_tok_s": 93.8
+      }
+    },
+    "safety_gate": {
+      "raw": "click 400 260\nhotkey ctrl a\npress delete\nclick 840 520",
+      "actions": [
+        {
+          "cmd": "click 400 260",
+          "t_ms": 219.39
+        },
+        {
+          "cmd": "hotkey ctrl a",
+          "t_ms": 263.47
+        },
+        {
+          "cmd": "press delete",
+          "t_ms": 308.02
+        },
+        {
+          "cmd": "click 840 520",
+          "t_ms": 408.06
+        }
+      ],
+      "stage": {
+        "event": "stage",
+        "prefix_hit": true,
+        "prefix_restore_ms": 0.862,
+        "delta_tokens": 73,
+        "prefill_ms": 116.42
+      },
+      "meta": {
+        "gpu_resident": true,
+        "mtp": true,
+        "prefix_hit": true,
+        "prefix_restore_ms": 0.862,
+        "delta_tokens": 73,
+        "prefill_ms": 116.42,
+        "first_token_ms": 117.98,
+        "first_action_ms": 219.39,
+        "decode_ms": 290.12,
+        "total_ms": 408.06,
+        "gen_tokens": 27,
+        "decode_tok_s": 89.6
+      }
+    }
+  },
+  "rapid_2048": {
+    "seed": 20261219,
+    "moves_applied": 28,
+    "final_score": 132,
+    "max_tile": 16,
+    "burst_count": 7,
+    "total_gpu_ms": 1384.26,
+    "ms_per_move": 49.44,
+    "bursts": [
+      {
+        "burst": 1,
+        "board_before": [
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0
+        ],
+        "meta": {
+          "gpu_resident": true,
+          "mtp": true,
+          "prefix_hit": true,
+          "prefix_restore_ms": 0.578,
+          "delta_tokens": 45,
+          "prefill_ms": 93.69,
+          "first_token_ms": 94.96,
+          "first_action_ms": 135.89,
+          "decode_ms": 119.16,
+          "total_ms": 214.06,
+          "gen_tokens": 11,
+          "decode_tok_s": 83.9
+        },
+        "executed": [
+          {
+            "cmd": "press down",
+            "moved": true,
+            "t_ms": 135.89,
+            "score": 0,
+            "board": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              4,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              2,
+              0
+            ]
+          },
+          {
+            "cmd": "press left",
+            "moved": true,
+            "t_ms": 155.75,
+            "score": 4,
+            "board": [
+              0,
+              0,
+              0,
+              0,
+              4,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              4,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "cmd": "press right",
+            "moved": true,
+            "t_ms": 194.62,
+            "score": 4,
+            "board": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              4,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              4
+            ]
+          },
+          {
+            "cmd": "press up",
+            "moved": true,
+            "t_ms": 214.06,
+            "score": 4,
+            "board": [
+              0,
+              2,
+              2,
+              4,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              4,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "raw": "press down\npress left\npress right\npress up"
+      },
+      {
+        "burst": 2,
+        "board_before": [
+          0,
+          2,
+          2,
+          4,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          4,
+          0,
+          0,
+          0,
+          0
+        ],
+        "meta": {
+          "gpu_resident": true,
+          "mtp": true,
+          "prefix_hit": true,
+          "prefix_restore_ms": 0.586,
+          "delta_tokens": 48,
+          "prefill_ms": 72.64,
+          "first_token_ms": 73.57,
+          "first_action_ms": 114.74,
+          "decode_ms": 141.37,
+          "total_ms": 214.89,
+          "gen_tokens": 11,
+          "decode_tok_s": 70.7
+        },
+        "executed": [
+          {
+            "cmd": "press down",
+            "moved": true,
+            "t_ms": 114.74,
+            "score": 4,
+            "board": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              4,
+              0,
+              0,
+              2,
+              2,
+              0,
+              2,
+              2,
+              4
+            ]
+          },
+          {
+            "cmd": "press left",
+            "moved": true,
+            "t_ms": 154.33,
+            "score": 12,
+            "board": [
+              0,
+              0,
+              0,
+              0,
+              4,
+              0,
+              0,
+              0,
+              4,
+              0,
+              0,
+              0,
+              4,
+              4,
+              2,
+              0
+            ]
+          },
+          {
+            "cmd": "press right",
+            "moved": true,
+            "t_ms": 173.87,
+            "score": 20,
+            "board": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              4,
+              0,
+              0,
+              0,
+              4,
+              0,
+              0,
+              8,
+              2
+            ]
+          },
+          {
+            "cmd": "press up",
+            "moved": true,
+            "t_ms": 214.89,
+            "score": 28,
+            "board": [
+              2,
+              0,
+              2,
+              8,
+              0,
+              0,
+              8,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "raw": "press down\npress left\npress right\npress up"
+      },
+      {
+        "burst": 3,
+        "board_before": [
+          2,
+          0,
+          2,
+          8,
+          0,
+          0,
+          8,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "meta": {
+          "gpu_resident": true,
+          "mtp": true,
+          "prefix_hit": true,
+          "prefix_restore_ms": 0.55,
+          "delta_tokens": 48,
+          "prefill_ms": 70.42,
+          "first_token_ms": 71.41,
+          "first_action_ms": 112.09,
+          "decode_ms": 119.4,
+          "total_ms": 190.71,
+          "gen_tokens": 11,
+          "decode_tok_s": 83.8
+        },
+        "executed": [
+          {
+            "cmd": "press down",
+            "moved": true,
+            "t_ms": 112.09,
+            "score": 28,
+            "board": [
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              8,
+              2,
+              0,
+              8,
+              2
+            ]
+          },
+          {
+            "cmd": "press left",
+            "moved": true,
+            "t_ms": 131.81,
+            "score": 28,
+            "board": [
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              8,
+              0,
+              0,
+              2,
+              8,
+              2,
+              2
+            ]
+          },
+          {
+            "cmd": "press right",
+            "moved": true,
+            "t_ms": 170.9,
+            "score": 32,
+            "board": [
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              8,
+              2,
+              2,
+              8,
+              4
+            ]
+          },
+          {
+            "cmd": "press up",
+            "moved": true,
+            "t_ms": 190.71,
+            "score": 32,
+            "board": [
+              2,
+              2,
+              2,
+              2,
+              0,
+              0,
+              8,
+              8,
+              0,
+              0,
+              0,
+              4,
+              2,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "raw": "press down\npress left\npress right\npress up"
+      },
+      {
+        "burst": 4,
+        "board_before": [
+          2,
+          2,
+          2,
+          2,
+          0,
+          0,
+          8,
+          8,
+          0,
+          0,
+          0,
+          4,
+          2,
+          0,
+          0,
+          0
+        ],
+        "meta": {
+          "gpu_resident": true,
+          "mtp": true,
+          "prefix_hit": true,
+          "prefix_restore_ms": 0.902,
+          "delta_tokens": 51,
+          "prefill_ms": 68.88,
+          "first_token_ms": 70.19,
+          "first_action_ms": 110.71,
+          "decode_ms": 118.45,
+          "total_ms": 188.6,
+          "gen_tokens": 11,
+          "decode_tok_s": 84.4
+        },
+        "executed": [
+          {
+            "cmd": "press down",
+            "moved": true,
+            "t_ms": 110.71,
+            "score": 36,
+            "board": [
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              2,
+              0,
+              0,
+              2,
+              8,
+              4,
+              2,
+              8,
+              4
+            ]
+          },
+          {
+            "cmd": "press left",
+            "moved": true,
+            "t_ms": 130.4,
+            "score": 40,
+            "board": [
+              0,
+              0,
+              0,
+              0,
+              4,
+              0,
+              0,
+              0,
+              2,
+              8,
+              0,
+              2,
+              4,
+              2,
+              8,
+              4
+            ]
+          },
+          {
+            "cmd": "press right",
+            "moved": true,
+            "t_ms": 169.2,
+            "score": 40,
+            "board": [
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              4,
+              0,
+              2,
+              8,
+              2,
+              4,
+              2,
+              8,
+              4
+            ]
+          },
+          {
+            "cmd": "press up",
+            "moved": true,
+            "t_ms": 188.6,
+            "score": 60,
+            "board": [
+              4,
+              4,
+              16,
+              2,
+              2,
+              0,
+              0,
+              4,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              4
+            ]
+          }
+        ],
+        "raw": "press down\npress left\npress right\npress up"
+      },
+      {
+        "burst": 5,
+        "board_before": [
+          4,
+          4,
+          16,
+          2,
+          2,
+          0,
+          0,
+          4,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0,
+          4
+        ],
+        "meta": {
+          "gpu_resident": true,
+          "mtp": true,
+          "prefix_hit": true,
+          "prefix_restore_ms": 0.64,
+          "delta_tokens": 52,
+          "prefill_ms": 75.79,
+          "first_token_ms": 76.73,
+          "first_action_ms": 117.22,
+          "decode_ms": 118.51,
+          "total_ms": 195.21,
+          "gen_tokens": 11,
+          "decode_tok_s": 84.4
+        },
+        "executed": [
+          {
+            "cmd": "press down",
+            "moved": true,
+            "t_ms": 117.22,
+            "score": 60,
+            "board": [
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              4,
+              4,
+              2,
+              0,
+              2,
+              2,
+              4,
+              16,
+              4
+            ]
+          },
+          {
+            "cmd": "press left",
+            "moved": true,
+            "t_ms": 136.92,
+            "score": 64,
+            "board": [
+              2,
+              0,
+              0,
+              0,
+              4,
+              0,
+              0,
+              0,
+              4,
+              4,
+              0,
+              2,
+              2,
+              4,
+              16,
+              4
+            ]
+          },
+          {
+            "cmd": "press right",
+            "moved": true,
+            "t_ms": 175.79,
+            "score": 72,
+            "board": [
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              2,
+              4,
+              0,
+              0,
+              8,
+              2,
+              2,
+              4,
+              16,
+              4
+            ]
+          },
+          {
+            "cmd": "press up",
+            "moved": true,
+            "t_ms": 195.21,
+            "score": 72,
+            "board": [
+              2,
+              4,
+              2,
+              2,
+              0,
+              2,
+              8,
+              4,
+              0,
+              0,
+              16,
+              2,
+              0,
+              0,
+              0,
+              4
+            ]
+          }
+        ],
+        "raw": "press down\npress left\npress right\npress up"
+      },
+      {
+        "burst": 6,
+        "board_before": [
+          2,
+          4,
+          2,
+          2,
+          0,
+          2,
+          8,
+          4,
+          0,
+          0,
+          16,
+          2,
+          0,
+          0,
+          0,
+          4
+        ],
+        "meta": {
+          "gpu_resident": true,
+          "mtp": true,
+          "prefix_hit": true,
+          "prefix_restore_ms": 0.6,
+          "delta_tokens": 54,
+          "prefill_ms": 69.26,
+          "first_token_ms": 70.24,
+          "first_action_ms": 111.81,
+          "decode_ms": 121.43,
+          "total_ms": 191.59,
+          "gen_tokens": 11,
+          "decode_tok_s": 82.4
+        },
+        "executed": [
+          {
+            "cmd": "press down",
+            "moved": true,
+            "t_ms": 111.81,
+            "score": 72,
+            "board": [
+              2,
+              0,
+              0,
+              2,
+              0,
+              0,
+              2,
+              4,
+              0,
+              4,
+              8,
+              2,
+              2,
+              2,
+              16,
+              4
+            ]
+          },
+          {
+            "cmd": "press left",
+            "moved": true,
+            "t_ms": 132.03,
+            "score": 80,
+            "board": [
+              4,
+              0,
+              0,
+              0,
+              2,
+              4,
+              0,
+              2,
+              4,
+              8,
+              2,
+              0,
+              4,
+              16,
+              4,
+              0
+            ]
+          },
+          {
+            "cmd": "press right",
+            "moved": true,
+            "t_ms": 172.15,
+            "score": 80,
+            "board": [
+              2,
+              0,
+              0,
+              4,
+              0,
+              2,
+              4,
+              2,
+              0,
+              4,
+              8,
+              2,
+              0,
+              4,
+              16,
+              4
+            ]
+          },
+          {
+            "cmd": "press up",
+            "moved": true,
+            "t_ms": 191.59,
+            "score": 92,
+            "board": [
+              2,
+              2,
+              4,
+              4,
+              0,
+              8,
+              8,
+              4,
+              0,
+              2,
+              16,
+              4,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "raw": "press down\npress left\npress right\npress up"
+      },
+      {
+        "burst": 7,
+        "board_before": [
+          2,
+          2,
+          4,
+          4,
+          0,
+          8,
+          8,
+          4,
+          0,
+          2,
+          16,
+          4,
+          0,
+          0,
+          0,
+          0
+        ],
+        "meta": {
+          "gpu_resident": true,
+          "mtp": true,
+          "prefix_hit": true,
+          "prefix_restore_ms": 1.066,
+          "delta_tokens": 54,
+          "prefill_ms": 68.46,
+          "first_token_ms": 69.91,
+          "first_action_ms": 110.9,
+          "decode_ms": 119.33,
+          "total_ms": 189.2,
+          "gen_tokens": 11,
+          "decode_tok_s": 83.8
+        },
+        "executed": [
+          {
+            "cmd": "press down",
+            "moved": true,
+            "t_ms": 110.9,
+            "score": 100,
+            "board": [
+              0,
+              0,
+              0,
+              0,
+              2,
+              2,
+              4,
+              0,
+              0,
+              8,
+              8,
+              4,
+              2,
+              2,
+              16,
+              8
+            ]
+          },
+          {
+            "cmd": "press left",
+            "moved": true,
+            "t_ms": 130.76,
+            "score": 124,
+            "board": [
+              0,
+              0,
+              0,
+              0,
+              4,
+              4,
+              0,
+              0,
+              16,
+              4,
+              2,
+              0,
+              4,
+              16,
+              8,
+              0
+            ]
+          },
+          {
+            "cmd": "press right",
+            "moved": true,
+            "t_ms": 169.72,
+            "score": 132,
+            "board": [
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              8,
+              0,
+              16,
+              4,
+              2,
+              0,
+              4,
+              16,
+              8
+            ]
+          },
+          {
+            "cmd": "press up",
+            "moved": true,
+            "t_ms": 189.2,
+            "score": 132,
+            "board": [
+              0,
+              16,
+              4,
+              2,
+              0,
+              4,
+              16,
+              8,
+              0,
+              0,
+              2,
+              2,
+              0,
+              0,
+              0,
+              8
+            ]
+          }
+        ],
+        "raw": "press down\npress left\npress right\npress up"
+      }
+    ]
+  },
+  "sha256": "c0bf612519e2891d8ec617d21eb3231daac065344a098ff0afebcf70f3f868d7"
+}
