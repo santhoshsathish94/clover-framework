@@ -453,7 +453,22 @@
           <h1>HG Engine</h1>
           <p class="hero__tagline">Five myths around AI &mdash; and what happens when we really understand how AI works.</p>
           <p class="lede">Five one-word assumptions: <strong>Compute, Memory, Server, Models, and Humans</strong> (<a href="../growth/v3/">born when our <code>v3.5</code> workstation measured <code>82%</code> idle CPU ALUs waiting on memory &rarr;</a>).</p>
-          <p style="margin-top:1rem">Click any leaf on the Clover to jump straight to the broken myth &mdash; or inspect how <code>HG</code> works visually below.</p>
+          <p style="margin-top:1rem">Click any leaf on the Clover to jump straight to the broken myth &mdash; or jump straight into our standalone C11 + CUDA inference engine below.</p>
+          <div class="inline-proof" style="margin-top:1.1rem">
+            <div class="inline-proof__eyebrow">Standalone Release &middot; Verified Head-to-Head on 1&times; &amp; 2&times; RTX 3090 (24 GB, CUDA 13.2)</div>
+            <p style="margin:0.2rem 0 0.7rem"><strong>HG4 Engine (<code>hg4</code>)</strong> now ships as a dedicated, zero-bloat C11 + CUDA repository with prebuilt GHCR Docker images, a 1-click Hugging Face Space converter, and verified 3-way benchmarks on <code>Qwen4-35B-A3B</code>:</p>
+            <div class="kernel-grid" style="margin-bottom:0.85rem">
+              <div class="kernel-stat"><div class="kernel-stat__num">119.9 tok/s</div><div class="kernel-stat__lbl">Single-stream Split-K MTP (beats <code>llama.cpp</code> 104.3 tok/s)</div></div>
+              <div class="kernel-stat"><div class="kernel-stat__num">483 / 967 tok/s</div><div class="kernel-stat__lbl">32-slot on 1&times; 3090 (+14.7% vs <code>llama.cpp</code>) &middot; 64-slot on 2&times; 3090 (100% linear)</div></div>
+              <div class="kernel-stat"><div class="kernel-stat__num">28.7&times; TTFT</div><div class="kernel-stat__lbl">8k prefix cache (3,675 ms &rarr; 128.2 ms) &middot; <code>vLLM 0.36</code> OOMs at 8k &amp; 16k on 24 GB</div></div>
+              <div class="kernel-stat"><div class="kernel-stat__num">7.3M Tokens</div><div class="kernel-stat__lbl">Real CPython + PostgreSQL recall (188.5 ms, 11.4&times; faster TTFT, flat 22.3 GB VRAM)</div></div>
+            </div>
+            <p style="margin:0;display:flex;gap:0.75rem;flex-wrap:wrap">
+              <a href="https://github.com/santhoshsathish94/hg4-engine" style="font-weight:700">GitHub: <code>santhoshsathish94/hg4-engine</code> &rarr;</a>
+              <a href="https://huggingface.co/spaces/Santhoshsathish94/hg4-my-repo" style="font-weight:700">1-Click HF Space: <code>hg4-my-repo</code> &rarr;</a>
+              <a href="https://huggingface.co/Santhoshsathish94/Muse-Glimmer-1.5-30B-HG4" style="font-weight:700">New: <code>Muse-Glimmer-1.5-30B-HG4</code> (18.7 GiB, 0.9960 cos) &rarr;</a>
+            </p>
+          </div>
         </div>
       </div>
     </section>

@@ -12,7 +12,9 @@
 <p align="center">
   <a href="https://cloverframework.com/"><strong>Framework</strong></a>
   ·
-  <a href="https://cloverframework.com/hg-format/"><strong>Engine (HG)</strong></a>
+  <a href="https://github.com/santhoshsathish94/hg4-engine"><strong>HG4 Engine (Standalone)</strong></a>
+  ·
+  <a href="https://cloverframework.com/hg-format/"><strong>HG Format</strong></a>
   ·
   <a href="https://cloverframework.com/growth/"><strong>Growth (v1 → v7)</strong></a>
   ·
@@ -41,6 +43,7 @@
 
 | What you want to do | Where to go |
 | :--- | :--- |
+| **Run Standalone `HG4 Engine` (`119.9 tok/s` MTP · `483 tok/s` 32-slot · `967 tok/s` 2× RTX 3090)** | [**`github.com/santhoshsathish94/hg4-engine`**](https://github.com/santhoshsathish94/hg4-engine) · [**1-Click Converter Space (`hg4-my-repo`)**](https://huggingface.co/spaces/Santhoshsathish94/hg4-my-repo) · [**cloverframework.com/hg-format/**](https://cloverframework.com/hg-format/) |
 | **Explore Growth (`v1.0 → v7.0` Journey: Failures, Pivots & Visual Architecture)** | [**cloverframework.com/growth/**](https://cloverframework.com/growth/) · [`docs/reference/release-v7.md`](docs/reference/release-v7.md) · [`CHANGELOG.md`](CHANGELOG.md) |
 | **Try Unobstructed Learning (`40 KB – 8.95 MB` Organs & `99 KB` Live Browser WASM)** | [**cloverframework.com/growth/v7/**](https://cloverframework.com/growth/v7/) · [`research/unobstructed-learning/README.md`](research/unobstructed-learning/README.md) · [**Hugging Face Collection**](https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720) |
 | **Browse the `2,842`-Study Science Atlas (`Look Without Labels`)** | [**cloverframework.com/atlas/**](https://cloverframework.com/atlas/) · [`site/atlas/index.html`](site/atlas/index.html) |
