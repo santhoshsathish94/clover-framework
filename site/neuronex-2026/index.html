@@ -38,11 +38,11 @@
   .slide {
     display: none;
     flex: 1;
-    padding: 44px 68px 84px;
+    padding: 36px 56px 78px;
     flex-direction: column;
     justify-content: center;
-    gap: 26px;
-    max-width: 1380px;
+    gap: 24px;
+    max-width: 1560px;
     width: 100%;
     margin: 0 auto;
     overflow-y: auto;
@@ -50,31 +50,31 @@
   .slide.active { display: flex; }
 
   .eyebrow {
-    font-size: 15px;
+    font-size: clamp(16px, 1.3vw, 20px);
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--green);
   }
   h1 {
-    font-size: clamp(36px, 4.4vw, 58px);
-    line-height: 1.12;
+    font-size: clamp(46px, 5.2vw, 76px);
+    line-height: 1.08;
     font-weight: 800;
     color: var(--ink);
     letter-spacing: -0.02em;
   }
   h2 {
-    font-size: clamp(30px, 3.4vw, 46px);
-    line-height: 1.16;
+    font-size: clamp(36px, 4.0vw, 58px);
+    line-height: 1.14;
     font-weight: 800;
     color: var(--ink);
     letter-spacing: -0.015em;
   }
   .lead {
-    font-size: clamp(19px, 1.9vw, 25px);
-    line-height: 1.5;
+    font-size: clamp(21px, 2.1vw, 30px);
+    line-height: 1.45;
     color: var(--muted);
-    max-width: 980px;
+    max-width: 1120px;
   }
 
   .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
@@ -100,25 +100,25 @@
     border-color: #ECD3A7;
   }
   .card-title {
-    font-size: clamp(20px, 1.8vw, 25px);
+    font-size: clamp(22px, 2.0vw, 29px);
     font-weight: 800;
     color: var(--ink);
   }
   .card-tag {
     display: inline-block;
     align-self: flex-start;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    padding: 4px 11px;
+    padding: 5px 12px;
     border-radius: 999px;
     background: var(--green-soft);
     color: var(--green);
   }
   .card p, .card li {
-    font-size: clamp(16px, 1.45vw, 20px);
-    line-height: 1.5;
+    font-size: clamp(18px, 1.65vw, 24px);
+    line-height: 1.46;
     color: var(--muted);
   }
   .card ul { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
@@ -169,7 +169,7 @@
     align-items: center;
   }
   .mascot-hero {
-    width: min(270px, 100%);
+    width: min(350px, 100%);
     max-width: 100%;
     height: auto;
     justify-self: center;
@@ -185,8 +185,8 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 999px;
-    padding: 8px 16px;
-    font-size: 15px;
+    padding: 10px 18px;
+    font-size: clamp(16px, 1.3vw, 19px);
     font-weight: 600;
     color: var(--muted);
   }
