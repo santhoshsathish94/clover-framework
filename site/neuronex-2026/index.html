@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Embracing AI: The Need of the Future — NeuroNex 2026</title>
+<style>
+  :root {
+    --bg: #FAF8F4;
+    --surface: #FFFFFF;
+    --surface-soft: #F2EFE8;
+    --ink: #1B241E;
+    --muted: #526158;
+    --green: #1E6B47;
+    --green-soft: #E4F2EA;
+    --green-border: #B7DEC8;
+    --amber: #B26A18;
+    --amber-soft: #FDF3E3;
+    --border: #E2DDD2;
+    --shadow: 0 10px 30px rgba(27, 36, 30, 0.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  .deck {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .slide {
+    display: none;
+    flex: 1;
+    padding: 44px 68px 84px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 26px;
+    max-width: 1380px;
+    width: 100%;
+    margin: 0 auto;
+    overflow-y: auto;
+  }
+  .slide.active { display: flex; }
+
+  .eyebrow {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--green);
+  }
+  h1 {
+    font-size: clamp(36px, 4.4vw, 58px);
+    line-height: 1.12;
+    font-weight: 800;
+    color: var(--ink);
+    letter-spacing: -0.02em;
+  }
+  h2 {
+    font-size: clamp(30px, 3.4vw, 46px);
+    line-height: 1.16;
+    font-weight: 800;
+    color: var(--ink);
+    letter-spacing: -0.015em;
+  }
+  .lead {
+    font-size: clamp(19px, 1.9vw, 25px);
+    line-height: 1.5;
+    color: var(--muted);
+    max-width: 980px;
+  }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+
+  .card {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 18px;
+    padding: 26px 28px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card.accent {
+    background: var(--green-soft);
+    border-color: var(--green-border);
+  }
+  .card.warm {
+    background: var(--amber-soft);
+    border-color: #ECD3A7;
+  }
+  .card-title {
+    font-size: clamp(20px, 1.8vw, 25px);
+    font-weight: 800;
+    color: var(--ink);
+  }
+  .card-tag {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: var(--green-soft);
+    color: var(--green);
+  }
+  .card p, .card li {
+    font-size: clamp(16px, 1.45vw, 20px);
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .card ul { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+
+  .formula-box {
+    background: var(--surface);
+    border: 2px solid var(--green-border);
+    border-radius: 20px;
+    padding: 28px 34px;
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: clamp(24px, 2.8vw, 40px);
+    font-weight: 700;
+    color: var(--green);
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .pill {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 20px;
+    font-size: clamp(16px, 1.45vw, 20px);
+    font-weight: 700;
+    color: var(--ink);
+    box-shadow: var(--shadow);
+  }
+  .pill.green {
+    background: var(--green);
+    color: #fff;
+    border-color: var(--green);
+  }
+  .arrow {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--green);
+  }
+
+  .hero-wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(180px, 0.7fr);
+    gap: 32px;
+    align-items: center;
+  }
+  .mascot-hero {
+    width: min(270px, 100%);
+    max-width: 100%;
+    height: auto;
+    justify-self: center;
+    mix-blend-mode: multiply;
+  }
+  .meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .meta-chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .big-quote {
+    background: var(--surface);
+    border-left: 6px solid var(--green);
+    border-radius: 14px;
+    padding: 22px 28px;
+    font-size: clamp(20px, 1.9vw, 26px);
+    font-weight: 700;
+    color: var(--ink);
+    box-shadow: var(--shadow);
+  }
+
+  .token-row {
+    display: grid;
+    grid-template-columns: 190px 44px 1fr 44px 1.2fr;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 20px;
+    font-size: clamp(15px, 1.35vw, 19px);
+  }
+  .mono {
+    font-family: "Cascadia Code", "Consolas", monospace;
+    color: var(--green);
+    font-weight: 700;
+  }
+
+  .svg-panel {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 18px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Bottom navigation & progress bar */
+  .hud {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    height: 62px;
+    background: rgba(250, 248, 244, 0.94);
+    border-top: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px;
+    z-index: 20;
+  }
+  .hud-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .hud-mascot { width: 28px; height: 28px; object-fit: contain; }
+  .progress-track {
+    flex: 1;
+    max-width: 440px;
+    height: 7px;
+    background: var(--surface-soft);
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 0 24px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--green);
+    border-radius: 999px;
+    transition: width 0.25s ease;
+  }
+  .hud-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .btn {
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 10px;
+    padding: 7px 14px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn:hover { border-color: var(--green); color: var(--green); }
+  .slide-num {
+    min-width: 58px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  /* Optional presenter notes drawer (press N) */
+  .notes-drawer {
+    position: fixed;
+    left: 28px; right: 28px; bottom: 72px;
+    background: #FFFFFF;
+    border: 2px solid var(--green);
+    border-radius: 16px;
+    padding: 16px 22px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.12);
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--ink);
+    display: none;
+    z-index: 30;
+  }
+  .notes-drawer.open { display: block; }
+  .notes-label {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--green);
+    margin-bottom: 6px;
+  }
+
+  @media (max-width: 960px) {
+    .slide { padding: 24px 22px 78px; gap: 18px; }
+    .hero-wrap, .grid-2, .grid-3, .grid-5 { grid-template-columns: 1fr; }
+    .token-row { grid-template-columns: 1fr; gap: 4px; }
+    .token-row .arrow { display: none; }
+    .progress-track { display: none; }
+  }
+  @media print {
+    @page { size: 13.333in 7.5in; margin: 0; }
+    html, body { width: 13.333in; height: auto; overflow: visible; background: var(--bg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .deck { width: 13.333in; height: auto; display: block; }
+    .slide { display: flex !important; width: 13.333in; height: 7.5in; max-width: none; padding: 48px 72px; page-break-after: always; break-after: page; overflow: hidden; }
+    .slide:last-of-type { page-break-after: auto; break-after: auto; }
+    .hud, .notes-drawer { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+  <!-- SLIDE 1 -->
+  <section class="slide active" data-note="Greet Dr. V. Shobana, Chairman Ms. S. Preethi, Principal Dr. T.V.S. Padmaja, faculty, and all 150 students. Promise: strip away hype, start from plain multiplication & addition, understand real AI architectures and sizes, and see how to use AI well for study, research, and work.">
+    <div class="hero-wrap">
+      <div style="display:flex;flex-direction:column;gap:18px;">
+        <div class="eyebrow">NeuroNex · DataGeniX 2k26 · International Seminar</div>
+        <h1>Embracing AI:<br />The Need of the Future</h1>
+        <p class="lead">Understanding what AI actually is — from basic multiplication and addition to real models, systems, and how humans use them well.</p>
+        <div class="meta-bar">
+          <span class="meta-chip"><strong>Mr. Santhosh N</strong> · Engineering Lead &amp; AI Systems Architect, Xome</span>
+          <span class="meta-chip">Valliammal College for Women, Chennai</span>
+          <span class="meta-chip">Dept. of CS with Data Science · 21 Dec 2026</span>
+        </div>
+      </div>
+      <img class="mascot-hero" src="assets/robo_clover.png" alt="Robo Clover" />
+    </div>
+  </section>
+
+  <!-- SLIDE 2 -->
+  <section class="slide" data-note="Most people react to AI with one of three words: Magic, Maths, or Fear. Our goal in this session is to move past both magic and fear into honest understanding — seeing what is simple at the base and what is genuinely complex at scale.">
+    <div class="eyebrow">Opening</div>
+    <h2>Three Ways People Look at AI</h2>
+    <div class="grid-3">
+      <div class="card">
+        <span class="card-tag">Reaction 1</span>
+        <div class="card-title">Magic</div>
+        <p>Treating AI like an all-knowing oracle that always has the right answer — and trusting it blindly.</p>
+      </div>
+      <div class="card accent">
+        <span class="card-tag">Reaction 2</span>
+        <div class="card-title">Maths</div>
+        <p>Understanding what is actually running underneath — numbers, weights, probabilities, and real limits.</p>
+      </div>
+      <div class="card warm">
+        <span class="card-tag">Reaction 3</span>
+        <div class="card-title">Fear</div>
+        <p>Worrying that AI is unknowable or replaces human thinking — instead of learning how to direct it.</p>
+      </div>
+    </div>
+    <div class="big-quote">You cannot genuinely embrace something you do not understand. Let's start from the very bottom.</div>
+  </section>
+
+  <!-- SLIDE 3 -->
+  <section class="slide" data-note="Start with pure multiplication and addition — no forced analogies. Introduce weights (w): numbers learned from data that decide how much each input matters. Training simply nudges those w numbers until outputs improve.">
+    <div class="eyebrow">Part 1 · The Core Operation</div>
+    <h2>Where Everything Starts: Multiplication &amp; Addition</h2>
+    <div class="formula-box">a × b + c</div>
+    <div class="formula-box" style="font-size:clamp(20px,2.2vw,32px);color:var(--ink);">
+      y = (<span style="color:var(--green)">w₁</span> · x₁) + (<span style="color:var(--green)">w₂</span> · x₂) + … + (<span style="color:var(--green)">wₙ</span> · xₙ) + b
+    </div>
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-title">Inputs (x)</div>
+        <p>Numbers representing your question, image, or data.</p>
+      </div>
+      <div class="card accent">
+        <div class="card-title">Weights (w)</div>
+        <p>Learned numbers that decide how strongly each input matters.</p>
+      </div>
+      <div class="card">
+        <div class="card-title">Training</div>
+        <p>Showing data and nudging <strong>w</strong> slightly until predictions improve.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 4 -->
+  <section class="slide" data-note="Hold BOTH truths honestly: one multiplication is simple, yet repeating it across 32 to 80+ layers with billions of weights produces genuine emergent intelligence that even researchers cannot fully explain step by step.">
+    <div class="eyebrow">Part 1 · From Simple Parts to Real Complexity</div>
+    <h2>Repeated Billions of Times Across Layers</h2>
+    <div class="pill-row">
+      <div class="pill">Input Numbers</div>
+      <div class="arrow">→</div>
+      <div class="pill">Layer 1 (×, +)</div>
+      <div class="arrow">→</div>
+      <div class="pill">Layer 2 (×, +)</div>
+      <div class="arrow">→</div>
+      <div class="pill">… 32 to 80+ Layers …</div>
+      <div class="arrow">→</div>
+      <div class="pill green">Answer</div>
+    </div>
+    <div class="grid-2">
+      <div class="card accent">
+        <span class="card-tag">Simple at the Base</span>
+        <div class="card-title">Every step is multiply &amp; add</div>
+        <p>Each layer runs the same matrix multiplications over learned weight tables — the trunk of the model.</p>
+      </div>
+      <div class="card warm">
+        <span class="card-tag">Complex at Scale</span>
+        <div class="card-title">Hard to fully explain</div>
+        <p>When billions of weights interact across dozens of layers, real reasoning and unexpected behavior emerge that even researchers cannot fully trace step by step.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 5 -->
+  <section class="slide" data-note="Because the core engine only multiplies and adds numbers, every modality — words, images, PDFs, code, audio — is first turned into tokens and vectors (lists of numbers).">
+    <div class="eyebrow">Part 2 · Inputs</div>
+    <h2>Words, Images &amp; Documents Become Tokens and Vectors</h2>
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <div class="token-row">
+        <strong>Words / Text</strong>
+        <span class="arrow">→</span>
+        <span>Split into word-pieces (<strong>Tokens</strong>): <span class="mono">[4821, 912]</span></span>
+        <span class="arrow">→</span>
+        <span>Lookup <strong>Vector</strong>: <span class="mono">[0.21, -1.34, 0.87, …]</span></span>
+      </div>
+      <div class="token-row">
+        <strong>Images</strong>
+        <span class="arrow">→</span>
+        <span>Split into pixel patches (<strong>Patch Tokens</strong>)</span>
+        <span class="arrow">→</span>
+        <span>Visual <strong>Vectors</strong>: <span class="mono">[0.04, 0.92, -0.51, …]</span></span>
+      </div>
+      <div class="token-row">
+        <strong>Documents / PDFs</strong>
+        <span class="arrow">→</span>
+        <span>Text, tables &amp; page layout <strong>Tokens</strong></span>
+        <span class="arrow">→</span>
+        <span>Document <strong>Vectors</strong>: <span class="mono">[-0.63, 0.18, 1.12, …]</span></span>
+      </div>
+      <div class="token-row">
+        <strong>Audio / Video</strong>
+        <span class="arrow">→</span>
+        <span>Short time-window <strong>Frame Tokens</strong></span>
+        <span class="arrow">→</span>
+        <span>Signal <strong>Vectors</strong>: <span class="mono">[0.55, -0.22, 0.09, …]</span></span>
+      </div>
+    </div>
+    <p class="lead">Once any input is a vector of numbers, the exact same layers can process it.</p>
+  </section>
+
+  <!-- SLIDE 6 -->
+  <section class="slide" data-note="Inside each layer: Attention connects related tokens across your input, and Feed-Forward multiplies & transforms them. Over training, vectors organize into real geometry — similar concepts sit close together, and even math rules form circles and spirals on their own.">
+    <div class="eyebrow">Part 2 · Inside the Layers</div>
+    <h2>Through the Layers: Meaning Becomes Geometry</h2>
+    <div class="grid-2">
+      <div class="card">
+        <span class="card-tag">Inside Each Layer</span>
+        <div class="card-title">1. Attention + 2. Feed-Forward</div>
+        <ul>
+          <li><strong>Attention</strong> looks across earlier tokens to decide which words or patches matter right now.</li>
+          <li><strong>Feed-Forward</strong> runs weights multiplication to combine and refine that representation.</li>
+          <li>Repeating this organizes concepts into <strong>geometry</strong> — related ideas sit close together in vector space.</li>
+        </ul>
+      </div>
+      <div class="svg-panel">
+        <svg viewBox="0 0 420 260" width="100%" height="230" aria-label="Vector geometry illustration">
+          <rect x="0" y="0" width="420" height="260" rx="12" fill="#FAF8F4"/>
+          <line x1="36" y1="226" x2="390" y2="226" stroke="#C8C2B5" stroke-width="2"/>
+          <line x1="36" y1="226" x2="36" y2="24" stroke="#C8C2B5" stroke-width="2"/>
+          <!-- King/Queen/Man/Woman parallelogram -->
+          <line x1="90" y1="180" x2="210" y2="170" stroke="#1E6B47" stroke-width="2.5" stroke-dasharray="5,4"/>
+          <line x1="120" y1="88" x2="240" y2="78" stroke="#1E6B47" stroke-width="2.5" stroke-dasharray="5,4"/>
+          <line x1="90" y1="180" x2="120" y2="88" stroke="#B26A18" stroke-width="2"/>
+          <line x1="210" y1="170" x2="240" y2="78" stroke="#B26A18" stroke-width="2"/>
+          <circle cx="90" cy="180" r="7" fill="#1E6B47"/><text x="72" y="203" font-size="15" font-weight="700" fill="#1B241E">man</text>
+          <circle cx="210" cy="170" r="7" fill="#1E6B47"/><text x="190" y="195" font-size="15" font-weight="700" fill="#1B241E">woman</text>
+          <circle cx="120" cy="88" r="7" fill="#B26A18"/><text x="104" y="72" font-size="15" font-weight="700" fill="#1B241E">king</text>
+          <circle cx="240" cy="78" r="7" fill="#B26A18"/><text x="224" y="62" font-size="15" font-weight="700" fill="#1B241E">queen</text>
+          <!-- Emergent circle -->
+          <circle cx="338" cy="130" r="52" fill="none" stroke="#1E6B47" stroke-width="2.5" stroke-dasharray="4,4"/>
+          <circle cx="338" cy="78" r="5" fill="#1E6B47"/>
+          <circle cx="383" cy="104" r="5" fill="#1E6B47"/>
+          <circle cx="383" cy="156" r="5" fill="#1E6B47"/>
+          <circle cx="338" cy="182" r="5" fill="#1E6B47"/>
+          <circle cx="293" cy="156" r="5" fill="#1E6B47"/>
+          <circle cx="293" cy="104" r="5" fill="#1E6B47"/>
+          <text x="285" y="206" font-size="13" font-weight="700" fill="#526158">Emergent circle</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 7 -->
+  <section class="slide" data-note="For every single word you see appear on screen, the model runs all layers over the context, outputs probabilities across its vocabulary, picks the next token, appends it, and repeats.">
+    <div class="eyebrow">Part 3 · Generation</div>
+    <h2>How an Answer Appears: One Token at a Time</h2>
+    <div class="card">
+      <div style="font-size:clamp(18px,1.7vw,24px);font-weight:700;color:var(--ink);">
+        Input: &ldquo;Valliammal College for <span style="background:var(--green-soft);color:var(--green);padding:2px 12px;border-radius:8px;">___</span>&rdquo;
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px;">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <span style="width:140px;font-weight:700;">Women</span>
+          <div style="flex:1;height:22px;background:var(--surface-soft);border-radius:8px;overflow:hidden;">
+            <div style="width:92%;height:100%;background:var(--green);"></div>
+          </div>
+          <span class="mono">92%</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;">
+          <span style="width:140px;font-weight:600;color:var(--muted);">Engineering</span>
+          <div style="flex:1;height:22px;background:var(--surface-soft);border-radius:8px;overflow:hidden;">
+            <div style="width:5%;height:100%;background:#9BBCA9;"></div>
+          </div>
+          <span class="mono" style="color:var(--muted);">5%</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;">
+          <span style="width:140px;font-weight:600;color:var(--muted);">Arts</span>
+          <div style="flex:1;height:22px;background:var(--surface-soft);border-radius:8px;overflow:hidden;">
+            <div style="width:3%;height:100%;background:#9BBCA9;"></div>
+          </div>
+          <span class="mono" style="color:var(--muted);">3%</span>
+        </div>
+      </div>
+    </div>
+    <p class="lead">The chosen token is appended to the sentence, fed back through the layers, and the next token is predicted — step by step until the answer finishes.</p>
+  </section>
+
+  <!-- SLIDE 8 -->
+  <section class="slide" data-note="Keep this real and grounded: modern AI easily refuses obvious future traps like a 2031 Nobel Prize. Real hallucinations are subtler — when asked for specific quotes, papers, or niche facts not in its context, it can smoothly produce something that sounds 100% real yet isn't verified.">
+    <div class="eyebrow">Part 3 · Important Reality</div>
+    <h2>Plausible ≠ Verified</h2>
+    <div class="grid-2">
+      <div class="card accent">
+        <span class="card-tag">What Modern AI Handles Well</span>
+        <div class="card-title">Obvious gaps are usually refused</div>
+        <p>Ask a modern AI who won the 2031 Nobel Prize, and it will tell you 2031 hasn't happened yet.</p>
+      </div>
+      <div class="card warm">
+        <span class="card-tag">Where Real Hallucinations Happen</span>
+        <div class="card-title">Convincing, smooth fabrications</div>
+        <p>Ask for an exact research citation, a specific quote, or an obscure local fact not given in context — it can confidently generate an answer that <em>looks</em> completely real.</p>
+      </div>
+    </div>
+    <div class="big-quote">Use AI to think, draft, and explore — always verify exact facts, citations, and numbers against primary sources.</div>
+  </section>
+
+  <!-- SLIDE 9 -->
+  <section class="slide" data-note="Explain the two core LLM architectures cleanly: Dense (100% of weights run every token) vs. Mixture of Experts / MoE (a router activates only a small slice of experts per token). Mention in one line that image/video/audio models also use diffusion.">
+    <div class="eyebrow">Part 4 · Model Architectures</div>
+    <h2>Two Core Model Types: Dense &amp; Mixture of Experts (MoE)</h2>
+    <div class="grid-2">
+      <div class="card">
+        <span class="card-tag">Dense Models</span>
+        <div class="card-title">Every weight runs on every token</div>
+        <ul>
+          <li><strong>100%</strong> of the model's parameters are multiplied for each word.</li>
+          <li>Consistent quality per parameter; great when serving many users together in a batch.</li>
+          <li><em>Examples:</em> Llama-3.1-8B, Mistral-Small-24B, Gemma-3.</li>
+        </ul>
+      </div>
+      <div class="card accent">
+        <span class="card-tag">Mixture of Experts (MoE)</span>
+        <div class="card-title">Only a small slice activates per token</div>
+        <ul>
+          <li>A router picks only a few specialized experts for each token (e.g. <strong>3B active</strong> out of <strong>35B total</strong>).</li>
+          <li>Much faster for a single user while holding much larger total knowledge.</li>
+          <li><em>Examples:</em> Qwen MoE, DeepSeek-V3/V4, Mixtral.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="lead" style="font-size:18px;">*(For images, video, and audio, models also use <strong>Diffusion</strong> — refining noise step by step into pixels or sound.)*</p>
+  </section>
+
+  <!-- SLIDE 10 -->
+  <section class="slide" data-note="Walk through the three size families students actually encounter in real life — Small (phone/laptop), Medium (1 consumer GPU), Frontier (multi-GPU/cloud) — and what each is genuinely good at.">
+    <div class="eyebrow">Part 5 · Model Families &amp; Sizes</div>
+    <h2>Small · Medium · Frontier — What Each Can Do</h2>
+    <div class="grid-3">
+      <div class="card">
+        <span class="card-tag">Small · 0.5B – 8B</span>
+        <div class="card-title">Phone or Laptop</div>
+        <p><strong>Examples:</strong> Qwen3-4B, Llama-3.1-8B, Gemma-3-4B</p>
+        <ul>
+          <li>Fast summaries &amp; classification</li>
+          <li>Translation &amp; quick Q&amp;A</li>
+          <li>Private, offline local use</li>
+        </ul>
+      </div>
+      <div class="card accent">
+        <span class="card-tag">Medium · 14B – 35B</span>
+        <div class="card-title">One Consumer GPU</div>
+        <p><strong>Examples:</strong> Mistral-Small-24B, Qwen4-35B-A3B, Goedel-Prover-32B</p>
+        <ul>
+          <li>Strong coding &amp; data analysis</li>
+          <li>Focused domain specialists</li>
+          <li>High speed at affordable cost</li>
+        </ul>
+      </div>
+      <div class="card warm">
+        <span class="card-tag">Frontier · 100B – 1T+</span>
+        <div class="card-title">Multi-GPU / Cloud</div>
+        <p><strong>Examples:</strong> Claude Opus, GPT, Gemini, DeepSeek-V3/V4</p>
+        <ul>
+          <li>Deep cross-domain research</li>
+          <li>Complex architecture &amp; planning</li>
+          <li>Hard reasoning &amp; critique</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 11 -->
+  <section class="slide" data-note="A raw model alone forgets when you close the chat and cannot verify its own math or query your database. Real AI applications wrap 5 practical system capabilities around the model.">
+    <div class="eyebrow">Part 6 · Beyond the Model</div>
+    <h2>A Model Alone Is Not Enough — It Needs a System</h2>
+    <div class="grid-5">
+      <div class="card">
+        <div class="card-title" style="color:var(--green);">Memory</div>
+        <p>Remembering facts, notes, and corrections across sessions.</p>
+      </div>
+      <div class="card">
+        <div class="card-title" style="color:var(--green);">Awareness</div>
+        <p>Knowing what files, data, tools, and limits exist right now.</p>
+      </div>
+      <div class="card">
+        <div class="card-title" style="color:var(--green);">Planning</div>
+        <p>Breaking big goals into clean, independent queued tasks.</p>
+      </div>
+      <div class="card">
+        <div class="card-title" style="color:var(--green);">Exact Tools</div>
+        <p>Using code, SQL, and calculators for exact answers.</p>
+      </div>
+      <div class="card">
+        <div class="card-title" style="color:var(--green);">Adapting</div>
+        <p>Checking real results and changing approach when stuck.</p>
+      </div>
+    </div>
+    <p class="lead">This is where most Computer Science &amp; Data Science careers actually live: data quality, retrieval, evaluation, efficiency, and reliable systems.</p>
+  </section>
+
+  <!-- SLIDE 12 -->
+  <section class="slide" data-note="Be humble here: this cycle is NOT something invented for AI — it is how humans naturally learn and do good work, simply applied clearly when working with AI. Human holds Direction and accountability.">
+    <div class="eyebrow">Part 7 · Working With AI</div>
+    <h2>How Humans Already Work — Applied to AI</h2>
+    <div class="pill-row">
+      <div class="pill">1. Context</div>
+      <div class="arrow">→</div>
+      <div class="pill green">2. Direction (Human)</div>
+      <div class="arrow">→</div>
+      <div class="pill">3. Execution</div>
+      <div class="arrow">→</div>
+      <div class="pill">4. Outcome</div>
+      <div class="arrow">→</div>
+      <div class="pill">5. Growth</div>
+    </div>
+    <div class="grid-2">
+      <div class="card accent">
+        <div class="card-title">You Hold the Direction</div>
+        <p>AI can draft, search, and execute rapidly — but <strong>goals, judgment, and accountability always stay human</strong>. Give real context first, start with one small verified piece, and check the real outcome.</p>
+      </div>
+      <div class="card">
+        <div class="card-title">Two Simple Habits</div>
+        <ul>
+          <li><strong>Look before you name:</strong> observe what actually happened before assuming.</li>
+          <li><strong>Do, don't just watch:</strong> record what worked <em>and</em> what did not work — understand failures instead of hiding them.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 13 -->
+  <section class="slide" data-note="Concrete, practical advice students can use starting today — for study, research, and real engineering/data science work.">
+    <div class="eyebrow">Part 7 · Practical Playbook</div>
+    <h2>Using AI for Study, Research &amp; Real Work</h2>
+    <div class="grid-3">
+      <div class="card">
+        <span class="card-tag">Study</span>
+        <div class="card-title">Learn Deeper, Don't Skip</div>
+        <ul>
+          <li>Ask for step-by-step intuition &amp; practice problems.</li>
+          <li>Have AI critique <em>your</em> code or proof instead of writing it blindly.</li>
+          <li>Build small things from scratch to truly understand.</li>
+        </ul>
+      </div>
+      <div class="card accent">
+        <span class="card-tag">Research</span>
+        <div class="card-title">Accelerate &amp; Verify</div>
+        <ul>
+          <li>Use AI to map papers, compare ideas, and write analysis scripts.</li>
+          <li>Run Python/SQL for every number and chart.</li>
+          <li>Verify every citation and claim against the original paper.</li>
+        </ul>
+      </div>
+      <div class="card warm">
+        <span class="card-tag">Real Work</span>
+        <div class="card-title">Direct &amp; Ship Safely</div>
+        <ul>
+          <li>Give clear context, constraints, and real data.</li>
+          <li>Test one small step before scaling up.</li>
+          <li>Pick the right model size + exact tools for the job.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 14 -->
+  <section class="slide" data-note="Warm handoff to Session 2 (Ms. Monisha Narayanan, TCS Manchester — Beyond Coding: The Agentic AI Revolution in SDLC). Keep this slide up for the 15-minute live Q&A.">
+    <div class="hero-wrap">
+      <div style="display:flex;flex-direction:column;gap:20px;">
+        <div class="eyebrow">Thank You · Live Q&amp;A</div>
+        <h2>Questions &amp; Discussion</h2>
+        <p class="lead">AI starts with simple multiplication and addition, grows into genuine complexity at scale, and becomes truly powerful when guided by clear human direction.</p>
+        <div class="card accent">
+          <span class="card-tag">Up Next · Session 2</span>
+          <div class="card-title">Beyond Coding: The Agentic AI Revolution in SDLC</div>
+          <p><strong>Ms. Monisha Narayanan</strong> · Team Lead &amp; Technologist, TCS, Manchester UK</p>
+        </div>
+      </div>
+      <img class="mascot-hero" src="assets/robo_clover.png" alt="Robo Clover" />
+    </div>
+  </section>
+
+  <!-- HUD -->
+  <div class="notes-drawer" id="notesDrawer">
+    <div class="notes-label">Speaker Note (Press N to hide)</div>
+    <div id="notesText"></div>
+  </div>
+  <div class="hud">
+    <div class="hud-left">
+      <img class="hud-mascot" src="assets/robo_clover.png" alt="" />
+      <span>NeuroNex 2026 · Embracing AI</span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="hud-right">
+      <button class="btn" id="notesBtn" title="Toggle speaker notes (N)">Notes</button>
+      <button class="btn" id="prevBtn" title="Previous (Left Arrow)">← Prev</button>
+      <span class="slide-num" id="slideNum">1 / 14</span>
+      <button class="btn" id="nextBtn" title="Next (Right Arrow / Space)">Next →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  let idx = 0;
+  const numEl = document.getElementById('slideNum');
+  const fillEl = document.getElementById('progressFill');
+  const notesDrawer = document.getElementById('notesDrawer');
+  const notesText = document.getElementById('notesText');
+
+  function show(i) {
+    idx = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, k) => s.classList.toggle('active', k === idx));
+    numEl.textContent = `${idx + 1} / ${slides.length}`;
+    fillEl.style.width = `${((idx + 1) / slides.length) * 100}%`;
+    notesText.textContent = slides[idx].dataset.note || '';
+    history.replaceState(null, '', `#${idx + 1}`);
+  }
+
+  const hashIdx = parseInt(location.hash.replace('#', ''), 10);
+  show(Number.isFinite(hashIdx) ? hashIdx - 1 : 0);
+  window.addEventListener('hashchange', () => {
+    const h = parseInt(location.hash.replace('#', ''), 10);
+    if (Number.isFinite(h)) show(h - 1);
+  });
+
+  document.getElementById('prevBtn').onclick = () => show(idx - 1);
+  document.getElementById('nextBtn').onclick = () => show(idx + 1);
+  document.getElementById('notesBtn').onclick = () => notesDrawer.classList.toggle('open');
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(idx + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(idx - 1); }
+    else if (e.key === 'n' || e.key === 'N') { notesDrawer.classList.toggle('open'); }
+    else if (e.key === 'f' || e.key === 'F') {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+  });
+</script>
+</body>
+</html>
