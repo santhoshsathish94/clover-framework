@@ -49,17 +49,21 @@ Total real work measured: **`48` agents, `144` turns, `151,254` prompt tokens, `
 | `Claude Sonnet 4.5` | `$0.547` | `$0.275` | `31.0× – 61.7×` |
 | `Claude Opus 4.5` | `$0.912` | `$0.458` | **`51.7× – 102.8×`** |
 
-### B. Why Per-Token Frontier Billing Has No Comparison at `32`-Agent Scale (`$/hr · $/day · $/mo`)
+### B. Pure On-Demand Cost (`1 → Peak → 0`, Killed When Done = `$0/hr` Idle)
 
-A **`1× RTX 3090`** bills a **flat `$0.20 / hr` (`$4.80 / day` · `$144 / month`)** whether `1` agent runs OR `32` agents run nonstop. Frontier APIs bill **every single input and output token** on every turn (`$1.25–$5.00/M` in, `$10–$25/M` out). Showing only a 160-second `$0.0089` pilot understated the true gap — here is the `0B`-verified scale comparison across **all 3 throughput points**:
+We do **not** keep GPUs rented monthly or pay for idle time. You spin up **`RTX 3090`s on demand (`$0.20 / GPU-hr`)**, scale to more GPUs only when a queue warrants faster turnaround *(same total dollars, proportionally shorter wall time)*, and **kill them back to `$0/hr` the moment the run ends** (the `1× 3090` used for this session is already terminated).
 
-| Throughput Regime (`1× RTX 3090` = **`$0.20/hr` · `$4.80/day` · `$144/mo`**) | Token Rate | `Opus 4.5` (`$5 / $25`) | `Sonnet 4.5` (`$3 / $15`) | `GPT-5` (`$1.25 / $10`) | `GPT-5 Mini` (`$0.25 / $2`) |
+Unlike Frontier APIs — which bill separately for **every single prefill token and every single decode token** on every turn (`$1.25–$5.00/M` in, `$10–$25/M` out) — an on-demand `HG4` GPU charges **only wall-clock compute time** (prefill + decode + `3.4–3.6 ms` Host-RAM cache restores are all inside that single flat `$0.20/GPU-hr` rate):
+
+| Fixed Unit of Work (On-Demand, Killed Immediately After) | On-Demand `RTX 3090` @ `$0.20/GPU-hr` | `Opus 4.5` (`$5 / $25`) | `Sonnet 4.5` (`$3 / $15`) | `GPT-5` (`$1.25 / $10`) | `GPT-5 Mini` (`$0.25 / $2`) |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| **`[1]` Measured `N = 32` triage mix** *(prefill-heavy, 66.7% cached)* | `3.49M` in + `0.137M` out / hr (`83.8M` in + `3.29M` out / day) | **`$249.88/day`** (`$7,496/mo`, **`52.1×`**) · uncached **`$501.34/day`** (**`104.4×`**) | **`$149.93/day`** (`$4,498/mo`, **`31.2×`**) · uncached `$300.81/day` (`62.7×`) | **`$75.09/day`** (`$2,253/mo`, **`15.6×`**) · uncached `$137.67/day` (`28.7×`) | — |
-| **`[2]` Measured `N = 8` long-gen** *(`114.2 tok/s`, output ONLY)* | `0.411M` out / hr (`9.87M`/day, `296M`/mo) → **`$0.49 / 1M` out** | **`$246.67/day`** (`$7,400/mo`, **`51.4×`**) | **`$148.00/day`** (`$4,440/mo`, **`30.8×`**) | **`$98.67/day`** (`$2,960/mo`, **`20.6×`**) | `$19.73/day` (`$592/mo`, `4.1×`) |
-| **`[3]` `32`-slot `HG4` clubbed ceiling*** *(`545.8 tok/s`, output ONLY)* | `1.96M` out / hr (`47.2M`/day, **`1.41B`/mo**) → **`$0.10 / 1M` out** | **`$1,178.82/day`** (**`$35,365/mo`**, **`245.6×`**) | **`$707.29/day`** (`$21,219/mo`, **`147.4×`**) | **`$471.53/day`** (`$14,146/mo`, **`98.2×`**) | **`$94.31/day`** (`$2,829/mo`, **`19.6×`**) |
+| **Exact `Pilot A` run** (`48` agents, `151K` prefill + `6.2K` decode, `159.6s`) | **`$0.0089`** (`< 1¢`) | `$0.458` cached (**`51.7×`**) · `$0.912` uncached (**`102.8×`**) | `$0.275` cached (**`31.0×`**) · `$0.547` uncached (**`61.7×`**) | `$0.138` cached (**`15.6×`**) · `$0.251` uncached (**`28.3×`**) | `$0.050` uncached (`5.6×`) |
+| **`100M` prefill + `3.92M` decode** *(`N = 32` measured mix, `28.6 GPU-hr` / `7.2 hr` on `4× 3090`)* | **`$5.73` total** | **`$298.12`** cached (**`52.1×`**) · **`$598.12`** uncached (**`104.4×`**) | **`$178.87`** cached (**`31.2×`**) · **`$358.87`** uncached (**`62.7×`**) | **`$89.58`** cached (**`15.6×`**) · **`$164.25`** uncached (**`28.7×`**) | — |
+| **`10M` decode tokens** *(`N = 8` measured `114.2 tok/s`, `24.3 GPU-hr`, **decode ONLY**)* | **`$4.86` total** (`$0.49/1M`) | **`$250.00`** (**`51.4×`**) *+ prefill!* | **`$150.00`** (**`30.8×`**) *+ prefill!* | **`$100.00`** (**`20.6×`**) *+ prefill!* | `$20.00` (`4.1×`) |
+| **`100M` decode tokens** *(`32`-slot `HG4` ceiling\* `545.8 tok/s`, `50.9 GPU-hr` / `6.4 hr` on `8× 3090`, **decode ONLY**)* | **`$10.18` total** (`$0.10/1M`) | **`$2,500.00`** (**`245.6×`**) *+ prefill!* | **`$1,500.00`** (**`147.4×`**) *+ prefill!* | **`$1,000.00`** (**`98.2×`**) *+ prefill!* | **`$200.00`** (**`19.6×`**) |
+| **`1,000` `Boltz-2` co-folded complexes** *(`91.1s/ea`, `25.3 GPU-hr` / `6.3 hr` on `4× 3090`)* | **`$5.06` total** (`0.51¢/ea`) | **Impossible** | **Impossible** | **Impossible** | **Impossible** |
 
-*\*`[1]` and `[2]` are directly measured on our live `4`-slot `Qwen4-35B-A3B-HG4` server; `[3]` is the `Clover-Engine.md` `32`-slot clubbed ceiling (`4,366 / 8 = 545.8 tok/s` per `3090`, `Qwen3.5-35B`) — **output tokens only** (adding input tokens pushes Frontier bills even higher).*
+*\*Measured `N = 8` and `N = 32` rows come directly from our live `4`-slot `Qwen4-35B-A3B-HG4` server; the `545.8 tok/s` row is the `Clover-Engine.md` `32`-slot clubbed ceiling (`4,366 / 8` per `3090`, `Qwen3.5-35B`). Adding prefill tokens on top of the decode-only rows pushes Frontier bills even higher.*
 
 ### C. Cost of Specialized Structural Work (`0B` CPU + `Boltz-2` GPU)
 | Step | Where It Ran | Measured Time | Marginal Cost | Frontier LLM Alone? |
@@ -74,6 +78,6 @@ A **`1× RTX 3090`** bills a **flat `$0.20 / hr` (`$4.80 / day` · `$144 / month
 ---
 
 ## 3. Honest Total-Cost Caveats (Zero-Bias Accounting)
-- **`$0.20/hr` covers the rented GPU only** — it excludes the fixed cost of your persistent `k3` server (Postgres, SQLite graph memory, `0B` CPU tools) and small **`O(1)` Frontier Reviewer spend** (plan alignment, `N = 1` critique, final sign-off — constant overhead that does *not* scale with `N`).
-- **Idle rented GPUs still bill `$0.20/hr`:** A full `8`-hour active workday on `1× RTX 3090` is **`$1.60`**, so following Clover's Turtle Law (`1 → Peak → 0`) and releasing rented GPUs once the queue finishes preserves those savings.
+- **Zero monthly / idle GPU bill:** Because rented GPUs scale **`1 → Peak → 0`** strictly on demand and are terminated right after each run (`$0/hr` idle), you pay only for active GPU-hours — never `$144/mo` sitting unused.
+- **What is excluded from `$0.20/GPU-hr`:** Your persistent `k3` CPU host (Postgres, SQLite graph memory, `0B` CPU tools) and small **`O(1)` Frontier Reviewer spend** (plan alignment, `N = 1` critique, final sign-off — constant overhead that does *not* grow `O(N)` with `280` proteins or `100M` tokens).
 - **Note on `Boltz-2` PDB familiarity:** `Boltz-2` training data includes historical PDB structures (like `3IK3`/`1IEP`), so `N = 10` benchmarks both accuracy on real drug targets *and* honest comparison against AlphaFill's rigid transplant; testing newly deposited post-cutoff PDB complexes is a natural next validation step before publishing.
