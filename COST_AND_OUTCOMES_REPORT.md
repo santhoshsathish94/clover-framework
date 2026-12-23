@@ -1,5 +1,9 @@
 # Cost Benefits & Real Research Outcomes (`$0.20/hr` `1× RTX 3090` Clover Team vs. Frontier Alone)
 
+![HG4 Multi-Agent Queue and Host-RAM Session Parking](docs/assets/hg4_host_park_architecture.svg)
+
+> **Interactive HTML stepper:** [`hg4-engine/docs/hg4_host_park_diagram.html`](https://github.com/santhoshsathish94/hg4-engine/blob/feat/qwen4-multislot-scheduler/docs/hg4_host_park_diagram.html) &nbsp;|&nbsp; **Architecture doc:** [`ARCHITECTURE_HOST_PARK.md`](https://github.com/santhoshsathish94/hg4-engine/blob/feat/qwen4-multislot-scheduler/ARCHITECTURE_HOST_PARK.md)
+
 > **Bottom line:** Running a lean Clover Team — **`0B` deterministic CPU tools (`k3`) + `$0.20/hr` `1× RTX 3090` (`HG4` + `Boltz-2`) + `O(1)` Frontier Reviewer oversight** — cut measured `O(N)` agent token costs by **`15.6×–102.8×`** versus Frontier APIs alone **and** unlocked real structural-biology discoveries (`Boltz-2` co-folding, `280`-protein QC audit, donor-crystal causal proof) that text-only Frontier LLMs cannot perform at any price.
 
 ---
