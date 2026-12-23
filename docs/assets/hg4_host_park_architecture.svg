@@ -1,0 +1,205 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 600" width="1120" height="600" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="85%" cy="42%" r="36%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowViolet" cx="50%" cy="62%" r="32%">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowEmerald" cx="15%" cy="45%" r="30%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="slotGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="ramBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <marker id="arrCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#a78bfa"/>
+    </marker>
+    <marker id="arrEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#34d399"/>
+    </marker>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#020617" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- Background & ambient glows -->
+  <rect width="1120" height="600" fill="url(#bg)"/>
+  <rect width="1120" height="600" fill="url(#glowCyan)"/>
+  <rect width="1120" height="600" fill="url(#glowViolet)"/>
+  <rect width="1120" height="600" fill="url(#glowEmerald)"/>
+
+  <!-- Subtle dot grid -->
+  <g fill="#334155" opacity="0.28">
+    <circle cx="40" cy="40" r="1"/><circle cx="100" cy="40" r="1"/><circle cx="160" cy="40" r="1"/><circle cx="220" cy="40" r="1"/><circle cx="280" cy="40" r="1"/><circle cx="340" cy="40" r="1"/><circle cx="400" cy="40" r="1"/><circle cx="460" cy="40" r="1"/><circle cx="520" cy="40" r="1"/><circle cx="580" cy="40" r="1"/><circle cx="640" cy="40" r="1"/><circle cx="700" cy="40" r="1"/><circle cx="760" cy="40" r="1"/><circle cx="820" cy="40" r="1"/><circle cx="880" cy="40" r="1"/><circle cx="940" cy="40" r="1"/><circle cx="1000" cy="40" r="1"/><circle cx="1060" cy="40" r="1"/>
+  </g>
+
+  <!-- Header -->
+  <text x="48" y="54" fill="#f8fafc" font-size="24" font-weight="700" letter-spacing="-0.4">HG4 Multi-Agent Queue &amp; Host-RAM Session Parking</text>
+  <text x="48" y="79" fill="#94a3b8" font-size="13.5">Qwen4-35B-A3B-HG4 on 1&#x00D7; RTX 3090  &#x2022;  $0.20/hr on-demand (killed = $0/hr idle)  &#x2022;  feat/qwen4-multislot-scheduler</text>
+  <rect x="920" y="38" width="152" height="32" rx="16" fill="#0f2a22" stroke="#34d399" stroke-opacity="0.55" stroke-width="1"/>
+  <circle cx="939" cy="54" r="4" fill="#34d399"/>
+  <text x="951" y="58.5" fill="#6ee7b7" font-size="12" font-weight="600">VERIFIED N=32</text>
+
+  <line x1="48" y1="100" x2="1072" y2="100" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- COLUMN 1: Any CPU Agent Host -->
+  <g filter="url(#cardShadow)">
+    <rect x="48" y="138" width="276" height="320" rx="16" fill="#131c31" stroke="#34d399" stroke-opacity="0.45" stroke-width="1.4"/>
+  </g>
+  <text x="72" y="172" fill="#f8fafc" font-size="16" font-weight="700">1. Agent Host (Any CPU)</text>
+  <rect x="256" y="153" width="48" height="24" rx="12" fill="#0f2a22" stroke="#34d399" stroke-opacity="0.45"/>
+  <text x="280" y="169" fill="#6ee7b7" font-size="11" font-weight="600" text-anchor="middle">1..32</text>
+
+  <!-- Agent chips -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600" text-anchor="middle">
+    <rect x="72" y="196" width="52" height="34" rx="8" fill="#0b1120" stroke="#334155"/>
+    <text x="98" y="218" fill="#e2e8f0">A1</text>
+    <rect x="131" y="196" width="52" height="34" rx="8" fill="#0b1120" stroke="#334155"/>
+    <text x="157" y="218" fill="#e2e8f0">A2</text>
+    <rect x="190" y="196" width="52" height="34" rx="8" fill="#0b1120" stroke="#334155"/>
+    <text x="216" y="218" fill="#94a3b8">&#x2026;</text>
+    <rect x="249" y="196" width="55" height="34" rx="8" fill="#0b1120" stroke="#334155"/>
+    <text x="276" y="218" fill="#e2e8f0">A32</text>
+  </g>
+
+  <g fill="#cbd5e1" font-size="12.5">
+    <circle cx="78" cy="264" r="3" fill="#34d399"/>
+    <text x="90" y="268">Unique <tspan font-family="ui-monospace, monospace" fill="#f8fafc">session_id</tspan> per agent</text>
+    <circle cx="78" cy="296" r="3" fill="#34d399"/>
+    <text x="90" y="300">Shared <tspan font-family="ui-monospace, monospace" fill="#f8fafc">0B</tspan> tools (<tspan font-family="ui-monospace, monospace" fill="#6ee7b7">alphafill-qc</tspan>)</text>
+    <circle cx="78" cy="328" r="3" fill="#34d399"/>
+    <text x="90" y="332">SQLite WAL + graph memory</text>
+    <circle cx="78" cy="360" r="3" fill="#34d399"/>
+    <text x="90" y="364">Laptop, VM, or any CPU server</text>
+  </g>
+
+  <line x1="72" y1="396" x2="300" y2="396" stroke="#1e293b" stroke-width="1"/>
+  <rect x="72" y="410" width="228" height="30" rx="8" fill="#0c251d" stroke="#34d399" stroke-opacity="0.35"/>
+  <text x="186" y="429.5" fill="#6ee7b7" font-size="12" font-weight="600" text-anchor="middle" font-family="ui-monospace, monospace">$0 GPU / token for 0B tools</text>
+
+  <!-- COLUMN 2 TOP: Clubbed Queue -->
+  <g filter="url(#cardShadow)">
+    <rect x="412" y="138" width="296" height="142" rx="16" fill="#131c31" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.4"/>
+  </g>
+  <text x="436" y="172" fill="#f8fafc" font-size="16" font-weight="700">2. Clubbed Queue</text>
+  <rect x="582" y="153" width="106" height="24" rx="12" fill="#0b2436" stroke="#38bdf8" stroke-opacity="0.45"/>
+  <text x="635" y="169" fill="#7dd3fc" font-size="11" font-weight="600" text-anchor="middle" font-family="ui-monospace, monospace">hg4/server.py</text>
+  <text x="436" y="204" fill="#cbd5e1" font-size="12.5">Matches <tspan font-family="ui-monospace, monospace" fill="#f8fafc">session_id</tspan> &amp; static prefix.</text>
+  <text x="436" y="226" fill="#cbd5e1" font-size="12.5">Continuously fills <tspan font-family="ui-monospace, monospace" fill="#38bdf8" font-weight="700">4.00 / 4.00</tspan> GPU slots.</text>
+  <rect x="436" y="242" width="248" height="24" rx="6" fill="#0b1120" stroke="#1e293b"/>
+  <text x="560" y="258" fill="#94a3b8" font-size="11" text-anchor="middle" font-family="ui-monospace, monospace">park_end = L - len(asst_hdr)</text>
+
+  <!-- COLUMN 2 BOTTOM: Pinned Host RAM -->
+  <g filter="url(#cardShadow)">
+    <rect x="412" y="308" width="296" height="150" rx="16" fill="#131c31" stroke="#a78bfa" stroke-opacity="0.55" stroke-width="1.4"/>
+  </g>
+  <text x="436" y="342" fill="#f8fafc" font-size="16" font-weight="700">4. Pinned Host RAM</text>
+  <rect x="612" y="323" width="76" height="24" rx="12" fill="#1f1635" stroke="#a78bfa" stroke-opacity="0.5"/>
+  <text x="650" y="339" fill="#c4b5fd" font-size="11" font-weight="600" text-anchor="middle" font-family="ui-monospace, monospace">max = 32</text>
+
+  <text x="436" y="374" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">Restore <tspan fill="#f8fafc" font-weight="700">3.4&#x2013;3.6 ms</tspan></text>
+  <text x="580" y="374" fill="#cbd5e1" font-size="12" font-family="ui-monospace, monospace">Save <tspan fill="#f8fafc" font-weight="700">4.3&#x2013;4.5 ms</tspan></text>
+
+  <!-- RAM progress bar -->
+  <rect x="436" y="390" width="248" height="12" rx="6" fill="#0b1120" stroke="#334155"/>
+  <rect x="437" y="391" width="32" height="10" rx="5" fill="url(#ramBar)"/>
+  <text x="436" y="421" fill="#94a3b8" font-size="11.5" font-family="ui-monospace, monospace">~3&#x2013;4 GB / 168 GiB free RAM</text>
+  <text x="436" y="442" fill="#94a3b8" font-size="11.5" font-family="ui-monospace, monospace">~106&#x2013;142 MB/agent &#x2022; <tspan fill="#34d399" font-weight="700">100% T2/T3 hit</tspan></text>
+
+  <!-- COLUMN 3: RTX 3090 VRAM -->
+  <g filter="url(#cardShadow)">
+    <rect x="796" y="138" width="276" height="320" rx="16" fill="#131c31" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.6"/>
+  </g>
+  <text x="820" y="172" fill="#f8fafc" font-size="16" font-weight="700">3. RTX 3090 VRAM</text>
+  <rect x="974" y="153" width="78" height="24" rx="12" fill="#0b2436" stroke="#38bdf8" stroke-opacity="0.5"/>
+  <text x="1013" y="169" fill="#7dd3fc" font-size="11" font-weight="700" text-anchor="middle" font-family="ui-monospace, monospace">$0.20/hr</text>
+
+  <!-- 2x2 glowing active slots -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" text-anchor="middle">
+    <rect x="820" y="196" width="108" height="44" rx="9" fill="url(#slotGrad)"/>
+    <text x="874" y="223" fill="#082f49">Slot 0</text>
+    <rect x="940" y="196" width="108" height="44" rx="9" fill="url(#slotGrad)"/>
+    <text x="994" y="223" fill="#082f49">Slot 1</text>
+    <rect x="820" y="250" width="108" height="44" rx="9" fill="url(#slotGrad)"/>
+    <text x="874" y="277" fill="#082f49">Slot 2</text>
+    <rect x="940" y="250" width="108" height="44" rx="9" fill="url(#slotGrad)"/>
+    <text x="994" y="277" fill="#082f49">Slot 3</text>
+  </g>
+
+  <g fill="#cbd5e1" font-size="12.5">
+    <circle cx="826" cy="322" r="3" fill="#38bdf8"/>
+    <text x="838" y="326">30 GDN + 10 GQA layers</text>
+    <circle cx="826" cy="350" r="3" fill="#38bdf8"/>
+    <text x="838" y="354">KV <tspan font-family="ui-monospace, monospace" fill="#f8fafc">20 KB/tok</tspan> &#x2022; GDN <tspan font-family="ui-monospace, monospace" fill="#f8fafc">60 MB/slot</tspan></text>
+    <circle cx="826" cy="378" r="3" fill="#38bdf8"/>
+    <text x="838" y="382">Flat <tspan font-family="ui-monospace, monospace" fill="#7dd3fc">22,768 / 24,576 MiB</tspan></text>
+  </g>
+
+  <line x1="820" y1="398" x2="1048" y2="398" stroke="#1e293b" stroke-width="1"/>
+  <rect x="820" y="410" width="228" height="30" rx="8" fill="#0c251d" stroke="#34d399" stroke-opacity="0.35"/>
+  <text x="934" y="429.5" fill="#6ee7b7" font-size="12" font-weight="600" text-anchor="middle" font-family="ui-monospace, monospace">Killed when done = $0/hr idle</text>
+
+  <!-- ARROWS + CRISP PILL LABELS -->
+  <!-- 1. Agent Host -> Clubbed Queue -->
+  <path d="M 326 208 L 404 208" fill="none" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrCyan)"/>
+  <rect x="331" y="182" width="68" height="20" rx="10" fill="#0b2436" stroke="#38bdf8" stroke-opacity="0.45"/>
+  <text x="365" y="195.5" fill="#bae6fd" font-size="10.5" font-weight="600" text-anchor="middle">1. HTTP</text>
+
+  <!-- 3. Clubbed Queue -> GPU -->
+  <path d="M 710 208 L 788 208" fill="none" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrCyan)"/>
+  <rect x="716" y="182" width="68" height="20" rx="10" fill="#0b2436" stroke="#38bdf8" stroke-opacity="0.45"/>
+  <text x="750" y="195.5" fill="#bae6fd" font-size="10.5" font-weight="600" text-anchor="middle">3. Wave</text>
+
+  <!-- 2. Host RAM -> GPU (Restore) -->
+  <path d="M 710 356 C 748 356, 748 320, 788 320" fill="none" stroke="#a78bfa" stroke-width="2.2" marker-end="url(#arrViolet)"/>
+  <rect x="716" y="303" width="66" height="20" rx="10" fill="#1f1635" stroke="#a78bfa" stroke-opacity="0.5"/>
+  <text x="749" y="316.5" fill="#ddd6fe" font-size="10" font-weight="600" text-anchor="middle">2. Restore</text>
+
+  <!-- 4. GPU -> Host RAM (Save KV+GDN) -->
+  <path d="M 794 398 C 756 398, 756 416, 716 416" fill="none" stroke="#a78bfa" stroke-width="2.2" marker-end="url(#arrViolet)"/>
+  <rect x="720" y="421" width="60" height="20" rx="10" fill="#1f1635" stroke="#a78bfa" stroke-opacity="0.5"/>
+  <text x="750" y="434.5" fill="#ddd6fe" font-size="10" font-weight="600" text-anchor="middle">4. Save</text>
+
+  <!-- Dashed return: Host RAM -> Agent Host (0B tools) -->
+  <path d="M 410 388 L 332 388" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#arrEmerald)"/>
+  <rect x="333" y="395" width="70" height="20" rx="10" fill="#0c251d" stroke="#34d399" stroke-opacity="0.45"/>
+  <text x="368" y="408.5" fill="#6ee7b7" font-size="10" font-weight="600" text-anchor="middle">0B Tools</text>
+
+  <!-- Bottom Verified Benchmark Strip -->
+  <g filter="url(#cardShadow)">
+    <rect x="48" y="492" width="242" height="72" rx="12" fill="#131c31" stroke="#1e293b" stroke-width="1.2"/>
+    <rect x="308" y="492" width="242" height="72" rx="12" fill="#131c31" stroke="#1e293b" stroke-width="1.2"/>
+    <rect x="568" y="492" width="242" height="72" rx="12" fill="#131c31" stroke="#1e293b" stroke-width="1.2"/>
+    <rect x="828" y="492" width="244" height="72" rx="12" fill="#131c31" stroke="#1e293b" stroke-width="1.2"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="169" y="518" fill="#94a3b8" font-size="11.5" font-weight="600">N = 16 REAL AGENTS</text>
+    <text x="169" y="544" fill="#f8fafc" font-size="17" font-weight="700" font-family="ui-monospace, monospace">16/16 &#x2022; 52.4s</text>
+
+    <text x="429" y="518" fill="#94a3b8" font-size="11.5" font-weight="600">N = 32 REAL AGENTS</text>
+    <text x="429" y="544" fill="#34d399" font-size="17" font-weight="700" font-family="ui-monospace, monospace">96/96 turns &#x2022; 107.1s</text>
+
+    <text x="689" y="518" fill="#94a3b8" font-size="11.5" font-weight="600">RTX 3090 UTILIZATION</text>
+    <text x="689" y="544" fill="#38bdf8" font-size="17" font-weight="700" font-family="ui-monospace, monospace">63.1% avg / 100% peak</text>
+
+    <text x="950" y="518" fill="#94a3b8" font-size="11.5" font-weight="600">VRAM &amp; HOST RAM &#x0394; (N=32)</text>
+    <text x="950" y="544" fill="#c4b5fd" font-size="17" font-weight="700" font-family="ui-monospace, monospace">flat &#x2022; +147 MiB</text>
+  </g>
+</svg>
