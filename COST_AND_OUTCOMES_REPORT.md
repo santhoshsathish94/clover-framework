@@ -4,7 +4,7 @@
 
 > **Interactive HTML stepper:** [`hg4-engine/docs/hg4_host_park_diagram.html`](https://github.com/santhoshsathish94/hg4-engine/blob/feat/qwen4-multislot-scheduler/docs/hg4_host_park_diagram.html) &nbsp;|&nbsp; **Architecture doc:** [`ARCHITECTURE_HOST_PARK.md`](https://github.com/santhoshsathish94/hg4-engine/blob/feat/qwen4-multislot-scheduler/ARCHITECTURE_HOST_PARK.md)
 
-> **Bottom line:** Running a lean Clover Team — **`0B` deterministic CPU tools (`k3`) + `$0.20/hr` `1× RTX 3090` (`HG4` + `Boltz-2`) + `O(1)` Frontier Reviewer oversight** — cut measured `O(N)` agent token costs by **`15.6×–102.8×`** versus Frontier APIs alone **and** unlocked real structural-biology discoveries (`Boltz-2` co-folding, `280`-protein QC audit, donor-crystal causal proof) that text-only Frontier LLMs cannot perform at any price.
+> **Bottom line:** Running a lean Clover Team — **`0B` deterministic CPU tools (any laptop, VM, or CPU server) + on-demand `$0.20/hr` `1× RTX 3090` (`HG4` + `Boltz-2`) + `O(1)` Frontier Reviewer oversight** — cut measured `O(N)` agent token costs by **`15.6×–102.8×`** versus Frontier APIs alone **and** unlocked real structural-biology discoveries (`Boltz-2` co-folding, `280`-protein QC audit, donor-crystal causal proof) that text-only Frontier LLMs cannot perform at any price.
 
 ---
 
@@ -22,7 +22,7 @@ Metrics like `tok/s` only matter if they produce real truth. Here is what this t
 3. **Proved causality — AlphaFill introduced the defects (NOT bad crystal PDBs):**
    - **`29 / 29`** resolved severe clashes (AlphaFill median `0.43 Å`) were **clean (`≥ 2.0 Å`, median `2.79 Å`)** in their original donor crystal PDBs (`0 / 29` clashed in donor; `26` in mature regions).
    - **`11 / 12`** checked stretched protein–ligand bonds (`22.4–32.3 Å` across all `12`; `22.8–32.3 Å` for the `11` valid) were **valid (`≤ 3.0 Å`)** in their donor crystals (e.g., `SOD1` `32.306 Å` vs `2.366 Å` in `3LEZ`).
-4. **Separated what CPU physics can fix from what truly needs GPUs (`N = 10` OpenMM pilot, `176s` on `k3` CPU):**
+4. **Separated what CPU physics can fix from what truly needs GPUs (`N = 10` OpenMM pilot, `176s` on CPU):**
    - **Side-chain only:** **`0 / 10`** fixed (all `10` hit backbone atoms or inverted `Cα` chirality).
    - **Soft backbone + tethered ligand:** **`6 / 10`** locally relaxable (`E_PL = -152 to -303 kJ/mol`, `75–100%` contact recall, still pinched at `0.70–0.85 Å` overlap) vs **`4 / 10`** hard backbone-blocked (`JAK1`, `JAK2`, `AR`, `NR3C1`).
 5. **Proved `Boltz-2` GPU co-folding solves the backbone-blocked problem (`N = 10` complete — [`BOLTZ_N10_RESULTS.md`](https://github.com/santhoshsathish94/alphafill-relax/blob/main/BOLTZ_N10_RESULTS.md)):**
@@ -72,10 +72,10 @@ Unlike Frontier APIs — which bill separately for **every single prefill token 
 ### C. Cost of Specialized Structural Work (`0B` CPU + `Boltz-2` GPU)
 | Step | Where It Ran | Measured Time | Marginal Cost | Frontier LLM Alone? |
 | :--- | :--- | ---: | ---: | :--- |
-| `audit50_v2` (`50` proteins, `2,350` ligands) | `k3` CPU (`0B`) | `15.1s` cached / `41.4s` fresh | **`$0` GPU** | Cannot parse/Kabsch exact coordinates reliably |
-| `audit250` (`230` proteins, `5,026` ligands) | `k3` CPU (`0B`) | `413.1s` | **`$0` GPU** | Impractical / error-prone |
-| `donor_verify` (`30` clashes + `12` bonds) | `k3` CPU (`0B`) | `57s` | **`$0` GPU** | Cannot verify 3D PDB distances |
-| `N = 10` OpenMM relaxation pilot | `k3` CPU (`0B`) | `176.0s` | **`$0` GPU** | Cannot run physics minimization |
+| `audit50_v2` (`50` proteins, `2,350` ligands) | Any CPU host (`0B`) | `15.1s` cached / `41.4s` fresh | **`$0` GPU** | Cannot parse/Kabsch exact coordinates reliably |
+| `audit250` (`230` proteins, `5,026` ligands) | Any CPU host (`0B`) | `413.1s` | **`$0` GPU** | Impractical / error-prone |
+| `donor_verify` (`30` clashes + `12` bonds) | Any CPU host (`0B`) | `57s` | **`$0` GPU** | Cannot verify 3D PDB distances |
+| `N = 10` OpenMM relaxation pilot | Any CPU host (`0B`) | `176.0s` | **`$0` GPU** | Cannot run physics minimization |
 | `Boltz-2` co-folding (`1` complex, `311 aa`) | `1× 3090` (`$0.20/hr`) | `88s` GPU | **`~$0.0049` (`<0.5¢`)** | **Impossible at any price** |
 | **Scale: all `1,170` `pLDDT ≥ 85` severe clashes** | `1× 3090` (`28.6 hr`) or `4× 3090` (`7.2 hr`) | `7.2–28.6 hr` | **`~$5.72` total!** | **Impossible at any price** |
 
@@ -83,5 +83,5 @@ Unlike Frontier APIs — which bill separately for **every single prefill token 
 
 ## 3. Honest Total-Cost Caveats (Zero-Bias Accounting)
 - **Zero monthly / idle GPU bill:** Because rented GPUs scale **`1 → Peak → 0`** strictly on demand and are terminated right after each run (`$0/hr` idle), you pay only for active GPU-hours — never `$144/mo` sitting unused.
-- **What is excluded from `$0.20/GPU-hr`:** Your persistent `k3` CPU host (Postgres, SQLite graph memory, `0B` CPU tools) and small **`O(1)` Frontier Reviewer spend** (plan alignment, `N = 1` critique, final sign-off — constant overhead that does *not* grow `O(N)` with `280` proteins or `100M` tokens).
+- **What is excluded from `$0.20/GPU-hr`:** The lightweight CPU host running the agents, database, and `0B` tools (any laptop, small VM, or CPU server works — our test runs used a dedicated CPU server) plus small **`O(1)` Frontier Reviewer spend** (plan alignment, `N = 1` critique, final sign-off — constant overhead that does *not* grow `O(N)` with `280` proteins or `100M` tokens).
 - **Note on `Boltz-2` PDB familiarity:** `Boltz-2` training data includes historical PDB structures (like `3IK3`/`1IEP`), so `N = 10` benchmarks both accuracy on real drug targets *and* honest comparison against AlphaFill's rigid transplant; testing newly deposited post-cutoff PDB complexes is a natural next validation step before publishing.

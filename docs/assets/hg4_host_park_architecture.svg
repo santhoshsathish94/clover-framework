@@ -59,13 +59,13 @@
 
   <line x1="48" y1="100" x2="1072" y2="100" stroke="#1e293b" stroke-width="1.5"/>
 
-  <!-- COLUMN 1: k3 Hub & Agents -->
+  <!-- COLUMN 1: Any CPU Agent Host -->
   <g filter="url(#cardShadow)">
     <rect x="48" y="138" width="276" height="320" rx="16" fill="#131c31" stroke="#34d399" stroke-opacity="0.45" stroke-width="1.4"/>
   </g>
-  <text x="72" y="172" fill="#f8fafc" font-size="16" font-weight="700">1. k3 Hub &amp; Agents</text>
-  <rect x="234" y="153" width="70" height="24" rx="12" fill="#0f2a22" stroke="#34d399" stroke-opacity="0.45"/>
-  <text x="269" y="169" fill="#6ee7b7" font-size="11" font-weight="600" text-anchor="middle">N = 1..32</text>
+  <text x="72" y="172" fill="#f8fafc" font-size="16" font-weight="700">1. Agent Host (Any CPU)</text>
+  <rect x="256" y="153" width="48" height="24" rx="12" fill="#0f2a22" stroke="#34d399" stroke-opacity="0.45"/>
+  <text x="280" y="169" fill="#6ee7b7" font-size="11" font-weight="600" text-anchor="middle">1..32</text>
 
   <!-- Agent chips -->
   <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="600" text-anchor="middle">
@@ -87,7 +87,7 @@
     <circle cx="78" cy="328" r="3" fill="#34d399"/>
     <text x="90" y="332">SQLite WAL + graph memory</text>
     <circle cx="78" cy="360" r="3" fill="#34d399"/>
-    <text x="90" y="364">Zero cross-agent collisions</text>
+    <text x="90" y="364">Laptop, VM, or any CPU server</text>
   </g>
 
   <line x1="72" y1="396" x2="300" y2="396" stroke="#1e293b" stroke-width="1"/>
@@ -157,7 +157,7 @@
   <text x="934" y="429.5" fill="#6ee7b7" font-size="12" font-weight="600" text-anchor="middle" font-family="ui-monospace, monospace">Killed when done = $0/hr idle</text>
 
   <!-- ARROWS + CRISP PILL LABELS -->
-  <!-- 1. k3 -> Clubbed Queue -->
+  <!-- 1. Agent Host -> Clubbed Queue -->
   <path d="M 326 208 L 404 208" fill="none" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrCyan)"/>
   <rect x="331" y="182" width="68" height="20" rx="10" fill="#0b2436" stroke="#38bdf8" stroke-opacity="0.45"/>
   <text x="365" y="195.5" fill="#bae6fd" font-size="10.5" font-weight="600" text-anchor="middle">1. HTTP</text>
@@ -177,7 +177,7 @@
   <rect x="720" y="421" width="60" height="20" rx="10" fill="#1f1635" stroke="#a78bfa" stroke-opacity="0.5"/>
   <text x="750" y="434.5" fill="#ddd6fe" font-size="10" font-weight="600" text-anchor="middle">4. Save</text>
 
-  <!-- Dashed return: Host RAM -> k3 (0B tools) -->
+  <!-- Dashed return: Host RAM -> Agent Host (0B tools) -->
   <path d="M 410 388 L 332 388" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#arrEmerald)"/>
   <rect x="333" y="395" width="70" height="20" rx="10" fill="#0c251d" stroke="#34d399" stroke-opacity="0.45"/>
   <text x="368" y="408.5" fill="#6ee7b7" font-size="10" font-weight="600" text-anchor="middle">0B Tools</text>
