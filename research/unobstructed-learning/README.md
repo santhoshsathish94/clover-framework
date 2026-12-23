@@ -8,6 +8,7 @@
 - **Live Website & Browser WebAssembly Proofs:** [**cloverframework.com/growth/v7/**](https://cloverframework.com/growth/v7/)
 - **Hugging Face Model Collection (`allow_pickle=False` `.npz` weights):** [**Clover — Unobstructed Learning (`Santhoshsathish94`)**](https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720)
 - **LinkedIn Article Draft:** [`docs/articles/unobstructed-learning-linkedin.md`](../../docs/articles/unobstructed-learning-linkedin.md)
+- **Next-Phase Research Plan (Parked):** [`NEXT_PHASE_PLAN.md`](NEXT_PHASE_PLAN.md) — mathematical & geometric invariants beyond micro-worlds (`N = 1 → unseen gate → compose`).
 
 ---
 
