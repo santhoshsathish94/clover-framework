@@ -9,6 +9,7 @@
 - **Hugging Face Model Collection (`allow_pickle=False` `.npz` weights):** [**Clover — Unobstructed Learning (`Santhoshsathish94`)**](https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720)
 - **LinkedIn Article Draft:** [`docs/articles/unobstructed-learning-linkedin.md`](../../docs/articles/unobstructed-learning-linkedin.md)
 - **Next-Phase Research Plan (Parked):** [`NEXT_PHASE_PLAN.md`](NEXT_PHASE_PLAN.md) — mathematical & geometric invariants beyond micro-worlds (`N = 1 → unseen gate → compose`).
+- **VibeThinker & Blind-Shape Tomography (`2026-12-24`):** [`geometry-tomography/`](geometry-tomography/README.md) — real `3B`/`1.5B` weight & activation audits, 5 unexpected Clifford/2-adic/fiber shapes, and 3 interactive 3D/6D HTML explorers.
 
 ---
 
