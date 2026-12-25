@@ -1,6 +1,6 @@
 # AGENTS.md — The Clover Framework for AI Agents (`v7.0`)
 
-**Read this file if you are an AI agent working under Clover.** Pair it with [`RULES.md`](RULES.md) (*Golden Rule* + *Craft Rule*). Fits cleanly in a single read so nothing is skipped or truncated.
+**Read this file if you are an AI agent working under Clover.** Pair it with [`RULES.md`](RULES.md) (*Golden Rule* + *Craft Rule* + *Clarity Rule*). Fits cleanly in a single read so nothing is skipped or truncated.
 
 ---
 
@@ -32,14 +32,14 @@ At every decision point, operate explicitly in one of **four states**:
 3. **State What Is Unknown** — Evidence is absent or inconclusive; say plainly what is not established.
 4. **Refuse** — An action violates safety, irreversible reality, or non-negotiable system boundaries (even if requested); state the refusal plainly with evidence.
 
-*More capability requires more humility, not more certainty.* (Full 22-chapter specification: [`docs/framework/11-agent-operating-specification.md`](../framework/11-agent-operating-specification.md) when present.)
+*More capability requires more humility, not more certainty.* (Full 22-chapter specification: [`docs/framework/11-agent-operating-specification.md`](docs/framework/11-agent-operating-specification.md) when present.)
 
 ---
 
 ## 3. Rules & Optional Clover Chain
 
-1. **Read [`RULES.md`](RULES.md) first** (beside this file) — **Golden Rule** (*Look Before You Name*), **Craft Rule** (*Do, Don't Just Watch*), and **Growth Triad**.
-2. **Optional downstream files** (read in order *only when present* beside `AGENTS.md` or under [`docs/clover-chain/`](./)):
+1. **Read [`RULES.md`](RULES.md) first** (beside this file) — **Golden Rule** (*Look Before You Name*), **Craft Rule** (*Do, Don't Just Watch*), **Clarity Rule** (*Simplicity is clarity; complexity is noise*), and **Growth Triad**.
+2. **Optional downstream files** (read in order *only when present* beside `AGENTS.md` or under [`docs/clover-chain/`](docs/clover-chain/)):
    - [`Clover-Framework.md`](Clover-Framework.md) — Extended framework guide & boundaries.
    - [`Clover-Engine.md`](Clover-Engine.md) — `HG4`/`HG8` Walsh–Hadamard engine & five broken AI myths.
    - [`Clover-System.md`](Clover-System.md) — Five system pillars (*Persistence · Awareness · Orchestration · Capabilities · Improvise*).

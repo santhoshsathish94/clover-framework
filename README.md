@@ -27,13 +27,14 @@
 
 # Clover (`v7.0.0`)
 
-**Clover** rests on **three general pillars** that apply equally to humans, teams, engineering, and learning — served downstream by AI-specific layers (`Clover Engine`, `Clover System`, and `Clover Team`):
+**Clover** rests on **four general pillars** that apply equally to humans, teams, engineering, and learning — served downstream by AI-specific layers (`Clover Engine`, `Clover System`, and `Clover Team`):
 
 | General Pillar | Role | Core Principle |
 | :--- | :--- | :--- |
 | **1. Clover Framework** | **How to Work** | `Context → Direction → Execution → Outcome → Growth` *(Direction and accountability stay with a named human)* |
 | **2. The Golden Rule** | **How to Look** | ***Look Before You Name*** — observe reality step by step before locking categories, labels, or expected outcomes |
 | **3. The Craft Rule** | **How to Learn** | ***Do, Don't Just Watch*** — work is the teacher; active execution against real outcomes teaches what passive watching and style policing cannot |
+| **4. The Clarity Rule** | **How to Explain** | ***Simplicity Is Clarity; Complexity Is Noise*** — break complexity apart so humans easily understand; when you help them, they can help you build great things together |
 
 > **The model can propose. The system decides. Deterministic tools compute. Evidence verifies. Humans remain accountable.**
 
