@@ -218,12 +218,7 @@
     </style>
 
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
-      <div class="syv-pills" role="group" aria-label="Task selector" style="margin-bottom:0">
-        <button type="button" class="syv-pill" data-t="math" aria-pressed="false">Exact Math ($0 CPU)</button>
-        <button type="button" class="syv-pill" data-t="desktop" aria-pressed="false">Desktop Action</button>
-        <button type="button" class="syv-pill" data-t="coding" aria-pressed="false">Coding Task</button>
-        <button type="button" class="syv-pill" data-t="stream" aria-pressed="true">Multi-Agent Stream</button>
-      </div>
+      <span style="font-size:.76rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#1b5e46">Live Architecture &mdash; Click any block to inspect</span>
       <div class="syv-pills" role="group" aria-label="Concurrent agent load" id="sysv-agents" style="margin-bottom:0">
         <button type="button" class="syv-pill" data-a="1" aria-pressed="false">1 Agent</button>
         <button type="button" class="syv-pill" data-a="4" aria-pressed="false">4</button>
@@ -234,7 +229,7 @@
     </div>
 
     <div class="sysv-wrap">
-      <canvas id="sysv-canvas" class="sysv-canvas" width="920" height="444" role="img" aria-label="Live 60fps animated architecture simulation with clickable CPU microchip, task queue holding up to 32 agents, 4-slot batched RTX 3090 GPU with spinning fans, 4-tier RAM memory swap stack, stacked-cylinder SQL database, and pulsing node-edge knowledge graph database."></canvas>
+      <canvas id="sysv-canvas" class="sysv-canvas" width="920" height="444" role="img" aria-label="Live 60fps animated architecture simulation with clickable CPU 0B Tools microchip, task queue holding up to 32 agents, 4-slot batched RTX 3090 GPU with spinning fans, 4-tier RAM memory swap stack, stacked-cylinder SQL database, and pulsing node-edge knowledge graph database."></canvas>
     </div>
     <div class="sysv-bar">
       <button type="button" class="sysv-btn" id="sysv-toggle" aria-pressed="false">&#10074;&#10074; Pause</button>
@@ -245,7 +240,6 @@
     <div class="sysv-read" id="sysmap-detail" aria-live="polite"></div>
 
     <div class="sysmap-sep">
-      <p class="syv-trace" id="syv-trace" role="status" aria-live="polite"></p>
       <div class="syv-race">
         <p class="syv-race-label">Playable Speed Test</p>
         <h4>5-step CSV desktop task</h4>
@@ -270,7 +264,7 @@
   var r=document.getElementById('syv-root');
   var cv=document.getElementById('sysv-canvas'),ctx=cv.getContext('2d');
   var rm=window.matchMedia('(prefers-reduced-motion: reduce)');
-  var paused=rm.matches, activeNode='gpu', activeTask='stream', agentCount=16, batchBase=0, batchTimer=0, fanAng=0, tLast=0, clock=0, spawnT=0;
+  var paused=rm.matches, activeNode='gpu', agentCount=16, batchBase=0, batchTimer=0, fanAng=0, tLast=0, clock=0, spawnT=0;
 
   var BOX={
     edge:{x:22,y:16,w:254,h:126},
@@ -281,9 +275,9 @@
     graph:{x:472,y:310,w:426,h:118}
   };
   var NODES={
-    edge:{tag:'Layer 1 · CPU Microchip Edge Gate',t:'0B Tools + 91 KB Edge Gate',
-      p:'Deterministic CPU checks handle math, quotes, AST checks, and secret scrubbing at $0 tokens — bouncing straight to a green check without waking the GPU.',
-      chips:['$0 tokens','< 1 ms CPU','91 KB edge gate']},
+    edge:{tag:'Layer 1 · CPU Deterministic Tools',t:'0B Deterministic CPU Tools',
+      p:'Exact math, quote checks, AST validation, official APIs, and secret scrubbing run straight on the host CPU in under 1 ms at $0 tokens — saving the GPU for real reasoning.',
+      chips:['$0 tokens','< 1 ms CPU','Zero hallucinations']},
     queue:{tag:'Layer 2 · Task Queue & Batch Pull',t:'4-Batch Pull from Up to 32 Queued Agents',
       p:'The queue holds all incoming agent requests (tested up to 32 interleaved). Each cycle pulls a batch of up to 4 into the GPU at once — fast jobs overtake slow jobs with zero wave stalls and a 180 s circuit breaker.',
       chips:['Batch size: 4','Up to 32 tested','SKIP LOCKED']},
@@ -300,14 +294,7 @@
       p:'When node B corrects old node A, the corrects edge collapses stale notes in < 0.4 ms so agents always read current truth — with 0 ms secret scrubbing.',
       chips:['< 0.4 ms trace','BM25 + RRF','0 ms secret scrub']}
   };
-  var T={
-    math:{n:'edge',lit:['edge'],t:"Exact Math — Bounces straight off Layer 1 (CPU Microchip): 0B tools + 91 KB edge gate answer in < 1 ms at $0 tokens."},
-    desktop:{n:'gpu',lit:['edge','gpu'],t:"Desktop Action — CPU Edge Gate + RTX 3090: 18.4 µs Micro-Eye and 0.45 ms restore hit first action in 209 ms (5-step CSV in 559 ms)."},
-    coding:{n:'sql',lit:['edge','queue','gpu','ram','sql','graph'],t:"Coding Task — Conveyor sends job to GPU, swaps RAM, writes leases/triads to SQL cylinders, and updates corrects-Graph DB."},
-    stream:{n:'ram',lit:['queue','gpu','ram','sql','graph'],t:"Multi-Agent Stream — 32 parked sessions swap continuously between VRAM and Host RAM in 3.4–3.6 ms over a 4.20 B/tok wire."}
-  };
-
-  var det=document.getElementById('sysmap-detail'),trace=document.getElementById('syv-trace');
+  var det=document.getElementById('sysmap-detail');
   function showNode(k){
     activeNode=k;
     var d=NODES[k];
@@ -315,32 +302,24 @@
       '<div class="sysv-pills">'+d.chips.map(function(c){return '<span class="sysv-chip">'+c+'</span>';}).join('')+'</div>';
   }
 
-  // Animated packets & queue pills
+  // Animated packets flowing continuously through the whole system
   var orbs=[];
-  function burstTask(mode){
-    var m=mode||activeTask;
-    if(m==='math'){
-      orbs.push({sx:149,sy:120,ex:250,ey:128,t:0,v:1.7,col:'#1b5e46',r:5.5,tag:'✓'});
-    } else if(m==='desktop'){
-      orbs.push({sx:276,sy:78,ex:638,ey:78,t:0,v:1.4,col:'#1b5e46',r:5});
-      orbs.push({sx:768,sy:142,ex:768,ey:178,t:0,v:1.6,col:'#b88418',r:4.5});
-    } else {
-      orbs.push({sx:276,sy:78,ex:316,ey:78,t:0,v:1.8,col:'#1b5e46',r:5});
-      orbs.push({sx:598,sy:78,ex:638,ey:78,t:0,v:1.8,col:'#1b5e46',r:5});
-      orbs.push({sx:768,sy:142,ex:768,ey:178,t:0,v:1.4,col:'#b88418',r:4.5});
-      orbs.push({sx:235,sy:276,ex:235,ey:310,t:0,v:1.2,col:'#1b5e46',r:4.5});
-      orbs.push({sx:685,sy:276,ex:685,ey:310,t:0,v:1.2,col:'#b88418',r:4.5});
-    }
+  function burstTask(){
+    orbs.push({sx:276,sy:78,ex:316,ey:78,t:0,v:1.8,col:'#1b5e46',r:5});
+    orbs.push({sx:598,sy:78,ex:638,ey:78,t:0,v:1.8,col:'#1b5e46',r:5});
+    orbs.push({sx:768,sy:142,ex:768,ey:178,t:0,v:1.4,col:'#b88418',r:4.5});
+    orbs.push({sx:235,sy:276,ex:235,ey:310,t:0,v:1.2,col:'#1b5e46',r:4.5});
+    orbs.push({sx:685,sy:276,ex:685,ey:310,t:0,v:1.2,col:'#b88418',r:4.5});
   }
 
   function rr(x,y,w,h,rad){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,rad):ctx.rect(x,y,w,h);}
   function card(key){
-    var b=BOX[key], sel=(activeNode===key), lit=(T[activeTask].lit.indexOf(key)>-1);
+    var b=BOX[key], sel=(activeNode===key);
     rr(b.x,b.y,b.w,b.h,18);
-    ctx.fillStyle=sel?'#e6f0eb':(lit?'#fffefb':'#f6f3ea');
+    ctx.fillStyle=sel?'#e6f0eb':'#fffefb';
     ctx.fill();
-    ctx.lineWidth=sel?2.6:(lit?1.5:1);
-    ctx.strokeStyle=sel?'#1b5e46':(lit?'rgba(27,94,70,0.34)':'rgba(19,32,24,0.1)');
+    ctx.lineWidth=sel?2.6:1.3;
+    ctx.strokeStyle=sel?'#1b5e46':'rgba(19,32,24,0.16)';
     ctx.stroke();
   }
   function drawFan(cx,cy,rad,ang){
@@ -358,13 +337,13 @@
     if(!tLast)tLast=ts;
     var dt=Math.min(0.05,(ts-tLast)/1000)*(paused?0:1);
     tLast=ts; clock+=dt;
-    var activeBatch=(activeTask==='math')?0:Math.min(agentCount,4);
-    var fanSpd=(activeBatch===0)?0.9:(1.6+activeBatch*2.1);
+    var activeBatch=Math.min(agentCount,4);
+    var fanSpd=1.8+activeBatch*2.0;
     fanAng+=dt*fanSpd;
     spawnT+=dt;
     batchTimer+=dt;
-    if(batchTimer>2.4 && agentCount>4 && activeTask!=='math'){batchTimer=0;batchBase=(batchBase+4)%agentCount;burstTask(activeTask);}
-    if(spawnT>1.1){spawnT=0;burstTask(activeTask);}
+    if(batchTimer>2.4 && agentCount>4){batchTimer=0;batchBase=(batchBase+4)%agentCount;burstTask();}
+    if(spawnT>1.1){spawnT=0;burstTask();}
 
     var W=920,H=444,dpr=Math.min(2,window.devicePixelRatio||1);
     if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr;}
@@ -396,11 +375,11 @@
     ctx.font='700 11px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#fffefb';ctx.textAlign='center';ctx.fillText('CPU',32,36);
     ctx.restore();
     ctx.textAlign='left';
-    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.fillText('1 · EDGE GATE',124,52);
-    ctx.font='600 15.5px Georgia,serif';ctx.fillStyle='#132018';ctx.fillText('0B Tools + WASM',124,74);
+    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.fillText('1 · CPU TOOLS',124,52);
+    ctx.font='600 15.5px Georgia,serif';ctx.fillStyle='#132018';ctx.fillText('0B Checks First',124,74);
     rr(124,84,126,24,12);ctx.fillStyle='#e6f0eb';ctx.fill();
     ctx.font='700 10.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.textAlign='center';ctx.fillText('✓ $0 · < 1 ms',187,100);
-    ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.fillText('91 KB edge gate',149,128);
+    ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.fillText('Math, quotes, AST & scrub',149,128);
 
     // 2. TASK QUEUE (LIVE AGENT DOTS: UP TO 32, PULLING 4-BATCH)
     card('queue');
@@ -553,44 +532,31 @@
     var mx=(e.clientX-rect.left)*(920/rect.width), my=(e.clientY-rect.top)*(444/rect.height);
     for(var k in BOX){
       var b=BOX[k];
-      if(mx>=b.x&&mx<=b.x+b.w&&my>=b.y&&my<=b.y+b.h){showNode(k);burstTask(activeTask);break;}
+      if(mx>=b.x&&mx<=b.x+b.w&&my>=b.y&&my<=b.y+b.h){showNode(k);burstTask();break;}
     }
-  });
-
-  var pills=Array.prototype.slice.call(r.querySelectorAll('.syv-pill[data-t]'));
-  function pick(k){
-    activeTask=k;
-    var d=T[k];
-    pills.forEach(function(p){p.setAttribute('aria-pressed',String(p.dataset.t===k));});
-    trace.textContent=d.t;
-    showNode(d.n);
-    if(typeof updateBatchLbl==='function') updateBatchLbl();
-    burstTask(k);
-  }
-  pills.forEach(function(p,i){
-    p.addEventListener('click',function(){pick(p.dataset.t);});
-    p.addEventListener('keydown',function(e){
-      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
-        e.preventDefault();
-        var nx=(i+(e.key==='ArrowRight'?1:-1)+pills.length)%pills.length;
-        pills[nx].focus();pick(pills[nx].dataset.t);
-      }
-    });
   });
 
   var batchLbl=document.getElementById('sysv-batch-lbl');
   function updateBatchLbl(){
-    var act=(activeTask==='math')?0:Math.min(agentCount,4);
+    var act=Math.min(agentCount,4);
     var q=Math.max(0,agentCount-act);
     batchLbl.textContent='GPU batch: '+act+' / 4 slots · Queued/RAM: '+q+' · Tested up to 32';
   }
   var aPills=Array.prototype.slice.call(document.querySelectorAll('#sysv-agents .syv-pill'));
-  aPills.forEach(function(ap){
-    ap.addEventListener('click',function(){
-      agentCount=+ap.dataset.a; batchBase=0;
-      aPills.forEach(function(o){o.setAttribute('aria-pressed',String(o===ap));});
-      if(activeTask==='math') pick('stream');
-      updateBatchLbl(); burstTask(activeTask);
+  aPills.forEach(function(ap,i){
+    function selectA(idx,foc){
+      var btn=aPills[idx];
+      agentCount=+btn.dataset.a; batchBase=0;
+      aPills.forEach(function(o){o.setAttribute('aria-pressed',String(o===btn));});
+      if(foc) btn.focus();
+      updateBatchLbl(); burstTask();
+    }
+    ap.addEventListener('click',function(){selectA(i,false);});
+    ap.addEventListener('keydown',function(e){
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+        e.preventDefault();
+        selectA((i+(e.key==='ArrowRight'?1:-1)+aPills.length)%aPills.length,true);
+      }
     });
   });
 
@@ -603,11 +569,12 @@
   document.getElementById('sysv-pulse').addEventListener('click',function(){
     paused=false;tog.setAttribute('aria-pressed','false');tog.innerHTML='&#10074;&#10074; Pause';
     if(agentCount>4) batchBase=(batchBase+4)%agentCount;
-    burstTask(activeTask);
+    burstTask();
   });
 
-  pick('stream');
+  showNode('gpu');
   updateBatchLbl();
+  burstTask();
   requestAnimationFrame(frame);
 
   var b1=document.getElementById('syv-b1'),b2=document.getElementById('syv-b2'),
