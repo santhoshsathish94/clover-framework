@@ -394,7 +394,110 @@
 
 <main id="main" tabindex="-1">
 
-  <div class="pinned" data-story data-myth-story>
+  <style>
+#hgv-root{background:#faf8f2;color:#132018;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;padding:18px;border-radius:14px;border:1px solid #ddd7c8}
+#hgv-root *{box-sizing:border-box}
+#hgv-root h2{margin:0 0 4px;font-size:1.25rem}
+#hgv-root .hgv-sub{margin:0 0 14px;color:#4b5d52;font-size:.9rem}
+#hgv-root .hgv-card{background:#fffefb;border:1px solid #ddd7c8;border-radius:12px;padding:14px;margin-bottom:12px}
+#hgv-root .hgv-pills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+#hgv-root .hgv-pill{background:#f3efe4;border:1px solid #ddd7c8;color:#132018;padding:7px 13px;border-radius:999px;font:inherit;font-size:.85rem;cursor:pointer}
+#hgv-root .hgv-pill[aria-pressed="true"]{background:#1b5e46;border-color:#1b5e46;color:#fffefb}
+#hgv-root .hgv-pill:focus-visible,#hgv-root button:focus-visible{outline:2px solid #c89423;outline-offset:2px}
+#hgv-root .hgv-lane{width:100%;height:auto;display:block;background:#f3efe4;border:1px solid #ddd7c8;border-radius:10px}
+#hgv-root .hgv-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:#4b5d52;margin-top:8px}
+#hgv-root .hgv-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+#hgv-root .hgv-replay{margin-top:10px;background:#e6f0eb;border:1px solid #1b5e46;color:#1b5e46;padding:7px 14px;border-radius:8px;font:inherit;font-size:.85rem;cursor:pointer}
+#hgv-root .hgv-note{font-size:.75rem;color:#4b5d52;margin:8px 0 0}
+#hgv-root .hgv-bars{display:grid;gap:10px}
+#hgv-root .hgv-row{display:grid;grid-template-columns:1fr;gap:4px}
+#hgv-root .hgv-rowhead{display:flex;justify-content:space-between;gap:8px;font-size:.82rem}
+#hgv-root .hgv-rowhead b{font-weight:600}
+#hgv-root .hgv-track{background:#f3efe4;border:1px solid #ddd7c8;border-radius:6px;height:16px;overflow:hidden}
+#hgv-root .hgv-fill{height:100%;border-radius:5px;transition:width .5s ease}
+#hgv-root .hgv-fill.bf16{background:#b35f42}
+#hgv-root .hgv-fill.hg4{background:#1b5e46}
+#hgv-root .hgv-stat{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+#hgv-root .hgv-chip{background:#f9f0d8;border:1px solid #c89423;color:#132018;border-radius:8px;padding:6px 10px;font-size:.8rem}
+#hgv-root .hgv-chip.green{background:#e6f0eb;border-color:#1b5e46}
+@media(min-width:640px){#hgv-root .hgv-row{grid-template-columns:150px 1fr;align-items:center;gap:10px}}
+@media(prefers-reduced-motion:reduce){#hgv-root .hgv-fill{transition:none}}
+</style>
+<section id="hgv-root" aria-labelledby="hgv-title">
+<h2 id="hgv-title">Highway Bandwidth Lanes</h2>
+<p class="hgv-sub">Memory wire speed — not chip compute — is the bottleneck. HG4 packs weights 4x smaller, so 4x more weights cross the exact same wire.</p>
+<div class="hgv-card">
+<div class="hgv-pills" role="group" aria-label="Model switcher">
+<button type="button" class="hgv-pill" id="hgv-p0" aria-pressed="true" data-m="0">Nemotron-120B</button>
+<button type="button" class="hgv-pill" id="hgv-p1" aria-pressed="false" data-m="1">Qwen4-35B</button>
+</div>
+<svg class="hgv-lane" viewBox="0 0 600 190" role="img" aria-labelledby="hgv-lane-t">
+<title id="hgv-lane-t">Illustrative animation: one wide BF16 truck versus four compact HG4 trucks crossing the same wire.</title>
+<text x="10" y="20" font-size="12" fill="#4b5d52">BF16 — 1 wide load</text>
+<line x1="10" y1="46" x2="590" y2="46" stroke="#ddd7c8" stroke-width="2"/>
+<rect id="hgv-truckA" x="10" y="26" width="86" height="34" rx="5" fill="#b35f42"/>
+<text x="10" y="86" font-size="12" fill="#4b5d52">HG4 — 4 compact loads, same wire</text>
+<line x1="10" y1="150" x2="590" y2="150" stroke="#ddd7c8" stroke-width="2"/>
+<g id="hgv-trucks">
+<rect x="0" y="112" width="34" height="30" rx="4" fill="#1b5e46"/>
+<rect x="0" y="112" width="34" height="30" rx="4" fill="#1b5e46" transform="translate(46,0)"/>
+<rect x="0" y="112" width="34" height="30" rx="4" fill="#1b5e46" transform="translate(92,0)"/>
+<rect x="0" y="112" width="34" height="30" rx="4" fill="#1b5e46" transform="translate(138,0)"/>
+</g>
+<text x="10" y="178" font-size="11" fill="#4b5d52">Same wire, 4x the weights per crossing</text>
+</svg>
+<div class="hgv-legend"><span><span class="hgv-dot" style="background:#b35f42"></span>BF16 wide truck</span><span><span class="hgv-dot" style="background:#1b5e46"></span>HG4 compact trucks</span></div>
+<button type="button" class="hgv-replay" id="hgv-replay">Replay Lane</button>
+<p class="hgv-note">Animation is illustrative — figures below are the verified measurements.</p>
+</div>
+<div class="hgv-card">
+<div class="hgv-bars" id="hgv-bars"></div>
+<div class="hgv-stat" id="hgv-stat"></div>
+</div>
+</section>
+<script>
+(function(){
+var D=[
+{n:"Nemotron-120B",rows:[["BF16","4x A100-80GB",19.6,19.6],["HG4","1x H100-80GB",53.1,53.1]],
+chips:[["~60% lower GPU cost",""],["2.7x tok/s on fewer GPUs","green"]]},
+{n:"Qwen4-35B (Qwen3.5-35B)",rows:[["BF16","2x L40S",100,100],["HG4","1x RTX 3090 (24 GB) MTP",119.9,119.9],["HG4","1x RTX 3090 32-slot clubbed",483,483],["HG4","8x RTX 3090 clubbed",1226,1226]],
+chips:[["8x 3090: 895-1,226 tok/s",""],["Prefix restore: 0.45 ms vs full re-prefill","green"]]}];
+var r=document.getElementById("hgv-root"),bars=document.getElementById("hgv-bars"),stat=document.getElementById("hgv-stat"),
+pills=r.querySelectorAll(".hgv-pill"),A=document.getElementById("hgv-truckA"),G=document.getElementById("hgv-trucks"),
+raf=null,rm=window.matchMedia("(prefers-reduced-motion:reduce)");
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+function render(i){
+var d=D[i],max=Math.max.apply(null,d.rows.map(function(x){return x[2]})),h="";
+d.rows.forEach(function(x){
+h+='<div class="hgv-row"><div class="hgv-rowhead"><b>'+esc(x[0])+'</b><span>'+esc(x[1])+'</span></div>'+
+'<div class="hgv-track"><div class="hgv-fill '+(x[0]==="BF16"?"bf16":"hg4")+'" style="width:'+Math.max(4,x[2]/max*100)+'%"></div></div>'+
+'<div class="hgv-rowhead"><span class="hgv-note">'+x[2]+' tok/s</span></div></div>'});
+bars.innerHTML=h;
+stat.innerHTML=d.chips.map(function(c){return '<span class="hgv-chip '+c[1]+'">'+esc(c[0])+'</span>'}).join("")+
+'<span class="hgv-chip">'+esc(d.n)+'</span>';
+}
+function stop(){if(raf){cancelAnimationFrame(raf);raf=null}}
+function play(){
+stop();
+if(rm.matches){A.setAttribute("x",504);G.setAttribute("transform","translate(460,0)");return}
+var t0=null;A.setAttribute("x",10);G.setAttribute("transform","translate(10,0)");
+function step(t){
+if(t0===null)t0=t;
+var p=Math.min(1,(t-t0)/2200),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+A.setAttribute("x",10+e*504);G.setAttribute("transform","translate("+(10+e*450)+",0)");
+if(p<1)raf=requestAnimationFrame(step);else raf=null;
+}
+raf=requestAnimationFrame(step);
+}
+pills.forEach(function(b){b.addEventListener("click",function(){
+pills.forEach(function(o){o.setAttribute("aria-pressed",String(o===b))});
+render(+b.dataset.m);play();
+})});
+document.getElementById("hgv-replay").addEventListener("click",play);
+render(0);play();
+})();
+</script>
+<div class="pinned" data-story data-myth-story>
     <div class="pinned__mark">
       <svg class="clover clover--hero" viewBox="-6 -10 112 110" role="group" aria-label="Five grey clover leaves turn golden as the five myths around AI servers are broken.">
         <g class="clover__spin">

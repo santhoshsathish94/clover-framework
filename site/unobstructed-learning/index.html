@@ -59,7 +59,144 @@
     </div>
   </section>
 
-  <section class="band" id="highlights">
+  <style>
+  #ulv-root{--bg:#faf8f2;--card:#fffefb;--soft:#f3efe4;--ink:#132018;--muted:#4b5d52;--line:#ddd7c8;--green:#1b5e46;--gsoft:#e6f0eb;--gold:#c89423;--goldsoft:#f9f0d8;--clay:#b35f42;background:var(--bg);color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding:18px 14px 22px;border:1px solid var(--line);border-radius:14px;max-width:980px;margin:0 auto;box-sizing:border-box}
+  #ulv-root *{box-sizing:border-box}
+  #ulv-root .ulv-head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between;margin-bottom:4px}
+  #ulv-root h2{font-size:clamp(1.05rem,3.4vw,1.4rem);margin:0;letter-spacing:-.01em}
+  #ulv-root .ulv-sub{margin:2px 0 14px;font-size:.86rem;color:var(--muted);max-width:62ch;line-height:1.45}
+  #ulv-root .ulv-tag{font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--green);background:var(--gsoft);border:1px solid var(--line);border-radius:999px;padding:3px 9px;white-space:nowrap}
+  #ulv-root .ulv-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
+  #ulv-root .ulv-tab{appearance:none;font:inherit;font-size:.82rem;font-weight:600;cursor:pointer;background:var(--soft);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:7px 13px;transition:background .18s ease,color .18s ease,border-color .18s ease}
+  #ulv-root .ulv-tab:hover{background:var(--gsoft);color:var(--green)}
+  #ulv-root .ulv-tab[aria-selected="true"]{background:var(--green);color:#fffefb;border-color:var(--green)}
+  #ulv-root .ulv-tab:focus-visible,#ulv-root .ulv-seg button:focus-visible,#ulv-root .ulv-cta:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  #ulv-root .ulv-panel[hidden]{display:none}
+  #ulv-root .ulv-panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+  #ulv-root .ulv-panel h3{margin:0 0 4px;font-size:.95rem}
+  #ulv-root .ulv-note{margin:0 0 12px;font-size:.8rem;color:var(--muted);line-height:1.45}
+  #ulv-root .ulv-seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px;flex-wrap:wrap}
+  #ulv-root .ulv-seg button{appearance:none;font:inherit;font-size:.78rem;font-weight:600;cursor:pointer;border:0;background:transparent;color:var(--muted);border-radius:999px;padding:6px 12px;transition:background .18s ease,color .18s ease}
+  #ulv-root .ulv-seg button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+  #ulv-root .ulv-seg button[data-tone="clay"][aria-pressed="true"]{background:var(--clay);color:#fffefb;box-shadow:none}
+  #ulv-root .ulv-seg button[data-tone="green"][aria-pressed="true"]{background:var(--green);color:#fffefb;box-shadow:none}
+  #ulv-root .ulv-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  #ulv-root .ulv-card{border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--soft)}
+  #ulv-root .ulv-card.is-green{background:var(--gsoft);border-color:var(--green)}
+  #ulv-root .ulv-card.is-clay{background:var(--goldsoft);border-color:var(--gold)}
+  #ulv-root .ulv-card h4{margin:0 0 6px;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  #ulv-root .ulv-big{font-size:1.5rem;font-weight:700;line-height:1.1;letter-spacing:-.02em}
+  #ulv-root .ulv-card p{margin:6px 0 0;font-size:.79rem;color:var(--muted);line-height:1.45}
+  #ulv-root .ulv-verdict{margin-top:12px;border-left:3px solid var(--gold);background:var(--goldsoft);border-radius:0 8px 8px 0;padding:9px 11px;font-size:.82rem;line-height:1.45}
+  #ulv-root .ulv-verdict strong{color:var(--ink)}
+  #ulv-root .ulv-scale{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+  #ulv-root .ulv-scale li{display:grid;grid-template-columns:1fr;gap:3px}
+  #ulv-root .ulv-scale .ulv-lab{display:flex;justify-content:space-between;gap:8px;font-size:.79rem;align-items:baseline}
+  #ulv-root .ulv-scale .ulv-lab b{font-weight:600}
+  #ulv-root .ulv-scale .ulv-lab span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  #ulv-root .ulv-track{height:16px;background:var(--soft);border:1px solid var(--line);border-radius:5px;overflow:hidden}
+  #ulv-root .ulv-fill{height:100%;border-radius:4px 0 0 4px;background:var(--green);width:0;transition:width .5s ease}
+  #ulv-root .ulv-fill.is-gold{background:var(--gold)}
+  #ulv-root .ulv-fill.is-clay{background:var(--clay)}
+  #ulv-root .ulv-scale .ulv-cap{font-size:.74rem;color:var(--muted);line-height:1.4}
+  #ulv-root .ulv-scale .ulv-scalefoot{margin-top:2px;font-size:.72rem;color:var(--muted)}
+  #ulv-root .ulv-limits{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  #ulv-root .ulv-limit{border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--soft)}
+  #ulv-root .ulv-limit h4{margin:0 0 6px;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  #ulv-root .ulv-limit .ulv-big{font-size:1.35rem}
+  #ulv-root .ulv-limit p{margin:6px 0 0;font-size:.79rem;color:var(--muted);line-height:1.45}
+  #ulv-root .ulv-limit.is-clay{background:var(--goldsoft);border-color:var(--gold)}
+  #ulv-root .ulv-limit.is-green{background:var(--gsoft);border-color:var(--green)}
+  #ulv-root .ulv-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+  #ulv-root .ulv-foot small{font-size:.72rem;color:var(--muted);line-height:1.4;max-width:46ch}
+  #ulv-root .ulv-cta{display:inline-block;text-decoration:none;font-size:.84rem;font-weight:700;color:#fffefb;background:var(--green);border:1px solid var(--green);border-radius:999px;padding:9px 15px;transition:background .18s ease,transform .18s ease}
+  #ulv-root .ulv-cta:hover{background:#164c39;transform:translateY(-1px)}
+  @media (max-width:560px){
+    #ulv-root .ulv-cards,#ulv-root .ulv-limits{grid-template-columns:1fr}
+    #ulv-root .ulv-foot{flex-direction:column;align-items:flex-start}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #ulv-root *{transition:none!important;animation:none!important}
+    #ulv-root .ulv-cta:hover{transform:none}
+  }
+</style>
+<section id="ulv-root" aria-labelledby="ulv-title">
+  <div class="ulv-head">
+    <h2 id="ulv-title">Unobstructed Learning &amp; WASM — Microscope Lab Bench</h2>
+    <span class="ulv-tag">Verified facts only</span>
+  </div>
+  <p class="ulv-sub">Three bench cards: what a proxy score can hide, how honest the organ sizes really are, and where the limits sit. Use the tabs, then the toggles.</p>
+
+  <div class="ulv-tabs" role="tablist" aria-label="Lab bench cards">
+    <button class="ulv-tab" type="button" role="tab" id="ulv-tab-1" aria-controls="ulv-panel-1" aria-selected="true" tabindex="0">Perplexity Trap</button>
+    <button class="ulv-tab" type="button" role="tab" id="ulv-tab-2" aria-controls="ulv-panel-2" aria-selected="false" tabindex="-1">Size Scale Bar</button>
+    <button class="ulv-tab" type="button" role="tab" id="ulv-tab-3" aria-controls="ulv-panel-3" aria-selected="false" tabindex="-1">Honest Limits</button>
+  </div>
+
+  <div class="ulv-panel" id="ulv-panel-1" role="tabpanel" aria-labelledby="ulv-tab-1" tabindex="0">
+    <h3>Perplexity Trap</h3>
+    <p class="ulv-note">Flip the lens. The same run reads as a win under a proxy score and as a failure under execution.</p>
+    <div class="ulv-seg" role="group" aria-label="Evaluation lens">
+      <button type="button" id="ulv-lens-proxy" data-tone="clay" aria-pressed="true">Proxy Score (Loss 2.15)</button>
+      <button type="button" id="ulv-lens-exec" data-tone="green" aria-pressed="false">Execution Outcome (0 / 6)</button>
+    </div>
+    <div class="ulv-cards">
+      <div class="ulv-card is-clay" id="ulv-card-proxy"><h4>Validation Loss</h4><div class="ulv-big">2.15</div><p>Looks better on a chart &mdash; passive token loss went down.</p></div>
+      <div class="ulv-card" id="ulv-card-exec"><h4>Real Execution</h4><div class="ulv-big">0 / 6</div><p>Zero working programs compiled &amp; passed &mdash; proxy loss hid failure.</p></div>
+    </div>
+    <div class="ulv-verdict" id="ulv-verdict"><strong>Why this matters:</strong> Under a proxy metric alone, this run looked improved. Direct execution immediately caught the trap.</div>
+  </div>
+  <div class="ulv-panel" id="ulv-panel-2" role="tabpanel" aria-labelledby="ulv-tab-2" tabindex="0" hidden>
+    <h3>Compact Organs vs Discarded 3D Model</h3>
+    <p class="ulv-note">Bars use a proportional log scale (max 2,210 KB) so tiny working organs stay visible next to the discarded 2.21 MB model.</p>
+    <ul class="ulv-scale">
+      <li><div class="ulv-lab"><b>Primes organ</b><span>40 KB</span></div><div class="ulv-track"><div class="ulv-fill" style="width:18%"></div></div><div class="ulv-cap">Honest note: trails tuned CUDA implementations.</div></li>
+      <li><div class="ulv-lab"><b>Emergent hypercubes &amp; spirals</b><span>96 KB</span></div><div class="ulv-track"><div class="ulv-fill" style="width:30%"></div></div><div class="ulv-cap">Discrete-log structure emerged with no base-10 digits.</div></li>
+      <li><div class="ulv-lab"><b>Live browser WASM engine</b><span>99 KB</span></div><div class="ulv-track"><div class="ulv-fill is-gold" style="width:32%"></div></div><div class="ulv-cap">Runs 3D vision, sound &amp; logic gates locally in microseconds.</div></li>
+      <li><div class="ulv-lab"><b>Discarded 3D model</b><span>2.21 MB</span></div><div class="ulv-track"><div class="ulv-fill is-clay" style="width:100%"></div></div><div class="ulv-cap">Thrown out cleanly when simpler rules beat it.</div></li>
+    </ul>
+  </div>
+  <div class="ulv-panel" id="ulv-panel-3" role="tabpanel" aria-labelledby="ulv-tab-3" tabindex="0" hidden>
+    <h3>Honest Limits &amp; Untaught Wins</h3>
+    <div class="ulv-limits">
+      <div class="ulv-limit is-clay"><h4>Cold-Start Stall</h4><div class="ulv-big">50.61%</div><p>Cold-start XOR stalled near random chance &mdash; recorded plainly rather than tuned away.</p></div>
+      <div class="ulv-limit is-green"><h4>Untaught Pure-C Equations</h4><div class="ulv-big">Passed</div><p>Two&rsquo;s-complement equations written with human reference code 100% aside passed direct execution tests.</p></div>
+    </div>
+  </div>
+  <div class="ulv-foot">
+    <small>Every outcome reflects executed Cycles 1&ndash;50 runs, including failures and discarded models.</small>
+    <a class="ulv-cta" href="../growth/v7/">Launch Live 99 KB Browser Studio &rarr;</a>
+  </div>
+</section>
+<script>
+(function(){
+  var r=document.getElementById('ulv-root'); if(!r) return;
+  var tabs=[].slice.call(r.querySelectorAll('.ulv-tab'));
+  tabs.forEach(function(b,i){
+    b.addEventListener('click',function(){
+      tabs.forEach(function(o,j){
+        var on=(i===j);
+        o.setAttribute('aria-selected',on?'true':'false');
+        o.tabIndex=on?0:-1;
+        var p=document.getElementById('ulv-panel-'+(j+1));
+        if(p) p.hidden=!on;
+      });
+    });
+  });
+  var lp=document.getElementById('ulv-lens-proxy'),le=document.getElementById('ulv-lens-exec');
+  var cp=document.getElementById('ulv-card-proxy'),ce=document.getElementById('ulv-card-exec'),vd=document.getElementById('ulv-verdict');
+  function lens(isExec){
+    lp.setAttribute('aria-pressed',isExec?'false':'true');
+    le.setAttribute('aria-pressed',isExec?'true':'false');
+    cp.className='ulv-card'+(isExec?'':' is-clay');
+    ce.className='ulv-card'+(isExec?' is-green':'');
+    vd.innerHTML=isExec?'<strong>Execution verdict:</strong> 0 / 6 working programs. Lower loss did not mean usable code.':'<strong>Why this matters:</strong> Under a proxy metric alone, this run looked improved. Direct execution immediately caught the trap.';
+  }
+  lp.addEventListener('click',function(){lens(false);});
+  le.addEventListener('click',function(){lens(true);});
+})();
+</script>
+<section class="band" id="highlights">
     <div class="wrap">
       <h2>What Cycles 1&ndash;50 Actually Showed (Wins &amp; Honest Failures)</h2>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:1.1rem;">

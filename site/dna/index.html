@@ -119,7 +119,103 @@
     </div>
   </section>
 
-  <section class="takeaways" aria-label="Key community learnings">
+  <style>
+#dnv-root{--bg:#faf8f2;--card:#fffefb;--soft:#f3efe4;--ink:#132018;--mut:#4b5d52;--line:#ddd7c8;--grn:#1b5e46;--gsf:#e6f0eb;--gld:#c89423;--gsd:#f9f0d8;--cly:#b35f42;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink);padding:14px;border-radius:12px;max-width:960px;margin:auto}
+#dnv-root *{box-sizing:border-box}
+.dnv-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.dnv-h{font-size:15px;font-weight:700;margin:0 0 4px}
+.dnv-sub{font-size:12px;color:var(--mut);margin:0 0 10px}
+.dnv-tog{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.dnv-tog button{font:inherit;font-size:12px;padding:6px 10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:999px;cursor:pointer}
+.dnv-tog button[aria-pressed="true"]{background:var(--grn);border-color:var(--grn);color:#fff}
+.dnv-tape{display:flex;gap:2px;flex-wrap:wrap;font-family:ui-monospace,Menlo,monospace;font-size:12px;margin-bottom:8px}
+.dnv-b{width:20px;height:24px;display:grid;place-items:center;border-radius:3px;background:var(--soft);border:1px solid var(--line)}
+.dnv-b.dnv-bad{background:#f6e2da;border-color:var(--cly);color:var(--cly);font-weight:700}
+.dnv-b.dnv-ok{background:var(--gsf);border-color:var(--grn);color:var(--grn)}
+.dnv-note{font-size:12px;color:var(--mut);border-left:3px solid var(--line);padding-left:8px}
+.dnv-note b{color:var(--ink)}
+.dnv-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.dnv-grid{grid-template-columns:1fr}}
+.dnv-stat{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px}
+.dnv-stat b{display:block;font-size:13px}
+.dnv-bar{height:10px;background:var(--soft);border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:6px}
+.dnv-bar i{display:block;height:100%;background:var(--grn)}
+.dnv-bar.gold i{background:var(--gld)}
+.dnv-bar.clay i{background:var(--cly)}
+input[type=range]{width:100%;accent-color:var(--grn)}
+.dnv-bands{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
+.dnv-bands button{font:inherit;font-size:11px;padding:4px 8px;border:1px solid var(--line);background:var(--soft);border-radius:6px;cursor:pointer}
+.dnv-bands button[aria-pressed="true"]{background:var(--gsd);border-color:var(--gld);color:var(--ink);font-weight:700}
+.dnv-read{font-size:13px;background:var(--gsf);border:1px solid var(--grn);border-radius:8px;padding:8px}
+.dnv-read.win{background:var(--gsf)}
+.dnv-read.xor{background:var(--gsd);border-color:var(--gld)}
+.dnv-row{display:grid;grid-template-columns:150px 1fr 92px;gap:8px;align-items:center;font-size:12px;margin-bottom:6px}
+@media(max-width:560px){.dnv-row{grid-template-columns:1fr;gap:2px}}
+.dnv-foot{font-size:11px;color:var(--mut);margin-top:8px}
+#dnv-root :focus-visible{outline:2px solid var(--gld);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#dnv-root *{transition:none!important;animation:none!important}}
+</style>
+<section id="dnv-root" aria-label="Clover DNA visual explainer">
+  <div class="dnv-card">
+    <h2 class="dnv-h">1 · Indel-snapped edge vs naive 64 bp tile</h2>
+    <p class="dnv-sub">Illustrative base tape with a 1 bp deletion. Naive tiling keeps reading past the break; snapping stops dead at it.</p>
+    <div class="dnv-tog" role="group" aria-label="Tape mode">
+      <button type="button" id="dnv-naive" aria-pressed="true">Naive 64 bp tile</button>
+      <button type="button" id="dnv-snap" aria-pressed="false">Indel-snapped edge</button>
+    </div>
+    <div class="dnv-tape" id="dnv-tape" aria-live="polite"></div>
+    <div class="dnv-note" id="dnv-note"></div>
+    <div class="dnv-grid" style="margin-top:10px">
+      <div class="dnv-stat" id="dnv-s-naive"></div>
+      <div class="dnv-stat" id="dnv-s-snap"></div>
+    </div>
+  </div>
+
+  <div class="dnv-card">
+    <h2 class="dnv-h">2 · Evolutionary distance slider</h2>
+    <p class="dnv-sub">Verified panTro6 chr22: SUB vs Z&#8322;&#178; XOR bpb crossover.</p>
+    <label for="dnv-range" class="dnv-sub">Distance: <b id="dnv-val">0%</b></label>
+    <input type="range" id="dnv-range" min="0" max="35" value="0" step="1" aria-describedby="dnv-read">
+    <div class="dnv-bands" id="dnv-bands" role="group" aria-label="Distance bands"></div>
+    <div class="dnv-read" id="dnv-read" aria-live="polite"></div>
+  </div>
+
+  <div class="dnv-card">
+    <h2 class="dnv-h">3 · 4-genome storage bar</h2>
+    <p class="dnv-sub">Bars scaled to the raw 2-bit baseline.</p>
+    <div id="dnv-store"></div>
+    <p class="dnv-foot">70/70 SHA-256 OK · CHM13 &amp; HG002 share the same HG002 chrY assembly.</p>
+  </div>
+</section>
+<script>
+(function(){
+var R=document.getElementById('dnv-root'),$=function(i){return R.querySelector('#dnv-'+i)};
+var REF='ACGTACGTACGGTACGTACGTA',DEL='ACGTACGTACGTACGTACGTAT';
+var N={t:'Naive tile keeps the 64 bp window aligned to the reference, so every base past the 1 bp deletion is compared to the wrong partner. The red tail is fabricated edge mismatch, not real variation.',
+ s:'Snapping stops the tile at the exact break. No base is compared across the deletion, so the false edge mismatches never enter the call set.'};
+var S={n:'<b>v4 · naive</b>0–7 bp edge Ti/Tv 0.676 · pooled 1.17 · hs1 25.24 MiB',
+ s:'<b>v5 · indel-snapped</b>994,119 fake SNPs removed · pooled Ti/Tv 1.53 · chrX 1.72 · ULTRA_CLEAN 2.11 · hs1 21.39 MiB'};
+function tape(mode){var h='',i;for(i=0;i<REF.length;i++){var c=mode==='n'&&i>=10?'dnv-bad':(mode==='s'&&i>=10?'dnv-ok':'');h+='<span class="dnv-b '+c+'">'+(mode==='s'&&i>=10?'·':DEL[i])+'</span>'}
+ $('tape').innerHTML=h;$('note').innerHTML=N[mode];
+ $('s-naive').innerHTML=S.n;$('s-snap').innerHTML=S.s;
+ $('naive').setAttribute('aria-pressed',mode==='n');$('snap').setAttribute('aria-pressed',mode==='s');}
+$('naive').onclick=function(){tape('n')};$('snap').onclick=function(){tape('s')};tape('n');
+
+var B=[[0,2,0.102,1.010,'SUB wins'],[2,5,0.308,1.038,'SUB wins'],[5,10,0.639,1.106,'SUB wins'],[10,20,1.208,1.221,'Crossover'],[20,35,2.215,1.438,'XOR wins, beats raw 2.00']];
+var bw=$('bands');B.forEach(function(b,i){var el=document.createElement('button');el.type='button';el.textContent=b[0]+'–'+b[1]+'%';el.setAttribute('aria-pressed',i===0);el.onclick=function(){var r=$('range');r.value=b[0];upd()};bw.appendChild(el)});
+function upd(){var v=+$('range').value,k=0,i;for(i=0;i<B.length;i++){if(v>=B[i][0]&&v<=B[i][1]){k=i;break}}var b=B[k];
+ $('val').textContent=v+'%';
+ var w=b[4].indexOf('XOR wins')===0;
+ $('read').className='dnv-read '+(w?'xor':'win');
+ $('read').innerHTML='<b>'+b[0]+'–'+b[1]+'%</b> · SUB '+b[2].toFixed(3)+' bpb vs XOR '+b[3].toFixed(3)+' bpb — '+b[4];
+ Array.prototype.forEach.call(bw.children,function(el,j){el.setAttribute('aria-pressed',j===k)});}
+$('range').oninput=upd;upd();
+
+var ST=[['Raw 2-bit','~2,973 MiB',2973,'clay'],['AGC v3.2.5 · 2 genomes','701.44 MiB',701.44,'gold'],['Clover-DNA · 4 genomes','698.47 MiB',698.47,'']];
+$('store').innerHTML=ST.map(function(s){var p=(s[2]/2973*100).toFixed(1);
+ return '<div class="dnv-row"><span>'+s[0]+'</span><span class="dnv-bar '+s[3]+'"><i style="width:'+p+'%"></i></span><span><b>'+s[1]+'</b></span></div>'}).join('');
+})();</script>
+<section class="takeaways" aria-label="Key community learnings">
     <div class="tcard">
       <div class="num-tag">Lesson 1 &middot; Biology + Coding</div>
       <h2>Checking <code>Ti/Tv</code> fixed both biology &amp; size</h2>
