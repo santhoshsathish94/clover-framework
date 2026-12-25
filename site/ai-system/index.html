@@ -136,7 +136,110 @@
 
 <main id="main" tabindex="-1">
 
-  <div class="pinned" data-story>
+  <style>
+#syv-root{background:#faf8f2;color:#132018;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;padding:18px;border-radius:14px;border:1px solid #ddd7c8;max-width:980px;margin:1.25rem auto 1.75rem}
+#syv-root *{box-sizing:border-box}
+.syv-h{font-size:1.15rem;font-weight:700;margin:0 0 4px}
+.syv-sub{color:#4b5d52;font-size:.85rem;margin:0 0 14px}
+.syv-pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.syv-pill{background:#fffefb;border:1px solid #ddd7c8;color:#4b5d52;padding:7px 12px;border-radius:999px;font:600 13px system-ui;cursor:pointer}
+.syv-pill[aria-pressed="true"]{background:#1b5e46;border-color:#1b5e46;color:#fffefb}
+.syv-pill:focus-visible{outline:2px solid #c89423;outline-offset:2px}
+.syv-trace{background:#f9f0d8;border:1px solid #c89423;border-radius:10px;padding:10px 12px;font-size:.86rem;margin-bottom:14px;min-height:42px}
+.syv-stack{display:flex;flex-direction:column;gap:8px}
+.syv-layer{display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:center;background:#fffefb;border:1px solid #ddd7c8;border-left:4px solid #ddd7c8;border-radius:10px;padding:10px 12px;transition:background .18s,border-color .18s}
+.syv-layer[data-on="1"]{background:#e6f0eb;border-left-color:#1b5e46}
+.syv-num{width:26px;height:26px;border-radius:50%;background:#f3efe4;color:#4b5d52;font:700 12px system-ui;display:grid;place-items:center}
+.syv-layer[data-on="1"] .syv-num{background:#1b5e46;color:#fffefb}
+.syv-name{font-weight:700;font-size:.9rem}
+.syv-meta{color:#4b5d52;font-size:.78rem}
+.syv-flow{display:flex;align-items:center;gap:6px;color:#c89423;font-size:.7rem;margin:2px 0 2px 12px}
+.syv-race{margin-top:16px;background:#fffefb;border:1px solid #ddd7c8;border-radius:10px;padding:12px}
+.syv-race h4{margin:0 0 10px;font-size:.85rem}
+.syv-row{display:grid;grid-template-columns:1fr;gap:4px;margin-bottom:10px}
+.syv-lab{font-size:.78rem;color:#4b5d52;display:flex;justify-content:space-between}
+.syv-bar{height:16px;background:#f3efe4;border-radius:8px;overflow:hidden}
+.syv-fill{height:100%;width:0;border-radius:8px;background:#1b5e46}
+.syv-fill.alt{background:#b35f42}
+.syv-note{font-size:.72rem;color:#4b5d52;margin:6px 0 0}
+@media(min-width:560px){.syv-row{grid-template-columns:190px 1fr;align-items:center;gap:10px}.syv-lab{flex-direction:column;align-items:flex-start}}
+@media(prefers-reduced-motion:reduce){.syv-layer,.syv-fill{transition:none}}
+</style>
+
+<section id="syv-root" aria-labelledby="syv-title">
+  <h3 class="syv-h" id="syv-title">Agentic System — Live 5-Layer Circuit Board</h3>
+  <p class="syv-sub">Pick a task. Only the layers that fire light up, and the trace shows the exact path.</p>
+
+  <div class="syv-pills" role="group" aria-label="Task selector">
+    <button type="button" class="syv-pill" data-t="math" aria-pressed="true">Exact Math</button>
+    <button type="button" class="syv-pill" data-t="desktop" aria-pressed="false">Desktop Action</button>
+    <button type="button" class="syv-pill" data-t="coding" aria-pressed="false">Coding Task</button>
+    <button type="button" class="syv-pill" data-t="stream" aria-pressed="false">Multi-Agent Stream</button>
+  </div>
+
+  <p class="syv-trace" id="syv-trace" role="status" aria-live="polite"></p>
+
+  <div class="syv-stack" id="syv-stack">
+    <div class="syv-layer" data-l="1"><span class="syv-num">1</span><div><div class="syv-name">Edge Gate</div><div class="syv-meta">0B tools + 91 KB WASM — runs on CPU at $0 tokens</div></div></div>
+    <div class="syv-flow" aria-hidden="true">▼</div>
+    <div class="syv-layer" data-l="2"><span class="syv-num">2</span><div><div class="syv-name">Prefix-Cached Brain</div><div class="syv-meta">0.45 ms static prefix restore on 1x RTX 3090</div></div></div>
+    <div class="syv-flow" aria-hidden="true">▼</div>
+    <div class="syv-layer" data-l="3"><span class="syv-num">3</span><div><div class="syv-name">Host-RAM Session Park</div><div class="syv-meta">parks 32 interleaved agents, 3.4–3.6 ms restore, flat 22.2 GiB VRAM</div></div></div>
+    <div class="syv-flow" aria-hidden="true">▼</div>
+    <div class="syv-layer" data-l="4"><span class="syv-num">4</span><div><div class="syv-name">Isolated Worktrees</div><div class="syv-meta">disjoint git worktrees + CONTEXT/TODO per worker</div></div></div>
+    <div class="syv-flow" aria-hidden="true">▼</div>
+    <div class="syv-layer" data-l="5"><span class="syv-num">5</span><div><div class="syv-name">Verifier &amp; Metrics</div><div class="syv-meta">shadow-vault tests + live telemetry</div></div></div>
+  </div>
+
+  <div class="syv-race">
+    <h4>Playable Race — 5-step CSV, illustrative timing</h4>
+    <div class="syv-row">
+      <div class="syv-lab"><span>Freefall + RTX 3090</span><span>0.56 s</span></div>
+      <div class="syv-bar"><div class="syv-fill" id="syv-b1"></div></div>
+    </div>
+    <div class="syv-row">
+      <div class="syv-lab"><span>Traditional Screenshot Loop</span><span>14–20 s</span></div>
+      <div class="syv-bar"><div class="syv-fill alt" id="syv-b2"></div></div>
+    </div>
+    <p class="syv-note">Bar length is proportional to elapsed time (20 s = full track).</p>
+    <button type="button" class="syv-pill" id="syv-play" style="margin-top:8px">Replay race</button>
+  </div>
+</section>
+
+<script>
+(function(){
+  var r=document.getElementById('syv-root');
+  var T={
+    math:{l:[1],t:"Exact Math: only the Edge Gate fires — 0B tools plus 91 KB WASM answers on CPU in under 1 ms, at $0 tokens, never touching the GPU."},
+    desktop:{l:[1,2],t:"Desktop Action: Edge Gate plus Prefix-Cached Brain — 18.4 us Micro-Eye and a 0.45 ms prefix restore reach the first action in 209 ms, finishing a 5-step CSV in 559 ms."},
+    coding:{l:[2,3,4,5],t:"Coding Task: the cached brain restores, the session parks in host RAM, work runs in an isolated worktree, and shadow-vault tests verify before anything ships."},
+    stream:{l:[1,2,3,4,5],t:"Multi-Agent Stream: all five layers fire — 32 parked sessions interleave at a 4.20 B/tok wire rate on flat 22.2 GiB VRAM."}
+  };
+  var pills=r.querySelectorAll('.syv-pill[data-t]'),layers=r.querySelectorAll('.syv-layer'),trace=document.getElementById('syv-trace');
+  function pick(k){
+    var d=T[k];
+    pills.forEach(function(p){p.setAttribute('aria-pressed',String(p.dataset.t===k));});
+    layers.forEach(function(l){l.dataset.on=d.l.indexOf(+l.dataset.l)>-1?'1':'0';});
+    trace.textContent=d.t;
+  }
+  pills.forEach(function(p){p.addEventListener('click',function(){pick(p.dataset.t);});});
+  pick('math');
+
+  var b1=document.getElementById('syv-b1'),b2=document.getElementById('syv-b2'),
+      rm=window.matchMedia('(prefers-reduced-motion: reduce)'),
+      b1w=(0.56/20*100).toFixed(2)+'%',b2w='100%';
+  function race(){
+    [b1,b2].forEach(function(b){b.style.transition='none';b.style.width='0';});
+    void b1.offsetWidth;
+    if(rm.matches){b1.style.width=b1w;b2.style.width=b2w;return;}
+    b1.style.transition='width .5s ease-out';b1.style.width=b1w;
+    b2.style.transition='width 1.6s ease-out';b2.style.width=b2w;
+  }
+  document.getElementById('syv-play').addEventListener('click',race);
+  race();
+})();
+</script>
+<div class="pinned" data-story>
     <div class="pinned__mark">
       <svg class="clover clover--hero" viewBox="-6 -10 112 110" role="group" aria-label="Five leaves of Clover System: Persistence, Awareness, Orchestration, Capabilities, and Improvise.">
         <g class="clover__spin">

@@ -50,7 +50,149 @@
 </div>
 <section class="band" id="what-now"><div class="wrap"><h2>What should we learn from the mistakes?</h2><p><strong>Stop running the AI race. It is not yours to win, and whoever wins does not matter.</strong> Rushing because everyone else is running costs more than it looks.</p><p>Every time your work goes through someone else's model, your industry becomes something for that model to learn from. You may believe the law protects it. <strong>The law can act after a mistake. It cannot stop one happening.</strong></p><p>That is what the past should have taught us. The cloud and the internet are held by law alone, and law can be worked around by whoever holds the data, whenever it suits them. Who stops them? And could you tell, from the outside, whether your data was ever fully protected?</p><p><strong>Go back to basics.</strong> A physical server is one that is yours to protect, not one you expect someone else to protect for you. <strong>Control the server and protect your data &mdash; yours to build, and yours to verify, instead of believing someone else is doing it for you.</strong></p><p><strong>You can still use the model you prefer &mdash; own the infrastructure it runs on.</strong> Your own cloud, your own AI server. Where you cannot host it yourself, host it with a vendor you have a reason to trust rather than one everybody defaults to. <strong>A monopoly will cause problems. Diversity is what keeps a market responsible.</strong></p><p class="evidence-link">Live hardware &amp; team proof: With Clover&rsquo;s model-independent <a href="hg-format/#universal-hg-engine"><strong><code>HG</code> engine</strong></a>, <code>Qwen3.5-35B</code> drops from <code>2&times; L40S</code> (<code>~100 tok/s</code>) onto smaller GPUs hitting <strong><code>895 &ndash; 1,226 tok/s</code> (8 streams &middot; <code>4,366 &ndash; 10,288</code> clubbed) on <code>8&times; 3090</code> &amp; <code>2&times; 4&times;4090</code></strong>, while <code>Nemotron-120B</code> drops from <code>4&times; A100</code> (<code>19.6 tok/s</code>) to <strong><code>53.1 tok/s</code> on <code>1&times; H100</code></strong> (<a href="ai-system/#hg-datacenter-ladder">model breakdown &rarr;</a>) &mdash; and see how our hybrid <a href="atlas/?view=team"><strong>Clover Team</strong></a> (Lead &middot; Reviewer &middot; Human Architect &middot; up to 24 on-demand <code>Qwen4-HG4</code> Engineers &amp; Specialist GPUs) screened <code>11,416</code> papers and shipped <a href="atlas/"><strong><code>2,842</code> verified studies</strong></a> at <code>$0</code> marginal token cost.</p></div></section>
 <section class="band" id="real-growth"><div class="wrap"><h2>How can we see real growth?</h2><p><strong>The more you use someone else's AI models, the more you help them grow. It is not your growth.</strong></p><p><strong>People around the world have already built open models that stand level with the competition. Why not you?</strong> Do not assume you need the most capable model in the world. Use it where it helps. But to truly leverage a model you have to expose your system, your data and your way of working. <strong>All three are yours.</strong> Handing them over and trusting they will not be misused is a decision the record has already answered. The law did not stop it the first time. A physical boundary would have.</p><p><strong>Start building models that work for your industry, not for the world.</strong> It takes time, and the effort is worth it.</p><p><strong>You already have everything you need.</strong> A system that works, and humans who know how it works. What is missing is a model that works your way and belongs to you. That sounds like a great deal of work, and it is still the most achievable route &mdash; if small teams with far less behind them can build models that compete at the top, so can an industry that already holds its own data.</p><p><strong>The model is a car.</strong> You do not need a racing car to do your work; you need one that starts every morning. The system is the map of your industry, and the humans decide where to go. <strong>Renting no longer works. Owning does.</strong></p><svg class="clover clover--close" viewBox="0 0 100 100" role="img" aria-label="The same five-leaf cycle, whole again and in new green."><path class="clover__stem" d="M50 48C50 68 50 80 50 95"/><g><use class="clover__leaf is-filled" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g><g transform="rotate(72 50 44)"><use class="clover__leaf is-filled" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g><g transform="rotate(144 50 44)"><use class="clover__leaf is-filled" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g><g transform="rotate(216 50 44)"><use class="clover__leaf is-filled" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g><g transform="rotate(288 50 44)"><use class="clover__leaf is-filled" href="#clover-leaf"/><use class="clover__vein" href="#clover-vein"/></g></svg><p class="verse verse__line">What you sow is what you reap.</p></div></section>
-<section class="band" id="works-of-clover"><div class="wrap"><h2>Works of Clover</h2><p class="lede">Completed, open-source engineering and research built with the Clover cycle &mdash; each standalone, inspectable, and reproducible. <em>(In-progress experiments stay off this list until verified complete.)</em></p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:1.25rem;"><a href="hg-format/" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">HG4 Engine &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">C11 + CUDA Walsh&ndash;Hadamard 4-bit inference (0.45 ms prefix restore, MTP, multi-slot clubbing).</p></a><a href="ai-system/" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">Agentic System &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">Full 1&times; RTX 3090 five-pillar system, 0B tools, memory, and sub-second Freefall desktop control demo.</p></a><a href="unobstructed-learning/" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">Unobstructed &amp; WASM &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">Cycles 1&ndash;50 compact task-native organs and live 99 KB browser WebAssembly engine.</p></a><a href="atlas/" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">Science Atlas &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">2,842 verified peer-reviewed studies across 12 streams in plain language with original paper links.</p></a><a href="dna/" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">Clover DNA &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">Lossless C11 + CUDA genome compression (4 human genomes in 698 MiB, Ti/Tv edge snap, panTro6 chr22).</p></a><a href="https://github.com/santhoshsathish94/x-cruncher" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">x-cruncher &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">MIT arbitrary-precision integer multiplication engine in C &amp; Python (20.5&ndash;28&times; faster than GNU GMP).</p></a><a href="https://github.com/santhoshsathish94/alphafill-qc" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">AlphaFill QC &amp; Relax &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">Deterministic 0B mmCIF QC across 280 proteins plus OpenMM vs Boltz-2 clash-relaxation benchmark.</p></a></div><p style="margin-top:1.25rem;font-size:0.92rem;color:var(--muted,#4b5d52);">Ready to use Clover in your own repository? Start with <a href="adoption/"><strong>Adopt (3 simple steps) &rarr;</strong></a> &middot; <a href="getting-started/"><code>AGENTS.md</code> &amp; <code>RULES.md</code></a> &middot; <a href="team/">Clover Team</a></p></div></section>
+<section class="band" id="works-of-clover"><div class="wrap"><h2>Works of Clover</h2><p class="lede">Completed, open-source engineering and research built with the Clover cycle &mdash; each standalone, inspectable, and reproducible. <em>(In-progress experiments stay off this list until verified complete.)</em></p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:1.25rem;"><a href="hg-format/" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">HG4 Engine &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">C11 + CUDA Walsh&ndash;Hadamard 4-bit inference (0.45 ms prefix restore, MTP, multi-slot clubbing).</p></a><a href="ai-system/" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">Agentic System &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">Full 1&times; RTX 3090 five-pillar system, 0B tools, memory, and sub-second Freefall desktop control demo.</p></a><a href="unobstructed-learning/" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">Unobstructed &amp; WASM &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">Cycles 1&ndash;50 compact task-native organs and live 99 KB browser WebAssembly engine.</p></a><a href="atlas/" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">Science Atlas &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">2,842 verified peer-reviewed studies across 12 streams in plain language with original paper links.</p></a><a href="dna/" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">Clover DNA &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">Lossless C11 + CUDA genome compression (4 human genomes in 698 MiB, Ti/Tv edge snap, panTro6 chr22).</p></a><a href="https://github.com/santhoshsathish94/x-cruncher" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">x-cruncher &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">MIT arbitrary-precision integer multiplication engine in C &amp; Python (20.5&ndash;28&times; faster than GNU GMP).</p></a><a href="https://github.com/santhoshsathish94/alphafill-qc" style="display:block;padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;text-decoration:none;color:inherit;"><strong style="color:#0a6a5f;">AlphaFill QC &amp; Relax &rarr;</strong><p style="margin:6px 0 0;font-size:0.9rem;color:var(--muted,#4b5d52);">Deterministic 0B mmCIF QC across 280 proteins plus OpenMM vs Boltz-2 clash-relaxation benchmark.</p></a></div><div class="wrap" style="margin:1.5rem auto 0;padding:0 1rem;"><style>
+  .xav-wrap{background:#faf8f2;color:#132018;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:22px 14px;border:1px solid #ddd7c8;border-radius:14px;max-width:1080px;margin:0 auto}
+  .xav-wrap *{box-sizing:border-box}
+  .xav-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-bottom:14px}
+  .xav-title{font-size:1.12rem;font-weight:700;letter-spacing:-.01em;margin:0}
+  .xav-sub{font-size:.8rem;color:#4b5d52;margin:0}
+  .xav-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:720px){.xav-grid{grid-template-columns:1fr}}
+  .xav-card{background:#fffefb;border:1px solid #ddd7c8;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:11px}
+  .xav-card h3{margin:0;font-size:.95rem;font-weight:700}
+  .xav-card p{margin:0;font-size:.78rem;color:#4b5d52;line-height:1.45}
+  .xav-link{font-size:.74rem;color:#1b5e46;text-decoration:none;border-bottom:1px dotted #1b5e46;align-self:flex-start}
+  .xav-link:hover,.xav-link:focus-visible{color:#c89423;border-bottom-color:#c89423}
+  .xav-pills{display:flex;flex-wrap:wrap;gap:6px}
+  .xav-pill{font:inherit;font-size:.72rem;padding:5px 9px;border:1px solid #ddd7c8;background:#f3efe4;color:#4b5d52;border-radius:999px;cursor:pointer}
+  .xav-pill[aria-pressed="true"],.xav-pill[aria-selected="true"]{background:#e6f0eb;border-color:#1b5e46;color:#1b5e46;font-weight:600}
+  .xav-pill:focus-visible{outline:2px solid #c89423;outline-offset:2px}
+  .xav-readout{background:#f3efe4;border:1px solid #ddd7c8;border-radius:9px;padding:9px 10px;font-size:.76rem;line-height:1.4}
+  .xav-readout b{font-size:1.02rem;color:#1b5e46;display:block}
+  .xav-bars{display:flex;flex-direction:column;gap:7px}
+  .xav-bar-row{display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:.7rem;color:#4b5d52}
+  .xav-track{grid-column:1/-1;height:12px;background:#f3efe4;border:1px solid #ddd7c8;border-radius:6px;overflow:hidden}
+  .xav-fill{height:100%;width:0;background:#1b5e46;transition:width .45s ease}
+  .xav-fill.gold{background:#c89423}
+  .xav-fill.clay{background:#b35f42}
+  .xav-chips{display:flex;flex-wrap:wrap;gap:5px}
+  .xav-chip{font-size:.68rem;background:#f9f0d8;border:1px solid #ddd7c8;color:#4b5d52;border-radius:6px;padding:3px 7px}
+  .xav-steps{display:flex;gap:6px}
+  .xav-step{flex:1;font:inherit;font-size:.7rem;padding:6px 4px;border:1px solid #ddd7c8;background:#f3efe4;color:#4b5d52;border-radius:8px;cursor:pointer;text-align:center}
+  .xav-step[aria-selected="true"]{background:#e6f0eb;border-color:#1b5e46;color:#1b5e46;font-weight:600}
+  .xav-step:focus-visible{outline:2px solid #c89423;outline-offset:2px}
+  .xav-panel{border:1px solid #ddd7c8;border-radius:9px;padding:10px;background:#fffefb;font-size:.76rem;line-height:1.5}
+  .xav-panel[hidden]{display:none}
+  .xav-stat{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed #ddd7c8;padding:4px 0}
+  .xav-stat:last-child{border-bottom:0}
+  .xav-stat span:last-child{color:#1b5e46;font-weight:600;white-space:nowrap}
+  .xav-note{font-size:.68rem;color:#4b5d52;background:#f9f0d8;border:1px solid #ddd7c8;border-radius:6px;padding:5px 7px}
+  @media (prefers-reduced-motion:reduce){.xav-fill{transition:none}}
+</style>
+<section class="xav-wrap" aria-labelledby="xav-title">
+  <div class="xav-head">
+    <h2 class="xav-title" id="xav-title">Two Verified Builds, Side by Side</h2>
+    <p class="xav-sub">Deterministic big-integer math + deterministic structural QC. No LLM in the loop.</p>
+  </div>
+  <div class="xav-grid">
+
+    <article class="xav-card" aria-labelledby="xav-c1">
+      <h3 id="xav-c1">x-cruncher — 100M × 100M digits</h3>
+      <p>Same multiply, three execution paths. Bars are relative to the fastest measured path.</p>
+      <div class="xav-pills" role="group" aria-label="x-cruncher execution path">
+        <button class="xav-pill" type="button" data-xav-path="cold" aria-pressed="true">Cold Multiply</button>
+        <button class="xav-pill" type="button" data-xav-path="wave" aria-pressed="false">WaveTrunk Cached</button>
+        <button class="xav-pill" type="button" data-xav-path="gmp" aria-pressed="false">GNU GMP baseline</button>
+      </div>
+      <div class="xav-readout" id="xav-xread" aria-live="polite">
+        <b>85.11 ms</b><span id="xav-xtxt">Cold Multiply — first-pass path, no trunk reuse.</span>
+      </div>
+      <div class="xav-bars" id="xav-bars">
+        <div class="xav-bar-row"><span>Cold Multiply</span><span>85.11 ms</span><div class="xav-track"><div class="xav-fill"></div></div></div>
+        <div class="xav-bar-row"><span>WaveTrunk Cached</span><span>62.39 ms</span><div class="xav-track"><div class="xav-fill gold"></div></div></div>
+        <div class="xav-bar-row"><span>GNU GMP baseline</span><span>20.5x–28x slower</span><div class="xav-track"><div class="xav-fill clay"></div></div></div>
+      </div>
+      <p class="xav-note">GMP bar width is illustrative only — the verified figure is the 20.5x–28x slower range, not a millisecond value.</p>
+      <div class="xav-chips">
+        <span class="xav-chip">MIT</span><span class="xav-chip">C11 + Python</span><span class="xav-chip">AVX-512 IFMA52</span><span class="xav-chip">100% bit-exact vs GMP</span>
+      </div>
+      <a class="xav-link" href="https://github.com/santhoshsathish94/x-cruncher" target="_blank" rel="noopener noreferrer">github.com/santhoshsathish94/x-cruncher</a>
+    </article>
+
+    <article class="xav-card" aria-labelledby="xav-c2">
+      <h3 id="xav-c2">AlphaFill QC &amp; Relax — 3-step funnel</h3>
+      <p>Click a stage to read what the deterministic audit actually caught.</p>
+      <div class="xav-steps" role="tablist" aria-label="AlphaFill QC stages">
+        <button class="xav-step" type="button" role="tab" id="xav-t1" aria-controls="xav-p1" aria-selected="true">1 · Audit</button>
+        <button class="xav-step" type="button" role="tab" id="xav-t2" aria-controls="xav-p2" aria-selected="false">2 · ABL1</button>
+        <button class="xav-step" type="button" role="tab" id="xav-t3" aria-controls="xav-p3" aria-selected="false">3 · Relax</button>
+      </div>
+      <div class="xav-panel" role="tabpanel" id="xav-p1" aria-labelledby="xav-t1" tabindex="0">
+        <div class="xav-stat"><span>mmCIF proteins audited</span><span>280</span></div>
+        <div class="xav-stat"><span>LLM calls</span><span>zero</span></div>
+        <div class="xav-stat"><span>Stack</span><span>numpy + stdlib</span></div>
+      </div>
+      <div class="xav-panel" role="tabpanel" id="xav-p2" aria-labelledby="xav-t2" tabindex="0" hidden>
+        <div class="xav-stat"><span>Real P00519 (ABL1) ligands</span><span>63</span></div>
+        <div class="xav-stat"><span>Severe drug/cofactor clashes &lt;1.2 Å</span><span>7</span></div>
+        <div class="xav-stat"><span>Broken _struct_conn bonds caught</span><span>19 / 34</span></div>
+        <p style="margin-top:6px">Every flag is deterministic — same input, same verdict.</p>
+      </div>
+      <div class="xav-panel" role="tabpanel" id="xav-p3" aria-labelledby="xav-t3" tabindex="0" hidden>
+        <div class="xav-stat"><span>Benchmark</span><span>severe-clash set</span></div>
+        <div class="xav-stat"><span>Relaxation N</span><span>10</span></div>
+        <div class="xav-stat"><span>Backends compared</span><span>OpenMM CPU vs Boltz-2 GPU</span></div>
+        <p style="margin-top:6px"><a class="xav-link" href="https://github.com/santhoshsathish94/alphafill-relax" target="_blank" rel="noopener noreferrer">github.com/santhoshsathish94/alphafill-relax</a></p>
+      </div>
+      <a class="xav-link" href="https://github.com/santhoshsathish94/alphafill-qc" target="_blank" rel="noopener noreferrer">github.com/santhoshsathish94/alphafill-qc</a>
+    </article>
+  </div>
+</section>
+<script>
+(function(){
+  var wrap=document.querySelector('.xav-wrap'); if(!wrap) return;
+  var read=document.getElementById('xav-xread'), txt=document.getElementById('xav-xtxt');
+  var pills=[].slice.call(wrap.querySelectorAll('.xav-pill'));
+  var MAP={
+    cold:['85.11 ms','Cold Multiply \u2014 first-pass path, no trunk reuse.'],
+    wave:['62.39 ms','WaveTrunk Cached \u2014 reused transform trunk (up to 28\u00d7 vs GMP).'],
+    gmp:['20.5\u00d7\u201328\u00d7 slower','GNU GMP baseline \u2014 bar width illustrative (ratio verified).']
+  };
+  var widths=[6,4.5,100];
+  wrap.querySelectorAll('.xav-fill').forEach(function(el,idx){ el.style.width=widths[idx]+'%'; });
+  pills.forEach(function(b){
+    b.addEventListener('click',function(){
+      var k=b.getAttribute('data-xav-path'), m=MAP[k];
+      pills.forEach(function(o){o.setAttribute('aria-pressed',o===b?'true':'false');});
+      read.querySelector('b').textContent=m[0];
+      txt.textContent=m[1];
+    });
+  });
+  var steps=[].slice.call(wrap.querySelectorAll('.xav-step'));
+  steps.forEach(function(b,i){
+    function sel(idx,foc){
+      steps.forEach(function(o,j){
+        var on=(idx===j);
+        o.setAttribute('aria-selected',on?'true':'false');
+        o.tabIndex=on?0:-1;
+        var p=document.getElementById('xav-p'+(j+1));
+        if(p) p.hidden=!on;
+        if(on&&foc) o.focus();
+      });
+    }
+    b.addEventListener('click',function(){sel(i,false);});
+    b.addEventListener('keydown',function(e){
+      var n=null;
+      if(e.key==='ArrowRight') n=(i+1)%steps.length;
+      else if(e.key==='ArrowLeft') n=(i-1+steps.length)%steps.length;
+      else if(e.key==='Home') n=0;
+      else if(e.key==='End') n=steps.length-1;
+      if(n!==null){e.preventDefault();sel(n,true);}
+    });
+  });
+})();
+</script></div>
+<p style="margin-top:1.25rem;font-size:0.92rem;color:var(--muted,#4b5d52);">Ready to use Clover in your own repository? Start with <a href="adoption/"><strong>Adopt (3 simple steps) &rarr;</strong></a> &middot; <a href="getting-started/"><code>AGENTS.md</code> &amp; <code>RULES.md</code></a> &middot; <a href="team/">Clover Team</a></p></div></section>
 </main>
 <footer class="site-foot"><div class="wrap"><p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p><p><a href="./">Framework</a> &middot; <a href="./growth/">Journey</a> &middot; <a href="./hg-format/">HG4 Engine</a> &middot; <a href="./ai-system/">System</a> &middot; <a href="./unobstructed-learning/">WASM</a> &middot; <a href="./atlas/">Atlas</a> &middot; <a href="./dna/">DNA</a> &middot; <a href="./adoption/">Adopt</a> &middot; <a href="./team/">Team</a> &middot; <a href="./getting-started/">AGENTS &amp; RULES</a> &middot; <a href="./reviews/">Reviews</a> &middot; <a href="./governance/">Governance</a> &middot; <a href="./privacy/">Privacy</a> &middot; <a href="./glossary/">Glossary</a> &middot; <a href="./author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p></div></footer>
 <div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
