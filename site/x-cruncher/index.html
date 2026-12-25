@@ -322,8 +322,8 @@
       </svg>
     </a>
     <a class="brand" href="../">Clover<span> Framework</span></a>
-    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle__box" aria-hidden="true"><span></span></span>
     </button>
     <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="../x-cruncher/">X-Cruncher</a></li><li><a href="../alphafill-qc/">AlphaFill QC</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
   </div>
@@ -469,7 +469,7 @@ make clean all &amp;&amp; ./bench_xcruncher --100m</pre>
   var tog = document.getElementById("xc-toggle");
   var rm = window.matchMedia("(prefers-reduced-motion: reduce)");
   var idx = 4, paused = rm.matches, t = 0, raf = null;
-  var curW = [1, 0.035, 0.022, 0.026, 0.004];
+  var curW = [1, 0.035, 0.026, 0.022, 0.004];
   function fmtMs(v) { return v < 0.002 ? "< 0.001 ms" : v >= 100 ? v.toFixed(2) + " ms" : v >= 1 ? v.toFixed(2) + " ms" : v.toFixed(4).replace(/0+$/, "").replace(/\.$/, "") + " ms"; }
   function updateCards(d) {
     badge.textContent = d.badge;
