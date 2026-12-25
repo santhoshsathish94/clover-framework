@@ -195,9 +195,9 @@
 </style>
 
 <section id="syv-root" aria-labelledby="syv-title">
-  <p class="syv-kicker">Clover System &middot; Full Architecture Map</p>
-  <h2 class="syv-h" id="syv-title">One GPU, acting like a team.</h2>
-  <p class="syv-sub">Click any block in the architecture &mdash; <strong>GPU Server</strong>, <strong>Queue</strong>, <strong>RAM Stack</strong>, <strong>SQL DB</strong>, or <strong>Graph DB</strong> &mdash; to see in plain English what it holds and why it matters.</p>
+  <p class="syv-kicker">Clover System &middot; Multi-GPU Fleet &amp; Fast Socket</p>
+  <h2 class="syv-h" id="syv-title">Multiple GPUs, one fast socket.</h2>
+  <p class="syv-sub">Run the same model across <strong>multiple GPUs of any size</strong> (<code>24 GB &middot; 48 GB &middot; 80 GB</code> &mdash; not just <code>1&times; 3090</code>) connected over a <strong><code>4.20 B/tok</code> C11 <code>tsock://</code> binary socket</strong> (<strong><code>49.4&times;</code> smaller</strong> than HTTP JSON SSE). Click any block below to inspect it.</p>
 
   <div class="syv-stage">
     <style>
@@ -231,7 +231,7 @@
     </div>
 
     <div class="sysv-wrap">
-      <canvas id="sysv-canvas" class="sysv-canvas" width="920" height="444" role="img" aria-label="Live 60fps animated architecture simulation with clickable CPU 0B Tools microchip, task queue holding up to 32 agents, 4-slot batched RTX 3090 GPU with spinning fans, 4-tier RAM memory swap stack, stacked-cylinder SQL database, and pulsing node-edge knowledge graph database."></canvas>
+      <canvas id="sysv-canvas" class="sysv-canvas" width="920" height="444" role="img" aria-label="Live 60fps animated multi-GPU architecture simulation with clickable CPU 0B Tools microchip, task queue holding up to 32 agents, fast tsock:// 4.20 B/tok binary socket connecting to a multi-GPU fleet, 4-tier RAM memory swap stack, stacked-cylinder SQL database, and pulsing node-edge knowledge graph database."></canvas>
     </div>
     <div class="sysv-bar">
       <button type="button" class="sysv-btn" id="sysv-toggle" aria-pressed="false">&#10074;&#10074; Pause</button>
@@ -242,6 +242,19 @@
     <div class="sysv-read" id="sysmap-detail" aria-live="polite"></div>
 
     <div class="sysmap-sep">
+      <div class="syv-race" style="margin-bottom:14px">
+        <p class="syv-race-label">Why Binary Socket Matters</p>
+        <h4>Token wire size per token: <code>tsock://</code> vs JSON SSE</h4>
+        <p class="syv-race-sub">Multi-GPU nodes stream compact 4-byte binary tokens straight back to the hub over C11 <code>tsock://</code> instead of heavy HTTP JSON wrappers &mdash; cutting wire traffic <strong>49.4&times;</strong>.</p>
+        <div class="syv-row">
+          <div class="syv-lab"><span><code>tsock://</code> C11 binary socket</span><strong style="color:var(--s-grn)">4.20 B/tok</strong></div>
+          <div class="syv-bar"><div class="syv-fill" style="width:2.5%"></div></div>
+        </div>
+        <div class="syv-row" style="margin-bottom:4px">
+          <div class="syv-lab"><span>Standard HTTP / JSON SSE</span><strong style="color:var(--s-cly)">~207 B/tok (49.4&times; heavier)</strong></div>
+          <div class="syv-bar"><div class="syv-fill alt" style="width:100%"></div></div>
+        </div>
+      </div>
       <div class="syv-race">
         <p class="syv-race-label">Playable Speed Test</p>
         <h4>5-step CSV desktop task</h4>
@@ -280,15 +293,15 @@
     edge:{tag:'Layer 1 · CPU Deterministic Tools',t:'0B Deterministic CPU Tools',
       p:'Exact math, quote checks, AST validation, official APIs, and secret scrubbing run straight on the host CPU in under 1 ms at $0 tokens — saving the GPU for real reasoning.',
       chips:['$0 tokens','< 1 ms CPU','Zero hallucinations']},
-    queue:{tag:'Layer 2 · Task Queue & Batch Pull',t:'4-Batch Pull from Up to 32 Queued Agents',
-      p:'The queue holds all incoming agent requests (tested up to 32 interleaved). Each cycle pulls a batch of up to 4 into the GPU at once — fast jobs overtake slow jobs with zero wave stalls and a 180 s circuit breaker.',
-      chips:['Batch size: 4','Up to 32 tested','SKIP LOCKED']},
-    gpu:{tag:'Layer 3 · GPU Server (4 Parallel Slots)',t:'1× RTX 3090 · 4 Requests at Once',
-      p:'Instead of serving just 1 agent at a time, HG4 multi-slot batching runs 4 active requests simultaneously on one 24 GB card while restoring static prefixes in 0.45 ms over a 4.20 B/tok wire.',
-      chips:['4/4 active slots','0.45 ms restore','4.20 B/tok wire']},
-    ram:{tag:'Layer 4 · 4-Tier Memory Stack',t:'32 Agents in 24 GB VRAM',
-      p:'Active attention stays inside VRAM (22.2 GiB flat) while idle sessions physically swap out to DIMM Host RAM (3.4–3.6 ms), /dev/shm (< 0.4 ms), and NVMe Disk/Git (2.0 s).',
-      chips:['22.2 GiB flat','3.4–3.6 ms swap','< 0.4 ms /dev/shm']},
+    queue:{tag:'Layer 2 · Task Queue & tsock:// Hub',t:'4-Batch Pull Over Fast Binary Socket',
+      p:'The hub holds all incoming agent requests (tested up to 32 interleaved per GPU) and dispatches compact tasks across multiple GPUs over a 4.20 B/tok C11 tsock:// binary socket (49.4× smaller than JSON SSE) with SKIP LOCKED and a 180 s circuit breaker.',
+      chips:['tsock:// 4.20 B/tok','49.4× smaller wire','SKIP LOCKED']},
+    gpu:{tag:'Layer 3 · Multi-GPU Fleet (Any GPU Size)',t:'Multiple GPUs Connected Over tsock://',
+      p:'Not limited to 1× RTX 3090 — add any mix of 24 GB, 48 GB, or 80 GB GPUs. Each node runs 4 active parallel slots simultaneously (more GPUs = linear fleet speed), restores prefixes in 0.45 ms, and streams 4.20 B/tok back over tsock://.',
+      chips:['Multi-GPU fleet','4 slots / GPU','4.20 B/tok socket']},
+    ram:{tag:'Layer 4 · 4-Tier Memory Stack',t:'32 Agents per 24 GB GPU',
+      p:'Per GPU, active attention stays flat in VRAM (22.2 GiB on 24 GB reference) while idle sessions swap out to DIMM Host RAM (3.4–3.6 ms), /dev/shm (< 0.4 ms), and NVMe Disk/Git (2.0 s).',
+      chips:['22.2 GiB flat/GPU','3.4–3.6 ms swap','< 0.4 ms /dev/shm']},
     sql:{tag:'Layer 5A · SQL Database',t:'SQLite WAL & PostgreSQL 16',
       p:'Rows store live queues, leases, metrics, and Growth triads (attempted / worked / failed) safely off the rented GPU — SQLite on a laptop, PostgreSQL across a fleet.',
       chips:['ACID queues','Durable off-GPU','Growth triads']},
@@ -357,7 +370,17 @@
     // Draw connector wires first
     ctx.save();ctx.lineWidth=2;ctx.setLineDash([6,6]);ctx.lineDashOffset=-clock*28;
     ctx.strokeStyle='#1b5e46';
-    ctx.beginPath();ctx.moveTo(276,78);ctx.lineTo(316,78);ctx.moveTo(598,78);ctx.lineTo(638,78);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(276,78);ctx.lineTo(316,78);ctx.stroke();
+    ctx.lineWidth=3.2;ctx.strokeStyle='#1b5e46';
+    ctx.beginPath();ctx.moveTo(598,78);ctx.lineTo(638,78);ctx.stroke();
+    ctx.restore();
+    // Crisp tsock:// binary socket badge on the wire between Queue Hub & Multi-GPU Fleet
+    rr(593,50,50,18,6);ctx.fillStyle='#1b5e46';ctx.fill();
+    ctx.font='700 8.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#fffefb';ctx.textAlign='center';
+    ctx.fillText('tsock://',618,62);
+    ctx.font='700 7.8px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
+    ctx.fillText('4.2 B/tok',618,96);
+    ctx.save();ctx.lineWidth=2;ctx.setLineDash([6,6]);ctx.lineDashOffset=-clock*28;
     ctx.strokeStyle='#b88418';
     ctx.beginPath();ctx.moveTo(768,142);ctx.lineTo(768,178);ctx.stroke();
     ctx.strokeStyle='#1b5e46';
@@ -404,17 +427,22 @@
     ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';
     ctx.fillText(activeBatch+' in GPU · '+qWaiting+' queued/parked · SKIP LOCKED',457,130);
 
-    // 3. GPU SERVER (SPINNING FANS + 4 PARALLEL BATCH SLOTS!)
+    // 3. MULTI-GPU FLEET (PARALLEL CARDS + SPINNING FANS + 4 SLOTS PER GPU!)
     card('gpu');
     ctx.textAlign='left';
     ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
-    ctx.fillText('3 · GPU SERVER ('+activeBatch+'/4 SLOTS ACTIVE)',656,40);
-    ctx.save();ctx.translate(656,50);
-    rr(0,0,104,58,9);ctx.fillStyle='#132018';ctx.fill();
-    ctx.fillStyle='#d4a02c';ctx.fillRect(10,58,12,5);ctx.fillRect(28,58,22,5);ctx.fillRect(56,58,18,5);
-    drawFan(29,29,17,fanAng);
-    drawFan(75,29,17,-fanAng*1.08);
-    ctx.restore();
+    ctx.fillText('3 · MULTI-GPU FLEET ('+activeBatch+'/4 SLOTS/GPU)',656,40);
+    // Draw 3 stacked GPU blades representing elastic multi-GPU fleet
+    for(var gi=2;gi>=0;gi--){
+      ctx.save();ctx.translate(656+gi*5,50+gi*4);
+      rr(0,0,94,54,8);ctx.fillStyle=gi===0?'#132018':(gi===1?'#233b2e':'#365242');ctx.fill();
+      if(gi===0){
+        ctx.fillStyle='#d4a02c';ctx.fillRect(9,54,10,4);ctx.fillRect(24,54,20,4);ctx.fillRect(50,54,16,4);
+        drawFan(27,27,15,fanAng);
+        drawFan(67,27,15,-fanAng*1.08);
+      }
+      ctx.restore();
+    }
     // 4 unmistakable live parallel slot pills (S1..S4)
     for(var si=0;si<4;si++){
       var sx=772+(si%2)*56, sy=50+Math.floor(si/2)*31;
@@ -427,7 +455,7 @@
       ctx.fillText(slotOn?('A'+(((batchBase+si)%agentCount)+1)):('S'+(si+1)),sx+25,sy+16);
     }
     ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';
-    ctx.fillText('1× RTX 3090 · 4× parallel · 0.45 ms restore',768,130);
+    ctx.fillText('Any GPUs (24/48/80 GB) · 4.20 B/tok socket',768,130);
 
     // 4. 4-TIER MEMORY STACK + LIVE SWAP ORB
     card('ram');

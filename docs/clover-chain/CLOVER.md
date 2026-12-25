@@ -32,18 +32,18 @@ Ordinary 4-bit quantization breaks on rare `10×` outlier weights that crush qui
 
 ## 3. Clover Team — Five Roles & Two Laws
 
-Clover Team and Clover System are **not tied to any specific model, vendor, or machine** — keep the roles and swap any hardware or model to fit your budget and privacy:
+Clover Team and Clover System are **not tied to any specific model, vendor, or machine** — keep the roles and swap any GPU fleet or model to fit your budget and privacy:
 
-- **1. Lead:** An **intelligent, efficient** model (or person) — plans, builds `0B` gates, keeps token burn lean, manages queues, and delegates heavy work.
-- **2. Reviewer:** A **pro / strong model from a *different* model family than the Lead** (or senior human) — independent `O(1)` second pair of eyes on plans, `N = 1`, and `N = 10` to avoid self-review blind spots.
-- **3. Architect:** **Human** owner of Direction, taste, boundaries, and `N = 1` sign-off.
-- **4. Engineers:** **Local / self-hosted models** — cost-effective high-throughput `O(N)` token burning at `$0` marginal API cost.
-- **5. Specialist:** On-demand domain expert (vision, image, video, audio, proofs, folding) — loaded only for its window and unloaded right after.
+- **1. Lead:** An **intelligent, efficient AI model** — plans, builds `0B` gates, keeps token burn lean, manages queues, delegates heavy work, and **gets Architect sign-off before major changes to the system**.
+- **2. Reviewer:** A **pro / strong AI model from a *different* model family than the Lead** — independent `O(1)` second pair of eyes on plans, `N = 1`, and `N = 10` (no self-review blind spots), and **gets Architect sign-off (with Lead) before major changes**.
+- **3. Architect:** **The human** *(the only human role)* — owns Direction, taste, boundaries, and final sign-off before major changes or scaling past `N = 1`.
+- **4. Engineers:** **Local / self-hosted AI models** — cost-effective high-throughput `O(N)` token burning across **multiple GPUs** connected over fast `tsock://` binary sockets (`$0` marginal API cost).
+- **5. Specialist:** On-demand domain AI model (vision, image, video, audio, proofs, folding) — loaded only for its window and unloaded right after.
 
-- **Law A — Team Player:** Align with the Reviewer *before* execution, keep the Human Architect updated concisely, and let each role do what it does best.
-- **Law B — Turtle Cycle (`N = 1 → N = 10 → Continuous Stream`):** Build & verify **`1`** real item + get sign-off → run **`10`** diverse items to forge `0B` gates & log the Growth Triad → stream **`1 → Peak → 0`** (release rented GPUs back to `$0/hr` when done).
+- **Law A — Team Player:** Lead and Reviewer align *before* execution, **get Architect sign-off before major system changes**, and let each role do what it does best.
+- **Law B — Turtle Cycle (`N = 1 → N = 10 → Continuous Stream`):** Build & verify **`1`** real item + get Architect sign-off → run **`10`** diverse items to forge `0B` gates & log the Growth Triad → stream **`1 → Peak → 0`** (release rented GPUs back to `$0/hr` when done).
 
-*(Examples above like `RTX 3090`, `Qwen4`, and `PostgreSQL` are measured reference setups, not locked requirements.)*
+*(Reference setups like `RTX 3090`, `Qwen4`, and `PostgreSQL` are measured examples across single or multi-GPU fleets — not locked requirements.)*
 
 ---
 
