@@ -398,7 +398,7 @@
 #hgv-root{--h-bg:#faf8f2;--h-surf:#fffefb;--h-track:#efebe0;--h-ink:#132018;--h-mut:#4f6055;
   --h-line:rgba(19,32,24,0.09);--h-grn:#1b5e46;--h-gsf:#e6f0eb;--h-gld:#b88418;--h-cly:#a85236;
   --h-ease:cubic-bezier(0.22,1,0.36,1);
-  position:relative;z-index:4;background:#faf8f2;
+  position:relative;z-index:4;isolation:isolate;background:transparent;
   max-width:1040px;margin:0 auto clamp(3.5rem,7vw,5.5rem);padding:clamp(2.4rem,5vw,3.8rem) clamp(1.1rem,3.6vw,2rem) 1.5rem;
   color:var(--h-ink);font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
   -webkit-font-smoothing:antialiased}
@@ -473,10 +473,34 @@
 @media(prefers-reduced-motion:reduce){#hgv-root .hgv-fill,#hgv-root .hgv-pill{transition:none}}
 </style>
 <section id="hgv-root" aria-labelledby="hgv-title">
-  <p class="hgv-kicker">HG4 Engine &middot; Walsh&ndash;Hadamard 4-Bit</p>
-  <h2 id="hgv-title">4&times; more through the same wire.</h2>
-  <p class="hgv-sub">Most AI chips spend their time waiting on memory traffic, not thinking. Shrinking model weights <strong>4&times;</strong> lets smaller, lower-cost GPUs deliver more speed without buying bigger servers.</p>
+  <p class="hgv-kicker">HG4 Engine &middot; Accuracy First via Noise Reduction</p>
+  <h2 id="hgv-title">4-bit is common. Keeping accuracy isn&rsquo;t.</h2>
+  <p class="hgv-sub">Ordinary 4-bit gets crushed by rare <strong>10&times; outlier spikes</strong> that erase quiet useful weights. Clover&rsquo;s <strong>Walsh&ndash;Hadamard (<code>HG</code>) rotation</strong> spreads spikes evenly <em>before</em> rounding &mdash; keeping <strong><code>0.996&ndash;0.9985</code> cosine fidelity</strong> so you can adopt open models on smaller GPUs you own.</p>
+
+  <div class="hgv-stage" style="margin-bottom:22px">
+    <div class="hgv-top">
+      <div class="hgv-pills" role="group" aria-label="HG noise reduction toggle" id="hgv-noise-pills">
+        <button type="button" class="hgv-pill" data-n="0" aria-pressed="true">Naive 4-bit (No HG)</button>
+        <button type="button" class="hgv-pill" data-n="1" aria-pressed="false">Clover HG4 (Hadamard Spread)</button>
+      </div>
+      <span id="hgv-noise-badge" style="font-size:.82rem;font-weight:700;padding:6px 13px;border-radius:999px;background:#f8eae4;color:#a85236">13.4 dB SQNR &middot; quiet weights crushed</span>
+    </div>
+    <div class="hgv-lane-box">
+      <canvas id="hgv-noise-canvas" class="hgv-canvas" width="880" height="206" role="img" aria-label="Interactive 16-channel bar chart comparing naive 4-bit quantization where one 10x outlier spike forces the scale up and crushes quiet weights to 0 or 1, versus Clover HG4 Walsh-Hadamard rotation which spreads the spike evenly with exact L2 energy conservation to raise SQNR from 13.4 dB to 24.2 dB."></canvas>
+      <div class="hgv-cap">
+        <span id="hgv-noise-cap">Like recording a quiet voice next to a thunderclap &mdash; turning gain down for the spike erases the voice.</span>
+        <span>Real 16-pt WHT &middot; L2 norm = 0.996 conserved</span>
+      </div>
+    </div>
+    <div class="hgv-kpis" style="margin-bottom:0">
+      <div class="hgv-kpi is-green"><strong>+6.0 to +20.9 dB</strong><span>SQNR noise-reduction gain vs naive 4-bit</span></div>
+      <div class="hgv-kpi is-green"><strong>0.996&ndash;0.9985</strong><span>cosine fidelity across open weights</span></div>
+      <div class="hgv-kpi"><strong>1&times; 24 GB GPU</strong><span>adopt Qwen4-35B &amp; media models without loss</span></div>
+    </div>
+  </div>
+
   <div class="hgv-stage">
+    <p class="hgv-bars-head" style="margin-top:0">2 &middot; Then the speed payoff &mdash; 4&times; more across the same memory wire</p>
     <div class="hgv-top">
       <div class="hgv-pills" role="group" aria-label="Model switcher">
         <button type="button" class="hgv-pill" id="hgv-p0" aria-pressed="true" data-m="0">Nemotron-120B</button>
@@ -518,7 +542,7 @@ var D=[
 ];
 var r=document.getElementById("hgv-root"),bars=document.getElementById("hgv-bars"),kpis=document.getElementById("hgv-kpis"),
     hw=document.getElementById("hgv-hw"),note=document.getElementById("hgv-note"),head=document.getElementById("hgv-bars-head"),
-    pills=r.querySelectorAll(".hgv-pill"),cv=document.getElementById("hgv-canvas"),ctx=cv.getContext("2d"),
+    pills=r.querySelectorAll(".hgv-pill[data-m]"),cv=document.getElementById("hgv-canvas"),ctx=cv.getContext("2d"),
     rm=window.matchMedia("(prefers-reduced-motion:reduce)");
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;")}
 var modelIdx=0,paused=rm.matches,spdMul=1,raf=null,tLast=0,hgLane=0;
@@ -682,7 +706,7 @@ spIn.addEventListener("input",function(){spdMul=+spIn.value;spLbl.textContent=sp
 pills.forEach(function(b,i){
   b.addEventListener("click",function(){
     pills.forEach(function(o){o.setAttribute("aria-pressed",String(o===b))});
-    render(i);
+    render(+b.dataset.m);
   });
   b.addEventListener("keydown",function(e){
     if(e.key==="ArrowRight"||e.key==="ArrowLeft"){
@@ -695,6 +719,96 @@ pills.forEach(function(b,i){
 document.getElementById("hgv-replay").addEventListener("click",function(){seedBurst();paused=false;tog.setAttribute("aria-pressed","false");tog.innerHTML="&#10074;&#10074; Pause";});
 render(0);
 raf=requestAnimationFrame(tick);
+
+/* Interactive 16-channel HG Outlier Noise Reduction Canvas */
+(function(){
+  var ncv=document.getElementById("hgv-noise-canvas"), nctx=ncv.getContext("2d");
+  var nPills=document.querySelectorAll("#hgv-noise-pills .hgv-pill");
+  var nBadge=document.getElementById("hgv-noise-badge"), nCap=document.getElementById("hgv-noise-cap");
+  var raw=[0.05,-0.07,0.09,-0.06,0.08,-0.05,0.96,-0.09,0.04,-0.08,0.06,-0.07,0.09,-0.04,-0.07,0.06];
+  // Real normalized 16-point Walsh-Hadamard transform (orthogonal: L2 energy strictly conserved)
+  var wht=raw.slice();
+  for(var len=1;len<16;len*=2){
+    for(var o=0;o<16;o+=2*len){
+      for(var j=0;j<len;j++){
+        var u=wht[o+j],v=wht[o+j+len];
+        wht[o+j]=u+v;wht[o+j+len]=u-v;
+      }
+    }
+  }
+  for(var k=0;k<16;k++) wht[k]=wht[k]/4;
+  var rawAbs=raw.map(Math.abs), rotAbs=wht.map(Math.abs);
+  var stepRaw=0.96/7, stepRot=Math.max.apply(null,rotAbs)/7;
+  var qRaw=raw.map(function(v){return Math.round(v/stepRaw);});
+  var qRot=wht.map(function(v){return Math.round(v/stepRot);});
+  var cur=rawAbs.slice(), target=0, nRaf=null;
+  function drawNoise(){
+    var W=880,H=206,dpr=Math.min(2,window.devicePixelRatio||1);
+    if(ncv.width!==W*dpr||ncv.height!==H*dpr){ncv.width=W*dpr;ncv.height=H*dpr;}
+    nctx.setTransform(dpr,0,0,dpr,0,0);
+    nctx.fillStyle="#faf8f2";nctx.fillRect(0,0,W,H);
+    var padL=36,padR=24,base=164,plotW=W-padL-padR,maxH=124;
+    // Grid + 4-bit ceiling line
+    var ceilVal=target?Math.max.apply(null,rotAbs):0.96;
+    var ceilY=base-ceilVal*maxH;
+    nctx.strokeStyle="rgba(19,32,24,0.08)";nctx.lineWidth=1;
+    nctx.beginPath();nctx.moveTo(padL,base);nctx.lineTo(W-padR,base);nctx.stroke();
+    nctx.save();nctx.setLineDash([5,4]);nctx.strokeStyle=target?"#1b5e46":"#a85236";nctx.lineWidth=1.4;
+    nctx.beginPath();nctx.moveTo(padL,ceilY);nctx.lineTo(W-padR,ceilY);nctx.stroke();nctx.restore();
+    nctx.font="700 10px ui-sans-serif,system-ui,sans-serif";nctx.textAlign="right";
+    nctx.fillStyle=target?"#1b5e46":"#a85236";
+    nctx.fillText(target?"Balanced peak 0.425 (uses all 4-bit levels)":"4-bit scale pinned to 0.96 spike",W-padR,Math.max(16,ceilY-6));
+    // Bars
+    var step=plotW/16, bw=step*0.64;
+    var diff=0;
+    for(var i=0;i<16;i++){
+      var goal=target?rotAbs[i]:rawAbs[i];
+      cur[i]+=(goal-cur[i])*(rm.matches?1:0.16);
+      diff+=Math.abs(goal-cur[i]);
+      var h=Math.max(4,cur[i]*maxH), x=padL+i*step+(step-bw)/2, y=base-h;
+      var isSpike=(!target && i===6);
+      nctx.beginPath();nctx.roundRect?nctx.roundRect(x,y,bw,h,6):nctx.rect(x,y,bw,h);
+      nctx.fillStyle=target?"#1b5e46":(isSpike?"#a85236":"#d8b9ac");
+      nctx.fill();
+      if(isSpike){
+        nctx.font="700 9.5px ui-sans-serif,system-ui,sans-serif";nctx.textAlign="center";nctx.fillStyle="#a85236";
+        nctx.fillText("10× spike",x+bw/2,y-7);
+      }
+      var qv=target?qRot[i]:qRaw[i];
+      nctx.font="600 9px ui-sans-serif,system-ui,sans-serif";nctx.textAlign="center";
+      nctx.fillStyle=target?"#1b5e46":(Math.abs(qv)<=1?"#8c6b5e":"#a85236");
+      nctx.fillText("q="+(qv>0?"+"+qv:qv),x+bw/2,base+16);
+    }
+    nctx.textAlign="left";nctx.font="600 10px ui-sans-serif,system-ui,sans-serif";nctx.fillStyle="#4f6055";
+    nctx.fillText(target?"Real |WHT16(w)/4| magnitudes — SQNR 24.2 dB (+10.8 dB gain, ||w||₂ = 0.996 exact)":"Raw |w| magnitudes — 15 quiet weights collapse to q=0 or q=±1 (SQNR 13.4 dB)",padL,197);
+    if(diff>0.004) nRaf=requestAnimationFrame(drawNoise); else nRaf=null;
+  }
+  function setNoise(m){
+    target=m;
+    nPills.forEach(function(p){p.setAttribute("aria-pressed",String(+p.dataset.n===m));});
+    if(m===1){
+      nBadge.textContent="24.2 dB SQNR (+10.8 dB) · 0 clipped";
+      nBadge.style.background="#e6f0eb";nBadge.style.color="#1b5e46";
+      nCap.textContent="Hadamard rotation spreads the spike across all 16 lanes — exact L2 norm kept, every quiet weight crisp.";
+    } else {
+      nBadge.textContent="13.4 dB SQNR · quiet weights crushed";
+      nBadge.style.background="#f8eae4";nBadge.style.color="#a85236";
+      nCap.textContent="Like recording a quiet voice next to a thunderclap — turning gain down for the spike erases the voice.";
+    }
+    if(!nRaf) nRaf=requestAnimationFrame(drawNoise);
+  }
+  nPills.forEach(function(p,idx){
+    p.addEventListener("click",function(){setNoise(+p.dataset.n);});
+    p.addEventListener("keydown",function(e){
+      if(e.key==="ArrowRight"||e.key==="ArrowLeft"){
+        e.preventDefault();
+        var nx=(idx+(e.key==="ArrowRight"?1:-1)+nPills.length)%nPills.length;
+        nPills[nx].focus();setNoise(+nPills[nx].dataset.n);
+      }
+    });
+  });
+  drawNoise();
+})();
 })();
 </script>
 <div class="pinned" data-story data-myth-story>
@@ -773,7 +887,7 @@ raf=requestAnimationFrame(tick);
         <p class="lede">Neural networks contain rare <code>10&times;</code> outlier spikes next to quiet weights. Naive 4-bit quantization scales to the spike and rounds the quiet signals to zero; Clover <code>HG</code> applies a reversible Block-16 Walsh&ndash;Hadamard orthogonal rotation first so all 16 lanes share balanced height before packing:</p>
 
         <div style="margin-top:1.15rem;background:#fffefb;border:1.5px solid #d9be84;border-radius:16px;padding:1.1rem;box-shadow:var(--shadow-xs)">
-          <svg viewBox="0 0 760 212" style="display:block;width:100%;height:auto" role="img" aria-label="Side-by-side diagram showing Naive INT4 clipping 7 quiet channels to zero because 1 tall outlier spike sets the quantization scale, versus Clover HG4 rotating the 16-element block via Walsh-Hadamard transform into balanced magnitudes (+7.4 to +20.9 dB SQNR, 0.996-0.9989 cosine) and moving 4x more weights per memory clock.">
+          <svg viewBox="0 0 760 212" style="display:block;width:100%;height:auto" role="img" aria-label="Side-by-side diagram showing Naive INT4 clipping 7 quiet channels to zero because 1 tall outlier spike sets the quantization scale, versus Clover HG4 rotating the 16-element block via Walsh-Hadamard transform into balanced magnitudes (+6.0 to +20.9 dB SQNR, 0.996-0.9985 cosine) and moving 4x more weights per memory clock.">
             <!-- Left: Naive INT4 -->
             <rect x="10" y="10" width="356" height="192" rx="12" fill="#fdf6ed" stroke="#e4caa0"/>
             <text x="188" y="34" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="800" fill="#8f510b">1. Naive 4-Bit Quantization (Reasoning Degrades)</text>
@@ -810,7 +924,7 @@ raf=requestAnimationFrame(tick);
               <rect x="636" y="103" width="22" height="43" rx="2"/>
               <rect x="670" y="99"  width="22" height="47" rx="2"/>
             </g>
-            <text x="572" y="172" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">0.996&ndash;0.9989 Cosine &middot; 4&times; More Weights / Memory Clock</text>
+            <text x="572" y="172" text-anchor="middle" font-family="sans-serif" font-size="10.5" font-weight="800" fill="#064f47">0.996&ndash;0.9985 Cosine &middot; 4&times; More Weights / Memory Clock</text>
             <text x="572" y="188" text-anchor="middle" font-family="sans-serif" font-size="9.5" fill="#27463c">(35B fits 1&times; 24GB GPU @ 895&ndash;1,226 tok/s &middot; 120B fits 1&times; H100 @ 53.1 tok/s)</text>
           </svg>
         </div>
