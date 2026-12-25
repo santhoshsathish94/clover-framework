@@ -415,8 +415,8 @@
   #aw-root a{color:var(--green);text-underline-offset:2px;font-weight:600}
   #aw-root .aw-eyebrow{display:inline-block;font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--green);background:var(--green-soft);border:1px solid #c3dccf;padding:3px 10px;border-radius:999px;margin-bottom:10px}
   #aw-root .aw-lede{color:var(--muted);max-width:64ch;margin-bottom:18px;font-size:.98rem}
-  #aw-root .aw-steps{display:flex;gap:8px;list-style:none;margin:0 0 14px;padding:0;flex-wrap:wrap;width:100%;max-width:none}
-  #aw-root .aw-steps li{flex:1 1 170px;max-width:none;margin:0}
+  #aw-root .aw-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;list-style:none;margin:0 0 14px;padding:0;width:100%;max-width:none !important}
+  #aw-root .aw-steps li{min-width:0;max-width:none !important;margin:0}
   #aw-root .aw-steps button{width:100%;display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:10px;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;text-align:left}
   #aw-root .aw-steps button[aria-selected="true"]{background:var(--green-soft);border-color:var(--green);color:var(--green)}
   #aw-root .aw-num{flex:0 0 24px;height:24px;border-radius:50%;background:var(--soft);color:var(--muted);display:grid;place-items:center;font-size:.8rem;font-weight:700}
@@ -449,6 +449,7 @@
   .adopt-advanced>summary{cursor:pointer;font-weight:700;color:#1b5e46;font-size:.98rem;padding:4px 0}
   .adopt-advanced[open]>summary{margin-bottom:14px;border-bottom:1px solid #ece7da;padding-bottom:10px}
   @media (min-width:680px){#aw-root .aw-cards{grid-template-columns:1fr 1fr}}
+  @media (max-width:600px){#aw-root .aw-steps{grid-template-columns:1fr}}
   @media (prefers-reduced-motion:reduce){#aw-root *{animation:none!important;transition:none!important}}
 </style>
 
