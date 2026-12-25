@@ -510,9 +510,16 @@ PYTHONPATH=. python3 -m unittest discover -s tests -v</pre>
     ctx.fillStyle = "#fffefb"; ctx.strokeStyle = col; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(x1, cy, r1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.arc(x2, cy, r2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.font = "700 10.5px ui-sans-serif,system-ui,sans-serif"; ctx.fillStyle = "#132018"; ctx.textAlign = "center";
-    ctx.fillText(lblLeft, x1, cy + 4);
-    ctx.fillText(lblRight, x2, cy + 4);
+    ctx.font = "700 11px ui-sans-serif,system-ui,sans-serif"; ctx.fillStyle = "#132018";
+    if (distPx < 66) {
+      ctx.textAlign = "right"; ctx.fillText(lblLeft, x1 - r1 - 10, cy + 4);
+      ctx.textAlign = "left";  ctx.fillText(lblRight, x2 + r2 + 10, cy + 4);
+      ctx.textAlign = "center";
+    } else {
+      ctx.textAlign = "center";
+      ctx.fillText(lblLeft, x1, cy + 4);
+      ctx.fillText(lblRight, x2, cy + 4);
+    }
     ctx.font = "700 13px Georgia,serif"; ctx.fillStyle = statusCol;
     ctx.fillText(distTxt, cx, cy - 42);
     ctx.font = "700 10px ui-sans-serif,system-ui,sans-serif";
