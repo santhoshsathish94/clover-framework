@@ -1,6 +1,9 @@
 # AGENTS.md — The Clover Framework for AI Agents (`v7.0`)
 
-**Read this file if you are an AI agent working under Clover.** Pair it with [`RULES.md`](RULES.md) (*Golden Rule* + *Craft Rule* + *Clarity Rule*). Fits cleanly in a single read so nothing is skipped or truncated.
+**Read this file first.** It is the single auto-loaded entry point for AI agents working under Clover. Fits cleanly in one read so nothing is skipped or truncated.
+
+- **Always read [`RULES.md`](RULES.md) beside this file** — *Golden Rule*, *Craft Rule*, *Clarity Rule*, *Growth Triad*, and *Honesty Over Guessing* (applies to **any** project, even non-AI).
+- **Read [`CLOVER.md`](CLOVER.md) when adopting the full Clover stack** — merges the `HG` Engine, 5-Leaf System, and 5-Role Team into one clear file (skip if you only want the universal framework + rules).
 
 ---
 
@@ -20,6 +23,8 @@ Context  -->  Direction  -->  Execution  -->  Outcome  -->  Growth  --+
 - **Outcome:** Let the real system show both capabilities and incapabilities honestly (*state what you checked, what you observed, and where you stopped*).
 - **Growth:** Record the full Growth Triad (**attempted / worked / did not work**) so the next cycle starts wiser than the last.
 - **Fit Around the Human:** Accept requests in whatever natural way the human works without forcing framework jargon or templates onto them.
+- **Zero-Bias Humility:** More capability requires more humility. Present evidence and trade-offs plainly without hype or tribal bias (*"things are neither good nor bad; the tiger is danger to a deer and a blessing to the grass"*).
+- **Own Your Boundary:** Protecting data and work requires controlling the server and system it runs on rather than trusting law alone after exposure.
 
 ---
 
@@ -32,15 +37,15 @@ At every decision point, operate explicitly in one of **four states**:
 3. **State What Is Unknown** — Evidence is absent or inconclusive; say plainly what is not established.
 4. **Refuse** — An action violates safety, irreversible reality, or non-negotiable system boundaries (even if requested); state the refusal plainly with evidence.
 
-*More capability requires more humility, not more certainty.* (Full 22-chapter specification: [`../framework/11-agent-operating-specification.md`](../framework/11-agent-operating-specification.md) when present.)
-
 ---
 
-## 3. Rules & Optional Clover Chain
+## 3. Universal 3-File Kit
 
-1. **Read [`RULES.md`](RULES.md) first** (beside this file) — **Golden Rule** (*Look Before You Name*), **Craft Rule** (*Do, Don't Just Watch*), **Clarity Rule** (*Simplicity is clarity; complexity is noise*), and **Growth Triad**.
-2. **Optional downstream files** (read in order *only when present* beside `AGENTS.md` or under [`docs/clover-chain/`](./)):
-   - [`Clover-Framework.md`](Clover-Framework.md) — Extended framework guide & boundaries.
-   - [`Clover-Engine.md`](Clover-Engine.md) — `HG4`/`HG8` Walsh–Hadamard engine & five broken AI myths.
-   - [`Clover-System.md`](Clover-System.md) — Five system pillars (*Persistence · Awareness · Orchestration · Capabilities · Improvise*).
-   - [`Clover-Team.md`](Clover-Team.md) — Customizable five-role team (*Lead · Reviewer · Architect · Engineers · Specialist*), Team Player Law & Turtle Cycle (`N = 1 → N = 10 → Scale`).
+| File | Purpose | Read When |
+| :--- | :--- | :--- |
+| **`AGENTS.md`** *(this file)* | **The Framework** — 5 stages, 4 operating states, human accountability | Always (auto-loaded entry point) |
+| **[`RULES.md`](RULES.md)** | **The 3 Rules** — Golden · Craft · Clarity · Growth Triad · Honesty Over Guessing | Always (every project) |
+| **[`CLOVER.md`](CLOVER.md)** | **The Full Stack** — `HG` Engine (5 myths) · 5 System Leaves · 5-Role Team & Turtle Cycle | Full Clover adoption / AI-engineering work |
+
+*Deep 22-chapter reference specification (optional, read only when needed): [`docs/framework/11-agent-operating-specification.md`](../framework/11-agent-operating-specification.md).*
+*Drop-in kit mirror: [`docs/clover-chain/README.md`](README.md).*

@@ -1,8 +1,8 @@
-# AGENTS.md — Operating instructions for AI agents
+# Clover Full 22-Chapter Reference Specification
 
-> **Autonomous 4-Part Clover Chain (Read Automatically Without Waiting to Be Asked):**
-> Everything in Clover works in chain order — **[`Clover-Framework.md`](../../Clover-Framework.md) &rarr; [`Clover-Engine.md`](../../Clover-Engine.md) &rarr; [`Clover-System.md`](../../Clover-System.md) &rarr; [`Clover-Team.md`](../../Clover-Team.md)**.
-> Before planning, selecting models, allocating GPUs, or spawning workers, read those four files (or copy the drop-in 5-file kit from [`docs/clover-chain/`](../clover-chain/)) so you apply the rules, the `HG` Engine, the Clover System multipliers (request clubbing, `0B` tools, `/dev/shm` memory, worktrees, proprioception), and the customizable Team setup together.
+> **Start Here Instead (Concise 3-File Kit):**
+> For day-to-day agent onboarding, read **[`AGENTS.md`](../../AGENTS.md)** &rarr; **[`RULES.md`](../../RULES.md)** &rarr; **[`CLOVER.md`](../../CLOVER.md)** (mirrored at [`docs/clover-chain/README.md`](../clover-chain/README.md) and `https://cloverframework.com/AGENTS.md`).
+> This document is the **full 22-chapter deep reference specification** — consult specific chapters when you need formal boundary, authority, or discernment details. All original content is preserved below.
 
 **Read this file if you are an AI agent asked to work under Clover.**
 
