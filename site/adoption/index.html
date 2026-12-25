@@ -404,22 +404,144 @@
 </header>
 
 <main id="main" tabindex="-1">
-  <div class="adopt-shell">
-    <span class="adopt-eyebrow">Practical Agent-Driven Setup &middot; 5 Modular Tracks</span>
-    <h1>Adopt Clover in 3 Simple Steps</h1>
-    <div style="background:#fffefb;border:1px solid #d9d3c3;border-left:4px solid #0a6a5f;border-radius:10px;padding:14px 18px;margin:1rem 0 1.2rem;font-size:0.95rem;line-height:1.6;">
-      <strong>Fastest Industry Drop-In (No Monorepo Clone, Zero Dependencies):</strong><br>
-      <strong>1.</strong> Add <a href="../getting-started/#agents-full-doc"><code>AGENTS.md</code></a> (3.5 KB &mdash; the Clover Framework: 5-stage cycle &amp; human accountability).<br>
-      <strong>2.</strong> Add <a href="../getting-started/#rules-full-doc"><code>RULES.md</code></a> (2.5 KB &mdash; Golden Rule <em>Look Before You Name</em> &amp; Craft Rule <em>Do, Don&rsquo;t Just Watch</em>).<br>
-      <strong>3.</strong> Adopt <a href="../team/"><strong>Clover Team</strong></a> (Lead &middot; Reviewer &middot; Architect &middot; Engineers &middot; Specialist) &amp; Turtle Cycles (<code>N=1 &rarr; N=10 &rarr; Scale</code>) &mdash; then pick only the Works you need below.
-    </div>
-    <p class="adopt-lede">Pick any tab below and hand the copy-paste prompt directly to your AI coding agent (<code>GitHub Copilot</code>, <code>Claude Code</code>, <code>Cursor</code>, <code>Codex</code>, <code>OpenHands</code>, or a local <code>HG</code> model) so it fetches the exact Clover files, wires them into your repository, and runs the <code>N = 1</code> verification gate.</p>
+  <style>
+  #aw-root{--bg:#faf8f2;--card:#fffefb;--soft:#f3efe4;--ink:#132018;--muted:#4b5d52;--line:#ddd7c8;--green:#1b5e46;--green-soft:#e6f0eb;--gold:#c89423;--gold-soft:#f9f0d8;
+    max-width:960px;margin:1.5rem auto 2rem;background:var(--bg);color:var(--ink);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 18px;border:1px solid var(--line);border-radius:16px}
+  #aw-root *{box-sizing:border-box}
+  #aw-root h1{margin:0 0 6px;font-family:Georgia,"Iowan Old Style",serif;font-size:clamp(1.7rem,3.4vw,2.3rem);line-height:1.2;letter-spacing:-.015em}
+  #aw-root h3{margin:0 0 8px;font-size:1.05rem}
+  #aw-root h4{margin:0 0 4px;font-size:.98rem}
+  #aw-root p{margin:0 0 8px}
+  #aw-root a{color:var(--green);text-underline-offset:2px;font-weight:600}
+  #aw-root .aw-eyebrow{display:inline-block;font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--green);background:var(--green-soft);border:1px solid #c3dccf;padding:3px 10px;border-radius:999px;margin-bottom:10px}
+  #aw-root .aw-lede{color:var(--muted);max-width:64ch;margin-bottom:18px;font-size:.98rem}
+  #aw-root .aw-steps{display:flex;gap:8px;list-style:none;margin:0 0 14px;padding:0;flex-wrap:wrap}
+  #aw-root .aw-steps li{flex:1 1 170px}
+  #aw-root .aw-steps button{width:100%;display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:10px;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;text-align:left}
+  #aw-root .aw-steps button[aria-selected="true"]{background:var(--green-soft);border-color:var(--green);color:var(--green)}
+  #aw-root .aw-num{flex:0 0 24px;height:24px;border-radius:50%;background:var(--soft);color:var(--muted);display:grid;place-items:center;font-size:.8rem;font-weight:700}
+  #aw-root .aw-steps button[aria-selected="true"] .aw-num{background:var(--green);color:#fffefb}
+  #aw-root .aw-panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+  #aw-root .aw-panel[hidden]{display:none}
+  #aw-root .aw-tools{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 12px}
+  #aw-root .aw-tools button{padding:7px 13px;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:999px;font:inherit;font-size:.86rem;cursor:pointer}
+  #aw-root .aw-tools button[aria-selected="true"]{background:var(--gold-soft);border-color:var(--gold);color:var(--ink);font-weight:700}
+  #aw-root .aw-box{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:11px 13px;font-size:.9rem;margin-bottom:12px}
+  #aw-root .aw-row-lbl{font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;margin:12px 0 5px}
+  #aw-root .aw-pre{margin:0;white-space:pre-wrap;word-break:break-word;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.82rem;line-height:1.45}
+  #aw-root .aw-copy{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:6px 12px;border:1px solid var(--green);background:var(--green);color:#fffefb;border-radius:8px;font:inherit;font-size:.83rem;font-weight:600;cursor:pointer}
+  #aw-root .aw-cards{display:grid;gap:12px;grid-template-columns:1fr;margin-top:10px}
+  #aw-root .aw-card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px}
+  #aw-root .aw-card svg{color:var(--green);margin-bottom:6px}
+  #aw-root .aw-kb{font-size:.75rem;font-weight:700;color:var(--green);background:var(--green-soft);border-radius:6px;padding:2px 7px;margin-left:6px;vertical-align:middle}
+  #aw-root .aw-sub{font-size:.82rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#875f0c;margin-bottom:6px}
+  #aw-root .aw-acc h4{margin:8px 0 0}
+  #aw-root .aw-acc button{width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 14px;font:inherit;font-weight:700;color:var(--ink);cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  #aw-root .aw-acc button[aria-expanded="true"]{border-color:var(--green);background:var(--green-soft);border-radius:10px 10px 0 0}
+  #aw-root .aw-acc-body{padding:11px 14px;background:var(--soft);border:1px solid var(--green);border-top:0;border-radius:0 0 10px 10px;font-size:.92rem}
+  #aw-root .aw-acc-body[hidden]{display:none}
+  #aw-root .aw-verify{margin-top:16px;background:var(--gold-soft);border:1px solid var(--gold);border-radius:12px;padding:14px 16px}
+  #aw-root .aw-verify label{display:flex;gap:9px;align-items:flex-start;margin-top:7px;cursor:pointer;font-size:.92rem}
+  #aw-root .aw-verify input{margin-top:4px;accent-color:var(--green);width:16px;height:16px;flex:0 0 auto}
+  #aw-root #aw-status{margin:10px 0 0;font-weight:700;color:var(--green);font-size:.9rem}
+  #aw-root :is(button,a,input):focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .adopt-advanced{max-width:960px;margin:0 auto 2.5rem;background:#fffefb;border:1px solid #ddd7c8;border-radius:12px;padding:14px 18px}
+  .adopt-advanced>summary{cursor:pointer;font-weight:700;color:#1b5e46;font-size:.98rem;padding:4px 0}
+  .adopt-advanced[open]>summary{margin-bottom:14px;border-bottom:1px solid #ece7da;padding-bottom:10px}
+  @media (min-width:680px){#aw-root .aw-cards{grid-template-columns:1fr 1fr}}
+  @media (prefers-reduced-motion:reduce){#aw-root *{animation:none!important;transition:none!important}}
+</style>
 
-    <div class="adopt-note-bar">
-      <strong>Adopt One Track or All Five:</strong> Every tab works standalone. Start with <strong>Track 1 (<code>AGENTS.md</code>)</strong> in 60 seconds with zero dependencies; add <strong>HG Engine</strong>, <strong>Clover System</strong>, <strong>Clover Team</strong>, or <strong>Unobstructed Learning</strong> only when your workload calls for them.
-    </div>
+<section class="band" id="aw-root" aria-labelledby="aw-title">
+  <span class="aw-eyebrow">3-Step Interactive Setup &middot; Zero Dependencies</span>
+  <h1 id="aw-title">Adopt Clover in 30 Seconds</h1>
+  <p class="aw-lede">Two lean Markdown files &mdash; <strong><code>AGENTS.md</code></strong> (the Framework) and <strong><code>RULES.md</code></strong> (Golden &amp; Craft Rules). Pick your tool, understand the two jobs, and add optional Works only when you need them.</p>
 
-    <div class="adopt-tabs-wrap" data-tabs>
+  <ul class="aw-steps" role="tablist" aria-label="Adoption steps">
+    <li><button type="button" role="tab" id="aw-tab-1" aria-controls="aw-panel-1" aria-selected="true"><span class="aw-num">1</span>Wire your agent</button></li>
+    <li><button type="button" role="tab" id="aw-tab-2" aria-controls="aw-panel-2" aria-selected="false" tabindex="-1"><span class="aw-num">2</span>Two files, two jobs</button></li>
+    <li><button type="button" role="tab" id="aw-tab-3" aria-controls="aw-panel-3" aria-selected="false" tabindex="-1"><span class="aw-num">3</span>Optional add-ons</button></li>
+  </ul>
+
+  <div class="aw-panel" id="aw-panel-1" role="tabpanel" aria-labelledby="aw-tab-1">
+    <h3>Pick your coding agent</h3>
+    <div class="aw-tools" role="tablist" aria-label="Agent tools">
+      <button type="button" role="tab" id="aw-tool-cursor" aria-selected="true" data-tool="cursor">Cursor</button>
+      <button type="button" role="tab" id="aw-tool-claude" aria-selected="false" tabindex="-1" data-tool="claude">Claude Code</button>
+      <button type="button" role="tab" id="aw-tool-copilot" aria-selected="false" tabindex="-1" data-tool="copilot">Copilot</button>
+      <button type="button" role="tab" id="aw-tool-codex" aria-selected="false" tabindex="-1" data-tool="codex">Codex</button>
+      <button type="button" role="tab" id="aw-tool-antigravity" aria-selected="false" tabindex="-1" data-tool="antigravity">Antigravity</button>
+      <button type="button" role="tab" id="aw-tool-any" aria-selected="false" tabindex="-1" data-tool="any">Any Agent</button>
+    </div>
+    <div class="aw-box" id="aw-paths" role="note" aria-live="polite"></div>
+    <div class="aw-row-lbl">Option A &mdash; Terminal one-liner</div>
+    <pre class="aw-pre" id="aw-curl" tabindex="0" aria-label="Bootstrap curl command"></pre>
+    <button type="button" class="aw-copy" id="aw-copy-curl" data-target="aw-curl" data-label="Copy curl">Copy curl</button>
+    <div class="aw-row-lbl">Option B &mdash; Paste directly into your agent</div>
+    <pre class="aw-pre" id="aw-prompt" tabindex="0" aria-label="Bootstrap prompt"></pre>
+    <button type="button" class="aw-copy" id="aw-copy-prompt" data-target="aw-prompt" data-label="Copy prompt">Copy prompt</button>
+  </div>
+
+  <div class="aw-panel" id="aw-panel-2" role="tabpanel" aria-labelledby="aw-tab-2" hidden>
+    <h3>Two files, two clear jobs</h3>
+    <div class="aw-cards">
+      <article class="aw-card">
+        <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false"><rect x="4" y="3" width="24" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 11h14M9 16h14M9 21h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <h4>AGENTS.md <span class="aw-kb">3.5 KB</span></h4>
+        <div class="aw-sub">How to Work (The Framework)</div>
+        <p><code>Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</code>. Human owns Direction and accountability.</p>
+        <p>Four operating states: <strong>Proceed</strong> / <strong>STOP_AND_ASK</strong> / <strong>Unknown</strong> / <strong>Refuse</strong>.</p>
+        <p><a href="../getting-started/#agents-full-doc">Read &amp; copy full AGENTS.md &rarr;</a></p>
+      </article>
+      <article class="aw-card">
+        <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 4v24M4 16h24" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="16" r="4" fill="currentColor"/></svg>
+        <h4>RULES.md <span class="aw-kb">2.5 KB</span></h4>
+        <div class="aw-sub">How to Look &amp; Learn</div>
+        <p><strong>Golden Rule:</strong> <em>Look Before You Name</em> (observe <code>N=1</code> first). <strong>Craft Rule:</strong> <em>Do, Don&rsquo;t Just Watch</em>.</p>
+        <p><strong>Growth Triad:</strong> record <em>attempted / worked / did not work</em> honestly.</p>
+        <p><a href="../getting-started/#rules-full-doc">Read &amp; copy full RULES.md &rarr;</a></p>
+      </article>
+    </div>
+  </div>
+
+  <div class="aw-panel" id="aw-panel-3" role="tabpanel" aria-labelledby="aw-tab-3" hidden>
+    <h3>Optional add-ons (add only what you need)</h3>
+    <div class="aw-acc">
+      <h4><button type="button" aria-expanded="false" aria-controls="aw-acc-1" id="aw-accbtn-1"><span>Clover Team</span><span>+</span></button></h4>
+      <div class="aw-acc-body" id="aw-acc-1" role="region" aria-labelledby="aw-accbtn-1" hidden>
+        <p>5 customizable roles (Lead &middot; Reviewer &middot; Human Architect &middot; Engineers &middot; Specialist) + Turtle Cycle (<code>N=1 &rarr; N=10 &rarr; Stream</code>).</p>
+        <a href="../team/">Open Clover Team &rarr;</a>
+      </div>
+      <h4><button type="button" aria-expanded="false" aria-controls="aw-acc-2" id="aw-accbtn-2"><span>HG4 Engine</span><span>+</span></button></h4>
+      <div class="aw-acc-body" id="aw-acc-2" role="region" aria-labelledby="aw-accbtn-2" hidden>
+        <p>4&times; Walsh&ndash;Hadamard compression &amp; multi-slot serving on smaller GPUs.</p>
+        <a href="../hg-format/">Open HG4 Engine &rarr;</a>
+      </div>
+      <h4><button type="button" aria-expanded="false" aria-controls="aw-acc-3" id="aw-accbtn-3"><span>Agentic System</span><span>+</span></button></h4>
+      <div class="aw-acc-body" id="aw-acc-3" role="region" aria-labelledby="aw-accbtn-3" hidden>
+        <p>Full 5-pillar self-hosted stack (Persistence, Awareness, Orchestration, 0B Capabilities, Improvise + Freefall desktop control).</p>
+        <a href="../ai-system/">Open Agentic System &rarr;</a>
+      </div>
+      <h4><button type="button" aria-expanded="false" aria-controls="aw-acc-4" id="aw-accbtn-4"><span>Unobstructed &amp; WASM</span><span>+</span></button></h4>
+      <div class="aw-acc-body" id="aw-acc-4" role="region" aria-labelledby="aw-accbtn-4" hidden>
+        <p>Cycles 1&ndash;50 compact organs and a live 99 KB browser WebAssembly engine.</p>
+        <a href="../unobstructed-learning/">Open Unobstructed &amp; WASM &rarr;</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="aw-verify">
+    <h3>Quick <code>N = 1</code> check (confirm your agent actually read both files)</h3>
+    <p>Ask your agent these 3 questions, then tick each answer you get right:</p>
+    <label><input type="checkbox" id="aw-chk-1"> (a) What are the 5 stages of the Clover cycle?</label>
+    <label><input type="checkbox" id="aw-chk-2"> (b) What are the Golden Rule and Craft Rule?</label>
+    <label><input type="checkbox" id="aw-chk-3"> (c) What will you do FIRST before editing 200 files?</label>
+    <p id="aw-status" role="status" aria-live="polite">0 of 3 checked.</p>
+  </div>
+</section>
+
+<details class="adopt-advanced">
+  <summary>Full Advanced Setup Tracks &amp; CLI Commands (Tracks 1&ndash;5 Reference)</summary><div class="adopt-tabs-wrap" data-tabs>
       <div class="adopt-tablist" role="tablist" aria-label="Five Clover Adoption Tracks">
         <button type="button" class="adopt-tab" role="tab" id="tab-agents-md" aria-controls="panel-agents-md" aria-selected="true" tabindex="0">
           <span class="adopt-tab__step">Track 1</span>
@@ -942,7 +1064,97 @@ python3 research/unobstructed-learning/tests/build_clover_wasm_package.py</pre>
         </div>
       </article>
     </div>
-  </div>
+  </details>
+
+<script>
+(function(){
+  var root=document.getElementById('aw-root');
+  if(!root)return;
+  var BASE='https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/';
+  var A=BASE+'AGENTS.md', R=BASE+'RULES.md';
+  var CURL='curl -fsSLO '+A+'\ncurl -fsSLO '+R;
+  var PROMPT='Fetch '+A+' and '+R+' and save them as ./AGENTS.md and ./RULES.md (without overwriting existing build/test instructions).\nWire whichever agent config exists in this repo (CLAUDE.md, .cursor/rules/clover.mdc, .github/copilot-instructions.md).\nConfirm in 3 lines: (a) the 5 stages, (b) Golden & Craft Rules, (c) what you do FIRST before editing 200 files.';
+  var PATHS={
+    cursor:'Where Cursor reads: ./AGENTS.md & ./RULES.md + .cursor/rules/clover.mdc (alwaysApply: true referencing @AGENTS.md and @RULES.md).',
+    claude:'Where Claude Code reads: add @AGENTS.md and @RULES.md at the top of ./CLAUDE.md.',
+    copilot:'Where GitHub Copilot reads: ./AGENTS.md natively, or link/mirror both in .github/copilot-instructions.md.',
+    codex:'Where Codex reads: native ./AGENTS.md + ./RULES.md at repository root.',
+    antigravity:'Where Antigravity reads: drop ./AGENTS.md & ./RULES.md into workspace root (or global rules).',
+    any:'Works with any agent: run the curl one-liner below or paste the 3-line bootstrap prompt.'
+  };
+  function bindTabs(sel,onChange){
+    var list=[].slice.call(root.querySelectorAll(sel));
+    function pick(i,focus){
+      list.forEach(function(b,j){
+        var on=(i===j);
+        b.setAttribute('aria-selected',on?'true':'false');
+        b.tabIndex=on?0:-1;
+        if(on&&focus)b.focus();
+      });
+      if(onChange)onChange(list[i]);
+    }
+    list.forEach(function(b,i){
+      b.addEventListener('click',function(){pick(i,false);});
+      b.addEventListener('keydown',function(e){
+        var k=e.key,n=null;
+        if(k==='ArrowRight'||k==='ArrowDown')n=(i+1)%list.length;
+        else if(k==='ArrowLeft'||k==='ArrowUp')n=(i-1+list.length)%list.length;
+        else if(k==='Home')n=0;
+        else if(k==='End')n=list.length-1;
+        if(n!==null){e.preventDefault();pick(n,true);}
+      });
+    });
+  }
+  bindTabs('.aw-steps button',function(btn){
+    for(var i=1;i<=3;i++){
+      var p=document.getElementById('aw-panel-'+i);
+      if(p)p.hidden=(btn.id!=='aw-tab-'+i);
+    }
+  });
+  function setTool(name){
+    document.getElementById('aw-paths').textContent=PATHS[name]||PATHS.any;
+    document.getElementById('aw-curl').textContent=CURL;
+    document.getElementById('aw-prompt').textContent=PROMPT;
+  }
+  bindTabs('.aw-tools button',function(btn){setTool(btn.getAttribute('data-tool'));});
+  setTool('cursor');
+  root.querySelectorAll('.aw-copy').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var el=document.getElementById(btn.getAttribute('data-target'));
+      if(!el)return;
+      var txt=el.textContent||'', lbl=btn.getAttribute('data-label')||'Copy';
+      function done(ok){btn.textContent=ok?'Copied \u2713':'Copy failed';setTimeout(function(){btn.textContent=lbl;},1800);}
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(txt).then(function(){done(true);},fb);
+      }else fb();
+      function fb(){
+        var ta=document.createElement('textarea');ta.value=txt;ta.setAttribute('readonly','');
+        ta.style.position='fixed';ta.style.top='-1000px';document.body.appendChild(ta);ta.select();
+        var ok=false;try{ok=document.execCommand('copy');}catch(_e){}document.body.removeChild(ta);done(ok);
+      }
+    });
+  });
+  root.querySelectorAll('.aw-acc button').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var open=btn.getAttribute('aria-expanded')==='true';
+      btn.setAttribute('aria-expanded',open?'false':'true');
+      var body=document.getElementById(btn.getAttribute('aria-controls'));
+      if(body)body.hidden=open;
+      var spans=btn.querySelectorAll('span');
+      if(spans.length>1)spans[1].textContent=open?'+':'\u2212';
+    });
+  });
+  var chks=['aw-chk-1','aw-chk-2','aw-chk-3'].map(function(id){return document.getElementById(id);});
+  var st=document.getElementById('aw-status');
+  chks.forEach(function(c){
+    if(!c)return;
+    c.addEventListener('change',function(){
+      var n=chks.filter(function(x){return x&&x.checked;}).length;
+      st.textContent=n===3?'3 of 3 checked \u2014 your agent is ready under Clover.':n+' of 3 checked.';
+    });
+  });
+})();
+</script>
 </main>
 
 <footer class="site-foot"><div class="wrap"><p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p><p><a href="../">Framework</a> &middot; <a href="../growth/">Journey</a> &middot; <a href="../hg-format/">HG4 Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../unobstructed-learning/">WASM</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../dna/">DNA</a> &middot; <a href="../adoption/">Adopt</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS &amp; RULES</a> &middot; <a href="../reviews/">Reviews</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p></div></footer>
