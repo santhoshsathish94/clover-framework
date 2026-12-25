@@ -244,7 +244,7 @@
     <div class="sysv-bar">
       <button type="button" class="sysv-btn" id="sysv-toggle" aria-pressed="false">&#10074;&#10074; Pause</button>
       <button type="button" class="sysv-btn" id="sysv-pulse">&#9889; Swap next batch</button>
-      <span id="sysv-batch-lbl" style="font-size:.82rem;font-weight:700;color:#1b5e46;background:#e6f0eb;padding:5px 12px;border-radius:999px">2 GPUs &times; 4 = 8 slots &middot; 8 active &middot; 8 queued/RAM</span>
+      <span id="sysv-batch-lbl" style="font-size:.82rem;font-weight:700;color:#1b5e46;background:#e6f0eb;padding:5px 12px;border-radius:999px">2 GPUs &times; 4 = 8 active slots &middot; 8 running &middot; 8 parked in RAM</span>
     </div>
 
     <div class="sysv-read" id="sysmap-detail" aria-live="polite"></div>
@@ -321,9 +321,9 @@
   var paused=rm.matches, activeNode='gpu', gpuCount=2, agentCount=16, batchBase=0, batchTimer=0, fanAng=0, tLast=0, clock=0, spawnT=0;
 
   var BOX={
-    edge:{x:22,y:16,w:254,h:126},
-    queue:{x:316,y:16,w:282,h:126},
-    gpu:{x:638,y:16,w:260,h:126},
+    edge:{x:22,y:16,w:236,h:126},
+    queue:{x:294,y:16,w:256,h:126},
+    gpu:{x:622,y:16,w:276,h:126},
     ram:{x:22,y:178,w:876,h:98},
     sql:{x:22,y:310,w:426,h:118},
     graph:{x:472,y:310,w:426,h:118}
@@ -359,9 +359,9 @@
   // Animated packets flowing continuously through the whole system
   var orbs=[];
   function burstTask(){
-    orbs.push({sx:276,sy:78,ex:316,ey:78,t:0,v:1.8,col:'#1b5e46',r:5});
-    orbs.push({sx:598,sy:78,ex:638,ey:78,t:0,v:1.8,col:'#1b5e46',r:5});
-    orbs.push({sx:768,sy:142,ex:768,ey:178,t:0,v:1.4,col:'#b88418',r:4.5});
+    orbs.push({sx:258,sy:78,ex:294,ey:78,t:0,v:1.8,col:'#1b5e46',r:4.5});
+    orbs.push({sx:550,sy:78,ex:622,ey:78,t:0,v:1.8,col:'#1b5e46',r:4.5});
+    orbs.push({sx:760,sy:142,ex:760,ey:178,t:0,v:1.4,col:'#b88418',r:4});
     orbs.push({sx:235,sy:276,ex:235,ey:310,t:0,v:1.2,col:'#1b5e46',r:4.5});
     orbs.push({sx:685,sy:276,ex:685,ey:310,t:0,v:1.2,col:'#b88418',r:4.5});
   }
@@ -410,20 +410,20 @@
     // Draw connector wires first
     ctx.save();ctx.lineWidth=2;ctx.setLineDash([6,6]);ctx.lineDashOffset=-clock*28;
     ctx.strokeStyle='#1b5e46';
-    ctx.beginPath();ctx.moveTo(276,78);ctx.lineTo(316,78);ctx.stroke();
-    ctx.lineWidth=3.2;ctx.strokeStyle='#1b5e46';
-    ctx.beginPath();ctx.moveTo(598,78);ctx.lineTo(638,78);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(258,78);ctx.lineTo(294,78);ctx.stroke();
+    ctx.lineWidth=2.6;ctx.strokeStyle='#1b5e46';
+    ctx.beginPath();ctx.moveTo(550,78);ctx.lineTo(622,78);ctx.stroke();
     ctx.restore();
     ctx.save();ctx.lineWidth=2;ctx.setLineDash([6,6]);ctx.lineDashOffset=-clock*28;
     ctx.strokeStyle='#b88418';
-    ctx.beginPath();ctx.moveTo(768,142);ctx.lineTo(768,178);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(760,142);ctx.lineTo(760,178);ctx.stroke();
     ctx.strokeStyle='#1b5e46';
     ctx.beginPath();ctx.moveTo(235,276);ctx.lineTo(235,310);ctx.moveTo(685,276);ctx.lineTo(685,310);ctx.stroke();
     ctx.restore();
 
     // 1. CPU MICROCHIP
     card('edge');
-    ctx.save();ctx.translate(44,44);
+    ctx.save();ctx.translate(36,44);
     ctx.fillStyle='#1b5e46';
     for(var cp=0;cp<3;cp++){
       ctx.fillRect(14+cp*14,0,4,6);ctx.fillRect(14+cp*14,58,4,6);
@@ -434,100 +434,138 @@
     ctx.font='700 11px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#fffefb';ctx.textAlign='center';ctx.fillText('CPU',32,36);
     ctx.restore();
     ctx.textAlign='left';
-    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.fillText('1 · CPU TOOLS',124,52);
-    ctx.font='600 15.5px Georgia,serif';ctx.fillStyle='#132018';ctx.fillText('0B Checks First',124,74);
-    rr(124,84,126,24,12);ctx.fillStyle='#e6f0eb';ctx.fill();
-    ctx.font='700 10.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.textAlign='center';ctx.fillText('✓ $0 · < 1 ms',187,100);
-    ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.fillText('Math, quotes, AST & scrub',149,128);
+    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.fillText('1 · CPU TOOLS',112,51);
+    ctx.font='700 14.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#132018';ctx.fillText('0B Checks First',112,73);
+    rr(112,83,128,24,12);ctx.fillStyle='#e6f0eb';ctx.fill();
+    ctx.font='700 10.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.textAlign='center';ctx.fillText('✓ $0 · < 1 ms',176,99);
+    ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.fillText('Math, quotes, AST & scrub',140,128);
 
-    // 2. TASK QUEUE (LIVE AGENT DOTS: UP TO 32, PULLING 4-BATCH)
+    // 2. TASK QUEUE (LIVE AGENT DOTS: UP TO 32, PULLING GPUs×4 ACTIVE BATCH)
     card('queue');
     var qWaiting=Math.max(0,agentCount-activeBatch);
     ctx.textAlign='left';
     ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
-    ctx.fillText('2 · QUEUE ('+agentCount+' AGENTS · '+fleetCap+'-SLOT PULL)',334,40);
-    // Draw exact N agent circles (8 per row, max 32)
+    ctx.fillText('2 · QUEUE ('+agentCount+' AGENTS · '+fleetCap+'-SLOT PULL)',312,38);
+    // Draw exact N agent circles (8 per row, max 32) with crisp vertical breathing room
     for(var ai=0;ai<agentCount;ai++){
       var colI=ai%8, rowI=Math.floor(ai/8);
-      var ax=348+colI*28, ay=58+rowI*17;
+      var ax=324+colI*28, ay=54+rowI*18;
       var inGpu=false;
       for(var bs=0;bs<activeBatch;bs++){if(((batchBase+bs)%agentCount)===ai){inGpu=true;break;}}
-      ctx.beginPath();ctx.arc(ax,ay,6.2,0,Math.PI*2);
+      ctx.beginPath();ctx.arc(ax,ay,5.6,0,Math.PI*2);
       ctx.fillStyle=inGpu?'#1b5e46':'#f5c451';ctx.fill();
       ctx.lineWidth=1;ctx.strokeStyle=inGpu?'#134533':'#b88418';ctx.stroke();
-      ctx.font='700 6.5px ui-sans-serif,sans-serif';ctx.fillStyle=inGpu?'#fffefb':'#5c3c05';ctx.textAlign='center';
-      ctx.fillText(String(ai+1),ax,ay+2.3);
+      ctx.font='700 6.2px ui-sans-serif,sans-serif';ctx.fillStyle=inGpu?'#fffefb':'#5c3c05';ctx.textAlign='center';
+      ctx.fillText(String(ai+1),ax,ay+2.1);
     }
-    ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';
-    ctx.fillText(activeBatch+' in GPU · '+qWaiting+' queued/parked · SKIP LOCKED',457,130);
+    ctx.font='600 9.3px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';
+    ctx.fillText(activeBatch+' running · '+qWaiting+' waiting · SKIP LOCKED',422,129);
 
-    // 3. MULTI-GPU FLEET (EXACT GPUs × 4 SLOTS MATH!)
+    // Clean tsock:// connector centered in the 72 px gap (550..622) — zero border overlap
+    rr(557,46,58,19,9.5);ctx.fillStyle='#1b5e46';ctx.fill();
+    ctx.font='700 8.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#fffefb';ctx.textAlign='center';
+    ctx.fillText('tsock://',586,58.5);
+    rr(558,92,56,16,8);ctx.fillStyle='#faf8f2';ctx.fill();
+    ctx.font='700 8px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
+    ctx.fillText('4.20 B/tok',586,103);
+
+    // 3. MULTI-GPU FLEET (DISTINCT SEPARATE GPU CARDS MATCHING gpuCount!)
     card('gpu');
+    var freeSlots=Math.max(0,fleetCap-activeBatch);
     ctx.textAlign='left';
     ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
-    ctx.fillText('3 · '+gpuCount+' GPU'+(gpuCount>1?'S':'')+' × 4 = '+fleetCap+' SLOTS ('+activeBatch+' ACTIVE)',656,40);
-    // Draw up to 3 stacked GPU blades matching gpuCount
-    var blades=Math.min(gpuCount,3);
-    for(var gi=blades-1;gi>=0;gi--){
-      ctx.save();ctx.translate(656+gi*5,50+gi*4);
-      rr(0,0,94,54,8);ctx.fillStyle=gi===0?'#132018':(gi===1?'#233b2e':'#365242');ctx.fill();
-      if(gi===0){
-        ctx.fillStyle='#d4a02c';ctx.fillRect(9,54,10,4);ctx.fillRect(24,54,20,4);ctx.fillRect(50,54,16,4);
-        drawFan(27,27,15,fanAng);
-        drawFan(67,27,15,-fanAng*1.08);
+    ctx.fillText('3 · '+gpuCount+' GPU'+(gpuCount>1?'S':'')+' × 4 = '+fleetCap+' SLOTS ('+activeBatch+' ACTIVE)',640,38);
+    // Draw unmistakable separate GPU cards matching gpuCount (1, 2, 4, or 8)
+    if(gpuCount===1){
+      rr(640,51,106,56,8);ctx.fillStyle='#132018';ctx.fill();
+      ctx.fillStyle='#d4a02c';ctx.fillRect(650,107,14,4);ctx.fillRect(670,107,24,4);ctx.fillRect(702,107,18,4);
+      drawFan(670,79,15,fanAng);
+      drawFan(716,79,15,-fanAng*1.08);
+    } else if(gpuCount===2){
+      for(var g2=0;g2<2;g2++){
+        var gy2=50+g2*32;
+        rr(640,gy2,108,26,6);ctx.fillStyle='#132018';ctx.fill();
+        ctx.fillStyle='#d4a02c';ctx.fillRect(648,gy2+26,12,3);ctx.fillRect(666,gy2+26,20,3);
+        drawFan(661,gy2+13,9.2,g2===0?fanAng:-fanAng*1.06);
+        ctx.font='700 8.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#e6f0eb';ctx.textAlign='left';
+        ctx.fillText('GPU '+(g2+1)+' · 4 slots',678,gy2+16);
       }
-      ctx.restore();
+    } else if(gpuCount===4){
+      for(var g4=0;g4<4;g4++){
+        var gc4=g4%2, gr4=Math.floor(g4/2);
+        var gx4=640+gc4*57, gy4=50+gr4*32;
+        rr(gx4,gy4,51,26,5);ctx.fillStyle='#132018';ctx.fill();
+        ctx.fillStyle='#d4a02c';ctx.fillRect(gx4+7,gy4+26,12,2.5);
+        drawFan(gx4+15,gy4+13,7.5,(g4%2===0?1:-1)*fanAng);
+        ctx.font='700 8px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#e6f0eb';ctx.textAlign='left';
+        ctx.fillText('G'+(g4+1),gx4+28,gy4+16);
+      }
+    } else {
+      for(var g8=0;g8<8;g8++){
+        var gc8=g8%4, gr8=Math.floor(g8/4);
+        var gx8=640+gc8*28, gy8=50+gr8*32;
+        rr(gx8,gy8,24,26,4);ctx.fillStyle='#132018';ctx.fill();
+        ctx.fillStyle='#d4a02c';ctx.fillRect(gx8+5,gy8+26,8,2.5);
+        drawFan(gx8+12,gy8+11,6,(g8%2===0?1:-1)*fanAng);
+        ctx.font='700 6.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#c9e8d8';ctx.textAlign='center';
+        ctx.fillText('G'+(g8+1),gx8+12,gy8+23);
+      }
     }
-    // Clear live fleet capacity pills (Active vs Free vs Queued)
-    rr(772,50,108,26,8);ctx.fillStyle='#1b5e46';ctx.fill();
+    // GPU-only slot capacity pills (no RAM count mixed inside GPU block)
+    rr(762,50,120,26,8);ctx.fillStyle='#1b5e46';ctx.fill();
     ctx.font='700 10.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#fffefb';ctx.textAlign='center';
-    ctx.fillText(activeBatch+' / '+fleetCap+' active',826,67);
-    rr(772,82,108,26,8);ctx.fillStyle=qWaiting>0?'#faf0d7':'#e6f0eb';ctx.fill();
-    ctx.lineWidth=1;ctx.strokeStyle=qWaiting>0?'rgba(184,132,24,0.45)':'rgba(27,94,70,0.28)';ctx.stroke();
-    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle=qWaiting>0?'#8a5607':'#1b5e46';
-    ctx.fillText(qWaiting>0?(qWaiting+' parked in RAM'):'0 waiting (room free)',826,99);
-    ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';
-    ctx.fillText('Any GPUs (24/48/80 GB) · 4.20 B/tok socket',768,130);
-    // Draw tsock:// badge on top of both card borders so rounded corners stay crisp
-    rr(591,52,54,19,9.5);ctx.fillStyle='#1b5e46';ctx.fill();
-    ctx.font='700 8.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#fffefb';ctx.textAlign='center';
-    ctx.fillText('tsock://',618,64.5);
-    ctx.font='700 7.8px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
-    ctx.fillText('4.2 B/tok',618,96);
+    ctx.fillText(activeBatch+' / '+fleetCap+' active',822,67);
+    rr(762,82,120,26,8);ctx.fillStyle=freeSlots>0?'#e6f0eb':'#f2efe8';ctx.fill();
+    ctx.lineWidth=1;ctx.strokeStyle=freeSlots>0?'rgba(27,94,70,0.32)':'rgba(19,32,24,0.16)';ctx.stroke();
+    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle=freeSlots>0?'#1b5e46':'#4f6055';
+    ctx.fillText(freeSlots>0?(freeSlots+' free slot'+(freeSlots>1?'s':'')):'0 free (batch full)',822,99);
+    ctx.font='600 9.3px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';
+    ctx.fillText('Any GPUs (24/48/80 GB) · 4.20 B/tok socket',760,129);
 
-    // 4. 4-TIER MEMORY STACK + LIVE SWAP ORB
+    // Clear handoff badge on the amber vertical wire between GPU (Box 3) and Host RAM (Box 4)
+    if(qWaiting>0){
+      rr(700,151,120,18,9);ctx.fillStyle='#faf0d7';ctx.fill();
+      ctx.lineWidth=1;ctx.strokeStyle='rgba(184,132,24,0.5)';ctx.stroke();
+      ctx.font='700 8.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#8a5607';ctx.textAlign='center';
+      ctx.fillText(qWaiting+' parked in RAM ↓',760,163);
+    }
+
+    // 4. 4-TIER MEMORY STACK + LIVE SWAP ORB (CLEAR RAIL BELOW CARDS)
     card('ram');
     ctx.textAlign='left';
-    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.fillText('4 · 4-TIER MEMORY STACK — LIVE SWAP (32 AGENTS IN 24 GB)',44,200);
+    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
+    ctx.fillText('4 · 4-TIER MEMORY STACK — LIVE SWAP ('+agentCount+' AGENTS · '+gpuCount+'× 24 GB REF · UP TO '+(gpuCount*32)+' SLOTS)',44,199);
     var tiers=[
-      {x:44,w:176,bg:'#e6f0eb',bd:'#1b5e46',t:'GPU VRAM',s:'22.2 GiB flat',k:'vram'},
-      {x:260,w:194,bg:'#faf0d7',bd:'#b88418',t:'Host RAM Park',s:'3.4–3.6 ms',k:'dimm'},
+      {x:44,w:176,bg:'#e6f0eb',bd:'#1b5e46',t:'GPU VRAM',s:'22.2 GiB flat/GPU',k:'vram'},
+      {x:260,w:194,bg:'#faf0d7',bd:'#b88418',t:'Host RAM Park',s:qWaiting>0?(qWaiting+' parked · 3.4–3.6 ms'):'3.4–3.6 ms ready',k:'dimm'},
       {x:494,w:176,bg:'#faf8f2',bd:'rgba(19,32,24,0.2)',t:'/dev/shm',s:'< 0.4 ms hot',k:'shm'},
       {x:710,w:166,bg:'#faf8f2',bd:'rgba(19,32,24,0.2)',t:'Disk & Git',s:'2.0 s async',k:'disk'}
     ];
     tiers.forEach(function(tr){
-      rr(tr.x,212,tr.w,48,10);ctx.fillStyle=tr.bg;ctx.fill();ctx.lineWidth=1.3;ctx.strokeStyle=tr.bd;ctx.stroke();
+      rr(tr.x,208,tr.w,46,10);ctx.fillStyle=tr.bg;ctx.fill();ctx.lineWidth=1.3;ctx.strokeStyle=tr.bd;ctx.stroke();
       if(tr.k==='vram'){
-        rr(tr.x+12,224,26,24,4);ctx.fillStyle='#1b5e46';ctx.fill();
-        rr(tr.x+17,229,16,14,2);ctx.fillStyle='#c9e8d8';ctx.fill();
+        rr(tr.x+12,219,26,24,4);ctx.fillStyle='#1b5e46';ctx.fill();
+        rr(tr.x+17,224,16,14,2);ctx.fillStyle='#c9e8d8';ctx.fill();
       } else if(tr.k==='dimm'){
-        rr(tr.x+10,224,44,18,2);ctx.fillStyle='#1b5e46';ctx.fill();
-        ctx.fillStyle='#faf0d7';for(var d=0;d<4;d++)ctx.fillRect(tr.x+14+d*10,228,6,10);
-        ctx.fillStyle='#c89423';for(var e=0;e<4;e++)ctx.fillRect(tr.x+13+e*10,242,5,4);
+        rr(tr.x+10,219,44,18,2);ctx.fillStyle='#1b5e46';ctx.fill();
+        ctx.fillStyle='#faf0d7';for(var d=0;d<4;d++)ctx.fillRect(tr.x+14+d*10,223,6,10);
+        ctx.fillStyle='#c89423';for(var e=0;e<4;e++)ctx.fillRect(tr.x+13+e*10,237,5,4);
       } else if(tr.k==='shm'){
-        ctx.fillStyle='#1b5e46';ctx.beginPath();ctx.moveTo(tr.x+29,224);ctx.lineTo(tr.x+21,237);ctx.lineTo(tr.x+27,237);ctx.lineTo(tr.x+24,248);ctx.lineTo(tr.x+35,233);ctx.lineTo(tr.x+29,233);ctx.closePath();ctx.fill();
+        ctx.fillStyle='#1b5e46';ctx.beginPath();ctx.moveTo(tr.x+29,219);ctx.lineTo(tr.x+21,232);ctx.lineTo(tr.x+27,232);ctx.lineTo(tr.x+24,243);ctx.lineTo(tr.x+35,228);ctx.lineTo(tr.x+29,228);ctx.closePath();ctx.fill();
       } else {
-        rr(tr.x+12,226,34,20,3);ctx.fillStyle='#4f6055';ctx.fill();
-        rr(tr.x+16,230,18,12,1.5);ctx.fillStyle='#faf8f2';ctx.fill();
-        ctx.fillStyle='#c89423';ctx.beginPath();ctx.arc(tr.x+40,236,2.2,0,Math.PI*2);ctx.fill();
+        rr(tr.x+12,221,34,20,3);ctx.fillStyle='#4f6055';ctx.fill();
+        rr(tr.x+16,225,18,12,1.5);ctx.fillStyle='#faf8f2';ctx.fill();
+        ctx.fillStyle='#c89423';ctx.beginPath();ctx.arc(tr.x+40,231,2.2,0,Math.PI*2);ctx.fill();
       }
-      ctx.textAlign='left';ctx.font='700 11.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#132018';ctx.fillText(tr.t,tr.x+(tr.k==='dimm'?62:50),233);
-      ctx.font='600 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.fillText(tr.s,tr.x+(tr.k==='dimm'?62:50),248);
+      ctx.textAlign='left';ctx.font='700 11.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#132018';ctx.fillText(tr.t,tr.x+(tr.k==='dimm'?62:50),228);
+      ctx.font='600 9.6px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.fillText(tr.s,tr.x+(tr.k==='dimm'?62:50),243);
     });
-    // Live bouncing swap packet between VRAM <-> Host RAM <-> /dev/shm!
-    var swapX=220+(Math.sin(clock*2.2)*0.5+0.5)*274;
-    ctx.fillStyle='#b88418';ctx.beginPath();ctx.arc(swapX,236,5.5,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#fffefb';ctx.beginPath();ctx.arc(swapX,236,2,0,Math.PI*2);ctx.fill();
+    // Live bouncing swap packet on a dedicated rail below the tier cards (never overlaps text)
+    ctx.strokeStyle='rgba(184,132,24,0.32)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(132,265);ctx.lineTo(582,265);ctx.stroke();
+    var swapX=132+(Math.sin(clock*2.2)*0.5+0.5)*450;
+    ctx.fillStyle='#b88418';ctx.beginPath();ctx.arc(swapX,265,4.8,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#fffefb';ctx.beginPath();ctx.arc(swapX,265,1.8,0,Math.PI*2);ctx.fill();
 
     // 5A. SQL DATABASE (3-PLATTER CYLINDER + LIVE WRITE RIPPLE)
     card('sql');
@@ -609,7 +647,7 @@
     var cap=gpuCount*4;
     var act=Math.min(agentCount,cap);
     var q=Math.max(0,agentCount-act);
-    batchLbl.textContent=gpuCount+' GPU'+(gpuCount>1?'s':'')+' × 4 = '+cap+' slots · '+act+' active · '+q+' queued/RAM';
+    batchLbl.textContent=gpuCount+' GPU'+(gpuCount>1?'s':'')+' × 4 = '+cap+' active slots · '+act+' running · '+q+' parked in RAM';
   }
   var gPills=Array.prototype.slice.call(document.querySelectorAll('#sysv-gpus .syv-pill'));
   gPills.forEach(function(gp,i){
