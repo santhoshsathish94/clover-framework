@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HG Engine — Clover</title>
-<meta name="description" content="Five everyday stories and live GPU measurements breaking five myths around AI — Compute, Memory, Server, Models, and Humans — powered by Clover HG.">
+<title>HG4 Engine — Clover</title>
+<meta name="description" content="How Clover's HG4 Engine shrinks weights 4× using Walsh–Hadamard rotation — moving 4× more through the same memory wire across text, vision, image, video, and audio.">
 <link rel="canonical" href="https://cloverframework.com/hg-format/">
-<meta property="og:title" content="HG Engine — Five AI Myths Broken With Live GPU &amp; Outcome Proofs">
+<meta property="og:title" content="HG4 Engine — 4× More Through the Same Memory Wire">
 <meta property="og:description" content="Click any leaf on the Clover to see the five broken myths: Compute, Memory, Server, Models, and Humans — Official BF16 vs Clover HG on smaller GPUs.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://cloverframework.com/hg-format/">
@@ -39,19 +39,19 @@
     font-weight: 700;
   }
 
-  /* Apple-Keynote Spotlight Proof Stage inside each Myth chapter */
+  /* Apple-editorial calm overrides for below-the-fold proof cards */
   .spotlight-proof {
     margin-top: 1.85rem;
-    background: var(--surface);
-    border: 1.5px solid #d9be84;
-    border-radius: var(--radius);
+    background: rgba(255, 254, 251, 0.95);
+    border: 1px solid rgba(19, 32, 24, 0.09);
+    border-radius: 22px;
     overflow: hidden;
-    box-shadow: var(--shadow-md);
+    box-shadow: 0 22px 50px -30px rgba(19, 32, 24, 0.16), 0 1px 2px rgba(19, 32, 24, 0.04);
   }
   .spotlight-proof__head {
-    padding: 1.25rem 1.5rem 1rem;
-    background: linear-gradient(180deg, #fdf8ec 0%, #fffefb 100%);
-    border-bottom: 1px solid var(--line-soft);
+    padding: 1.35rem 1.6rem 1.1rem;
+    background: #faf8f2;
+    border-bottom: 1px solid rgba(19, 32, 24, 0.08);
   }
   .spotlight-proof__badge {
     display: inline-block;
@@ -259,11 +259,11 @@
     padding: 1rem 1.2rem;
   }
   .vs-new {
-    background: #fdf8ec;
-    border: 1.5px solid #d9be84;
-    border-radius: var(--radius);
-    padding: 1rem 1.2rem;
-    box-shadow: var(--shadow-xs);
+    background: #e6f0eb;
+    border: 1px solid rgba(27, 94, 70, 0.25);
+    border-radius: 18px;
+    padding: 1.1rem 1.3rem;
+    box-shadow: none;
   }
   .vs-lbl {
     font-size: 0.74rem;
@@ -388,7 +388,7 @@
     <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <span class="nav-toggle__box" aria-hidden="true"><span></span></span>
     </button>
-    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed Learning</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="https://github.com/santhoshsathish94/x-cruncher">x-cruncher</a></li><li><a href="https://github.com/santhoshsathish94/alphafill-qc">AlphaFill QC &amp; Relax</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
+    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="https://github.com/santhoshsathish94/x-cruncher">x-cruncher</a></li><li><a href="https://github.com/santhoshsathish94/alphafill-qc">AlphaFill QC</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
   </div>
 </header>
 
@@ -455,7 +455,7 @@
 @media(prefers-reduced-motion:reduce){#hgv-root .hgv-fill,#hgv-root .hgv-pill{transition:none}}
 </style>
 <section id="hgv-root" aria-labelledby="hgv-title">
-  <p class="hgv-kicker">Clover Engine &middot; Walsh&ndash;Hadamard 4-Bit</p>
+  <p class="hgv-kicker">HG4 Engine &middot; Walsh&ndash;Hadamard 4-Bit</p>
   <h2 id="hgv-title">4&times; more through the same wire.</h2>
   <p class="hgv-sub">Most AI chips spend their time waiting on memory traffic, not thinking. Shrinking model weights <strong>4&times;</strong> lets smaller, lower-cost GPUs deliver more speed without buying bigger servers.</p>
   <div class="hgv-stage">

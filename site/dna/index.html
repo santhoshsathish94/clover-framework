@@ -14,98 +14,96 @@
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="theme-color" content="#0a6a5f" />
 <link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg" />
+<link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=3" />
+<script>document.documentElement.className = 'js';</script>
 <style>
-  :root {
+  .dna-shell {
     --bg: #faf8f2; --card: #fffefb; --soft: #f3efe4; --ink: #132018; --muted: #4b5d52;
     --line: #ddd7c8; --green: #1b5e46; --green-soft: #e6f0eb;
     --gold: #c89423; --gold-soft: #f9f0d8; --sage: #5c8a72; --clay: #b35f42;
     --serif: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--sans); color: var(--ink); line-height: 1.55;
+    max-width: 1120px; margin: 0 auto; padding: 12px 20px 56px;
   }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--ink); line-height: 1.55; -webkit-font-smoothing: antialiased; }
-  .topbar { position: sticky; top: 0; z-index: 30; background: rgba(250, 248, 242, 0.96); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-  .topbar-inner { max-width: 1180px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-  .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 15px; }
-  .brand span { color: var(--muted); font-weight: 500; }
-  .nav-links { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13.5px; }
-  .nav-links a { color: var(--muted); text-decoration: none; font-weight: 500; }
-  .nav-links a:hover, .nav-links a.active { color: var(--green); font-weight: 600; }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 56px; }
-  .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 18px; border-bottom: 1px solid var(--line); padding-bottom: 22px; margin-bottom: 22px; }
-  .eyebrow { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--green); background: var(--green-soft); border: 1px solid #c3dccf; padding: 3px 10px; border-radius: 999px; margin-bottom: 10px; }
-  h1 { font-family: var(--serif); font-size: clamp(26px, 3.6vw, 36px); line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.015em; }
-  .sub { font-size: 15px; color: var(--muted); max-width: 720px; margin: 0; }
-  .cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
-  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; text-decoration: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
-  .btn.primary { background: var(--green); color: #fff; border-color: var(--green); }
-  .btn:hover { opacity: 0.92; }
-  .takeaways { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 22px; }
-  .tcard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
-  .tcard .num-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #875f0c; margin-bottom: 4px; }
-  .tcard h2 { font-family: var(--serif); font-size: 17px; margin: 0 0 6px; color: var(--ink); }
-  .tcard p { margin: 0; font-size: 13.5px; color: var(--muted); }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; margin-bottom: 20px; }
-  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
-  .kpi .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .kpi .val { font-size: 23px; font-weight: 700; color: var(--green); margin: 4px 0 2px; }
-  .kpi .note { font-size: 12px; color: var(--muted); }
-  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-  .tab { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .tab.active { background: var(--green); color: #fff; border-color: var(--green); }
-  .panel { display: none; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; overflow-x: auto; }
-  .panel.active { display: block; }
-  .panel h2 { font-family: var(--serif); font-size: 19px; margin: 0 0 6px; }
-  .lead { font-size: 13.5px; color: var(--muted); margin: 0 0 14px; line-height: 1.5; }
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
-  th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-  .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .bar-bg { background: #edf0ea; border-radius: 6px; height: 14px; overflow: hidden; display: flex; width: 100%; min-width: 140px; }
-  .seg-fwd { background: #1b5e46; height: 100%; }
-  .seg-rc { background: #5c8a72; height: 100%; }
-  .seg-self { background: #c89423; height: 100%; }
-  .seg-unm { background: #b35f42; height: 100%; }
-  .seg-sub { background: #1b5e46; height: 100%; }
-  .seg-xor { background: #c89423; height: 100%; }
-  .seg-lit { background: #d2d7ce; height: 100%; }
-  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-  .pill-win { background: var(--green-soft); color: var(--green); }
-  .pill-gold { background: var(--gold-soft); color: #875f0c; }
-  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
-  .caveat { background: #f7f3e8; border-left: 3px solid var(--gold); padding: 10px 14px; border-radius: 6px; font-size: 12.5px; margin-top: 14px; line-height: 1.5; }
-  footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); text-align: center; }
-  footer a { color: var(--green); text-decoration: none; }
+  .dna-shell * { box-sizing: border-box; }
+  .dna-shell p, .dna-shell ul { max-width: none; }
+  .dna-shell .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 18px; border-bottom: 1px solid var(--line); padding: 20px 0 22px; margin-bottom: 22px; background: none; min-height: 0; }
+  .dna-shell .eyebrow { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--green); background: var(--green-soft); border: 1px solid #c3dccf; padding: 3px 10px; border-radius: 999px; margin-bottom: 10px; }
+  .dna-shell h1 { font-family: var(--serif); font-size: clamp(26px, 3.6vw, 36px); line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.015em; }
+  .dna-shell .sub { font-size: 15px; color: var(--muted); max-width: 720px; margin: 0; }
+  .dna-shell .cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+  .dna-shell .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; text-decoration: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .dna-shell .btn.primary { background: var(--green); color: #fff; border-color: var(--green); }
+  .dna-shell .btn:hover { opacity: 0.92; }
+  .dna-shell .takeaways { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .dna-shell .tcard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .dna-shell .tcard .num-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #875f0c; margin-bottom: 4px; }
+  .dna-shell .tcard h2 { font-family: var(--serif); font-size: 17px; margin: 0 0 6px; color: var(--ink); }
+  .dna-shell .tcard p { margin: 0; font-size: 13.5px; color: var(--muted); }
+  .dna-shell .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .dna-shell .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .dna-shell .kpi .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .dna-shell .kpi .val { font-size: 23px; font-weight: 700; color: var(--green); margin: 4px 0 2px; }
+  .dna-shell .kpi .note { font-size: 12px; color: var(--muted); }
+  .dna-shell .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .dna-shell .tab { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .dna-shell .tab.active { background: var(--green); color: #fff; border-color: var(--green); }
+  .dna-shell .panel { display: none; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; overflow-x: auto; }
+  .dna-shell .panel.active { display: block; }
+  .dna-shell .panel h2 { font-family: var(--serif); font-size: 19px; margin: 0 0 6px; }
+  .dna-shell .lead { font-size: 13.5px; color: var(--muted); margin: 0 0 14px; line-height: 1.5; }
+  .dna-shell table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .dna-shell th, .dna-shell td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+  .dna-shell th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .dna-shell .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .dna-shell .bar-bg { background: #edf0ea; border-radius: 6px; height: 14px; overflow: hidden; display: flex; width: 100%; min-width: 140px; }
+  .dna-shell .seg-fwd { background: #1b5e46; height: 100%; }
+  .dna-shell .seg-rc { background: #5c8a72; height: 100%; }
+  .dna-shell .seg-self { background: #c89423; height: 100%; }
+  .dna-shell .seg-unm { background: #b35f42; height: 100%; }
+  .dna-shell .seg-sub { background: #1b5e46; height: 100%; }
+  .dna-shell .seg-xor { background: #c89423; height: 100%; }
+  .dna-shell .seg-lit { background: #d2d7ce; height: 100%; }
+  .dna-shell .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .dna-shell .pill-win { background: var(--green-soft); color: var(--green); }
+  .dna-shell .pill-gold { background: var(--gold-soft); color: #875f0c; }
+  .dna-shell .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .dna-shell .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+  .dna-shell .caveat { background: #f7f3e8; border-left: 3px solid var(--gold); padding: 10px 14px; border-radius: 6px; font-size: 12.5px; margin-top: 14px; line-height: 1.5; }
 </style>
 </head>
-<body class="clover-app-body">
-<header class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="../">
-      <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true">
-        <circle cx="32" cy="18" r="10" fill="#c89423"/>
-        <circle cx="45" cy="28" r="10" fill="#c89423"/>
-        <circle cx="40" cy="43" r="10" fill="#c89423"/>
-        <circle cx="24" cy="43" r="10" fill="#c89423"/>
-        <circle cx="19" cy="28" r="10" fill="#c89423"/>
-        <circle cx="32" cy="32" r="7" fill="#1b5e46"/>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/>
+  </defs>
+</svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
       </svg>
-      Clover <span>&middot; DNA</span>
     </a>
-    <nav class="nav-links" aria-label="Clover navigation">
-      <a href="../">Framework</a>
-      <a href="../growth/">Journey</a>
-      <a href="../hg-format/">HG4 Engine</a>
-      <a href="../atlas/">Atlas</a>
-      <a href="./" class="active">DNA</a>
-      <a href="../adoption/">Adopt</a>
-      <a href="https://github.com/santhoshsathish94/clover-dna">GitHub</a>
-    </nav>
+    <a class="brand" href="../">Clover <span>Framework</span></a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle__box" aria-hidden="true"><span></span></span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="https://github.com/santhoshsathish94/x-cruncher">x-cruncher</a></li><li><a href="https://github.com/santhoshsathish94/alphafill-qc">AlphaFill QC</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
   </div>
 </header>
 
-<div class="wrap">
+<main id="main" tabindex="-1">
+<div class="dna-shell">
   <section class="hero">
     <div>
       <span class="eyebrow">A Clover Research Work &middot; MIT Licensed</span>
@@ -391,9 +389,7 @@ $('store').innerHTML=ST.map(function(s){
     <div class="caveat"><strong>Prior Art Credit:</strong> Pangenome graphs (<code>HPRC</code>, <code>Minigraph-Cactus</code>, <code>PGGB</code>, <code>vg/GBZ</code>), FASTA compressors (<code>AGC</code>, <code>MBGC</code>, <code>NAF</code>, <code>Spring</code>, <code>CRAM</code>), spaced seeds (<code>PatternHunter 2002</code>, <code>BLAST</code>, <code>LAST</code>, <code>Minimap2</code>), and UCSC <code>.2bit</code> already exist. This repo contributes reproducible measurements, the <code>Ti/Tv</code> edge-snap lesson, the neural SNP entropy ceiling, and the divergence-aware <code>SUB/XOR</code> crossover.</div>
   </section>
 
-  <footer>
-    <strong>Clover Framework</strong> &middot; <a href="../">Framework</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="https://github.com/santhoshsathish94/clover-dna">clover-dna (MIT)</a> &middot; All results verified <code>SHA-256</code> lossless.
-  </footer>
+  <p style="margin-top:20px;font-size:12.5px;color:var(--muted);text-align:center;">All <code>clover-dna</code> results verified <code>SHA-256</code> lossless &middot; <a href="https://github.com/santhoshsathish94/clover-dna" style="color:var(--green);font-weight:600;">MIT Repository on GitHub &rarr;</a></p>
 </div>
 
 <script>
@@ -427,5 +423,9 @@ const tr = document.getElementById('tbl-reg');
 tr.innerHTML = '<tr><th>Locus</th><th>Role</th><th class="num">nReg / nBg</th><th class="num">Powered</th><th class="num">Exact Diff</th><th class="num">z</th><th class="num">p_two</th></tr>' +
   D.reg7.map(r => '<tr><td><strong>'+r.locus+'</strong></td><td>'+r.role+'</td><td class="num">'+r.nT+' / '+r.nB+'</td><td class="num">'+(r.pwr?'Yes':'No')+'</td><td class="num">'+(r.diff>=0?'+':'')+r.diff.toFixed(4)+'</td><td class="num">'+(r.z>=0?'+':'')+r.z.toFixed(2)+'</td><td class="num">'+r.p.toFixed(4)+'</td></tr>').join('');
 </script>
+</main>
+<footer class="site-foot"><div class="wrap"><p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p><p><a href="../">Framework</a> &middot; <a href="../growth/">Journey</a> &middot; <a href="../hg-format/">HG4 Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../unobstructed-learning/">Unobstructed</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../dna/">DNA</a> &middot; <a href="../adoption/">Adopt</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS &amp; RULES</a> &middot; <a href="../reviews/">Reviews</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p></div></footer>
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
+<script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
 </body>
 </html>

@@ -130,7 +130,7 @@
     <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <span class="nav-toggle__box" aria-hidden="true"><span></span></span>
     </button>
-    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed Learning</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="https://github.com/santhoshsathish94/x-cruncher">x-cruncher</a></li><li><a href="https://github.com/santhoshsathish94/alphafill-qc">AlphaFill QC &amp; Relax</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
+    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="https://github.com/santhoshsathish94/x-cruncher">x-cruncher</a></li><li><a href="https://github.com/santhoshsathish94/alphafill-qc">AlphaFill QC</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
   </div>
 </header>
 
@@ -193,29 +193,96 @@
 </style>
 
 <section id="syv-root" aria-labelledby="syv-title">
-  <p class="syv-kicker">Clover System &middot; 1&times; RTX 3090 Stack</p>
+  <p class="syv-kicker">Clover System &middot; Full Architecture Map</p>
   <h2 class="syv-h" id="syv-title">One GPU, acting like a team.</h2>
-  <p class="syv-sub">Pick a task to see which layers wake up. Simple math never even touches the GPU &mdash; while big multi-agent streams share one card without colliding.</p>
+  <p class="syv-sub">Click any block in the architecture &mdash; <strong>GPU Server</strong>, <strong>Queue</strong>, <strong>RAM Stack</strong>, <strong>SQL DB</strong>, or <strong>Graph DB</strong> &mdash; to see in plain English what it holds and why it matters.</p>
 
   <div class="syv-stage">
-    <div class="syv-pills" role="group" aria-label="Task selector">
-      <button type="button" class="syv-pill" data-t="math" aria-pressed="true">Exact Math</button>
-      <button type="button" class="syv-pill" data-t="desktop" aria-pressed="false">Desktop Action</button>
-      <button type="button" class="syv-pill" data-t="coding" aria-pressed="false">Coding Task</button>
-      <button type="button" class="syv-pill" data-t="stream" aria-pressed="false">Multi-Agent Stream</button>
-    </div>
+    <style>
+      .sysmap-grid{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:20px}
+      @media(min-width:860px){.sysmap-grid{grid-template-columns:1.25fr .75fr;gap:20px}}
+      .sysmap-board{background:#faf8f2;border:1px solid rgba(19,32,24,0.08);border-radius:20px;padding:18px;display:grid;gap:10px}
+      .sysmap-row{display:grid;grid-template-columns:1fr;gap:10px}
+      @media(min-width:540px){.sysmap-row--2{grid-template-columns:1fr 1fr}.sysmap-row--3{grid-template-columns:1fr 1fr 1fr}}
+      .sysmap-node{appearance:none;text-align:left;width:100%;background:#fffefb;border:1px solid rgba(19,32,24,0.12);
+        border-radius:16px;padding:13px 15px;cursor:pointer;font:inherit;color:#132018;
+        transition:background .22s,border-color .22s,transform .22s,box-shadow .22s}
+      .sysmap-node:hover{border-color:#1b5e46;transform:translateY(-1px)}
+      .sysmap-node[aria-pressed="true"]{background:#e6f0eb;border-color:#1b5e46;box-shadow:0 8px 22px -14px rgba(27,94,70,0.45)}
+      .sysmap-node:focus-visible{outline:2px solid #b88418;outline-offset:2px}
+      .sysmap-tag{display:block;font-size:.66rem;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:#1b5e46;margin-bottom:3px}
+      .sysmap-t{display:block;font-size:.92rem;font-weight:700;color:#132018}
+      .sysmap-s{display:block;font-size:.77rem;color:#4f6055;margin-top:2px;line-height:1.38}
+      .sysmap-arrow{text-align:center;color:#b88418;font-size:.78rem;font-weight:700;line-height:1;letter-spacing:.04em}
+      .sysmap-detail{background:#faf8f2;border:1px solid rgba(19,32,24,0.08);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:12px}
+      .sysmap-detail h3{font-family:Georgia,serif;font-size:1.32rem;margin:0;color:#132018}
+      .sysmap-detail p{margin:0;font-size:.9rem;line-height:1.56;color:#4f6055}
+      .sysmap-pillbox{display:flex;flex-wrap:wrap;gap:6px}
+      .sysmap-pill{font-size:.74rem;font-weight:600;padding:4px 10px;border-radius:999px;background:#fffefb;border:1px solid rgba(19,32,24,0.1);color:#132018}
+      .sysmap-tiers{display:grid;gap:6px;margin-top:4px}
+      .sysmap-tier{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:#fffefb;border:1px solid rgba(19,32,24,0.08);font-size:.8rem}
+      .sysmap-tier b{color:#132018}.sysmap-tier span{color:#1b5e46;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .sysmap-sep{border-top:1px solid rgba(19,32,24,0.08);padding-top:20px;margin-top:8px}
+    </style>
 
-    <p class="syv-trace" id="syv-trace" role="status" aria-live="polite"></p>
+    <div class="sysmap-grid">
+      <div class="sysmap-board" role="group" aria-label="Interactive Clover System Architecture">
+        <button type="button" class="sysmap-node" data-n="edge" aria-pressed="true">
+          <span class="sysmap-tag">1 &middot; Front Door (CPU &middot; $0)</span>
+          <span class="sysmap-t">Edge Gate &amp; 0B Tools</span>
+          <span class="sysmap-s">91 KB WASM + deterministic checks run first &mdash; exact answers never touch the GPU.</span>
+        </button>
 
-    <div class="syv-split">
-      <div class="syv-stack" id="syv-stack">
-        <div class="syv-layer" data-l="1"><span class="syv-num">1</span><div><div class="syv-name">CPU Edge Gate</div><div class="syv-meta">0B tools + 91 KB WASM &mdash; exact answers at $0 tokens</div></div></div>
-        <div class="syv-layer" data-l="2"><span class="syv-num">2</span><div><div class="syv-name">Prefix-Cached Brain</div><div class="syv-meta">0.45 ms static prefix restore on 1&times; RTX 3090</div></div></div>
-        <div class="syv-layer" data-l="3"><span class="syv-num">3</span><div><div class="syv-name">Host-RAM Session Park</div><div class="syv-meta">32 interleaved agents &middot; 3.4&ndash;3.6 ms restore &middot; flat 22.2 GiB VRAM</div></div></div>
-        <div class="syv-layer" data-l="4"><span class="syv-num">4</span><div><div class="syv-name">Isolated Worktrees</div><div class="syv-meta">Separate git worktrees so workers never overwrite each other</div></div></div>
-        <div class="syv-layer" data-l="5"><span class="syv-num">5</span><div><div class="syv-name">Verifier &amp; Live Health</div><div class="syv-meta">Deterministic checks, shadow-vault tests &amp; live telemetry</div></div></div>
+        <div class="sysmap-arrow" aria-hidden="true">&darr; only when reasoning is needed &darr;</div>
+
+        <div class="sysmap-row sysmap-row--2">
+          <button type="button" class="sysmap-node" data-n="queue" aria-pressed="false">
+            <span class="sysmap-tag">2 &middot; Traffic Control</span>
+            <span class="sysmap-t">Task Queue &amp; Router</span>
+            <span class="sysmap-s">Non-batched SKIP LOCKED &middot; fast tasks pass slow ones &middot; 180 s breaker</span>
+          </button>
+          <button type="button" class="sysmap-node" data-n="gpu" aria-pressed="false">
+            <span class="sysmap-tag">3 &middot; Engine Room</span>
+            <span class="sysmap-t">GPU Server (1&times; RTX 3090)</span>
+            <span class="sysmap-s">Multi-slot HG4 &middot; 0.45 ms prefix restore &middot; 4.20 B/tok tsock://</span>
+          </button>
+        </div>
+
+        <div class="sysmap-arrow" aria-hidden="true">&updownarrow; parks &amp; restores sessions in 3.4&ndash;3.6 ms &updownarrow;</div>
+
+        <button type="button" class="sysmap-node" data-n="ram" aria-pressed="false">
+          <span class="sysmap-tag">4 &middot; 4-Tier Memory Stack</span>
+          <span class="sysmap-t">VRAM (22.2 GiB flat) &harr; Host RAM Park &harr; /dev/shm Hot Cache &harr; Disk</span>
+          <span class="sysmap-s">Keeps up to 32 interleaved agents alive without overflowing 24 GB VRAM.</span>
+        </button>
+
+        <div class="sysmap-arrow" aria-hidden="true">&updownarrow; persistent truth &amp; telemetry &updownarrow;</div>
+
+        <div class="sysmap-row sysmap-row--2">
+          <button type="button" class="sysmap-node" data-n="sql" aria-pressed="false">
+            <span class="sysmap-tag">5A &middot; Structured DB</span>
+            <span class="sysmap-t">SQLite WAL / PostgreSQL 16</span>
+            <span class="sysmap-s">Queues, leases, metrics &amp; Growth triads (attempted / worked / failed)</span>
+          </button>
+          <button type="button" class="sysmap-node" data-n="graph" aria-pressed="false">
+            <span class="sysmap-tag">5B &middot; Knowledge DB</span>
+            <span class="sysmap-t">Markdown &lsquo;corrects&rsquo;-Graph DB</span>
+            <span class="sysmap-s">A &rarr; corrects &rarr; B collapses stale notes in &lt;0.4 ms &middot; secret redaction</span>
+          </button>
+        </div>
       </div>
 
+      <aside class="sysmap-detail" id="sysmap-detail" aria-live="polite"></aside>
+    </div>
+
+    <div class="sysmap-sep">
+      <div class="syv-pills" role="group" aria-label="Task selector">
+        <button type="button" class="syv-pill" data-t="math" aria-pressed="true">Exact Math</button>
+        <button type="button" class="syv-pill" data-t="desktop" aria-pressed="false">Desktop Action</button>
+        <button type="button" class="syv-pill" data-t="coding" aria-pressed="false">Coding Task</button>
+        <button type="button" class="syv-pill" data-t="stream" aria-pressed="false">Multi-Agent Stream</button>
+      </div>
+      <p class="syv-trace" id="syv-trace" role="status" aria-live="polite"></p>
       <div class="syv-race">
         <p class="syv-race-label">Playable Speed Test</p>
         <h4>5-step CSV desktop task</h4>
@@ -238,27 +305,64 @@
 <script>
 (function(){
   var r=document.getElementById('syv-root');
-  var T={
-    math:{l:[1],t:"Exact Math — Only Layer 1 fires: deterministic 0B tools and 91 KB WASM answer on CPU in under 1 ms at $0 tokens, keeping the GPU completely free."},
-    desktop:{l:[1,2],t:"Desktop Action — Layers 1 & 2 fire: an 18.4 µs Micro-Eye plus a 0.45 ms prefix restore hit the first action in 209 ms and finish a 5-step CSV in 559 ms."},
-    coding:{l:[2,3,4,5],t:"Coding Task — Brain restores, session parks in host RAM, edits happen inside an isolated git worktree, and checks verify before anything merges."},
-    stream:{l:[1,2,3,4,5],t:"Multi-Agent Stream — All five layers coordinate 32 parked sessions over a 4.20 B/tok wire rate while holding VRAM flat at 22.2 GiB."}
+  var NODES={
+    edge:{tag:'Layer 1 · CPU Edge Gate',t:'0B Tools + 91 KB WASM',
+      p:'Before waking a GPU, simple deterministic checks run directly on CPU at $0 tokens — exact big-int math, quote checks, AST verification, and secret scrubbing.',
+      why:'Saves GPU time for genuine reasoning and guarantees math/format answers never hallucinate.',
+      chips:['$0 tokens','< 1 ms CPU','91 KB clover-gates.wasm'],tiers:[]},
+    queue:{tag:'Layer 2 · Task Queue & Router',t:'Non-Batched SKIP LOCKED Queue',
+      p:'Workers pull the next open task from PostgreSQL using FOR UPDATE SKIP LOCKED. There are no batch wave barriers — an 11 s job finishes and moves on without waiting behind a 28 s job.',
+      why:'If any worker hangs, a 180 s circuit breaker quarantines that port so healthy workers reclaim the work automatically.',
+      chips:['Zero wave stalls','180 s circuit breaker','Live queue depth'],tiers:[]},
+    gpu:{tag:'Layer 3 · GPU Server',t:'1× RTX 3090 · Multi-Slot HG4',
+      p:'A single 24 GB card runs quantized HG4 weights with byte-static prefix caching (0.45 ms restore vs full re-prefill) and multi-slot clubbing over a 4.20 B/tok C11 socket wire.',
+      why:'Isolated git worktrees keep parallel engineers on separate branches so edits never collide.',
+      chips:['0.45 ms prefix restore','4.20 B/tok wire','Isolated git worktrees'],tiers:[]},
+    ram:{tag:'Layer 4 · 4-Tier Memory Stack',t:'How 32 Agents Fit in 24 GB',
+      p:'Active attention stays inside VRAM while idle agents swap cleanly to Host RAM and restore in 3.4–3.6 ms. VRAM stays flat at 22.2 GiB instead of crashing out of memory.',
+      why:'One affordable card handles a full team queue smoothly.',
+      chips:['Flat 22.2 GiB VRAM','3.4–3.6 ms restore','No OOM crashes'],
+      tiers:[['GPU VRAM (active)','22.2 GiB flat'],['Host RAM (parked KV/GDN)','3.4–3.6 ms'],['Hot RAM (/dev/shm)','< 0.4 ms'],['Disk & Git Sync','2.0 s async']]},
+    sql:{tag:'Layer 5A · Structured SQL DB',t:'SQLite WAL & PostgreSQL 16',
+      p:'A single laptop runs SQLite WAL with zero server setup. Multi-worker server fleets run PostgreSQL 16 MVCC for safe concurrent task queues, live metrics, and Growth triads (attempted / worked / did_not_work).',
+      why:'Never strands important records inside a disposable rented GPU container.',
+      chips:['ACID queues','Session-scoped','Durable off-GPU'],tiers:[]},
+    graph:{tag:'Layer 5B · Knowledge Graph DB',t:'Typed Markdown corrects-Graph',
+      p:'Human-readable Markdown notes (SKILL.md, GROWTH_JOURNAL.md, CONTEXT.md) live in RAM with typed edges: corrects, refines, challenges, supports, depends_on.',
+      why:'When note B corrects note A, trace_evolution_chain collapses A → B automatically in < 0.4 ms — so agents never follow outdated advice.',
+      chips:['< 0.4 ms lookup','BM25 + RRF search','0 ms secret scrub'],tiers:[]}
   };
-  var pills=Array.prototype.slice.call(r.querySelectorAll('.syv-pill[data-t]')),
-      layers=r.querySelectorAll('.syv-layer'),trace=document.getElementById('syv-trace');
+  var det=document.getElementById('sysmap-detail');
+  var nodes=Array.prototype.slice.call(r.querySelectorAll('.sysmap-node'));
+  function showNode(k){
+    var d=NODES[k];
+    nodes.forEach(function(n){n.setAttribute('aria-pressed',String(n.dataset.n===k));});
+    var th=d.tiers.length?'<div class="sysmap-tiers">'+d.tiers.map(function(x){return '<div class="sysmap-tier"><b>'+x[0]+'</b><span>'+x[1]+'</span></div>';}).join('')+'</div>':'';
+    det.innerHTML='<span class="sysmap-tag">'+d.tag+'</span><h3>'+d.t+'</h3><p>'+d.p+'</p><p style="color:#132018"><strong>Why it matters:</strong> '+d.why+'</p>'+th+'<div class="sysmap-pillbox">'+d.chips.map(function(c){return '<span class="sysmap-pill">'+c+'</span>';}).join('')+'</div>';
+  }
+  nodes.forEach(function(n){n.addEventListener('click',function(){showNode(n.dataset.n);});});
+  showNode('edge');
+
+  var T={
+    math:{n:'edge',t:"Exact Math — Stops at Layer 1 (Edge Gate): 0B tools + 91 KB WASM answer on CPU in < 1 ms at $0 tokens, never touching the GPU."},
+    desktop:{n:'gpu',t:"Desktop Action — Edge Gate + GPU Server: 18.4 µs Micro-Eye and 0.45 ms prefix restore hit the first action in 209 ms (5-step CSV in 559 ms)."},
+    coding:{n:'sql',t:"Coding Task — Queue assigns isolated git worktree, GPU restores from Host RAM, SQL DB records leases & results, Graph DB remembers fixes."},
+    stream:{n:'ram',t:"Multi-Agent Stream — 32 parked sessions swap between VRAM & Host RAM in 3.4–3.6 ms over a 4.20 B/tok wire at flat 22.2 GiB VRAM."}
+  };
+  var pills=Array.prototype.slice.call(r.querySelectorAll('.syv-pill[data-t]')),trace=document.getElementById('syv-trace');
   function pick(k){
     var d=T[k];
     pills.forEach(function(p){p.setAttribute('aria-pressed',String(p.dataset.t===k));});
-    layers.forEach(function(l){l.dataset.on=d.l.indexOf(+l.dataset.l)>-1?'1':'0';});
     trace.textContent=d.t;
+    showNode(d.n);
   }
   pills.forEach(function(p,i){
     p.addEventListener('click',function(){pick(p.dataset.t);});
     p.addEventListener('keydown',function(e){
       if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
         e.preventDefault();
-        var n=(i+(e.key==='ArrowRight'?1:-1)+pills.length)%pills.length;
-        pills[n].focus();pick(pills[n].dataset.t);
+        var nx=(i+(e.key==='ArrowRight'?1:-1)+pills.length)%pills.length;
+        pills[nx].focus();pick(pills[nx].dataset.t);
       }
     });
   });
