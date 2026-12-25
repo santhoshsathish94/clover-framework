@@ -4115,3 +4115,36 @@ html.no-js .model-dock-reopen {
 main h1 {
   letter-spacing: -0.028em;
 }
+/* Mobile Diagram Readability — scroll full-size canvases cleanly instead of shrinking text */
+@media (max-width: 720px) {
+  .hgv-lane-box,
+  .sysv-wrap,
+  .xc-canvas-box,
+  .af-canvas-box {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+  .hgv-lane-box::before,
+  .sysv-wrap::before,
+  .xc-canvas-box::before,
+  .af-canvas-box::before {
+    content: "Swipe diagram \2192";
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #1b5e46;
+    margin: 0 0 8px 2px;
+  }
+  .hgv-lane-box canvas,
+  .sysv-wrap canvas,
+  .xc-canvas-box canvas,
+  .af-canvas-box canvas {
+    width: 720px !important;
+    min-width: 720px !important;
+    max-width: none !important;
+    height: auto !important;
+  }
+}

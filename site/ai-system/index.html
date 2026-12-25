@@ -220,13 +220,21 @@
     </style>
 
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
-      <span style="font-size:.76rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#1b5e46">Live Architecture &mdash; Click any block to inspect</span>
-      <div class="syv-pills" role="group" aria-label="Concurrent agent load" id="sysv-agents" style="margin-bottom:0">
-        <button type="button" class="syv-pill" data-a="1" aria-pressed="false">1 Agent</button>
-        <button type="button" class="syv-pill" data-a="4" aria-pressed="false">4</button>
-        <button type="button" class="syv-pill" data-a="8" aria-pressed="false">8</button>
-        <button type="button" class="syv-pill" data-a="16" aria-pressed="true">16</button>
-        <button type="button" class="syv-pill" data-a="32" aria-pressed="false">32</button>
+      <span style="font-size:.76rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#1b5e46">Live Architecture &mdash; Click any block</span>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+        <div class="syv-pills" role="group" aria-label="GPU fleet size" id="sysv-gpus" style="margin-bottom:0">
+          <button type="button" class="syv-pill" data-g="1" aria-pressed="false">1 GPU</button>
+          <button type="button" class="syv-pill" data-g="2" aria-pressed="true">2 GPUs</button>
+          <button type="button" class="syv-pill" data-g="4" aria-pressed="false">4</button>
+          <button type="button" class="syv-pill" data-g="8" aria-pressed="false">8</button>
+        </div>
+        <div class="syv-pills" role="group" aria-label="Concurrent agent load" id="sysv-agents" style="margin-bottom:0">
+          <button type="button" class="syv-pill" data-a="1" aria-pressed="false">1 Agent</button>
+          <button type="button" class="syv-pill" data-a="4" aria-pressed="false">4</button>
+          <button type="button" class="syv-pill" data-a="8" aria-pressed="false">8</button>
+          <button type="button" class="syv-pill" data-a="16" aria-pressed="true">16</button>
+          <button type="button" class="syv-pill" data-a="32" aria-pressed="false">32</button>
+        </div>
       </div>
     </div>
 
@@ -236,7 +244,7 @@
     <div class="sysv-bar">
       <button type="button" class="sysv-btn" id="sysv-toggle" aria-pressed="false">&#10074;&#10074; Pause</button>
       <button type="button" class="sysv-btn" id="sysv-pulse">&#9889; Swap next batch</button>
-      <span id="sysv-batch-lbl" style="font-size:.82rem;font-weight:700;color:#1b5e46;background:#e6f0eb;padding:5px 12px;border-radius:999px">GPU batch: 4 / 4 slots &middot; Queued/RAM: 12 &middot; Tested up to 32</span>
+      <span id="sysv-batch-lbl" style="font-size:.82rem;font-weight:700;color:#1b5e46;background:#e6f0eb;padding:5px 12px;border-radius:999px">2 GPUs &times; 4 = 8 slots &middot; 8 active &middot; 8 queued/RAM</span>
     </div>
 
     <div class="sysv-read" id="sysmap-detail" aria-live="polite"></div>
@@ -279,7 +287,7 @@
   var r=document.getElementById('syv-root');
   var cv=document.getElementById('sysv-canvas'),ctx=cv.getContext('2d');
   var rm=window.matchMedia('(prefers-reduced-motion: reduce)');
-  var paused=rm.matches, activeNode='gpu', agentCount=16, batchBase=0, batchTimer=0, fanAng=0, tLast=0, clock=0, spawnT=0;
+  var paused=rm.matches, activeNode='gpu', gpuCount=2, agentCount=16, batchBase=0, batchTimer=0, fanAng=0, tLast=0, clock=0, spawnT=0;
 
   var BOX={
     edge:{x:22,y:16,w:254,h:126},
@@ -293,15 +301,15 @@
     edge:{tag:'Layer 1 · CPU Deterministic Tools',t:'0B Deterministic CPU Tools',
       p:'Exact math, quote checks, AST validation, official APIs, and secret scrubbing run straight on the host CPU in under 1 ms at $0 tokens — saving the GPU for real reasoning.',
       chips:['$0 tokens','< 1 ms CPU','Zero hallucinations']},
-    queue:{tag:'Layer 2 · Task Queue & tsock:// Hub',t:'4-Batch Pull Over Fast Binary Socket',
-      p:'The hub holds all incoming agent requests (tested up to 32 interleaved per GPU) and dispatches compact tasks across multiple GPUs over a 4.20 B/tok C11 tsock:// binary socket (49.4× smaller than JSON SSE) with SKIP LOCKED and a 180 s circuit breaker.',
+    queue:{tag:'Layer 2 · Task Queue & tsock:// Hub',t:'Multi-GPU Queue Over Fast Binary Socket',
+      p:'The hub holds all incoming agent requests (tested up to 32 interleaved per GPU) and dispatches compact tasks across GPUs × 4 active slots over a 4.20 B/tok C11 tsock:// binary socket (49.4× smaller than JSON SSE) with SKIP LOCKED and a 180 s circuit breaker.',
       chips:['tsock:// 4.20 B/tok','49.4× smaller wire','SKIP LOCKED']},
-    gpu:{tag:'Layer 3 · Multi-GPU Fleet (Any GPU Size)',t:'Multiple GPUs Connected Over tsock://',
-      p:'Not limited to 1× RTX 3090 — add any mix of 24 GB, 48 GB, or 80 GB GPUs. Each node runs 4 active parallel slots simultaneously (more GPUs = linear fleet speed), restores prefixes in 0.45 ms, and streams 4.20 B/tok back over tsock://.',
-      chips:['Multi-GPU fleet','4 slots / GPU','4.20 B/tok socket']},
-    ram:{tag:'Layer 4 · 4-Tier Memory Stack',t:'32 Agents per 24 GB GPU',
-      p:'Per GPU, active attention stays flat in VRAM (22.2 GiB on 24 GB reference) while idle sessions swap out to DIMM Host RAM (3.4–3.6 ms), /dev/shm (< 0.4 ms), and NVMe Disk/Git (2.0 s).',
-      chips:['22.2 GiB flat/GPU','3.4–3.6 ms swap','< 0.4 ms /dev/shm']},
+    gpu:{tag:'Layer 3 · Multi-GPU Fleet (GPUs × 4 Slots)',t:'Multiple GPUs Connected Over tsock://',
+      p:'Every GPU runs 4 parallel decode slots simultaneously (capacity = GPUs × 4 — e.g. 2 GPUs = 8 active, 4 GPUs = 16, 8 GPUs = 32). Shared read-only prefixes fan out via SWIFT-style KV reuse (4/4 hits, 11.3–11.5 ms restore) over a 4.20 B/tok tsock:// wire.',
+      chips:['GPUs × 4 slots','SWIFT KV fan-out','4.20 B/tok socket']},
+    ram:{tag:'Layer 4 · 4-Tier Memory Stack + Structured Compaction',t:'32 Agents per 24 GB GPU · Zero Lost Context',
+      p:'Active attention stays flat in VRAM (22.2 GiB on 24 GB reference) while idle sessions swap to DIMM Host RAM (3.4–3.6 ms). Long histories use NVIDIA-style deterministic structured handoff digests + archive_recall over turns.jsonl (8/8 tests) instead of lossy summaries.',
+      chips:['22.2 GiB flat/GPU','NVIDIA compaction','3.4–3.6 ms swap']},
     sql:{tag:'Layer 5A · SQL Database',t:'SQLite WAL & PostgreSQL 16',
       p:'Rows store live queues, leases, metrics, and Growth triads (attempted / worked / failed) safely off the rented GPU — SQLite on a laptop, PostgreSQL across a fleet.',
       chips:['ACID queues','Durable off-GPU','Growth triads']},
@@ -352,12 +360,13 @@
     if(!tLast)tLast=ts;
     var dt=Math.min(0.05,(ts-tLast)/1000)*(paused?0:1);
     tLast=ts; clock+=dt;
-    var activeBatch=Math.min(agentCount,4);
-    var fanSpd=1.8+activeBatch*2.0;
+    var fleetCap=gpuCount*4;
+    var activeBatch=Math.min(agentCount,fleetCap);
+    var fanSpd=1.8+Math.min(activeBatch,8)*1.1;
     fanAng+=dt*fanSpd;
     spawnT+=dt;
     batchTimer+=dt;
-    if(batchTimer>2.4 && agentCount>4){batchTimer=0;batchBase=(batchBase+4)%agentCount;burstTask();}
+    if(batchTimer>2.4 && agentCount>fleetCap){batchTimer=0;batchBase=(batchBase+fleetCap)%agentCount;burstTask();}
     if(spawnT>1.1){spawnT=0;burstTask();}
 
     var W=920,H=444,dpr=Math.min(2,window.devicePixelRatio||1);
@@ -405,7 +414,7 @@
     var qWaiting=Math.max(0,agentCount-activeBatch);
     ctx.textAlign='left';
     ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
-    ctx.fillText('2 · QUEUE ('+agentCount+' AGENTS · 4-BATCH)',334,40);
+    ctx.fillText('2 · QUEUE ('+agentCount+' AGENTS · '+fleetCap+'-SLOT PULL)',334,40);
     // Draw exact N agent circles (8 per row, max 32)
     for(var ai=0;ai<agentCount;ai++){
       var colI=ai%8, rowI=Math.floor(ai/8);
@@ -421,13 +430,14 @@
     ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';
     ctx.fillText(activeBatch+' in GPU · '+qWaiting+' queued/parked · SKIP LOCKED',457,130);
 
-    // 3. MULTI-GPU FLEET (PARALLEL CARDS + SPINNING FANS + 4 SLOTS PER GPU!)
+    // 3. MULTI-GPU FLEET (EXACT GPUs × 4 SLOTS MATH!)
     card('gpu');
     ctx.textAlign='left';
     ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
-    ctx.fillText('3 · MULTI-GPU FLEET ('+activeBatch+'/4 SLOTS/GPU)',656,40);
-    // Draw 3 stacked GPU blades representing elastic multi-GPU fleet
-    for(var gi=2;gi>=0;gi--){
+    ctx.fillText('3 · '+gpuCount+' GPU'+(gpuCount>1?'S':'')+' × 4 = '+fleetCap+' SLOTS ('+activeBatch+' ACTIVE)',656,40);
+    // Draw up to 3 stacked GPU blades matching gpuCount
+    var blades=Math.min(gpuCount,3);
+    for(var gi=blades-1;gi>=0;gi--){
       ctx.save();ctx.translate(656+gi*5,50+gi*4);
       rr(0,0,94,54,8);ctx.fillStyle=gi===0?'#132018':(gi===1?'#233b2e':'#365242');ctx.fill();
       if(gi===0){
@@ -437,17 +447,14 @@
       }
       ctx.restore();
     }
-    // 4 unmistakable live parallel slot pills (S1..S4)
-    for(var si=0;si<4;si++){
-      var sx=772+(si%2)*56, sy=50+Math.floor(si/2)*31;
-      var slotOn=(si<activeBatch);
-      rr(sx,sy,50,25,6);
-      ctx.fillStyle=slotOn?'#1b5e46':'#efebe0';ctx.fill();
-      ctx.lineWidth=1;ctx.strokeStyle=slotOn?'#134533':'rgba(19,32,24,0.12)';ctx.stroke();
-      ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.textAlign='center';
-      ctx.fillStyle=slotOn?'#fffefb':'#7e8e83';
-      ctx.fillText(slotOn?('A'+(((batchBase+si)%agentCount)+1)):('S'+(si+1)),sx+25,sy+16);
-    }
+    // Clear live fleet capacity pills (Active vs Free vs Queued)
+    rr(772,50,108,26,8);ctx.fillStyle='#1b5e46';ctx.fill();
+    ctx.font='700 10.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#fffefb';ctx.textAlign='center';
+    ctx.fillText(activeBatch+' / '+fleetCap+' active',826,67);
+    rr(772,82,108,26,8);ctx.fillStyle=qWaiting>0?'#faf0d7':'#e6f0eb';ctx.fill();
+    ctx.lineWidth=1;ctx.strokeStyle=qWaiting>0?'rgba(184,132,24,0.45)':'rgba(27,94,70,0.28)';ctx.stroke();
+    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle=qWaiting>0?'#8a5607':'#1b5e46';
+    ctx.fillText(qWaiting>0?(qWaiting+' parked in RAM'):'0 waiting (room free)',826,99);
     ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';
     ctx.fillText('Any GPUs (24/48/80 GB) · 4.20 B/tok socket',768,130);
     // Draw tsock:// badge on top of both card borders so rounded corners stay crisp
@@ -568,10 +575,28 @@
 
   var batchLbl=document.getElementById('sysv-batch-lbl');
   function updateBatchLbl(){
-    var act=Math.min(agentCount,4);
+    var cap=gpuCount*4;
+    var act=Math.min(agentCount,cap);
     var q=Math.max(0,agentCount-act);
-    batchLbl.textContent='GPU batch: '+act+' / 4 slots · Queued/RAM: '+q+' · Tested up to 32';
+    batchLbl.textContent=gpuCount+' GPU'+(gpuCount>1?'s':'')+' × 4 = '+cap+' slots · '+act+' active · '+q+' queued/RAM';
   }
+  var gPills=Array.prototype.slice.call(document.querySelectorAll('#sysv-gpus .syv-pill'));
+  gPills.forEach(function(gp,i){
+    function selectG(idx,foc){
+      var btn=gPills[idx];
+      gpuCount=+btn.dataset.g; batchBase=0;
+      gPills.forEach(function(o){o.setAttribute('aria-pressed',String(o===btn));});
+      if(foc) btn.focus();
+      updateBatchLbl(); burstTask();
+    }
+    gp.addEventListener('click',function(){selectG(i,false);});
+    gp.addEventListener('keydown',function(e){
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+        e.preventDefault();
+        selectG((i+(e.key==='ArrowRight'?1:-1)+gPills.length)%gPills.length,true);
+      }
+    });
+  });
   var aPills=Array.prototype.slice.call(document.querySelectorAll('#sysv-agents .syv-pill'));
   aPills.forEach(function(ap,i){
     function selectA(idx,foc){
@@ -598,7 +623,7 @@
   });
   document.getElementById('sysv-pulse').addEventListener('click',function(){
     paused=false;tog.setAttribute('aria-pressed','false');tog.innerHTML='&#10074;&#10074; Pause';
-    if(agentCount>4) batchBase=(batchBase+4)%agentCount;
+    var fc=gpuCount*4; if(agentCount>fc) batchBase=(batchBase+fc)%agentCount;
     burstTask();
   });
 
