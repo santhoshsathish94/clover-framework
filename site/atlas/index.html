@@ -168,10 +168,10 @@ body {
 .layout-shell {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 1.15rem 1.25rem 3rem;
+  padding: 0.75rem 1.25rem 2.5rem;
   display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
-  gap: 2rem;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 1.5rem;
   align-items: start;
 }
 
@@ -668,26 +668,26 @@ body {
   color: var(--muted);
 }
 
-/* Horizontal Paper Card: Left Image | Right Plain Brief */
+/* Horizontal Paper Card: Left Image | Right Plain Brief (2 full cards fit per desktop screen) */
 .paper-list {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 0.85rem;
 }
 
 .paper-card {
   display: grid;
-  grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   grid-template-areas:
     "media content"
     "actions content";
-  column-gap: 1.45rem;
-  row-gap: 0.7rem;
+  column-gap: 1.15rem;
+  row-gap: 0.45rem;
   background: var(--paper);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 1.15rem;
+  padding: 0.85rem 1.05rem;
   box-shadow: var(--shadow-card);
   cursor: pointer;
   transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
@@ -716,7 +716,7 @@ body {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 16 / 10;
   object-fit: cover;
 }
 
@@ -731,11 +731,11 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 0.77rem;
+  gap: 0.45rem;
+  font-size: 0.74rem;
   font-weight: 600;
   color: var(--clover);
-  margin-bottom: 0.45rem;
+  margin-bottom: 0.25rem;
 }
 
 .paper-card-meta .meta-sep {
@@ -749,28 +749,29 @@ body {
 
 .paper-card-title {
   font-family: var(--font-serif);
-  font-size: 1.38rem;
+  font-size: 1.2rem;
   font-weight: 600;
-  line-height: 1.28;
-  margin: 0 0 0.65rem;
+  line-height: 1.22;
+  margin: 0 0 0.35rem;
   color: var(--ink);
 }
 
 .paper-card-brief {
-  margin: 0 0 0.75rem;
-  font-size: 0.94rem;
+  margin: 0 0 0.42rem;
+  font-size: 0.87rem;
   color: var(--ink-body);
-  line-height: 1.62;
+  line-height: 1.44;
 }
 
 .paper-card-points {
   margin: 0;
-  padding-left: 1.15rem;
-  font-size: 0.89rem;
+  padding-left: 1.1rem;
+  font-size: 0.82rem;
+  line-height: 1.38;
   color: var(--ink-body);
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.2rem;
 }
 
 .paper-card-footer {
