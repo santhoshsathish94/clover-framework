@@ -217,20 +217,29 @@
       .sysmap-sep{border-top:1px solid rgba(19,32,24,0.08);padding-top:18px;margin-top:4px}
     </style>
 
-    <div class="syv-pills" role="group" aria-label="Task selector" style="margin-bottom:12px">
-      <button type="button" class="syv-pill" data-t="math" aria-pressed="true">Exact Math ($0 CPU)</button>
-      <button type="button" class="syv-pill" data-t="desktop" aria-pressed="false">Desktop Action</button>
-      <button type="button" class="syv-pill" data-t="coding" aria-pressed="false">Coding Task</button>
-      <button type="button" class="syv-pill" data-t="stream" aria-pressed="false">Multi-Agent Stream</button>
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+      <div class="syv-pills" role="group" aria-label="Task selector" style="margin-bottom:0">
+        <button type="button" class="syv-pill" data-t="math" aria-pressed="false">Exact Math ($0 CPU)</button>
+        <button type="button" class="syv-pill" data-t="desktop" aria-pressed="false">Desktop Action</button>
+        <button type="button" class="syv-pill" data-t="coding" aria-pressed="false">Coding Task</button>
+        <button type="button" class="syv-pill" data-t="stream" aria-pressed="true">Multi-Agent Stream</button>
+      </div>
+      <div class="syv-pills" role="group" aria-label="Concurrent agent load" id="sysv-agents" style="margin-bottom:0">
+        <button type="button" class="syv-pill" data-a="1" aria-pressed="false">1 Agent</button>
+        <button type="button" class="syv-pill" data-a="4" aria-pressed="false">4</button>
+        <button type="button" class="syv-pill" data-a="8" aria-pressed="false">8</button>
+        <button type="button" class="syv-pill" data-a="16" aria-pressed="true">16</button>
+        <button type="button" class="syv-pill" data-a="32" aria-pressed="false">32</button>
+      </div>
     </div>
 
     <div class="sysv-wrap">
-      <canvas id="sysv-canvas" class="sysv-canvas" width="920" height="444" role="img" aria-label="Live 60fps animated architecture simulation with clickable CPU microchip, moving task queue conveyor, spinning dual-fan RTX 3090 GPU, 4-tier RAM memory swap stack, stacked-cylinder SQL database, and pulsing node-edge knowledge graph database."></canvas>
+      <canvas id="sysv-canvas" class="sysv-canvas" width="920" height="444" role="img" aria-label="Live 60fps animated architecture simulation with clickable CPU microchip, task queue holding up to 32 agents, 4-slot batched RTX 3090 GPU with spinning fans, 4-tier RAM memory swap stack, stacked-cylinder SQL database, and pulsing node-edge knowledge graph database."></canvas>
     </div>
     <div class="sysv-bar">
       <button type="button" class="sysv-btn" id="sysv-toggle" aria-pressed="false">&#10074;&#10074; Pause</button>
-      <button type="button" class="sysv-btn" id="sysv-pulse">&#9889; Send live task</button>
-      <span style="font-size:.78rem;color:#4f6055">Click any chip, queue, GPU, RAM stick, SQL cylinder, or graph on the canvas to inspect.</span>
+      <button type="button" class="sysv-btn" id="sysv-pulse">&#9889; Swap next batch</button>
+      <span id="sysv-batch-lbl" style="font-size:.82rem;font-weight:700;color:#1b5e46;background:#e6f0eb;padding:5px 12px;border-radius:999px">GPU batch: 4 / 4 slots &middot; Queued/RAM: 12 &middot; Tested up to 32</span>
     </div>
 
     <div class="sysv-read" id="sysmap-detail" aria-live="polite"></div>
@@ -261,7 +270,7 @@
   var r=document.getElementById('syv-root');
   var cv=document.getElementById('sysv-canvas'),ctx=cv.getContext('2d');
   var rm=window.matchMedia('(prefers-reduced-motion: reduce)');
-  var paused=rm.matches, activeNode='edge', activeTask='math', fanAng=0, tLast=0, clock=0, spawnT=0;
+  var paused=rm.matches, activeNode='gpu', activeTask='stream', agentCount=16, batchBase=0, batchTimer=0, fanAng=0, tLast=0, clock=0, spawnT=0;
 
   var BOX={
     edge:{x:22,y:16,w:254,h:126},
@@ -275,12 +284,12 @@
     edge:{tag:'Layer 1 · CPU Microchip Edge Gate',t:'0B Tools + 91 KB Edge Gate',
       p:'Deterministic CPU checks handle math, quotes, AST checks, and secret scrubbing at $0 tokens — bouncing straight to a green check without waking the GPU.',
       chips:['$0 tokens','< 1 ms CPU','91 KB edge gate']},
-    queue:{tag:'Layer 2 · Task Queue & Router',t:'Non-Batched SKIP LOCKED Conveyor',
-      p:'Fast 11 s jobs literally overtake slow 28 s jobs — zero batch waiting walls. Any stuck port quarantines automatically after 180 s.',
-      chips:['Zero wave stalls','180 s breaker','Live queue depth']},
-    gpu:{tag:'Layer 3 · GPU Server',t:'1× RTX 3090 · Spinning Multi-Slot Engine',
-      p:'Restores static prefixes in 0.45 ms and interleaves up to 32 sessions over a 4.20 B/tok wire. Separate git worktrees keep engineers from colliding.',
-      chips:['0.45 ms restore','4.20 B/tok wire','Isolated worktrees']},
+    queue:{tag:'Layer 2 · Task Queue & Batch Pull',t:'4-Batch Pull from Up to 32 Queued Agents',
+      p:'The queue holds all incoming agent requests (tested up to 32 interleaved). Each cycle pulls a batch of up to 4 into the GPU at once — fast jobs overtake slow jobs with zero wave stalls and a 180 s circuit breaker.',
+      chips:['Batch size: 4','Up to 32 tested','SKIP LOCKED']},
+    gpu:{tag:'Layer 3 · GPU Server (4 Parallel Slots)',t:'1× RTX 3090 · 4 Requests at Once',
+      p:'Instead of serving just 1 agent at a time, HG4 multi-slot batching runs 4 active requests simultaneously on one 24 GB card while restoring static prefixes in 0.45 ms over a 4.20 B/tok wire.',
+      chips:['4/4 active slots','0.45 ms restore','4.20 B/tok wire']},
     ram:{tag:'Layer 4 · 4-Tier Memory Stack',t:'32 Agents in 24 GB VRAM',
       p:'Active attention stays inside VRAM (22.2 GiB flat) while idle sessions physically swap out to DIMM Host RAM (3.4–3.6 ms), /dev/shm (< 0.4 ms), and NVMe Disk/Git (2.0 s).',
       chips:['22.2 GiB flat','3.4–3.6 ms swap','< 0.4 ms /dev/shm']},
@@ -307,7 +316,7 @@
   }
 
   // Animated packets & queue pills
-  var orbs=[], qFast=[{x:0.1},{x:0.6}], qSlow=[{x:0.25}];
+  var orbs=[];
   function burstTask(mode){
     var m=mode||activeTask;
     if(m==='math'){
@@ -349,9 +358,12 @@
     if(!tLast)tLast=ts;
     var dt=Math.min(0.05,(ts-tLast)/1000)*(paused?0:1);
     tLast=ts; clock+=dt;
-    var fanSpd=(activeTask==='math')?1.0:(activeTask==='desktop'?5.2:9.0);
+    var activeBatch=(activeTask==='math')?0:Math.min(agentCount,4);
+    var fanSpd=(activeBatch===0)?0.9:(1.6+activeBatch*2.1);
     fanAng+=dt*fanSpd;
     spawnT+=dt;
+    batchTimer+=dt;
+    if(batchTimer>2.4 && agentCount>4 && activeTask!=='math'){batchTimer=0;batchBase=(batchBase+4)%agentCount;burstTask(activeTask);}
     if(spawnT>1.1){spawnT=0;burstTask(activeTask);}
 
     var W=920,H=444,dpr=Math.min(2,window.devicePixelRatio||1);
@@ -359,9 +371,7 @@
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.fillStyle='#faf8f2';ctx.fillRect(0,0,W,H);
 
-    // Move conveyor pills
-    qFast.forEach(function(q){q.x=(q.x+dt*0.42)%1;});
-    qSlow.forEach(function(q){q.x=(q.x+dt*0.14)%1;});
+    // Conveyor updated by batchTimer above
 
     // Draw connector wires first
     ctx.save();ctx.lineWidth=2;ctx.setLineDash([6,6]);ctx.lineDashOffset=-clock*28;
@@ -392,42 +402,51 @@
     ctx.font='700 10.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.textAlign='center';ctx.fillText('✓ $0 · < 1 ms',187,100);
     ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.fillText('91 KB edge gate',149,128);
 
-    // 2. TASK QUEUE CONVEYOR
+    // 2. TASK QUEUE (LIVE AGENT DOTS: UP TO 32, PULLING 4-BATCH)
     card('queue');
+    var qWaiting=Math.max(0,agentCount-activeBatch);
     ctx.textAlign='left';
-    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.fillText('2 · TASK QUEUE (SKIP LOCKED)',336,42);
-    rr(336,56,242,24,12);ctx.fillStyle='#efebe0';ctx.fill();
-    rr(336,88,242,24,12);ctx.fillStyle='#efebe0';ctx.fill();
-    // Moving fast pills overtaking!
-    qFast.forEach(function(q){
-      var px=340+q.x*182;
-      rr(px,59,54,18,9);ctx.fillStyle='#1b5e46';ctx.fill();
-      ctx.font='700 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#fffefb';ctx.textAlign='center';ctx.fillText('11s →',px+27,71);
-    });
-    qSlow.forEach(function(q){
-      var px=340+q.x*156;
-      rr(px,91,80,18,9);ctx.fillStyle='#b88418';ctx.fill();
-      ctx.font='700 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#fffefb';ctx.textAlign='center';ctx.fillText('28s slow',px+40,103);
-    });
-    ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';ctx.fillText('180 s breaker · zero wave blocks',457,130);
+    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
+    ctx.fillText('2 · QUEUE ('+agentCount+' AGENTS · 4-BATCH)',334,40);
+    // Draw exact N agent circles (8 per row, max 32)
+    for(var ai=0;ai<agentCount;ai++){
+      var colI=ai%8, rowI=Math.floor(ai/8);
+      var ax=348+colI*28, ay=58+rowI*17;
+      var inGpu=false;
+      for(var bs=0;bs<activeBatch;bs++){if(((batchBase+bs)%agentCount)===ai){inGpu=true;break;}}
+      ctx.beginPath();ctx.arc(ax,ay,6.2,0,Math.PI*2);
+      ctx.fillStyle=inGpu?'#1b5e46':'#f5c451';ctx.fill();
+      ctx.lineWidth=1;ctx.strokeStyle=inGpu?'#134533':'#b88418';ctx.stroke();
+      ctx.font='700 6.5px ui-sans-serif,sans-serif';ctx.fillStyle=inGpu?'#fffefb':'#5c3c05';ctx.textAlign='center';
+      ctx.fillText(String(ai+1),ax,ay+2.3);
+    }
+    ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';
+    ctx.fillText(activeBatch+' in GPU · '+qWaiting+' queued/parked · SKIP LOCKED',457,130);
 
-    // 3. GPU SERVER (SPINNING DUAL FANS!)
+    // 3. GPU SERVER (SPINNING FANS + 4 PARALLEL BATCH SLOTS!)
     card('gpu');
     ctx.textAlign='left';
-    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.fillText('3 · GPU SERVER',658,42);
-    ctx.save();ctx.translate(658,52);
-    rr(0,0,154,58,9);ctx.fillStyle='#132018';ctx.fill();
-    ctx.fillStyle='#d4a02c';ctx.fillRect(14,58,14,5);ctx.fillRect(34,58,28,5);ctx.fillRect(68,58,22,5);
-    drawFan(46,29,19,fanAng);
-    drawFan(104,29,19,-fanAng*1.08);
-    var ledOn=Math.sin(clock*5)>0;
-    ctx.fillStyle='#5bd39d';ctx.beginPath();ctx.arc(140,16,3,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle=ledOn?'#5bd39d':'#284637';ctx.beginPath();ctx.arc(140,29,3,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#d4a02c';ctx.beginPath();ctx.arc(140,42,3,0,Math.PI*2);ctx.fill();
+    ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
+    ctx.fillText('3 · GPU SERVER ('+activeBatch+'/4 SLOTS ACTIVE)',656,40);
+    ctx.save();ctx.translate(656,50);
+    rr(0,0,104,58,9);ctx.fillStyle='#132018';ctx.fill();
+    ctx.fillStyle='#d4a02c';ctx.fillRect(10,58,12,5);ctx.fillRect(28,58,22,5);ctx.fillRect(56,58,18,5);
+    drawFan(29,29,17,fanAng);
+    drawFan(75,29,17,-fanAng*1.08);
     ctx.restore();
-    ctx.textAlign='left';ctx.font='600 13.5px Georgia,serif';ctx.fillStyle='#132018';ctx.fillText('1× RTX',824,74);
-    ctx.fillStyle='#1b5e46';ctx.fillText('3090',824,92);
-    ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';ctx.fillText('0.45 ms restore · 4.20 B/tok wire',768,130);
+    // 4 unmistakable live parallel slot pills (S1..S4)
+    for(var si=0;si<4;si++){
+      var sx=772+(si%2)*56, sy=50+Math.floor(si/2)*31;
+      var slotOn=(si<activeBatch);
+      rr(sx,sy,50,25,6);
+      ctx.fillStyle=slotOn?'#1b5e46':'#efebe0';ctx.fill();
+      ctx.lineWidth=1;ctx.strokeStyle=slotOn?'#134533':'rgba(19,32,24,0.12)';ctx.stroke();
+      ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.textAlign='center';
+      ctx.fillStyle=slotOn?'#fffefb':'#7e8e83';
+      ctx.fillText(slotOn?('A'+(((batchBase+si)%agentCount)+1)):('S'+(si+1)),sx+25,sy+16);
+    }
+    ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.textAlign='center';
+    ctx.fillText('1× RTX 3090 · 4× parallel · 0.45 ms restore',768,130);
 
     // 4. 4-TIER MEMORY STACK + LIVE SWAP ORB
     card('ram');
@@ -545,6 +564,7 @@
     pills.forEach(function(p){p.setAttribute('aria-pressed',String(p.dataset.t===k));});
     trace.textContent=d.t;
     showNode(d.n);
+    if(typeof updateBatchLbl==='function') updateBatchLbl();
     burstTask(k);
   }
   pills.forEach(function(p,i){
@@ -558,15 +578,36 @@
     });
   });
 
+  var batchLbl=document.getElementById('sysv-batch-lbl');
+  function updateBatchLbl(){
+    var act=(activeTask==='math')?0:Math.min(agentCount,4);
+    var q=Math.max(0,agentCount-act);
+    batchLbl.textContent='GPU batch: '+act+' / 4 slots · Queued/RAM: '+q+' · Tested up to 32';
+  }
+  var aPills=Array.prototype.slice.call(document.querySelectorAll('#sysv-agents .syv-pill'));
+  aPills.forEach(function(ap){
+    ap.addEventListener('click',function(){
+      agentCount=+ap.dataset.a; batchBase=0;
+      aPills.forEach(function(o){o.setAttribute('aria-pressed',String(o===ap));});
+      if(activeTask==='math') pick('stream');
+      updateBatchLbl(); burstTask(activeTask);
+    });
+  });
+
   var tog=document.getElementById('sysv-toggle');
   if(paused){tog.setAttribute('aria-pressed','true');tog.innerHTML='&#9654; Play';}
   tog.addEventListener('click',function(){
     paused=!paused;tog.setAttribute('aria-pressed',String(paused));
     tog.innerHTML=paused?'&#9654; Play':'&#10074;&#10074; Pause';
   });
-  document.getElementById('sysv-pulse').addEventListener('click',function(){paused=false;tog.setAttribute('aria-pressed','false');tog.innerHTML='&#10074;&#10074; Pause';burstTask(activeTask);});
+  document.getElementById('sysv-pulse').addEventListener('click',function(){
+    paused=false;tog.setAttribute('aria-pressed','false');tog.innerHTML='&#10074;&#10074; Pause';
+    if(agentCount>4) batchBase=(batchBase+4)%agentCount;
+    burstTask(activeTask);
+  });
 
-  pick('math');
+  pick('stream');
+  updateBatchLbl();
   requestAnimationFrame(frame);
 
   var b1=document.getElementById('syv-b1'),b2=document.getElementById('syv-b2'),
