@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X-Cruncher &mdash; Exact Arbitrary-Precision Multiplication &mdash; Clover Framework</title>
+<meta name="description" content="MIT-licensed C11 and Python arbitrary-precision integer multiplication engine and zero-storage hexadecimal pi extractor. Verified bit-for-bit against GNU GMP 6.3.0 and y-cruncher v0.8.7.">
+<link rel="canonical" href="https://cloverframework.com/x-cruncher/">
+<meta property="og:title" content="X-Cruncher &mdash; Exact Big-Integer Math in C11 &amp; Python">
+<meta property="og:description" content="Computed beats predicted: 28.4x faster cold and 44.6x faster squaring than GNU GMP 6.3.0 at 100M x 100M digits on AVX-512 IFMA52, with zero-dependency Python bindings.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cloverframework.com/x-cruncher/">
+<meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a6a5f">
+<link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
+<link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=3">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  #xc-root {
+    --x-bg: #faf8f2;
+    --x-surf: #fffefb;
+    --x-track: #efebe0;
+    --x-ink: #132018;
+    --x-mut: #4f6055;
+    --x-line: rgba(19, 32, 24, 0.09);
+    --x-grn: #1b5e46;
+    --x-gsf: #e6f0eb;
+    --x-gld: #b88418;
+    --x-cly: #a85236;
+    --x-csf: #f8eae4;
+    --x-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: clamp(2.4rem, 5vw, 3.8rem) clamp(1.1rem, 3.6vw, 2rem) 4.5rem;
+    color: var(--x-ink);
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #xc-root *, #xc-root *::before, #xc-root *::after { box-sizing: border-box; }
+  #xc-root p { max-width: none; }
+  .xc-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--x-grn);
+    margin: 0 0 12px;
+  }
+  .xc-kicker::before {
+    content: "";
+    width: 16px;
+    height: 1px;
+    background: var(--x-gld);
+    display: inline-block;
+  }
+  #xc-root h1 {
+    font-family: Georgia, "Iowan Old Style", "New York", serif;
+    font-size: clamp(2.3rem, 4.8vw, 3.55rem);
+    font-weight: 600;
+    line-height: 1.04;
+    letter-spacing: -0.032em;
+    margin: 0 0 14px;
+    color: var(--x-ink);
+    max-width: 18ch;
+  }
+  #xc-root h2 {
+    font-family: Georgia, "Iowan Old Style", "New York", serif;
+    font-size: clamp(1.55rem, 2.8vw, 2.1rem);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    margin: 2.8rem 0 0.7rem;
+    color: var(--x-ink);
+  }
+  .xc-sub {
+    margin: 0 0 26px;
+    color: var(--x-mut);
+    font-size: clamp(1.02rem, 1.55vw, 1.16rem);
+    line-height: 1.58;
+    max-width: 62ch;
+  }
+  .xc-stage {
+    background: rgba(255, 254, 251, 0.96);
+    border: 1px solid var(--x-line);
+    border-radius: 24px;
+    padding: clamp(20px, 3vw, 32px);
+    box-shadow: 0 22px 50px -30px rgba(19, 32, 24, 0.18), 0 1px 2px rgba(19, 32, 24, 0.04);
+  }
+  .xc-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .xc-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 4px;
+    background: var(--x-track);
+    border-radius: 999px;
+  }
+  .xc-pill {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--x-mut);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.22s var(--x-ease), color 0.22s, box-shadow 0.22s;
+  }
+  .xc-pill[aria-pressed="true"] {
+    background: var(--x-surf);
+    color: var(--x-ink);
+    box-shadow: 0 2px 8px rgba(19, 32, 24, 0.10), 0 1px 1px rgba(19, 32, 24, 0.06);
+  }
+  .xc-pill:focus-visible, .xc-btn:focus-visible { outline: 2px solid var(--x-gld); outline-offset: 2px; }
+  .xc-badge {
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: var(--x-gsf);
+    color: var(--x-grn);
+  }
+  .xc-canvas-box {
+    background: var(--x-bg);
+    border: 1px solid var(--x-line);
+    border-radius: 20px;
+    padding: 16px;
+  }
+  .xc-canvas {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 14px;
+    background: #faf8f2;
+  }
+  .xc-ctrl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+    font-size: 0.8rem;
+    color: var(--x-mut);
+  }
+  .xc-btn {
+    appearance: none;
+    background: var(--x-gsf);
+    border: 1px solid rgba(27, 94, 70, 0.24);
+    color: var(--x-grn);
+    padding: 7px 15px;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.18s;
+  }
+  .xc-btn:hover { background: #d7e8df; }
+  .xc-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+    margin-top: 18px;
+  }
+  .xc-kpi {
+    padding: 16px 18px;
+    background: var(--x-bg);
+    border: 1px solid rgba(19, 32, 24, 0.07);
+    border-radius: 16px;
+  }
+  .xc-kpi strong {
+    display: block;
+    font-family: Georgia, serif;
+    font-size: 1.55rem;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--x-ink);
+    line-height: 1.12;
+    font-variant-numeric: tabular-nums;
+  }
+  .xc-kpi.is-green strong { color: var(--x-grn); }
+  .xc-kpi span {
+    display: block;
+    margin-top: 5px;
+    font-size: 0.8rem;
+    color: var(--x-mut);
+    line-height: 1.38;
+  }
+  .xc-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+    margin-top: 1.2rem;
+  }
+  .xc-card {
+    background: rgba(255, 254, 251, 0.96);
+    border: 1px solid var(--x-line);
+    border-radius: 20px;
+    padding: 22px;
+    box-shadow: 0 14px 36px -26px rgba(19, 32, 24, 0.16), 0 1px 2px rgba(19, 32, 24, 0.04);
+  }
+  .xc-card h3 {
+    font-family: Georgia, serif;
+    font-size: 1.18rem;
+    font-weight: 600;
+    margin: 0 0 8px;
+    color: var(--x-ink);
+  }
+  .xc-card p {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.56;
+    color: var(--x-mut);
+  }
+  .xc-table-wrap {
+    overflow-x: auto;
+    margin: 1rem 0 1.4rem;
+    background: rgba(255, 254, 251, 0.96);
+    border: 1px solid var(--x-line);
+    border-radius: 20px;
+    box-shadow: 0 14px 36px -26px rgba(19, 32, 24, 0.16);
+  }
+  .xc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.87rem;
+  }
+  .xc-table th, .xc-table td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--x-line);
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+  }
+  .xc-table th {
+    background: #f3efe4;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--x-mut);
+    font-weight: 700;
+  }
+  .xc-table tr:last-child td { border-bottom: 0; }
+  .xc-table td.num, .xc-table th.num { text-align: right; }
+  .xc-win { color: var(--x-grn); font-weight: 700; }
+  .xc-caveat {
+    background: #faf0d7;
+    border: 1px solid rgba(184, 132, 24, 0.3);
+    border-radius: 18px;
+    padding: 18px 20px;
+    font-size: 0.9rem;
+    line-height: 1.58;
+    color: var(--x-ink);
+    margin: 1.4rem 0;
+  }
+  .xc-caveat ul { margin: 8px 0 0; padding-left: 1.2rem; }
+  .xc-caveat li { margin-bottom: 6px; color: #3a463d; }
+  .xc-pre {
+    margin: 0.7rem 0 0;
+    padding: 16px 18px;
+    background: #f3efe4;
+    border: 1px solid var(--x-line);
+    border-radius: 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.83rem;
+    line-height: 1.56;
+    color: var(--x-ink);
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .xc-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: var(--x-grn);
+    color: #fffefb !important;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+  .xc-cta:hover { background: #144935; }
+  .xc-cta--ghost {
+    background: var(--x-surf);
+    color: var(--x-ink) !important;
+    border: 1px solid var(--x-line);
+    margin-left: 8px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #xc-root * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../">Clover<span> Framework</span></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="../x-cruncher/">X-Cruncher</a></li><li><a href="../alphafill-qc/">AlphaFill QC</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div id="xc-root">
+    <p class="xc-kicker">Clover Work &middot; 0B Deterministic Capabilities &middot; v1.6.1 MIT</p>
+    <h1>Exact math shouldn&rsquo;t be guessed.</h1>
+    <p class="xc-sub">Neural weights predict; deterministic code computes. <strong><code>x-cruncher</code></strong> is Clover&rsquo;s zero-dependency C11 + Python arbitrary-precision engine &mdash; multiplying <code>100M &times; 100M</code>-digit integers in <strong><code>59.83 ms</code> cold / <code>38.18 ms</code> squaring</strong> and extracting hexadecimal <code>&pi;</code> digits in <code>&lt; 1 KB</code> RAM, verified bit-for-bit against <code>GNU GMP 6.3.0</code> and <code>y-cruncher v0.8.7</code>.</p>
+
+    <section class="xc-stage" aria-label="Interactive exact multiplication benchmark simulation">
+      <div class="xc-top">
+        <div class="xc-pills" role="group" aria-label="Operand size switcher" id="xc-pills">
+          <button type="button" class="xc-pill" data-s="0" aria-pressed="false">1K digits</button>
+          <button type="button" class="xc-pill" data-s="1" aria-pressed="false">100K digits</button>
+          <button type="button" class="xc-pill" data-s="2" aria-pressed="false">1M digits</button>
+          <button type="button" class="xc-pill" data-s="3" aria-pressed="false">10M digits</button>
+          <button type="button" class="xc-pill" data-s="4" aria-pressed="true">100M digits</button>
+        </div>
+        <span class="xc-badge" id="xc-badge">51-bit IFMA52 NTT &middot; 28.4&times; cold / 44.6&times; square vs GMP</span>
+      </div>
+      <div class="xc-canvas-box">
+        <canvas id="xcv-canvas" class="xc-canvas" width="880" height="292" role="img" aria-label="Live animation comparing GNU GMP 6.3.0 single-threaded execution time against x-cruncher v1.6.1 cold multiply, squaring, WaveTrunk, and sparse NAF paths on AMD Ryzen 9 7950X3D."></canvas>
+        <div class="xc-ctrl">
+          <button type="button" class="xc-btn" id="xc-toggle" aria-pressed="false">&#10074;&#10074; Pause</button>
+          <span>Bars scaled proportionally to throughput &middot; Verified on AMD Ryzen 9 7950X3D (GCC 13.3.0, Linux 6.8)</span>
+        </div>
+      </div>
+      <div class="xc-kpis" id="xc-kpis"></div>
+    </section>
+
+    <h2>Why Clover ships X-Cruncher</h2>
+    <div class="xc-cards">
+      <article class="xc-card">
+        <h3>Bit-for-bit exactness</h3>
+        <p>Zero rounding shortcuts across all input bit patterns, including adversarial <code>0xFFFF&hellip;</code> and <code>&plusmn;2^(B-1)</code> limb saturation. Every path is checked against <code>GNU GMP</code>.</p>
+      </article>
+      <article class="xc-card">
+        <h3>Single binary across CPUs</h3>
+        <p><code>51-bit</code> Table-Free Lazy Harvey Four-Step Radix-4 NTT on <code>AVX-512 IFMA52 + VBMI</code>, with automatic exact fallbacks to <code>AVX2+FMA</code>, <code>ARM64 NEON</code>, and scalar C11.</p>
+      </article>
+      <article class="xc-card">
+        <h3>Zero-storage &pi; extraction</h3>
+        <p>Computes exact 20-hex-digit slices (80 exact bits) at offset <code>10<sup>9</sup></code> in <code>&lt; 1 KB</code> RAM and <code>0</code> disk storage &mdash; matching <code>y-cruncher v0.8.7</code> <code>20/20</code> hex digits.</p>
+      </article>
+    </div>
+
+    <h2>Multi-device portability</h2>
+    <div class="xc-table-wrap">
+      <table class="xc-table">
+        <thead>
+          <tr>
+            <th>Device / SIMD Path</th>
+            <th class="num">1M &times; 1M (Trunk / GMP)</th>
+            <th class="num">10M &times; 10M (Trunk / GMP)</th>
+            <th class="num">100M &times; 100M (Trunk / Square / GMP)</th>
+            <th class="num">&pi; Hex (1M / 10M / 100M)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Ryzen 9 7950X3D</strong> (<code>AVX-512 IFMA52</code>)</td>
+            <td class="num"><span class="xc-win">0.54 ms</span> / 9.85 ms</td>
+            <td class="num"><span class="xc-win">3.85 ms</span> / 133.6 ms</td>
+            <td class="num"><span class="xc-win">44.32</span> / <span class="xc-win">38.18</span> / 1,701.7 ms</td>
+            <td class="num">0.54 / 5.13 / 62.04 ms</td>
+          </tr>
+          <tr>
+            <td><strong>Intel Core i7-1355U 15W</strong> (<code>AVX2+FMA</code>)</td>
+            <td class="num"><span class="xc-win">4.52 ms</span> / 12.43 ms</td>
+            <td class="num"><span class="xc-win">36.65 ms</span> / 213.0 ms</td>
+            <td class="num"><span class="xc-win">1,139</span> / 1,587 / 5,010 ms</td>
+            <td class="num">15.7 / 154.7 / 1,772 ms</td>
+          </tr>
+          <tr>
+            <td><strong>Android 14 Mobile</strong> (<code>ARM64 NEON</code>)</td>
+            <td class="num"><span class="xc-win">2.53 ms</span></td>
+            <td class="num"><span class="xc-win">28.20 ms</span></td>
+            <td class="num">In-RAM mobile tier</td>
+            <td class="num">20/20 exact</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Zero-storage hexadecimal &pi; vs y-cruncher v0.8.7</h2>
+    <div class="xc-table-wrap">
+      <table class="xc-table">
+        <thead>
+          <tr>
+            <th>Hexadecimal Offset</th>
+            <th class="num">y-cruncher v0.8.7</th>
+            <th class="num">x-cruncher v1.6.1</th>
+            <th>Verified 20-Hex-Digit Output (80 Exact Bits)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>1,000,000</code></td><td class="num">&mdash;</td><td class="num"><span class="xc-win">0.54 ms</span></td><td><code>6c65e52cb459350050e4</code></td></tr>
+          <tr><td><code>10,000,000</code></td><td class="num">&mdash;</td><td class="num"><span class="xc-win">5.13 ms</span></td><td><code>7af5863efed8de97033c</code></td></tr>
+          <tr><td><code>100,000,000</code> (100m)</td><td class="num">75.00 ms</td><td class="num"><span class="xc-win">62.04 ms (1.21&times;)</span></td><td><code>cb840e21926ec5ae0d2f</code></td></tr>
+          <tr><td><code>1,000,000,000</code> (1b)</td><td class="num">724.00 ms</td><td class="num"><span class="xc-win">703.50 ms (1.03&times;)</span></td><td><code>5895585a0428b564084e</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="xc-caveat">
+      <strong>Honest comparison &amp; scope caveats</strong>
+      <ul>
+        <li><strong>Single-thread vs multi-thread:</strong> <code>GNU GMP __gmpn_mul_n</code> is single-threaded (<code>1T</code>). On <code>1T</code> (<code>OMP_NUM_THREADS=1</code>), <code>x-cruncher v1.6.1</code> runs <code>100M &times; 100M</code> in <strong><code>410.47 ms</code> cold (<code>4.2&times;</code> vs GMP) / <code>288.63 ms</code> square (<code>5.9&times;</code> vs GMP)</strong>, scaling to <code>140.38 ms</code> median (<code>4T</code>) and <code>38.18 ms</code> (<code>16C</code>).</li>
+        <li><strong>Precision vs truncated BigFloat:</strong> At <code>-dec:100m</code>, <code>y-cruncher</code> Multiply returns a <code>100M</code>-digit truncated BigFloat (<code>~144.5 ms</code> median on <code>4T</code>); <code>x-cruncher</code> returns the full <strong><code>200M</code>-digit exact integer product</strong> (all <code>10,381,026 uint64_t</code> limbs).</li>
+        <li><strong>Warm workspace vs cold process:</strong> Call 1 in a fresh process pays <code>mmap</code> + THP page faults (<code>~210 ms</code> on <code>4T</code> / <code>~110 ms</code> on <code>16C</code>); subsequent calls reuse the cached workspace.</li>
+        <li><strong>Positioning:</strong> Built for embeddable MIT in-RAM C11/Python workloads &mdash; does not aim to replace <code>y-cruncher</code> for multi-terabyte out-of-core disk runs.</li>
+      </ul>
+    </div>
+
+    <h2>Adopt &amp; reproduce</h2>
+    <div class="xc-stage">
+      <pre class="xc-pre">git clone https://github.com/santhoshsathish94/x-cruncher
+cd x-cruncher
+make clean all &amp;&amp; ./bench_xcruncher --100m</pre>
+      <a class="xc-cta" href="https://github.com/santhoshsathish94/x-cruncher">Open x-cruncher on GitHub &rarr;</a>
+      <a class="xc-cta xc-cta--ghost" href="../adoption/">Full Clover Adoption &rarr;</a>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot"><div class="wrap"><p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p><p><a href="../">Framework</a> &middot; <a href="../growth/">Journey</a> &middot; <a href="../hg-format/">HG4 Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../unobstructed-learning/">Unobstructed</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../dna/">DNA</a> &middot; <a href="../x-cruncher/">X-Cruncher</a> &middot; <a href="../alphafill-qc/">AlphaFill QC</a> &middot; <a href="../adoption/">Adopt</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS &amp; RULES</a> &middot; <a href="../reviews/">Reviews</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p></div></footer>
+
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
+<script>
+(function () {
+  var DATA = [
+    { label: "1,024 × 1,024", engine: "64-bit Karatsuba", gmp: 0.02, cold: 0.0024, sq: 0.0024, trunk: null, sparse: 0.001, badge: "64-bit Karatsuba · ~8.3× faster than GMP", note: "Sparse NAF < 0.001 ms" },
+    { label: "100K × 100K", engine: "16-bit ZMM Wave", gmp: 0.78, cold: 0.18, sq: 0.13, trunk: 0.13, sparse: 0.01, badge: "16-bit ZMM Wave · 4.3× cold / 6.1× square", note: "Sparse NAF 94× faster" },
+    { label: "1M × 1M", engine: "51-bit IFMA52 NTT", gmp: 9.85, cold: 0.85, sq: 0.59, trunk: 0.54, sparse: 0.08, badge: "51-bit IFMA52 NTT · 11.6× cold / 18.1× Trunk", note: "Sparse NAF 130× faster" },
+    { label: "10M × 10M", engine: "51-bit IFMA52 NTT", gmp: 133.57, cold: 5.02, sq: 3.38, trunk: 3.85, sparse: 0.49, badge: "51-bit IFMA52 NTT · 26.6× cold / 39.5× square", note: "Sparse NAF 274× faster" },
+    { label: "100M × 100M", engine: "51-bit IFMA52 NTT", gmp: 1701.74, cold: 59.83, sq: 38.18, trunk: 44.32, sparse: 6.38, badge: "51-bit IFMA52 NTT · 28.4× cold / 44.6× square vs GMP", note: "1T parity: 410.47 ms cold (4.2×) / 288.63 ms sq (5.9×)" }
+  ];
+  var cv = document.getElementById("xcv-canvas"), ctx = cv.getContext("2d");
+  var pills = document.querySelectorAll("#xc-pills .xc-pill");
+  var badge = document.getElementById("xc-badge"), kpis = document.getElementById("xc-kpis");
+  var tog = document.getElementById("xc-toggle");
+  var rm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var idx = 4, paused = rm.matches, t = 0, raf = null;
+  var curW = [1, 0.035, 0.022, 0.026, 0.004];
+  function fmtMs(v) { return v < 0.002 ? "< 0.001 ms" : v >= 100 ? v.toFixed(2) + " ms" : v >= 1 ? v.toFixed(2) + " ms" : v.toFixed(4).replace(/0+$/, "").replace(/\.$/, "") + " ms"; }
+  function updateCards(d) {
+    badge.textContent = d.badge;
+    var spCold = (d.gmp / d.cold).toFixed(1) + "×";
+    var spSq = (d.gmp / d.sq).toFixed(1) + "×";
+    kpis.innerHTML =
+      '<div class="xc-kpi is-green"><strong>' + spCold + '</strong><span>cold A×B vs GMP (1T) · ' + fmtMs(d.cold) + '</span></div>' +
+      '<div class="xc-kpi is-green"><strong>' + spSq + '</strong><span>square A×A vs GMP (1T) · ' + fmtMs(d.sq) + '</span></div>' +
+      '<div class="xc-kpi"><strong>' + d.engine + '</strong><span>active exact engine · ' + d.label + '</span></div>';
+  }
+  function draw() {
+    var d = DATA[idx], W = 880, H = 292, dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#faf8f2"; ctx.fillRect(0, 0, W, H);
+    var rows = [
+      { lbl: "GNU GMP 6.3.0 (1T)", val: d.gmp, col: "#a85236", bg: "#f8eae4" },
+      { lbl: "x-cruncher Cold A×B (16C)", val: d.cold, col: "#1b5e46", bg: "#e6f0eb" },
+      { lbl: "x-cruncher Trunk B×A (16C)", val: d.trunk, col: "#257054", bg: "#e6f0eb" },
+      { lbl: "x-cruncher Square A×A (16C)", val: d.sq, col: "#144935", bg: "#e6f0eb" },
+      { lbl: "x-cruncher Sparse NAF", val: d.sparse, col: "#b88418", bg: "#faf0d7" }
+    ];
+    ctx.font = "700 11px ui-sans-serif,system-ui,sans-serif"; ctx.fillStyle = "#4f6055"; ctx.textAlign = "left";
+    ctx.fillText("WALL-CLOCK TIME (SHORTER BAR = FASTER) · " + d.label + " OPERANDS", 24, 28);
+    var barX = 244, maxW = 472, y0 = 56, rowH = 42;
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], y = y0 + i * rowH;
+      ctx.font = "600 12.5px ui-sans-serif,system-ui,sans-serif"; ctx.fillStyle = "#132018"; ctx.textAlign = "left";
+      ctx.fillText(r.lbl, 24, y + 16);
+      ctx.fillStyle = "#efebe0";
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(barX, y + 3, maxW, 20, 10) : ctx.rect(barX, y + 3, maxW, 20); ctx.fill();
+      if (r.val === null) {
+        ctx.font = "600 11px ui-sans-serif,system-ui,sans-serif"; ctx.fillStyle = "#4f6055"; ctx.textAlign = "right";
+        ctx.fillText("—", W - 24, y + 16);
+        continue;
+      }
+      var targetFrac = Math.max(0.018, r.val / d.gmp);
+      curW[i] += (targetFrac - curW[i]) * (rm.matches ? 1 : 0.14);
+      var bw = Math.max(8, curW[i] * maxW);
+      ctx.fillStyle = r.col;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(barX, y + 3, bw, 20, 10) : ctx.rect(barX, y + 3, bw, 20); ctx.fill();
+      // Animated limb pulse traveling along each active lane
+      if (!paused && bw > 22) {
+        var px = barX + ((t * (i === 0 ? 48 : 130 + i * 24)) % (bw - 8)) + 4;
+        ctx.fillStyle = "rgba(255,254,251,0.78)";
+        ctx.beginPath(); ctx.arc(px, y + 13, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.font = "700 12px ui-sans-serif,system-ui,sans-serif"; ctx.fillStyle = i === 0 ? "#a85236" : "#132018"; ctx.textAlign = "right";
+      ctx.fillText(fmtMs(r.val), W - 24, y + 16);
+    }
+    // Footer active pipeline ribbon
+    ctx.fillStyle = "#efebe0";
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(24, 256, W - 48, 24, 12) : ctx.rect(24, 256, W - 48, 24); ctx.fill();
+    ctx.font = "700 10px ui-sans-serif,system-ui,sans-serif"; ctx.fillStyle = "#1b5e46"; ctx.textAlign = "center";
+    ctx.fillText("Exact Pipeline:  Split uint64 limbs  →  " + d.engine + "  →  Signed Garner CRT  →  Bit-exact result  |  " + d.note, W / 2, 272);
+  }
+  function tick() {
+    if (!paused) t += 0.016;
+    draw();
+    raf = requestAnimationFrame(tick);
+  }
+  function setSize(i) {
+    idx = i;
+    pills.forEach(function (p) { p.setAttribute("aria-pressed", String(+p.dataset.s === i)); });
+    updateCards(DATA[i]);
+  }
+  pills.forEach(function (p, i) {
+    p.addEventListener("click", function () { setSize(+p.dataset.s); });
+    p.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        var n = (i + (e.key === "ArrowRight" ? 1 : -1) + pills.length) % pills.length;
+        pills[n].focus(); setSize(+pills[n].dataset.s);
+      }
+    });
+  });
+  if (paused) { tog.setAttribute("aria-pressed", "true"); tog.innerHTML = "&#9654; Play"; }
+  tog.addEventListener("click", function () {
+    paused = !paused;
+    tog.setAttribute("aria-pressed", String(paused));
+    tog.innerHTML = paused ? "&#9654; Play" : "&#10074;&#10074; Pause";
+  });
+  updateCards(DATA[idx]);
+  draw();
+  raf = requestAnimationFrame(tick);
+})();
+</script>
+<script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
+</body>
+</html>

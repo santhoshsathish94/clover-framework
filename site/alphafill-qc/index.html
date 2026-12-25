@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlphaFill QC &mdash; Deterministic Structure Checker &mdash; Clover Framework</title>
+<meta name="description" content="Deterministic zero-LLM quality-control checker and disjoint N=280 protein, 7,376-ligand audit dataset for AlphaFill mmCIF ligand-transplanted models.">
+<link rel="canonical" href="https://cloverframework.com/alphafill-qc/">
+<meta property="og:title" content="AlphaFill QC &mdash; Deterministic mmCIF Quality Control">
+<meta property="og:description" content="Catch steric clashes, broken _struct_conn bonds, invalid alkali/alkaline covale rows, and AFDB v4-to-v6 drift before docking or ML training.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cloverframework.com/alphafill-qc/">
+<meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a6a5f">
+<link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
+<link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=3">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  #af-root {
+    --a-bg: #faf8f2;
+    --a-surf: #fffefb;
+    --a-track: #efebe0;
+    --a-ink: #132018;
+    --a-mut: #4f6055;
+    --a-line: rgba(19, 32, 24, 0.09);
+    --a-grn: #1b5e46;
+    --a-gsf: #e6f0eb;
+    --a-gld: #b88418;
+    --a-cly: #a85236;
+    --a-csf: #f8eae4;
+    --a-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: clamp(2.4rem, 5vw, 3.8rem) clamp(1.1rem, 3.6vw, 2rem) 4.5rem;
+    color: var(--a-ink);
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #af-root *, #af-root *::before, #af-root *::after { box-sizing: border-box; }
+  #af-root p { max-width: none; }
+  .af-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--a-grn);
+    margin: 0 0 12px;
+  }
+  .af-kicker::before {
+    content: "";
+    width: 16px;
+    height: 1px;
+    background: var(--a-gld);
+    display: inline-block;
+  }
+  #af-root h1 {
+    font-family: Georgia, "Iowan Old Style", "New York", serif;
+    font-size: clamp(2.3rem, 4.8vw, 3.55rem);
+    font-weight: 600;
+    line-height: 1.04;
+    letter-spacing: -0.032em;
+    margin: 0 0 14px;
+    color: var(--a-ink);
+    max-width: 19ch;
+  }
+  #af-root h2 {
+    font-family: Georgia, "Iowan Old Style", "New York", serif;
+    font-size: clamp(1.55rem, 2.8vw, 2.1rem);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    margin: 2.8rem 0 0.7rem;
+    color: var(--a-ink);
+  }
+  .af-sub {
+    margin: 0 0 26px;
+    color: var(--a-mut);
+    font-size: clamp(1.02rem, 1.55vw, 1.16rem);
+    line-height: 1.58;
+    max-width: 62ch;
+  }
+  .af-stage {
+    background: rgba(255, 254, 251, 0.96);
+    border: 1px solid var(--a-line);
+    border-radius: 24px;
+    padding: clamp(20px, 3vw, 32px);
+    box-shadow: 0 22px 50px -30px rgba(19, 32, 24, 0.18), 0 1px 2px rgba(19, 32, 24, 0.04);
+  }
+  .af-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .af-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 4px;
+    background: var(--a-track);
+    border-radius: 999px;
+  }
+  .af-pill {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--a-mut);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.22s var(--a-ease), color 0.22s, box-shadow 0.22s;
+  }
+  .af-pill[aria-pressed="true"] {
+    background: var(--a-surf);
+    color: var(--a-ink);
+    box-shadow: 0 2px 8px rgba(19, 32, 24, 0.10), 0 1px 1px rgba(19, 32, 24, 0.06);
+  }
+  .af-pill:focus-visible, .af-btn:focus-visible { outline: 2px solid var(--a-gld); outline-offset: 2px; }
+  .af-badge {
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: var(--a-csf);
+    color: var(--a-cly);
+  }
+  .af-canvas-box {
+    background: var(--a-bg);
+    border: 1px solid var(--a-line);
+    border-radius: 20px;
+    padding: 16px;
+  }
+  .af-canvas {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 14px;
+    background: #faf8f2;
+  }
+  .af-ctrl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+    font-size: 0.8rem;
+    color: var(--a-mut);
+  }
+  .af-btn {
+    appearance: none;
+    background: var(--a-gsf);
+    border: 1px solid rgba(27, 94, 70, 0.24);
+    color: var(--a-grn);
+    padding: 7px 15px;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.18s;
+  }
+  .af-btn:hover { background: #d7e8df; }
+  .af-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 12px;
+    margin-top: 18px;
+  }
+  .af-kpi {
+    padding: 16px 18px;
+    background: var(--a-bg);
+    border: 1px solid rgba(19, 32, 24, 0.07);
+    border-radius: 16px;
+  }
+  .af-kpi strong {
+    display: block;
+    font-family: Georgia, serif;
+    font-size: 1.55rem;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--a-ink);
+    line-height: 1.12;
+    font-variant-numeric: tabular-nums;
+  }
+  .af-kpi.is-clay strong { color: var(--a-cly); }
+  .af-kpi.is-green strong { color: var(--a-grn); }
+  .af-kpi span {
+    display: block;
+    margin-top: 5px;
+    font-size: 0.8rem;
+    color: var(--a-mut);
+    line-height: 1.38;
+  }
+  .af-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 14px;
+    margin-top: 1.2rem;
+  }
+  .af-card {
+    background: rgba(255, 254, 251, 0.96);
+    border: 1px solid var(--a-line);
+    border-radius: 20px;
+    padding: 20px;
+    box-shadow: 0 14px 36px -26px rgba(19, 32, 24, 0.16), 0 1px 2px rgba(19, 32, 24, 0.04);
+  }
+  .af-card h3 {
+    font-family: Georgia, serif;
+    font-size: 1.12rem;
+    font-weight: 600;
+    margin: 0 0 8px;
+    color: var(--a-ink);
+  }
+  .af-card p {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.54;
+    color: var(--a-mut);
+  }
+  .af-table-wrap {
+    overflow-x: auto;
+    margin: 1rem 0 1.4rem;
+    background: rgba(255, 254, 251, 0.96);
+    border: 1px solid var(--a-line);
+    border-radius: 20px;
+    box-shadow: 0 14px 36px -26px rgba(19, 32, 24, 0.16);
+  }
+  .af-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+  }
+  .af-table th, .af-table td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--a-line);
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+  }
+  .af-table th {
+    background: #f3efe4;
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--a-mut);
+    font-weight: 700;
+  }
+  .af-table tr:last-child td { border-bottom: 0; }
+  .af-table td.num, .af-table th.num { text-align: right; }
+  .af-bad { color: var(--a-cly); font-weight: 700; }
+  .af-ok { color: var(--a-grn); font-weight: 700; }
+  .af-caveat {
+    background: #faf0d7;
+    border: 1px solid rgba(184, 132, 24, 0.3);
+    border-radius: 18px;
+    padding: 18px 20px;
+    font-size: 0.9rem;
+    line-height: 1.58;
+    color: var(--a-ink);
+    margin: 1.4rem 0;
+  }
+  .af-caveat ul { margin: 8px 0 0; padding-left: 1.2rem; }
+  .af-caveat li { margin-bottom: 6px; color: #3a463d; }
+  .af-pre {
+    margin: 0.7rem 0 0;
+    padding: 16px 18px;
+    background: #f3efe4;
+    border: 1px solid var(--a-line);
+    border-radius: 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.83rem;
+    line-height: 1.56;
+    color: var(--a-ink);
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .af-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: var(--a-grn);
+    color: #fffefb !important;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+  .af-cta:hover { background: #144935; }
+  .af-cta--ghost {
+    background: var(--a-surf);
+    color: var(--a-ink) !important;
+    border: 1px solid var(--a-line);
+    margin-left: 8px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #af-root * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../">Clover<span> Framework</span></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="../x-cruncher/">X-Cruncher</a></li><li><a href="../alphafill-qc/">AlphaFill QC</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div id="af-root">
+    <p class="af-kicker">Clover Work &middot; 0B Scientific Verification &middot; N = 280 Audit</p>
+    <h1>Verify every pocket before you trust it.</h1>
+    <p class="af-sub"><strong><code>alphafill-qc</code></strong> is a fast, deterministic (<code>numpy</code> + stdlib, <strong>zero-LLM</strong>) quality-control checker for AlphaFill mmCIF ligand-transplanted models &mdash; catching severe steric clashes, broken <code>_struct_conn</code> bonds, invalid alkali/alkaline <code>covale</code> rows, and <code>AFDB v4 &rarr; v6</code> drift across a disjoint <strong><code>280</code>-protein, <code>7,376</code>-ligand</strong> audit dataset.</p>
+
+    <section class="af-stage" aria-label="Interactive AlphaFill QC geometry and cohort simulation">
+      <div class="af-top">
+        <div class="af-pills" role="group" aria-label="QC failure mode viewer" id="af-pills">
+          <button type="button" class="af-pill" data-m="0" aria-pressed="true">Steric Clash (&lt;1.2 &Aring;)</button>
+          <button type="button" class="af-pill" data-m="1" aria-pressed="false">Broken P&ndash;L Bond</button>
+          <button type="button" class="af-pill" data-m="2" aria-pressed="false">8-Stratum Audit (N=230)</button>
+        </div>
+        <span class="af-badge" id="af-badge">ABL1 (P00519) &middot; 0.31 &Aring; severe clash</span>
+      </div>
+      <div class="af-canvas-box">
+        <canvas id="afv-canvas" class="af-canvas" width="880" height="270" role="img" aria-label="Interactive schematic comparing real AlphaFill severe steric clashes and broken coordination bonds against their clean original donor crystal PDB distances, plus the 8-stratum audit250 cohort breakdown."></canvas>
+        <div class="af-ctrl">
+          <button type="button" class="af-btn" id="af-toggle" aria-pressed="false">&#10074;&#10074; Pause</button>
+          <span id="af-cap">Real case: H 0LI vs PHE382 in ABL1 (P00519). 29/29 resolved severe clashes were clean (&ge; 2.0 &Aring;, median 2.79 &Aring;) in donor PDB.</span>
+        </div>
+      </div>
+      <div class="af-kpis">
+        <div class="af-kpi is-clay"><strong>40.7%</strong><span><code>drug_cofactor</code> clash &lt;1.2 &Aring; (<code>1,456 / 3,576</code>)</span></div>
+        <div class="af-kpi is-clay"><strong>68.2%</strong><span>broken P&ndash;L <code>_struct_conn</code> bonds (<code>3,089 / 4,527</code>)</span></div>
+        <div class="af-kpi is-green"><strong>29 / 29</strong><span>severe clashes clean in original donor PDB</span></div>
+        <div class="af-kpi"><strong>62</strong><span>invalid alkali/alkaline <code>covale</code> (<code>38 NA, 24 CA</code>)</span></div>
+      </div>
+    </section>
+
+    <h2>Four deterministic checks</h2>
+    <div class="af-cards">
+      <article class="af-card">
+        <h3>1 &middot; 4-stratum ligand taxonomy</h3>
+        <p>Separates <code>drug_cofactor</code> from <code>monoatomic_ion</code>, <code>inorganic_ion</code>, and <code>additive_solvent</code> (<code>GOL</code>, <code>EDO</code>, <code>PEG</code>, etc.) so buffer noise never skews clash rates.</p>
+      </article>
+      <article class="af-card">
+        <h3>2 &middot; Heavy-atom geometry</h3>
+        <p>Model-1 only, hydrogens excluded, deterministic alt-loc (<code>A</code> when present). Flags <code>CLASH &lt; 1.2 &Aring;</code>, <code>ZERO_OCC</code>, <code>LOW_OCC</code>, and <code>LOW_POCKET_PLDDT &lt; 70</code>.</p>
+      </article>
+      <article class="af-card">
+        <h3>3 &middot; <code>_struct_conn</code> audit</h3>
+        <p>Deduplicates mirrored rows, excludes symmetry mates (<code>!= 1_555</code>), recomputes 3D distances from coordinates, checks element-aware bounds, and flags invalid alkali/alkaline <code>covale</code> rows.</p>
+      </article>
+      <article class="af-card">
+        <h3>4 &middot; Backbone drift (<code>Kabsch</code>)</h3>
+        <p>Compares AlphaFill&rsquo;s <code>AFDB v4</code> coordinates against live <code>AFDB v6</code> C&alpha; coordinates globally and on the high-confidence core (<code>pLDDT &ge; 85</code>).</p>
+      </article>
+    </div>
+
+    <h2>Empirical audit summary (disjoint N = 280, 7,376 ligands)</h2>
+    <div class="af-table-wrap">
+      <table class="af-table">
+        <thead>
+          <tr>
+            <th>Cohort</th>
+            <th class="num">Targets</th>
+            <th class="num">Ligands</th>
+            <th class="num">Clash &lt;1.2 &Aring;</th>
+            <th class="num">pLDDT &ge;85 Clash</th>
+            <th class="num">Broken P&ndash;L</th>
+            <th class="num">Core &gt;0.5 / &gt;1.0 &Aring;</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>audit50_v2</code> (human drug targets)</td>
+            <td class="num">50</td>
+            <td class="num">2,350</td>
+            <td class="num"><span class="af-bad">36.9%</span> (398/1,080)</td>
+            <td class="num">33.8% (303/896)</td>
+            <td class="num"><span class="af-bad">61.4%</span> (686/1,118)</td>
+            <td class="num">51.0% / 42.9%</td>
+          </tr>
+          <tr>
+            <td><code>audit250</code> (8-stratum, 0 overlap)</td>
+            <td class="num">230</td>
+            <td class="num">5,026</td>
+            <td class="num"><span class="af-bad">42.4%</span> (1,058/2,496)</td>
+            <td class="num">41.2% (867/2,105)</td>
+            <td class="num"><span class="af-bad">70.5%</span> (2,403/3,409)</td>
+            <td class="num">39.9% / 30.3%</td>
+          </tr>
+          <tr>
+            <td><strong>Combined (disjoint)</strong></td>
+            <td class="num"><strong>280</strong></td>
+            <td class="num"><strong>7,376</strong></td>
+            <td class="num"><span class="af-bad">40.7%</span> (1,456/3,576)</td>
+            <td class="num"><strong>39.0%</strong> (1,170/3,001)</td>
+            <td class="num"><span class="af-bad">68.2%</span> (3,089/4,527)</td>
+            <td class="num">41.9% / 32.5% (n=277)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Donor-crystal PDB verification (examples)</h2>
+    <div class="af-table-wrap">
+      <table class="af-table">
+        <thead>
+          <tr>
+            <th>Target (UniProt)</th>
+            <th>Bond / Record</th>
+            <th class="num">AlphaFill Distance</th>
+            <th class="num">Original Donor PDB</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>SOD1</code> (<code>P00441</code>)</td><td><code>CF:CA&ndash;A:MET:1:O</code></td><td class="num"><span class="af-bad">32.306 &Aring;</span></td><td class="num"><span class="af-ok">2.366 &Aring;</span> (<code>3LEZ</code>)</td></tr>
+          <tr><td><code>TF</code> (<code>P02787</code>)</td><td><code>S:K&ndash;A:GLN:559:OE1</code></td><td class="num"><span class="af-bad">30.026 &Aring;</span></td><td class="num"><span class="af-ok">2.828 &Aring;</span> (<code>2O84</code>)</td></tr>
+          <tr><td><code>MMP1</code> (<code>P03956</code>)</td><td><code>DV:HEM:FE&ndash;A:HIS:440:NE2</code></td><td class="num"><span class="af-bad">27.855 &Aring;</span></td><td class="num"><span class="af-ok">1.687 &Aring;</span> (<code>1QJS</code>)</td></tr>
+          <tr><td><code>ERBB2</code> (<code>P04626</code>)</td><td><code>D:ZN&ndash;A:HIS:267:NE2</code></td><td class="num"><span class="af-bad">26.649 &Aring;</span></td><td class="num"><span class="af-ok">2.044 &Aring;</span> (<code>5XWD</code>)</td></tr>
+          <tr><td><code>CYP2C9</code> (<code>P11712</code>)</td><td><code>BP:ZN&ndash;A:HIS:344:NE2</code></td><td class="num"><span class="af-bad">22.777 &Aring;</span></td><td class="num"><span class="af-ok">1.816 &Aring;</span> (<code>6CSB</code>)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="af-caveat">
+      <strong>Honest limitations &amp; caveats</strong>
+      <ul>
+        <li><strong>Rigid-body transplant &amp; water stripping:</strong> AlphaFill does not model water molecules during transplant; some severe clashes reflect apo-vs-holo side-chain orientation or water/cofactor mediation.</li>
+        <li><strong><code>drug_cofactor</code> taxonomy:</strong> Defined by CCD exclusion lists rather than manual curation of every small molecule.</li>
+        <li><strong><code>audit250</code> candidate cap:</strong> <code>human_transporter</code> (<code>25/30</code>) and <code>yeast</code> (<code>25/30</code>) stopped at the deterministic UniProt candidate cap (<code>max(goal_n * 3, 60)</code>), yielding <code>230</code> targets rather than <code>240</code>.</li>
+        <li><strong><code>AFDB v4</code> vs <code>v6</code>:</strong> <code>278 / 280</code> audited models (<code>99.3%</code>) came from AlphaFill <code>2.1.0/2.1.1</code> sourced from <code>/DATA/afdb-v4/</code>; 2 newer models (<code>LPA 2.3.0</code>, <code>trpm5 2.2.0</code>) had <code>0.0 &Aring;</code> drift vs <code>v6</code> yet still showed severe clashes and broken bonds.</li>
+      </ul>
+    </div>
+
+    <h2>Adopt &amp; run</h2>
+    <div class="af-stage">
+      <pre class="af-pre">pip install -e .
+# Check a live UniProt accession directly from AlphaFill
+alphafill-qc P00519 --only-flagged --json p00519_qc.json
+# Run unit tests
+PYTHONPATH=. python3 -m unittest discover -s tests -v</pre>
+      <a class="af-cta" href="https://github.com/santhoshsathish94/alphafill-qc">Open alphafill-qc on GitHub &rarr;</a>
+      <a class="af-cta af-cta--ghost" href="../adoption/">Full Clover Adoption &rarr;</a>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot"><div class="wrap"><p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p><p><a href="../">Framework</a> &middot; <a href="../growth/">Journey</a> &middot; <a href="../hg-format/">HG4 Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../unobstructed-learning/">Unobstructed</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../dna/">DNA</a> &middot; <a href="../x-cruncher/">X-Cruncher</a> &middot; <a href="../alphafill-qc/">AlphaFill QC</a> &middot; <a href="../adoption/">Adopt</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS &amp; RULES</a> &middot; <a href="../reviews/">Reviews</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p></div></footer>
+
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
+<script>
+(function () {
+  var STRATA = [
+    ["human_gpcr", 41.8, 83.4],
+    ["human_channel", 34.2, 66.1],
+    ["human_transporter", 50.0, 72.0],
+    ["human_soluble", 37.9, 67.5],
+    ["mouse", 46.6, 74.5],
+    ["ecoli", 59.5, 72.9],
+    ["yeast", 46.8, 77.9],
+    ["zebrafish", 32.5, 57.8]
+  ];
+  var cv = document.getElementById("afv-canvas"), ctx = cv.getContext("2d");
+  var pills = document.querySelectorAll("#af-pills .af-pill");
+  var badge = document.getElementById("af-badge"), cap = document.getElementById("af-cap");
+  var tog = document.getElementById("af-toggle");
+  var rm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var mode = 0, paused = rm.matches, t = 0, raf = null;
+
+  function drawAtoms(cx, cy, distPx, col, lblLeft, lblRight, distTxt, statusTxt, statusCol) {
+    var pulse = paused ? 0 : Math.sin(t * 2.2) * 3;
+    var x1 = cx - distPx / 2, x2 = cx + distPx / 2;
+    // Glow ring if overlapping
+    if (distPx < 66) {
+      ctx.fillStyle = "rgba(168,82,54,0.16)";
+      ctx.beginPath(); ctx.arc(cx, cy, 42 + pulse * 0.6, 0, Math.PI * 2); ctx.fill();
+    }
+    // Bond / distance line
+    ctx.save(); ctx.setLineDash(distPx > 130 ? [6, 5] : []);
+    ctx.strokeStyle = col; ctx.lineWidth = distPx < 66 ? 3 : 2.2;
+    ctx.beginPath(); ctx.moveTo(x1, cy); ctx.lineTo(x2, cy); ctx.stroke(); ctx.restore();
+    // Atoms
+    var r1 = 26, r2 = 22;
+    ctx.fillStyle = "#fffefb"; ctx.strokeStyle = col; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x1, cy, r1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x2, cy, r2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.font = "700 10.5px ui-sans-serif,system-ui,sans-serif"; ctx.fillStyle = "#132018"; ctx.textAlign = "center";
+    ctx.fillText(lblLeft, x1, cy + 4);
+    ctx.fillText(lblRight, x2, cy + 4);
+    ctx.font = "700 13px Georgia,serif"; ctx.fillStyle = statusCol;
+    ctx.fillText(distTxt, cx, cy - 42);
+    ctx.font = "700 10px ui-sans-serif,system-ui,sans-serif";
+    ctx.fillText(statusTxt, cx, cy + 54);
+  }
+
+  function draw() {
+    var W = 880, H = 270, dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#faf8f2"; ctx.fillRect(0, 0, W, H);
+
+    if (mode === 0 || mode === 1) {
+      // Side-by-side panels: AlphaFill (left) vs Original Donor PDB (right)
+      ctx.strokeStyle = "rgba(19,32,24,0.09)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(22, 20, 404, 230, 18) : ctx.rect(22, 20, 404, 230); ctx.fillStyle = "#fffefb"; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(454, 20, 404, 230, 18) : ctx.rect(454, 20, 404, 230); ctx.fillStyle = "#e6f0eb"; ctx.fill(); ctx.stroke();
+
+      ctx.font = "700 10.5px ui-sans-serif,system-ui,sans-serif"; ctx.textAlign = "left";
+      ctx.fillStyle = "#a85236"; ctx.fillText("ALPHAFILL TRANSPLANTED MODEL", 42, 46);
+      ctx.fillStyle = "#1b5e46"; ctx.fillText("ORIGINAL DONOR CRYSTAL PDB", 474, 46);
+
+      if (mode === 0) {
+        drawAtoms(224, 140, 28, "#a85236", "0LI", "PHE382", "0.31 Å (CLASH)", "Severe steric overlap (< 1.2 Å)", "#a85236");
+        drawAtoms(656, 140, 118, "#1b5e46", "Ligand", "Pocket", "2.79 Å median", "29/29 resolved clashes clean (≥ 2.0 Å)", "#1b5e46");
+      } else {
+        drawAtoms(224, 140, 236, "#a85236", "CF:CA", "MET1:O", "32.306 Å (BROKEN)", "SOD1 (P00441) stretched bond", "#a85236");
+        drawAtoms(656, 140, 104, "#1b5e46", "CF:CA", "MET1:O", "2.366 Å (VALID)", "Donor 3LEZ · 11/12 checked valid ≤ 3.0 Å", "#1b5e46");
+      }
+    } else {
+      // 8-stratum audit250 live chart
+      ctx.font = "700 11px ui-sans-serif,system-ui,sans-serif"; ctx.fillStyle = "#4f6055"; ctx.textAlign = "left";
+      ctx.fillText("AUDIT250 (N = 230 TARGETS, 5,026 LIGANDS) — CLASH <1.2 Å  VS  BROKEN P–L _STRUCT_CONN", 24, 28);
+      var x0 = 152, maxW = 588, rowH = 26, y0 = 52;
+      for (var i = 0; i < STRATA.length; i++) {
+        var s = STRATA[i], y = y0 + i * rowH;
+        ctx.font = "600 11px ui-sans-serif,system-ui,sans-serif"; ctx.fillStyle = "#132018"; ctx.textAlign = "left";
+        ctx.fillText(s[0], 24, y + 13);
+        // Track
+        ctx.fillStyle = "#efebe0";
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y + 1, maxW, 8, 4) : ctx.rect(x0, y + 1, maxW, 8); ctx.fill();
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y + 11, maxW, 8, 4) : ctx.rect(x0, y + 11, maxW, 8); ctx.fill();
+        // Animated shimmer bars
+        var wave = paused ? 1 : (0.985 + 0.015 * Math.sin(t * 2 + i * 0.6));
+        ctx.fillStyle = "#a85236";
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y + 1, (s[1] / 100) * maxW * wave, 8, 4) : ctx.rect(x0, y + 1, (s[1] / 100) * maxW * wave, 8); ctx.fill();
+        ctx.fillStyle = "#b88418";
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y + 11, (s[2] / 100) * maxW * wave, 8, 4) : ctx.rect(x0, y + 11, (s[2] / 100) * maxW * wave, 8); ctx.fill();
+        ctx.font = "700 10px ui-sans-serif,system-ui,sans-serif"; ctx.textAlign = "right";
+        ctx.fillStyle = "#a85236"; ctx.fillText(s[1].toFixed(1) + "%", W - 64, y + 9);
+        ctx.fillStyle = "#8a5607"; ctx.fillText(s[2].toFixed(1) + "%", W - 16, y + 19);
+      }
+      ctx.font = "600 10px ui-sans-serif,system-ui,sans-serif"; ctx.textAlign = "left";
+      ctx.fillStyle = "#a85236"; ctx.fillText("■ drug_cofactor clash <1.2 Å", 24, 263);
+      ctx.fillStyle = "#8a5607"; ctx.fillText("■ broken P–L _struct_conn", 210, 263);
+    }
+  }
+
+  function tick() {
+    if (!paused) t += 0.016;
+    draw();
+    raf = requestAnimationFrame(tick);
+  }
+  function setMode(m) {
+    mode = m;
+    pills.forEach(function (p) { p.setAttribute("aria-pressed", String(+p.dataset.m === m)); });
+    if (m === 0) {
+      badge.textContent = "ABL1 (P00519) · 0.31 Å severe clash";
+      badge.style.background = "#f8eae4"; badge.style.color = "#a85236";
+      cap.textContent = "Real case: H 0LI vs PHE382 in ABL1 (P00519). 29/29 resolved severe clashes were clean (≥ 2.0 Å, median 2.79 Å) in donor PDB.";
+    } else if (m === 1) {
+      badge.textContent = "SOD1 (P00441) · 32.306 Å vs 2.366 Å donor";
+      badge.style.background = "#f8eae4"; badge.style.color = "#a85236";
+      cap.textContent = "11/12 checked extreme broken bonds (22.8–32.3 Å in AlphaFill) were valid (≤ 3.0 Å) in their original donor PDB crystals.";
+    } else {
+      badge.textContent = "audit250 · 8 proteome strata · 0 overlap";
+      badge.style.background = "#e6f0eb"; badge.style.color = "#1b5e46";
+      cap.textContent = "Clashes and broken _struct_conn bonds span human GPCRs, channels, transporters, soluble enzymes, mouse, E. coli, yeast, and zebrafish.";
+    }
+  }
+  pills.forEach(function (p, i) {
+    p.addEventListener("click", function () { setMode(+p.dataset.m); });
+    p.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        var n = (i + (e.key === "ArrowRight" ? 1 : -1) + pills.length) % pills.length;
+        pills[n].focus(); setMode(+pills[n].dataset.m);
+      }
+    });
+  });
+  if (paused) { tog.setAttribute("aria-pressed", "true"); tog.innerHTML = "&#9654; Play"; }
+  tog.addEventListener("click", function () {
+    paused = !paused;
+    tog.setAttribute("aria-pressed", String(paused));
+    tog.innerHTML = paused ? "&#9654; Play" : "&#10074;&#10074; Pause";
+  });
+  draw();
+  raf = requestAnimationFrame(tick);
+})();
+</script>
+<script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
+</body>
+</html>
