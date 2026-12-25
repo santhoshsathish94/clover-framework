@@ -399,24 +399,20 @@
     </a>
     <a class="brand" href="../">Clover <span>Framework</span></a>
     <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><span class="nav-toggle__box" aria-hidden="true"><span></span></span></button>
-    <nav class="site-nav" id="site-nav" aria-label="Primary">
-      <a href="../">Framework</a>
-      <a href="../hg-format/">Engine</a>
-      <a href="../growth/">Growth</a>
-      <a href="../demos/">Demos</a>
-      <a href="../reviews/">Reviews</a>
-      <a href="./" aria-current="page">Adoption</a>
-      <a href="../atlas/">Atlas</a>
-      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Security</button><ul class="subnav"><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li></ul></div>
-      <div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div>
-    </nav>
+    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed &amp; WASM</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="https://github.com/santhoshsathish94/x-cruncher">x-cruncher</a></li><li><a href="https://github.com/santhoshsathish94/alphafill-qc">AlphaFill QC &amp; Relax</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
   <div class="adopt-shell">
     <span class="adopt-eyebrow">Practical Agent-Driven Setup &middot; 5 Modular Tracks</span>
-    <h1>Adopt Clover Into Your Work</h1>
+    <h1>Adopt Clover in 3 Simple Steps</h1>
+    <div style="background:#fffefb;border:1px solid #d9d3c3;border-left:4px solid #0a6a5f;border-radius:10px;padding:14px 18px;margin:1rem 0 1.2rem;font-size:0.95rem;line-height:1.6;">
+      <strong>Fastest Industry Drop-In (No Monorepo Clone, Zero Dependencies):</strong><br>
+      <strong>1.</strong> Add <a href="../getting-started/#agents-full-doc"><code>AGENTS.md</code></a> (3.5 KB &mdash; the Clover Framework: 5-stage cycle &amp; human accountability).<br>
+      <strong>2.</strong> Add <a href="../getting-started/#rules-full-doc"><code>RULES.md</code></a> (2.5 KB &mdash; Golden Rule <em>Look Before You Name</em> &amp; Craft Rule <em>Do, Don&rsquo;t Just Watch</em>).<br>
+      <strong>3.</strong> Adopt <a href="../team/"><strong>Clover Team</strong></a> (Lead &middot; Reviewer &middot; Architect &middot; Engineers &middot; Specialist) &amp; Turtle Cycles (<code>N=1 &rarr; N=10 &rarr; Scale</code>) &mdash; then pick only the Works you need below.
+    </div>
     <p class="adopt-lede">Pick any tab below and hand the copy-paste prompt directly to your AI coding agent (<code>GitHub Copilot</code>, <code>Claude Code</code>, <code>Cursor</code>, <code>Codex</code>, <code>OpenHands</code>, or a local <code>HG</code> model) so it fetches the exact Clover files, wires them into your repository, and runs the <code>N = 1</code> verification gate.</p>
 
     <div class="adopt-note-bar">
@@ -471,30 +467,30 @@
             <span class="prompt-card__label">Paste Into Your Coding Agent to Install &amp; Wire Track 1</span>
             <button type="button" class="copy-btn" data-copy-target="prompt-tab-1">Copy Prompt for My Agent</button>
           </div>
-<pre class="prompt-pre" id="prompt-tab-1">Fetch the Clover v7.0.0 operating contract from:
-- https://raw.githubusercontent.com/santhoshsathish94/clover-framework/v7.0.0/AGENTS.md
-- https://raw.githubusercontent.com/santhoshsathish94/clover-framework/v7.0.0/Clover-Framework.md
+<pre class="prompt-pre" id="prompt-tab-1">Fetch the Clover standard files from:
+- https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/AGENTS.md
+- https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/RULES.md
 
 Do these 4 steps in my repository:
-1. If `AGENTS.md` does not exist, write the fetched `AGENTS.md` to `./AGENTS.md` and `Clover-Framework.md` to `./Clover-Framework.md`. If `./AGENTS.md` already exists, DO NOT overwrite our project build/test instructions — append the Clover rules under a `## Clover Operating Contract` section at the top and keep all existing project commands intact.
+1. If `AGENTS.md` does not exist, write the fetched `AGENTS.md` to `./AGENTS.md` and `RULES.md` to `./RULES.md`. If `./AGENTS.md` already exists, DO NOT overwrite our project build/test instructions — append the Clover contract under a `## Clover Operating Contract` section at the top and keep all existing project commands intact.
 2. Wire agent entry points for whichever tools exist in this repo:
-   - If `CLAUDE.md` exists (or we use Claude Code), add `@AGENTS.md` at line 1 of `CLAUDE.md`.
-   - If `.github/` exists, link or mirror `./AGENTS.md` in `.github/copilot-instructions.md`.
-   - If `.cursor/rules/` exists, add `.cursor/rules/clover.mdc` (`alwaysApply: true`) pointing to `./AGENTS.md`.
+   - If `CLAUDE.md` exists (or we use Claude Code), add `@AGENTS.md` and `@RULES.md` at the top of `CLAUDE.md`.
+   - If `.github/` exists, link or mirror `./AGENTS.md` and `./RULES.md` in `.github/copilot-instructions.md`.
+   - If `.cursor/rules/` exists, add `.cursor/rules/clover.mdc` (`alwaysApply: true`) pointing to `./AGENTS.md` and `./RULES.md`.
 3. Create `.clover/CONTEXT.md`, `.clover/TODO.md`, and `.clover/GROWTH_JOURNAL.md` as our active task workspace (ask me before adding `.clover/` to `.gitignore`).
-4. Verify by stating back in 5 lines: (a) the 3 Universal Pillars, (b) the 4 Operating States, and (c) what you will do FIRST if I ask you to refactor 200 files.</pre>
+4. Verify by stating back in 5 lines: (a) the 5-stage cycle, (b) the Golden Rule &amp; Craft Rule, (c) the 4 Operating States, and (d) what you will do FIRST if I ask you to refactor 200 files.</pre>
         </div>
 
         <div class="step-sec">
           <h3>Step 1 &mdash; Terminal One-Liner (No Monorepo Clone Required)</h3>
-          <p>Drop the standalone <code>AGENTS.md</code> + <code>Clover-Framework.md</code> into your repo root, or grab the complete 5-file self-bootstrapping Clover Chain kit from <code>docs/clover-chain/</code>:</p>
-<pre class="cmd-pre"># Option A — Minimal 60-second drop-in (AGENTS.md + Clover-Framework.md only):
-curl -fsSLO https://raw.githubusercontent.com/santhoshsathish94/clover-framework/v7.0.0/AGENTS.md
-curl -fsSLO https://raw.githubusercontent.com/santhoshsathish94/clover-framework/v7.0.0/Clover-Framework.md
+          <p>Drop the standalone <code>AGENTS.md</code> + <code>RULES.md</code> into your repo root, or grab the complete 6-file self-bootstrapping Clover Chain kit from <code>docs/clover-chain/</code>:</p>
+<pre class="cmd-pre"># Option A — Minimal 30-second drop-in (Framework + Golden/Craft Rules):
+curl -fsSLO https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/AGENTS.md
+curl -fsSLO https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/RULES.md
 
-# Option B — Full 5-file Autonomous Clover Chain (Framework + Engine + System + Team):
-for f in AGENTS.md Clover-Framework.md Clover-Engine.md Clover-System.md Clover-Team.md; do
-  curl -fsSLO "https://raw.githubusercontent.com/santhoshsathish94/clover-framework/v7.0.0/docs/clover-chain/$f"
+# Option B — Full Autonomous Clover Chain (Framework + Rules + Engine + System + Team):
+for f in AGENTS.md RULES.md Clover-Framework.md Clover-Engine.md Clover-System.md Clover-Team.md; do
+  curl -fsSLO "https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/clover-chain/$f"
 done</pre>
         </div>
 
@@ -949,12 +945,7 @@ python3 research/unobstructed-learning/tests/build_clover_wasm_package.py</pre>
   </div>
 </main>
 
-<footer class="site-foot">
-  <div class="wrap">
-    <p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p>
-    <p><a href="../">Framework</a> &middot; <a href="../hg-format/">Engine</a> &middot; <a href="../growth/">Growth</a> &middot; <a href="../demos/">Demos</a> &middot; <a href="../reviews/">Reviews</a> &middot; <a href="./">Adoption</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS.md</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p>
-  </div>
-</footer>
+<footer class="site-foot"><div class="wrap"><p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p><p><a href="../">Framework</a> &middot; <a href="../growth/">Journey</a> &middot; <a href="../hg-format/">HG4 Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../unobstructed-learning/">WASM</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../dna/">DNA</a> &middot; <a href="../adoption/">Adopt</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS &amp; RULES</a> &middot; <a href="../reviews/">Reviews</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p></div></footer>
 <div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
 <script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
 </body>
