@@ -219,16 +219,6 @@
   }
   .aw-link:hover { border-color: var(--green); color: var(--green); }
   .aw-link small { display: block; font-weight: 400; font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
-  .aw-verify {
-    margin-top: 22px;
-    padding: 20px 22px;
-    background: var(--gsf);
-    border: 1px solid rgba(27, 94, 70, 0.22);
-    border-radius: 20px;
-  }
-  .aw-verify h3 { font-family: Georgia, serif; font-size: 1.12rem; margin: 0 0 8px; color: var(--ink); }
-  .aw-verify label { display: block; font-size: 0.9rem; color: var(--ink); margin: 6px 0; cursor: pointer; }
-  .aw-verify p { margin: 8px 0 0; font-size: 0.84rem; font-weight: 700; color: var(--green); }
   @media (max-width: 480px) {
     .aw-tabs { display: grid; width: 100%; border-radius: 18px; }
     .aw-tab { padding: 10px 12px; font-size: 0.85rem; }
@@ -322,13 +312,6 @@ curl -fsSLO https://cloverframework.com/CLOVER.md</pre>
       <p style="margin:14px 0 0;font-size:.82rem;color:var(--muted)"><em>Looking for projects built <strong>with</strong> Clover (Unobstructed, Science Atlas, Clover DNA, AlphaFill QC)? Open <strong>Works &darr;</strong> in the top menu.</em></p>
     </div>
 
-    <div class="aw-verify">
-      <h3>Quick <code>N = 1</code> check</h3>
-      <label><input type="checkbox" class="aw-chk"> Agent read <code>AGENTS.md</code> and knows the 5-stage cycle</label>
-      <label><input type="checkbox" class="aw-chk"> Agent follows the 3 rules (Golden, Craft, Clarity)</label>
-      <label><input type="checkbox" class="aw-chk"> Agent checks 1 real case before scaling</label>
-      <p id="aw-status" role="status" aria-live="polite">0 of 3 checked.</p>
-    </div>
     <p style="margin:18px 0 0;font-size:.86rem;color:var(--muted)"><a href="../getting-started/" style="color:var(--green);font-weight:600">Read &amp; copy full AGENTS.md / RULES.md inline &rarr;</a></p>
   </section>
 </main>
@@ -375,13 +358,6 @@ curl -fsSLO https://cloverframework.com/CLOVER.md</pre>
       if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(function () {});
       btn.textContent = 'Copied!';
       setTimeout(function () { btn.textContent = orig; }, 1400);
-    });
-  });
-  var chks = document.querySelectorAll('#aw-root .aw-chk'), stat = document.getElementById('aw-status');
-  chks.forEach(function (c) {
-    c.addEventListener('change', function () {
-      var n = document.querySelectorAll('#aw-root .aw-chk:checked').length;
-      stat.textContent = n + ' of 3 checked.' + (n === 3 ? ' Ready!' : '');
     });
   });
 })();
