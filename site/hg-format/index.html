@@ -420,7 +420,7 @@
 #hgv-root .hgv-stat{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 #hgv-root .hgv-chip{background:#f9f0d8;border:1px solid #c89423;color:#132018;border-radius:8px;padding:6px 10px;font-size:.8rem}
 #hgv-root .hgv-chip.green{background:#e6f0eb;border-color:#1b5e46}
-@media(min-width:640px){#hgv-root .hgv-row{grid-template-columns:150px 1fr;align-items:center;gap:10px}}
+@media(min-width:640px){#hgv-root .hgv-row{grid-template-columns:190px 1fr 84px;align-items:center;gap:10px}}
 @media(prefers-reduced-motion:reduce){#hgv-root .hgv-fill{transition:none}}
 </style>
 <section id="hgv-root" aria-labelledby="hgv-title">
@@ -458,10 +458,10 @@
 <script>
 (function(){
 var D=[
-{n:"Nemotron-120B",rows:[["BF16","4x A100-80GB",19.6,19.6],["HG4","1x H100-80GB",53.1,53.1]],
+{n:"Nemotron-120B",rows:[["BF16","4x A100-80GB",19.6],["HG4","1x H100-80GB",53.1]],
 chips:[["~60% lower GPU cost",""],["2.7x tok/s on fewer GPUs","green"]]},
-{n:"Qwen4-35B (Qwen3.5-35B)",rows:[["BF16","2x L40S",100,100],["HG4","1x RTX 3090 (24 GB) MTP",119.9,119.9],["HG4","1x RTX 3090 32-slot clubbed",483,483],["HG4","8x RTX 3090 clubbed",1226,1226]],
-chips:[["8x 3090: 895-1,226 tok/s",""],["Prefix restore: 0.45 ms vs full re-prefill","green"]]}];
+{n:"Qwen4-35B (Qwen3.5-35B)",rows:[["BF16","2x L40S (~100)",100],["HG4","1x RTX 3090 MTP",119.9],["HG4","1x RTX 3090 (32-slot)",483],["HG4","8x RTX 3090 (8 streams)",895],["HG4","2x 4x4090 (8 streams)",1226]],
+chips:[["8x 3090: 895 (4,366 clubbed) · 2x 4x4090: 1,226 (10,288 clubbed)",""],["Prefix restore: 0.45 ms vs full re-prefill","green"]]}];
 var r=document.getElementById("hgv-root"),bars=document.getElementById("hgv-bars"),stat=document.getElementById("hgv-stat"),
 pills=r.querySelectorAll(".hgv-pill"),A=document.getElementById("hgv-truckA"),G=document.getElementById("hgv-trucks"),
 raf=null,rm=window.matchMedia("(prefers-reduced-motion:reduce)");
@@ -479,12 +479,12 @@ stat.innerHTML=d.chips.map(function(c){return '<span class="hgv-chip '+c[1]+'">'
 function stop(){if(raf){cancelAnimationFrame(raf);raf=null}}
 function play(){
 stop();
-if(rm.matches){A.setAttribute("x",504);G.setAttribute("transform","translate(460,0)");return}
+if(rm.matches){A.setAttribute("x",504);G.setAttribute("transform","translate(418,0)");return}
 var t0=null;A.setAttribute("x",10);G.setAttribute("transform","translate(10,0)");
 function step(t){
 if(t0===null)t0=t;
 var p=Math.min(1,(t-t0)/2200),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
-A.setAttribute("x",10+e*504);G.setAttribute("transform","translate("+(10+e*450)+",0)");
+A.setAttribute("x",10+e*494);G.setAttribute("transform","translate("+(10+e*408)+",0)");
 if(p<1)raf=requestAnimationFrame(step);else raf=null;
 }
 raf=requestAnimationFrame(step);

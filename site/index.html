@@ -108,9 +108,9 @@
         <b>85.11 ms</b><span id="xav-xtxt">Cold Multiply — first-pass path, no trunk reuse.</span>
       </div>
       <div class="xav-bars" id="xav-bars">
-        <div class="xav-bar-row"><span>Cold Multiply</span><span>85.11 ms</span><div class="xav-track"><div class="xav-fill" data-xav-w="85.11"></div></div></div>
-        <div class="xav-bar-row"><span>WaveTrunk Cached</span><span>62.39 ms</span><div class="xav-track"><div class="xav-fill gold" data-xav-w="62.39"></div></div></div>
-        <div class="xav-bar-row"><span>GNU GMP baseline</span><span>20.5x–28x slower</span><div class="xav-track"><div class="xav-fill clay" data-xav-w="100"></div></div></div>
+        <div class="xav-bar-row"><span>Cold Multiply</span><span>85.11 ms</span><div class="xav-track"><div class="xav-fill"></div></div></div>
+        <div class="xav-bar-row"><span>WaveTrunk Cached</span><span>62.39 ms</span><div class="xav-track"><div class="xav-fill gold"></div></div></div>
+        <div class="xav-bar-row"><span>GNU GMP baseline</span><span>20.5x–28x slower</span><div class="xav-track"><div class="xav-fill clay"></div></div></div>
       </div>
       <p class="xav-note">GMP bar width is illustrative only — the verified figure is the 20.5x–28x slower range, not a millisecond value.</p>
       <div class="xav-chips">
@@ -158,10 +158,8 @@
     wave:['62.39 ms','WaveTrunk Cached \u2014 reused transform trunk (up to 28\u00d7 vs GMP).'],
     gmp:['20.5\u00d7\u201328\u00d7 slower','GNU GMP baseline \u2014 bar width illustrative (ratio verified).']
   };
-  var widths={cold:6,wave:4.5,gmp:100};
-  wrap.querySelectorAll('.xav-fill').forEach(function(el,idx){
-    el.style.width=(idx===0?6:(idx===1?4.5:100))+'%';
-  });
+  var widths=[6,4.5,100];
+  wrap.querySelectorAll('.xav-fill').forEach(function(el,idx){ el.style.width=widths[idx]+'%'; });
   pills.forEach(function(b){
     b.addEventListener('click',function(){
       var k=b.getAttribute('data-xav-path'), m=MAP[k];
@@ -172,13 +170,24 @@
   });
   var steps=[].slice.call(wrap.querySelectorAll('.xav-step'));
   steps.forEach(function(b,i){
-    b.addEventListener('click',function(){
+    function sel(idx,foc){
       steps.forEach(function(o,j){
-        var on=(i===j);
+        var on=(idx===j);
         o.setAttribute('aria-selected',on?'true':'false');
+        o.tabIndex=on?0:-1;
         var p=document.getElementById('xav-p'+(j+1));
         if(p) p.hidden=!on;
+        if(on&&foc) o.focus();
       });
+    }
+    b.addEventListener('click',function(){sel(i,false);});
+    b.addEventListener('keydown',function(e){
+      var n=null;
+      if(e.key==='ArrowRight') n=(i+1)%steps.length;
+      else if(e.key==='ArrowLeft') n=(i-1+steps.length)%steps.length;
+      else if(e.key==='Home') n=0;
+      else if(e.key==='End') n=steps.length-1;
+      if(n!==null){e.preventDefault();sel(n,true);}
     });
   });
 })();

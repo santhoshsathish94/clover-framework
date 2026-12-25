@@ -148,7 +148,7 @@
   </div>
   <div class="ulv-panel" id="ulv-panel-2" role="tabpanel" aria-labelledby="ulv-tab-2" tabindex="0" hidden>
     <h3>Compact Organs vs Discarded 3D Model</h3>
-    <p class="ulv-note">Bars use a proportional log scale (max 2,210 KB) so tiny working organs stay visible next to the discarded 2.21 MB model.</p>
+    <p class="ulv-note">Bars use a compressed visual scale (max 2,210 KB) so tiny working organs stay legible next to the discarded 2.21 MB model.</p>
     <ul class="ulv-scale">
       <li><div class="ulv-lab"><b>Primes organ</b><span>40 KB</span></div><div class="ulv-track"><div class="ulv-fill" style="width:18%"></div></div><div class="ulv-cap">Honest note: trails tuned CUDA implementations.</div></li>
       <li><div class="ulv-lab"><b>Emergent hypercubes &amp; spirals</b><span>96 KB</span></div><div class="ulv-track"><div class="ulv-fill" style="width:30%"></div></div><div class="ulv-cap">Discrete-log structure emerged with no base-10 digits.</div></li>
@@ -173,14 +173,24 @@
   var r=document.getElementById('ulv-root'); if(!r) return;
   var tabs=[].slice.call(r.querySelectorAll('.ulv-tab'));
   tabs.forEach(function(b,i){
-    b.addEventListener('click',function(){
+    function sel(idx,foc){
       tabs.forEach(function(o,j){
-        var on=(i===j);
+        var on=(idx===j);
         o.setAttribute('aria-selected',on?'true':'false');
         o.tabIndex=on?0:-1;
         var p=document.getElementById('ulv-panel-'+(j+1));
         if(p) p.hidden=!on;
+        if(on&&foc) o.focus();
       });
+    }
+    b.addEventListener('click',function(){sel(i,false);});
+    b.addEventListener('keydown',function(e){
+      var n=null;
+      if(e.key==='ArrowRight') n=(i+1)%tabs.length;
+      else if(e.key==='ArrowLeft') n=(i-1+tabs.length)%tabs.length;
+      else if(e.key==='Home') n=0;
+      else if(e.key==='End') n=tabs.length-1;
+      if(n!==null){e.preventDefault();sel(n,true);}
     });
   });
   var lp=document.getElementById('ulv-lens-proxy'),le=document.getElementById('ulv-lens-exec');
