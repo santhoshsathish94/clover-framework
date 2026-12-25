@@ -4112,6 +4112,30 @@ html.no-js .model-dock-reopen {
   overflow: clip;
   z-index: 1;
 }
+/* Keep the sticky 5-leaf Clover wholly inside .pinned — never overlapping the card above or sliced at top/bottom */
+.pinned__rail {
+  display: contents;
+}
+@media (min-width: 861px) {
+  .js .pinned__rail {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .js .pinned__mark {
+    top: max(4.75rem, calc(50vh - var(--mark-w) * 0.5));
+    height: var(--mark-w);
+    margin-bottom: 0;
+    align-items: center;
+    pointer-events: none;
+  }
+  .js .pinned__mark > svg {
+    transform: none;
+    pointer-events: auto;
+  }
+}
 main h1 {
   letter-spacing: -0.028em;
 }
