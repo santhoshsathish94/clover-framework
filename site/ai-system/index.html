@@ -250,6 +250,37 @@
     <div class="sysv-read" id="sysmap-detail" aria-live="polite"></div>
 
     <div class="sysmap-sep">
+      <div class="syv-race" id="tsock-separate-gpus" style="margin-bottom:14px">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px">
+          <div>
+            <p class="syv-race-label" style="margin-bottom:4px">Separate GPUs, Not One Giant Rig</p>
+            <h4 style="margin:0 0 4px">Two separate GPUs talk over a fast socket &mdash; only vectors or tokens cross the wire.</h4>
+          </div>
+          <div class="syv-pills" role="group" aria-label="Separate GPU mode" id="tsock-mode-pills" style="margin:0">
+            <button type="button" class="syv-pill" data-t="0" aria-pressed="true">Split Model (Vectors)</button>
+            <button type="button" class="syv-pill" data-t="1" aria-pressed="false">Parallel Nodes (tsock://)</button>
+          </div>
+        </div>
+        <p class="syv-race-sub" style="margin-bottom:12px">You don&rsquo;t need an expensive NVLink rig or 8-GPU chassis. Keep weights and KV cache parked inside each card&rsquo;s own VRAM on separate machines: when splitting one model across two GPUs, only tiny <strong>activation vectors (<code>h</code>)</strong> cross the channel between cards; when streaming answers back to the hub, <strong><code>tsock://</code></strong> sends just <strong><code>4.20 B/tok</code></strong> binary token IDs.</p>
+        <div class="sysv-wrap" style="margin-bottom:12px">
+          <canvas id="tsock-split-canvas" class="sysv-canvas" width="880" height="224" style="cursor:default" role="img" aria-label="Interactive animated diagram showing two separate GPUs on separate machines without an NVLink rig: either splitting one model across Machine A and Machine B by sending only compact activation vectors (h) between GPUs while weights and KV cache stay local, or running independent GPU nodes in parallel streaming 4.20 B/tok binary tokens over tsock:// back to one lightweight hub."></canvas>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:10px">
+          <div style="background:#faf8f2;border:1px solid rgba(19,32,24,0.08);border-radius:14px;padding:10px 13px">
+            <div style="font-family:Georgia,serif;font-size:1.18rem;font-weight:700;color:#1b5e46">0 NVLink / rig</div>
+            <div style="font-size:.78rem;color:#4f6055;margin-top:2px">Separate machines linked over a plain TCP socket</div>
+          </div>
+          <div style="background:#faf8f2;border:1px solid rgba(19,32,24,0.08);border-radius:14px;padding:10px 13px">
+            <div style="font-family:Georgia,serif;font-size:1.18rem;font-weight:700;color:#1b5e46">4.20 B/tok wire</div>
+            <div style="font-size:.78rem;color:#4f6055;margin-top:2px"><code>tsock://</code> binary token stream (49.4&times; smaller than JSON SSE)</div>
+          </div>
+          <div style="background:#faf8f2;border:1px solid rgba(19,32,24,0.08);border-radius:14px;padding:10px 13px">
+            <div style="font-family:Georgia,serif;font-size:1.18rem;font-weight:700;color:#1b5e46">483 &rarr; 967 tok/s</div>
+            <div style="font-size:.78rem;color:#4f6055;margin-top:2px">Verified 1&times; &rarr; 2&times; RTX 3090 linear scaling (32 &rarr; 64 slots)</div>
+          </div>
+        </div>
+        <p class="syv-note" style="margin:0">Verified on <strong>14 separate <code>tsock://</code> petals</strong> (<code>stage2_mesh_verify.json</code>, exact clubbing match) and <strong>2 separate 4&times; RTX 4090 servers</strong> (<code>Qwen3.5-35B</code>: <code>1,226 tok/s</code> / <code>10,288</code> clubbed; <code>Nemotron-120B</code>: <code>130 tok/s</code> / <code>623</code> clubbed). When splitting layers across separate GPUs, only compact activation vectors cross the link &mdash; exact vector byte size and RTT depend on model hidden size and network latency.</p>
+      </div>
       <div class="syv-race" style="margin-bottom:14px">
         <p class="syv-race-label">Why Binary Socket Matters</p>
         <h4>Token wire size per token: <code>tsock://</code> vs JSON SSE</h4>
@@ -643,6 +674,157 @@
   }
   document.getElementById('syv-play').addEventListener('click',race);
   race();
+})();
+
+/* Interactive Separate-GPUs / tsock:// Vector Channel Canvas */
+(function(){
+  var cv=document.getElementById('tsock-split-canvas');
+  if(!cv) return;
+  var ctx=cv.getContext('2d');
+  var rm=window.matchMedia('(prefers-reduced-motion: reduce)');
+  var pills=Array.prototype.slice.call(document.querySelectorAll('#tsock-mode-pills .syv-pill'));
+  var mode=0, tPrev=0, phase=0;
+  function rr(x,y,w,h,rad){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,rad):ctx.rect(x,y,w,h);}
+  function chip(x,y,w,h,badge,title,sub,bg,stroke,bc,bt){
+    rr(x,y,w,h,16);ctx.fillStyle=bg;ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle=stroke;ctx.stroke();
+    rr(x+14,y+12,Math.min(w-28,badge.length*6.6+20),19,10);ctx.fillStyle=bc;ctx.fill();
+    ctx.font='700 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle=bt;ctx.textAlign='left';
+    ctx.fillText(badge,x+24,y+24.5);
+    ctx.font='700 13.5px Georgia,serif';ctx.fillStyle='#132018';
+    ctx.fillText(title,x+14,y+52);
+    ctx.font='600 10.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';
+    ctx.fillText(sub,x+14,y+71);
+  }
+  function vbar(x,y,w,label){
+    rr(x,y,w,18,6);ctx.fillStyle='#e6f0eb';ctx.fill();ctx.lineWidth=1;ctx.strokeStyle='rgba(27,94,70,0.22)';ctx.stroke();
+    ctx.font='700 9.2px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.textAlign='center';
+    ctx.fillText(label,x+w/2,y+12.2);
+  }
+  function arrow(x1,y1,x2,y2,col){
+    ctx.strokeStyle=col;ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+    var a=Math.atan2(y2-y1,x2-x1);
+    ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x2,y2);
+    ctx.lineTo(x2-8*Math.cos(a-0.45),y2-8*Math.sin(a-0.45));
+    ctx.lineTo(x2-8*Math.cos(a+0.45),y2-8*Math.sin(a+0.45));
+    ctx.closePath();ctx.fill();
+  }
+  function draw(ts){
+    if(!tPrev) tPrev=ts;
+    var dt=Math.min(0.05,(ts-tPrev)/1000);tPrev=ts;
+    phase=(phase+(rm.matches?0:dt*0.62))%1;
+    var W=880,H=224,dpr=Math.min(2,window.devicePixelRatio||1);
+    if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr;}
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.fillStyle='#faf8f2';ctx.fillRect(0,0,W,H);
+
+    if(mode===0){
+      ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.textAlign='left';ctx.fillStyle='#1b5e46';
+      ctx.fillText('NO NVLINK RIG  ·  ONE MODEL SPLIT ACROSS TWO SEPARATE MACHINES (ONLY VECTORS CROSS)',22,26);
+
+      chip(22,44,228,120,'MACHINE A · SEPARATE','GPU A · Layers 1–½','Weights & KV stay in VRAM','#fffefb','rgba(27,94,70,0.45)','#e6f0eb','#1b5e46');
+      vbar(36,128,200,'HG4 shard + local KV cache');
+
+      chip(342,44,228,120,'MACHINE B · SEPARATE','GPU B · Layers ½–N','Weights & KV stay in VRAM','#fffefb','rgba(27,94,70,0.45)','#e6f0eb','#1b5e46');
+      vbar(356,128,200,'HG4 shard + local KV cache');
+
+      chip(670,44,188,120,'LIGHTWEIGHT HUB','Output Stream','No weights or KV on hub','#e6f0eb','#1b5e46','#fffefb','#1b5e46');
+      vbar(684,128,160,'49.4× smaller than JSON');
+
+      // Link 1: activation vector (h)
+      arrow(252,104,340,104,'#1b5e46');
+      for(var i=0;i<3;i++){
+        var p=(phase+i/3)%1, px=256+p*76;
+        rr(px-11,94,22,20,6);ctx.fillStyle='#b88418';ctx.fill();
+        ctx.font='800 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#fffefb';ctx.textAlign='center';
+        ctx.fillText('h',px,107.5);
+      }
+      ctx.font='700 9.5px ui-sans-serif,system-ui,sans-serif';ctx.textAlign='center';ctx.fillStyle='#8a5607';
+      ctx.fillText('vector (h) only',296,83);
+      ctx.fillStyle='#4f6055';ctx.fillText('direct socket',296,130);
+
+      // Link 2: tsock:// 4.20 B/tok
+      arrow(572,104,668,104,'#1b5e46');
+      for(var j=0;j<3;j++){
+        var q=(phase+j/3+0.15)%1, qx=576+q*84;
+        ctx.beginPath();ctx.arc(qx,104,5.5,0,Math.PI*2);ctx.fillStyle='#1b5e46';ctx.fill();
+      }
+      ctx.font='700 9.5px ui-sans-serif,system-ui,sans-serif';ctx.textAlign='center';ctx.fillStyle='#1b5e46';
+      ctx.fillText('tsock://',620,83);
+      ctx.fillStyle='#4f6055';ctx.fillText('4.20 B/tok',620,130);
+
+      // Bottom strip
+      rr(22,182,586,28,9);ctx.fillStyle='#e6f0eb';ctx.fill();
+      ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.textAlign='left';
+      ctx.fillText('✓  Only compact vectors (h) travel between GPUs — weights & KV never cross the wire',36,199.5);
+      rr(620,182,238,28,9);ctx.fillStyle='#f8eae4';ctx.fill();
+      ctx.fillStyle='#a85236';ctx.textAlign='center';
+      ctx.fillText('✕  No NVLink / 8-GPU chassis needed',739,199.5);
+    } else {
+      ctx.font='700 10px ui-sans-serif,system-ui,sans-serif';ctx.textAlign='left';ctx.fillStyle='#1b5e46';
+      ctx.fillText('PARALLEL SEPARATE NODES  ·  VERIFIED ACROSS 14 INDEPENDENT tsock:// PETALS',22,26);
+
+      chip(22,58,214,106,'LIGHTWEIGHT HUB','Task Queue','Routes requests via tsock://','#e6f0eb','#1b5e46','#fffefb','#1b5e46');
+
+      // Machine A & Machine B
+      rr(394,40,256,64,14);ctx.fillStyle='#fffefb';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='rgba(27,94,70,0.45)';ctx.stroke();
+      ctx.font='700 9px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.textAlign='left';
+      ctx.fillText('MACHINE A · SEPARATE HOST',410,60);
+      ctx.font='700 13px Georgia,serif';ctx.fillStyle='#132018';ctx.fillText('GPU Node A · 32 slots',410,80);
+      ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.fillText('Own VRAM · own KV cache',410,95);
+
+      rr(394,116,256,64,14);ctx.fillStyle='#fffefb';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='rgba(27,94,70,0.45)';ctx.stroke();
+      ctx.font='700 9px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.textAlign='left';
+      ctx.fillText('MACHINE B · SEPARATE HOST',410,136);
+      ctx.font='700 13px Georgia,serif';ctx.fillStyle='#132018';ctx.fillText('GPU Node B · 32 slots',410,156);
+      ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';ctx.fillText('Own VRAM · own KV cache',410,171);
+
+      // Diverging socket lines
+      arrow(238,94,392,72,'#1b5e46');
+      arrow(392,148,238,128,'#b88418');
+      for(var k=0;k<3;k++){
+        var pk=(phase+k/3)%1;
+        ctx.beginPath();ctx.arc(244+pk*140,94-pk*20,4.8,0,Math.PI*2);ctx.fillStyle='#1b5e46';ctx.fill();
+        ctx.beginPath();ctx.arc(384-pk*140,148-pk*19,4.8,0,Math.PI*2);ctx.fillStyle='#b88418';ctx.fill();
+      }
+      ctx.font='700 9.5px ui-sans-serif,system-ui,sans-serif';ctx.textAlign='center';ctx.fillStyle='#1b5e46';
+      ctx.fillText('tsock:// · 4.20 B/tok',315,69);
+      ctx.fillStyle='#8a5607';ctx.fillText('4 B token stream back',315,158);
+
+      // Verified scaling box
+      rr(668,40,190,140,14);ctx.fillStyle='#fffefb';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='rgba(19,32,24,0.12)';ctx.stroke();
+      ctx.font='700 9px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.textAlign='left';
+      ctx.fillText('VERIFIED SEPARATE RUNS',682,60);
+      ctx.font='700 11.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#132018';
+      ctx.fillText('1× 3090:  483 tok/s',682,84);
+      ctx.fillText('2× 3090:  967 tok/s',682,102);
+      ctx.font='600 9.5px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#4f6055';
+      ctx.fillText('2 separate 4×4090 boxes:',682,126);
+      ctx.font='700 11px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';
+      ctx.fillText('35B: 1,226 / 10,288 tok/s',682,144);
+      ctx.fillText('120B: 130 / 623 tok/s',682,162);
+
+      // Bottom strip
+      rr(22,188,836,24,8);ctx.fillStyle='#e6f0eb';ctx.fill();
+      ctx.font='700 9.8px ui-sans-serif,system-ui,sans-serif';ctx.fillStyle='#1b5e46';ctx.textAlign='center';
+      ctx.fillText('✓  14 independent tsock:// petals verified (stage2_mesh_verify.json) · clubbing_answers_identical = true · 0 shared NVLink chassis',440,203.5);
+    }
+    if(!rm.matches) requestAnimationFrame(draw);
+  }
+  pills.forEach(function(p,i){
+    p.addEventListener('click',function(){
+      mode=+p.dataset.t;
+      pills.forEach(function(o){o.setAttribute('aria-pressed',String(o===p));});
+      if(rm.matches) draw(performance.now());
+    });
+    p.addEventListener('keydown',function(e){
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+        e.preventDefault();
+        var n=(i+(e.key==='ArrowRight'?1:-1)+pills.length)%pills.length;
+        pills[n].focus();pills[n].click();
+      }
+    });
+  });
+  requestAnimationFrame(draw);
 })();
 </script>
 <div class="pinned" data-story>
