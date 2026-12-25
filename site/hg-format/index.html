@@ -423,10 +423,26 @@
   transition:background .2s,transform .2s}
 #hgv-root .hgv-replay:hover{background:#d7e8df;transform:translateY(-1px)}
 #hgv-root .hgv-pill:focus-visible,#hgv-root button:focus-visible{outline:2px solid var(--h-gld);outline-offset:2px}
-#hgv-root .hgv-lane-box{background:var(--h-bg);border:1px solid var(--h-line);border-radius:18px;padding:16px}
-#hgv-root .hgv-lane{width:100%;height:auto;display:block}
+#hgv-root .hgv-lane-box{background:var(--h-bg);border:1px solid var(--h-line);border-radius:20px;padding:16px}
+#hgv-root .hgv-canvas{width:100%;height:auto;display:block;border-radius:14px;background:#faf8f2}
+#hgv-root .hgv-ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px}
+#hgv-root .hgv-ctrl label{font-size:.78rem;font-weight:600;color:var(--h-mut);display:inline-flex;align-items:center;gap:6px}
+#hgv-root .hgv-ctrl input[type=range]{width:96px;accent-color:var(--h-grn)}
+#hgv-root .hgv-hw-strip{display:grid;grid-template-columns:1fr;gap:12px;margin:18px 0 0}
+@media(min-width:640px){#hgv-root .hgv-hw-strip{grid-template-columns:1fr 1fr}}
+#hgv-root .hgv-hw-card{background:var(--h-bg);border:1px solid var(--h-line);border-radius:16px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+#hgv-root .hgv-hw-card.is-win{background:var(--h-gsf);border-color:rgba(27,94,70,0.28)}
+#hgv-root .hgv-gpus{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:6px}
+#hgv-root .hgv-gpu-ico{display:inline-flex;align-items:center;gap:4px;padding:5px 8px;border-radius:8px;background:var(--h-surf);border:1px solid rgba(19,32,24,0.14);font-size:.7rem;font-weight:700;color:var(--h-cly)}
+#hgv-root .hgv-hw-card.is-win .hgv-gpu-ico{color:var(--h-grn);border-color:rgba(27,94,70,0.3)}
+#hgv-root .hgv-gpu-ico::before{content:"";width:10px;height:10px;border-radius:50%;border:2px solid currentColor;display:inline-block}
+#hgv-root .hgv-hw-meta{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--h-mut)}
+#hgv-root .hgv-hw-card.is-win .hgv-hw-meta{color:var(--h-grn)}
+#hgv-root .hgv-hw-big{font-family:Georgia,serif;font-size:1.38rem;font-weight:600;color:var(--h-ink);line-height:1.15;white-space:nowrap}
+#hgv-root .hgv-hw-card.is-win .hgv-hw-big{color:var(--h-grn)}
+#hgv-root .hgv-hw-sub{font-size:.76rem;color:var(--h-mut);text-align:right}
 #hgv-root .hgv-cap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;
-  margin-top:10px;font-size:.8rem;color:var(--h-mut)}
+  margin-top:12px;font-size:.79rem;color:var(--h-mut)}
 #hgv-root .hgv-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 #hgv-root .hgv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:20px 0}
 #hgv-root .hgv-kpi{padding:16px 18px;background:var(--h-bg);border:1px solid rgba(19,32,24,0.07);border-radius:16px}
@@ -467,24 +483,16 @@
       <button type="button" class="hgv-replay" id="hgv-replay">&#8635; Replay traffic</button>
     </div>
     <div class="hgv-lane-box">
-      <svg class="hgv-lane" viewBox="0 0 600 176" role="img" aria-labelledby="hgv-lane-t">
-        <title id="hgv-lane-t">Illustrative animation: one wide BF16 load versus four compact HG4 loads crossing the exact same memory wire.</title>
-        <text x="10" y="20" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#4f6055">BF16 &mdash; 1 wide load per trip</text>
-        <line x1="10" y1="62" x2="590" y2="62" stroke="rgba(19,32,24,0.14)" stroke-width="2" stroke-linecap="round"/>
-        <rect id="hgv-truckA" x="10" y="29" width="86" height="30" rx="8" fill="#a85236"/>
-        <text x="10" y="100" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#1b5e46">HG4 &mdash; 4 compact loads, same wire</text>
-        <line x1="10" y1="144" x2="590" y2="144" stroke="rgba(27,94,70,0.28)" stroke-width="2" stroke-linecap="round"/>
-        <g id="hgv-trucks">
-          <rect x="0" y="112" width="34" height="28" rx="7" fill="#1b5e46"/>
-          <rect x="0" y="112" width="34" height="28" rx="7" fill="#1b5e46" transform="translate(46,0)"/>
-          <rect x="0" y="112" width="34" height="28" rx="7" fill="#1b5e46" transform="translate(92,0)"/>
-          <rect x="0" y="112" width="34" height="28" rx="7" fill="#1b5e46" transform="translate(138,0)"/>
-        </g>
-        <text x="10" y="166" font-family="ui-sans-serif,system-ui,sans-serif" font-size="10.5" fill="#4f6055">Same road, 4&times; the weights moving in parallel</text>
-      </svg>
+      <canvas id="hgv-canvas" class="hgv-canvas" width="880" height="300" role="img" aria-label="Live 60fps simulation showing standard BF16 moving one wide block slowly across the memory wire while the GPU waits, versus Clover HG4 streaming 4 compact 4-bit packets in parallel keeping the GPU core at full speed."></canvas>
+      <div class="hgv-ctrl">
+        <button type="button" class="hgv-replay" id="hgv-toggle" aria-pressed="false">&#10074;&#10074; Pause</button>
+        <button type="button" class="hgv-replay" id="hgv-replay">&#8635; Burst</button>
+        <label>Speed <input type="range" id="hgv-spd-in" min="0.25" max="1.6" step="0.05" value="1"> <span id="hgv-spd-lbl">1.0&times;</span></label>
+      </div>
+      <div class="hgv-hw-strip" id="hgv-hw"></div>
       <div class="hgv-cap">
-        <span><span class="hgv-dot" style="background:#a85236"></span>BF16 wide truck &nbsp;&nbsp;<span class="hgv-dot" style="background:#1b5e46"></span>HG4 compact trucks</span>
-        <span>Animation is illustrative &middot; bars below are verified runs</span>
+        <span><span class="hgv-dot" style="background:#a85236"></span>BF16 wide block (16-bit) &nbsp;&nbsp;<span class="hgv-dot" style="background:#1b5e46"></span>HG4 stream (4-bit)</span>
+        <span>Live simulation &middot; GPU counts &amp; bars below are verified runs</span>
       </div>
     </div>
     <div class="hgv-kpis" id="hgv-kpis"></div>
@@ -497,21 +505,39 @@
 (function(){
 var D=[
   {n:"Nemotron-120B",
+   hw:[["BF16 Needs",["A100","A100","A100","A100"],"~$10.00/hr","19.6 tok/s",0],["HG4 Needs",["H100"],"$3.95/hr","53.1 tok/s",1]],
    kpis:[["2.7×","faster on 1 H100 vs 4 A100s",1],["−60%","GPU hourly cost ($10.00 → $3.95/hr)",1],["4× smaller","weights crossing the same wire",0]],
    rows:[["BF16","4× A100-80GB",19.6],["HG4","1× H100-80GB",53.1]],
    note:"Official BF16 requires 4× A100-80GB (~$10.00/hr) for 19.6 tok/s. Clover HG4 runs on 1× H100-80GB ($3.95/hr) at 53.1 tok/s solo (279 tok/s clubbed)."},
   {n:"Qwen4-35B (Qwen3.5-35B)",
+   hw:[["BF16 Needs",["L40S","L40S"],"$3.90/hr","~100 tok/s",0],["HG4 Fits",["3090"],"1× 24 GB card","119.9 / 483 (32-slot)",1]],
    kpis:[["895 tok/s","8× RTX 3090 (4,366 clubbed)",1],["1,226 tok/s","2× 4×4090 (10,288 clubbed)",1],["0.45 ms","static prefix restore vs full prefill",0]],
    rows:[["BF16","2× L40S (~100)",100],["HG4","1× RTX 3090 MTP",119.9],["HG4","1× RTX 3090 (32-slot)",483],["HG4","8× RTX 3090 (8 streams)",895],["HG4","2× 4×4090 (8 streams)",1226]],
    note:"8× RTX 3090 (8 streams) = 895 tok/s (4,366 clubbed) and 2× 4×4090 (8 streams) = 1,226 tok/s (10,288 clubbed) — distinct verified hardware setups."}
 ];
 var r=document.getElementById("hgv-root"),bars=document.getElementById("hgv-bars"),kpis=document.getElementById("hgv-kpis"),
-    note=document.getElementById("hgv-note"),head=document.getElementById("hgv-bars-head"),
-    pills=r.querySelectorAll(".hgv-pill"),A=document.getElementById("hgv-truckA"),G=document.getElementById("hgv-trucks"),
-    raf=null,rm=window.matchMedia("(prefers-reduced-motion:reduce)");
+    hw=document.getElementById("hgv-hw"),note=document.getElementById("hgv-note"),head=document.getElementById("hgv-bars-head"),
+    pills=r.querySelectorAll(".hgv-pill"),cv=document.getElementById("hgv-canvas"),ctx=cv.getContext("2d"),
+    rm=window.matchMedia("(prefers-reduced-motion:reduce)");
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+var modelIdx=0,paused=rm.matches,spdMul=1,raf=null,tLast=0;
+var bfPkts=[],hgPkts=[],bfToks=[],hgToks=[],bfOut=0,hgOut=0,bfSpawn=0,hgSpawn=0,bfPulse=0,hgPulse=0;
+function rr(x,y,w,h,rad){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,rad):ctx.rect(x,y,w,h);}
+function seedBurst(){
+  bfPkts=[{x:0,w:116,v:0.21}];
+  hgPkts=[];
+  for(var i=0;i<6;i++) hgPkts.push({x:i*0.18,lane:i%2,v:0.52});
+}
+seedBurst();
+
 function render(i){
+  modelIdx=i;
   var d=D[i],max=Math.max.apply(null,d.rows.map(function(x){return x[2]}));
+  hw.innerHTML=d.hw.map(function(c){
+    return '<div class="hgv-hw-card'+(c[4]?' is-win':'')+'"><div><div class="hgv-hw-meta">'+esc(c[0])+'</div><div class="hgv-gpus">'+
+      c[1].map(function(g){return '<span class="hgv-gpu-ico">'+esc(g)+'</span>'}).join("")+
+      '</div></div><div><div class="hgv-hw-big">'+esc(c[2])+'</div><div class="hgv-hw-sub">'+esc(c[3])+'</div></div></div>';
+  }).join("");
   kpis.innerHTML=d.kpis.map(function(k){
     return '<div class="hgv-kpi'+(k[2]?' is-green':'')+'"><strong>'+esc(k[0])+'</strong><span>'+esc(k[1])+'</span></div>';
   }).join("");
@@ -523,24 +549,138 @@ function render(i){
       '<span class="hgv-spd">'+x[2].toLocaleString('en-US')+' tok/s</span></div>';
   }).join("");
   note.textContent=d.note;
+  bfOut=0;hgOut=0;seedBurst();
 }
-function stop(){if(raf){cancelAnimationFrame(raf);raf=null}}
-function play(){
-  stop();
-  if(rm.matches){A.setAttribute("x",504);G.setAttribute("transform","translate(418,0)");return}
-  var t0=null;A.setAttribute("x",10);G.setAttribute("transform","translate(10,0)");
-  function step(t){
-    if(t0===null)t0=t;
-    var p=Math.min(1,(t-t0)/2000),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
-    A.setAttribute("x",10+e*494);G.setAttribute("transform","translate("+(10+e*408)+",0)");
-    if(p<1)raf=requestAnimationFrame(step);else raf=null;
+
+function drawChip(x,y,w,h,col,bg,label,sub,util){
+  ctx.save();
+  // Pins
+  ctx.fillStyle=col;
+  for(var p=0;p<5;p++){
+    var px=x+14+p*((w-28)/4)-3;
+    ctx.fillRect(px,y-5,6,5);
+    ctx.fillRect(px,y+h,6,5);
   }
-  raf=requestAnimationFrame(step);
+  rr(x,y,w,h,12);ctx.fillStyle="#fffefb";ctx.fill();ctx.lineWidth=1.6;ctx.strokeStyle=col;ctx.stroke();
+  rr(x+12,y+12,w-24,h-24,7);ctx.fillStyle=bg;ctx.fill();
+  ctx.font="700 10.5px ui-sans-serif,system-ui,sans-serif";ctx.fillStyle=col;ctx.textAlign="center";
+  ctx.fillText(label,x+w/2,y+h/2-4);
+  ctx.font="700 9.5px ui-sans-serif,system-ui,sans-serif";ctx.fillText(sub,x+w/2,y+h/2+10);
+  if(util!==null){
+    // Utilization mini meter
+    rr(x+14,y+h+10,w-28,7,4);ctx.fillStyle="#efebe0";ctx.fill();
+    rr(x+14,y+h+10,Math.max(4,(w-28)*util),7,4);ctx.fillStyle=col;ctx.fill();
+  }
+  ctx.restore();
 }
+
+function tick(ts){
+  if(!tLast)tLast=ts;
+  var dt=Math.min(0.05,(ts-tLast)/1000)*(paused?0:spdMul);
+  tLast=ts;
+
+  var W=880,H=300,dpr=Math.min(2,window.devicePixelRatio||1);
+  if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr;}
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+
+  // Subtle background
+  ctx.fillStyle="#faf8f2";ctx.fillRect(0,0,W,H);
+
+  // Update simulation
+  if(dt>0){
+    bfSpawn+=dt; hgSpawn+=dt;
+    if(bfSpawn>1.75){bfSpawn=0;bfPkts.push({x:0,w:116,v:0.24});}
+    if(hgSpawn>0.26){hgSpawn=0;hgPkts.push({x:0,lane:(hgPkts.length)%2,v:0.56});}
+    for(var i=bfPkts.length-1;i>=0;i--){
+      bfPkts[i].x+=bfPkts[i].v*dt;
+      if(bfPkts[i].x>=1){bfPkts.splice(i,1);bfPulse=1;bfOut++;bfToks.push({x:0,y:0});}
+    }
+    for(var j=hgPkts.length-1;j>=0;j--){
+      hgPkts[j].x+=hgPkts[j].v*dt;
+      if(hgPkts[j].x>=1){hgPkts.splice(j,1);hgPulse=1;hgOut++;hgToks.push({x:0,y:(j%2?1:-1)*8});}
+    }
+    for(var t1=bfToks.length-1;t1>=0;t1--){bfToks[t1].x+=dt*115;if(bfToks[t1].x>96)bfToks.splice(t1,1);}
+    for(var t2=hgToks.length-1;t2>=0;t2--){hgToks[t2].x+=dt*175;if(hgToks[t2].x>96)hgToks.splice(t2,1);}
+    bfPulse=Math.max(0,bfPulse-dt*2.4);
+    hgPulse=Math.max(0,hgPulse-dt*2.0);
+  }
+
+  // Labels
+  ctx.textAlign="left";
+  ctx.font="700 11px ui-sans-serif,system-ui,sans-serif";
+  ctx.fillStyle="#a85236";
+  ctx.fillText("STANDARD BF16  ·  1 WIDE BLOCK AT A TIME (CHIP WAITS)",22,26);
+  ctx.fillStyle="#1b5e46";
+  ctx.fillText("CLOVER HG4  ·  4× COMPACT PACKETS STREAMING (SAME WIRE)",22,174);
+
+  // Wire bus coordinates
+  var busX=146,busW=488;
+  // TOP BUS (BF16)
+  rr(busX,54,busW,46,10);ctx.fillStyle="#efebe0";ctx.fill();ctx.lineWidth=1;ctx.strokeStyle="rgba(168,82,54,0.2)";ctx.stroke();
+  for(var bl=0;bl<3;bl++){ctx.fillStyle="rgba(168,82,54,0.14)";ctx.fillRect(busX+12,64+bl*12,busW-24,2);}
+  bfPkts.forEach(function(pk){
+    var px=busX+8+pk.x*(busW-pk.w-16);
+    rr(px,60,pk.w,34,7);ctx.fillStyle="#a85236";ctx.fill();
+    ctx.font="700 10.5px ui-sans-serif,system-ui,sans-serif";ctx.fillStyle="#fffefb";ctx.textAlign="center";
+    ctx.fillText("16-bit weight",px+pk.w/2,81);
+  });
+
+  // BOTTOM BUS (HG4 — 2x2 parallel lanes!)
+  rr(busX,202,busW,46,10);ctx.fillStyle="#e6f0eb";ctx.fill();ctx.lineWidth=1.2;ctx.strokeStyle="rgba(27,94,70,0.32)";ctx.stroke();
+  for(var gl=0;gl<4;gl++){ctx.fillStyle="rgba(27,94,70,0.18)";ctx.fillRect(busX+12,210+gl*10,busW-24,1.5);}
+  hgPkts.forEach(function(pk){
+    var px=busX+8+pk.x*(busW-44-16), py=pk.lane===0?207:227;
+    rr(px,py,38,16,5);ctx.fillStyle="#1b5e46";ctx.fill();
+    ctx.font="700 9px ui-sans-serif,system-ui,sans-serif";ctx.fillStyle="#fffefb";ctx.textAlign="center";
+    ctx.fillText("4b",px+19,py+11.5);
+  });
+
+  // Chips
+  drawChip(22,41,110,72,"#a85236","#f8eae4","VRAM","Full BF16",null);
+  drawChip(648,41,110,72,bfPulse>0.1?"#a85236":"#b88418",bfPulse>0.1?"#f8eae4":"#faf0d7",
+    "GPU CORE",bfPulse>0.2?"BUSY":"WAITING",0.22+bfPulse*0.42);
+
+  drawChip(22,189,110,72,"#1b5e46","#e6f0eb","VRAM","¼ Size · HG4",null);
+  drawChip(648,189,110,72,"#1b5e46",hgPulse>0.1?"#1b5e46":"#e6f0eb",
+    "GPU CORE","FULL SPEED",0.88+hgPulse*0.12);
+  if(hgPulse>0.1){
+    ctx.font="700 10.5px ui-sans-serif,system-ui,sans-serif";ctx.fillStyle="#fffefb";ctx.textAlign="center";
+    ctx.fillText("GPU CORE",703,221);ctx.font="700 9.5px ui-sans-serif,system-ui,sans-serif";ctx.fillText("FULL SPEED",703,235);
+  }
+
+  // Output token streams
+  ctx.fillStyle="#a85236";
+  bfToks.forEach(function(tk){ctx.beginPath();ctx.arc(766+tk.x,77,6,0,Math.PI*2);ctx.fill();});
+  ctx.fillStyle="#1b5e46";
+  hgToks.forEach(function(tk){ctx.beginPath();ctx.arc(766+tk.x,225+tk.y,5.5,0,Math.PI*2);ctx.fill();});
+
+  // Live packet counters
+  ctx.textAlign="right";ctx.font="700 11px ui-sans-serif,system-ui,sans-serif";
+  ctx.fillStyle="#a85236";ctx.fillText("delivered: "+bfOut,860,26);
+  ctx.fillStyle="#1b5e46";ctx.fillText("delivered: "+hgOut,860,174);
+
+  // Subtle divider
+  ctx.setLineDash([4,4]);ctx.strokeStyle="rgba(19,32,24,0.1)";ctx.beginPath();ctx.moveTo(22,146);ctx.lineTo(858,146);ctx.stroke();ctx.setLineDash([]);
+
+  // Utilization labels
+  ctx.textAlign="center";ctx.font="600 9.5px ui-sans-serif,system-ui,sans-serif";
+  ctx.fillStyle="#7a5306";ctx.fillText("GPU fed ~25%",703,136);
+  ctx.fillStyle="#1b5e46";ctx.fillText("GPU fed ~95%",703,284);
+
+  raf=requestAnimationFrame(tick);
+}
+var tog=document.getElementById("hgv-toggle"),spIn=document.getElementById("hgv-spd-in"),spLbl=document.getElementById("hgv-spd-lbl");
+tog.addEventListener("click",function(){
+  paused=!paused;
+  tog.setAttribute("aria-pressed",String(paused));
+  tog.innerHTML=paused?"&#9654; Play":"&#10074;&#10074; Pause";
+});
+spIn.addEventListener("input",function(){spdMul=+spIn.value;spLbl.textContent=spdMul.toFixed(1)+"×";});
 pills.forEach(function(b,i){
   b.addEventListener("click",function(){
     pills.forEach(function(o){o.setAttribute("aria-pressed",String(o===b))});
-    render(i);play();
+    render(i);
   });
   b.addEventListener("keydown",function(e){
     if(e.key==="ArrowRight"||e.key==="ArrowLeft"){
@@ -550,8 +690,9 @@ pills.forEach(function(b,i){
     }
   });
 });
-document.getElementById("hgv-replay").addEventListener("click",play);
-render(0);play();
+document.getElementById("hgv-replay").addEventListener("click",function(){seedBurst();paused=false;tog.setAttribute("aria-pressed","false");tog.innerHTML="&#10074;&#10074; Pause";});
+render(0);
+raf=requestAnimationFrame(tick);
 })();
 </script>
 <div class="pinned" data-story data-myth-story>
