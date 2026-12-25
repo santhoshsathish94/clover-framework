@@ -4118,6 +4118,32 @@ main h1 {
 html {
   scrollbar-gutter: stable;
 }
+/* Universal Zero-Jerk Header/Footer Lock (prevents Google Font or page CSS shifts on Atlas & all 25 pages) */
+.site-head,
+.site-head .wrap,
+.site-head .brand,
+.site-head .site-nav,
+.site-head .site-nav a,
+.site-head .nav-trigger,
+.site-foot {
+  font-family: var(--sans, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif) !important;
+  line-height: 1.4 !important;
+}
+.site-head .wrap {
+  width: min(1140px, 100%) !important;
+  min-height: 3.75rem !important;
+  margin-inline: auto !important;
+}
+.site-head .brand {
+  display: inline !important;
+  font-family: var(--serif, Georgia, "Iowan Old Style", serif) !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.01em !important;
+}
+.site-head .site-nav a,
+.site-head .nav-trigger {
+  transition: none !important;
+}
 /* Mobile Diagram Readability — scroll full-size canvases cleanly instead of shrinking text */
 @media (max-width: 720px) {
   .hgv-lane-box,
