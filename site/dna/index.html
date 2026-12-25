@@ -191,7 +191,7 @@ input[type=range]{width:100%;accent-color:var(--d-grn);margin:6px 0}
 
   <div class="dnv-stage">
     <h3 class="dnv-h">1 &middot; Why one missing letter creates fake errors</h3>
-    <p class="dnv-sub">Toggle below to see what happens after a single deletion (<code>G</code>) at position 11.</p>
+    <p class="dnv-sub">Toggle below to see what happens after a single deletion (<code>G</code>) at position 12.</p>
     <div class="dnv-tog" role="group" aria-label="Tape mode">
       <button type="button" id="dnv-naive" aria-pressed="true">Naive 64 bp tile</button>
       <button type="button" id="dnv-snap" aria-pressed="false">Indel-snapped edge</button>
@@ -239,14 +239,14 @@ var S={
   s:'<b>v5 &middot; Indel-snapped</b>994,119 fake SNPs removed &middot; pooled Ti/Tv 1.53 &middot; chrX 1.72 &middot; ULTRA_CLEAN 2.11 &middot; hs1 21.39 MiB'
 };
 $('ref').innerHTML=REF.split('').map(function(ch,i){
-  return '<span class="dnv-b'+(i===10?' dnv-del':'')+'">'+ch+'</span>';
+  return '<span class="dnv-b'+(i===11?' dnv-del':'')+'">'+ch+'</span>';
 }).join('');
 function tape(mode){
   var h='',i;
   for(i=0;i<REF.length;i++){
-    if(mode==='s'&&i===10){h+='<span class="dnv-b dnv-del">DEL</span>';}
-    else if(mode==='s'&&i>10){h+='<span class="dnv-b dnv-ok">&middot;</span>';}
-    else{var c=(mode==='n'&&i>=10)?' dnv-bad':'';h+='<span class="dnv-b'+c+'">'+DEL[i]+'</span>';}
+    if(mode==='s'&&i===11){h+='<span class="dnv-b dnv-del">DEL</span>';}
+    else if(mode==='s'&&i>11){h+='<span class="dnv-b dnv-ok">&middot;</span>';}
+    else{var c=(mode==='n'&&i>=11)?' dnv-bad':'';h+='<span class="dnv-b'+c+'">'+DEL[i]+'</span>';}
   }
   $('tape').innerHTML=h;$('note').innerHTML=N[mode];
   $('s-naive').innerHTML=S.n;$('s-snap').innerHTML=S.s;
