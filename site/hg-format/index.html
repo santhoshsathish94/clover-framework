@@ -471,7 +471,7 @@ var d=D[i],max=Math.max.apply(null,d.rows.map(function(x){return x[2]})),h="";
 d.rows.forEach(function(x){
 h+='<div class="hgv-row"><div class="hgv-rowhead"><b>'+esc(x[0])+'</b><span>'+esc(x[1])+'</span></div>'+
 '<div class="hgv-track"><div class="hgv-fill '+(x[0]==="BF16"?"bf16":"hg4")+'" style="width:'+Math.max(4,x[2]/max*100)+'%"></div></div>'+
-'<div class="hgv-rowhead"><span class="hgv-note">'+x[2]+' tok/s</span></div></div>'});
+'<div class="hgv-rowhead"><span class="hgv-note">'+x[2].toLocaleString('en-US')+' tok/s</span></div></div>'});
 bars.innerHTML=h;
 stat.innerHTML=d.chips.map(function(c){return '<span class="hgv-chip '+c[1]+'">'+esc(c[0])+'</span>'}).join("")+
 '<span class="hgv-chip">'+esc(d.n)+'</span>';

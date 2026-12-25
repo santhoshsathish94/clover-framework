@@ -191,7 +191,7 @@ input[type=range]{width:100%;accent-color:var(--grn)}
 (function(){
 var R=document.getElementById('dnv-root'),$=function(i){return R.querySelector('#dnv-'+i)};
 var REF='ACGTACGTACGGTACGTACGTA',DEL='ACGTACGTACGTACGTACGTAT';
-var N={t:'Naive tile keeps the 64 bp window aligned to the reference, so every base past the 1 bp deletion is compared to the wrong partner. The red tail is fabricated edge mismatch, not real variation.',
+var N={n:'Naive tile keeps the 64 bp window aligned to the reference, so every base past the 1 bp deletion is compared to the wrong partner. The red tail is fabricated edge mismatch, not real variation.',
  s:'Snapping stops the tile at the exact break. No base is compared across the deletion, so the false edge mismatches never enter the call set.'};
 var S={n:'<b>v4 · naive</b>0–7 bp edge Ti/Tv 0.676 · pooled 1.17 · hs1 25.24 MiB',
  s:'<b>v5 · indel-snapped</b>994,119 fake SNPs removed · pooled Ti/Tv 1.53 · chrX 1.72 · ULTRA_CLEAN 2.11 · hs1 21.39 MiB'};
