@@ -398,9 +398,11 @@
 #hgv-root{--h-bg:#faf8f2;--h-surf:#fffefb;--h-track:#efebe0;--h-ink:#132018;--h-mut:#4f6055;
   --h-line:rgba(19,32,24,0.09);--h-grn:#1b5e46;--h-gsf:#e6f0eb;--h-gld:#b88418;--h-cly:#a85236;
   --h-ease:cubic-bezier(0.22,1,0.36,1);
-  max-width:1040px;margin:0 auto 2.5rem;padding:clamp(2.4rem,5vw,3.8rem) clamp(1.1rem,3.6vw,2rem) 0;
+  position:relative;z-index:4;background:#faf8f2;
+  max-width:1040px;margin:0 auto clamp(3.5rem,7vw,5.5rem);padding:clamp(2.4rem,5vw,3.8rem) clamp(1.1rem,3.6vw,2rem) 1.5rem;
   color:var(--h-ink);font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
   -webkit-font-smoothing:antialiased}
+.pinned[data-myth-story]{overflow:clip;z-index:1;margin-top:0}
 #hgv-root *,#hgv-root *::before,#hgv-root *::after{box-sizing:border-box}
 #hgv-root p{max-width:none}
 #hgv-root .hgv-kicker{display:inline-flex;align-items:center;gap:8px;font-size:.73rem;font-weight:700;
@@ -430,7 +432,7 @@
 #hgv-root .hgv-ctrl input[type=range]{width:96px;accent-color:var(--h-grn)}
 #hgv-root .hgv-hw-strip{display:grid;grid-template-columns:1fr;gap:12px;margin:18px 0 0}
 @media(min-width:640px){#hgv-root .hgv-hw-strip{grid-template-columns:1fr 1fr}}
-#hgv-root .hgv-hw-card{background:var(--h-bg);border:1px solid var(--h-line);border-radius:16px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+#hgv-root .hgv-hw-card{background:var(--h-bg);border:1px solid var(--h-line);border-radius:16px;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 14px}
 #hgv-root .hgv-hw-card.is-win{background:var(--h-gsf);border-color:rgba(27,94,70,0.28)}
 #hgv-root .hgv-gpus{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:6px}
 #hgv-root .hgv-gpu-ico{display:inline-flex;align-items:center;gap:4px;padding:5px 8px;border-radius:8px;background:var(--h-surf);border:1px solid rgba(19,32,24,0.14);font-size:.7rem;font-weight:700;color:var(--h-cly)}
@@ -482,7 +484,7 @@
       </div>
     </div>
     <div class="hgv-lane-box">
-      <canvas id="hgv-canvas" class="hgv-canvas" width="880" height="300" role="img" aria-label="Live 60fps simulation showing standard BF16 moving one wide block slowly across the memory wire while the GPU waits, versus Clover HG4 streaming 4 compact 4-bit packets in parallel keeping the GPU core at full speed."></canvas>
+      <canvas id="hgv-canvas" class="hgv-canvas" width="880" height="314" role="img" aria-label="Live 60fps simulation showing standard BF16 moving one wide block slowly across the memory wire while the GPU waits, versus Clover HG4 streaming 4 compact 4-bit packets in parallel keeping the GPU core at full speed."></canvas>
       <div class="hgv-ctrl">
         <button type="button" class="hgv-replay" id="hgv-toggle" aria-pressed="false">&#10074;&#10074; Pause</button>
         <button type="button" class="hgv-replay" id="hgv-replay">&#8635; Burst</button>
@@ -578,7 +580,7 @@ function tick(ts){
   var dt=Math.min(0.05,(ts-tLast)/1000)*(paused?0:spdMul);
   tLast=ts;
 
-  var W=880,H=300,dpr=Math.min(2,window.devicePixelRatio||1);
+  var W=880,H=314,dpr=Math.min(2,window.devicePixelRatio||1);
   if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr;}
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,W,H);
@@ -660,12 +662,12 @@ function tick(ts){
   ctx.fillStyle="#1b5e46";ctx.fillText("delivered: "+hgOut,860,174);
 
   // Subtle divider
-  ctx.setLineDash([4,4]);ctx.strokeStyle="rgba(19,32,24,0.1)";ctx.beginPath();ctx.moveTo(22,146);ctx.lineTo(858,146);ctx.stroke();ctx.setLineDash([]);
+  ctx.setLineDash([4,4]);ctx.strokeStyle="rgba(19,32,24,0.1)";ctx.beginPath();ctx.moveTo(22,154);ctx.lineTo(858,154);ctx.stroke();ctx.setLineDash([]);
 
-  // Utilization labels
+  // Utilization labels (generous gap below progress bars!)
   ctx.textAlign="center";ctx.font="600 9.5px ui-sans-serif,system-ui,sans-serif";
-  ctx.fillStyle="#7a5306";ctx.fillText("GPU fed ~25%",703,136);
-  ctx.fillStyle="#1b5e46";ctx.fillText("GPU fed ~95%",703,284);
+  ctx.fillStyle="#7a5306";ctx.fillText("GPU fed ~25%",703,142);
+  ctx.fillStyle="#1b5e46";ctx.fillText("GPU fed ~95%",703,296);
 
   raf=requestAnimationFrame(tick);
 }
