@@ -300,7 +300,7 @@
         <span id="model-server-setup"></span><span id="hg-datacenter-ladder"></span><span id="hg-pending-status"></span><span id="complete-system-routing"></span><span id="benchmark-matrix"></span>
         <h2>2. Awareness &mdash; Knowing what resources exist, what is busy, and what is off-limits.</h2>
         <p><strong>Without system awareness, an agent tries to load 50 GB weights onto a GPU-less laptop, collides with a GPU already serving live voice, or violates human boundaries blindly.</strong></p>
-        <p>Clover System gives the model truthful, continuous awareness of the environment it runs in (<code>body_awareness.py</code> &rarr; <code>/dev/shm/clover-body/state.json</code>): sampling <code>available</code>, <code>running</code>, <code>required</code>, and <code>changes</code> across local machines, persistent SSH servers (<code>k3</code>), and ephemeral rented GPUs (CPU threads, free RAM, <code>/dev/shm</code>, disk, NIC, and per-GPU VRAM &amp; <code>decode_tok_s</code>).</p>
+        <p>Clover System gives the model truthful, continuous awareness of the environment it runs in (<code>body_awareness.py</code> &rarr; <code>/dev/shm/clover-body/state.json</code>): sampling <code>available</code>, <code>running</code>, <code>required</code>, and <code>changes</code> across local machines, persistent SSH servers, and ephemeral rented GPUs (CPU threads, free RAM, <code>/dev/shm</code>, disk, NIC, and per-GPU VRAM &amp; <code>decode_tok_s</code>).</p>
         <p>Dynamic host and sensory state (<code>16 kHz</code> zero-ASR <code>SpeakerVoiceLock</code> in <code>&lt; 5 ms</code>, <code>1080px</code> static-gated vision that sends <code>0</code> frames when nothing moves) is injected strictly onto the user-turn header (<code>proprioception.py</code>) so <code>messages[0]</code> stays 100% byte-static in VRAM (<code>0.32 ms</code> prefix restore, <code>33&times;</code> faster), while <code>evaluate_boundary_gate</code> enforces <code>STOP_AND_ASK</code> human authority boundaries before execution.</p>
 
         <div class="vs-grid">
@@ -397,18 +397,39 @@
 
   </div>
 
+  <!-- FOLDED LIVE DESKTOP CONTROL DEMO (Single source under Agentic System!) -->
+  <section class="band" id="desktop-control">
+    <div class="wrap">
+      <h2>Live Desktop Control &mdash; Sub-Second Voice &amp; Screen (Freefall + <code>1&times; RTX 3090</code>)</h2>
+      <p class="lede"><strong>Traditional screenshot-polling agents take 14&ndash;20 seconds per workflow.</strong> Pairing open-source <a href="https://github.com/walidboulanouar/freefall">Freefall</a> (<code>MIT</code>) with Clover&rsquo;s <strong><code>18.4 &micro;s</code> C11 <code>AVX2</code> Micro-Eye</strong>, <strong><code>0.45 ms</code> GPU prefix restore</strong>, and <strong><code>Qwen4-35B-A3B-HG4</code></strong> executes complete 5&ndash;7 step desktop workflows in <strong><code>0.41&ndash;0.75 s</code></strong> on one consumer <code>RTX 3090</code>.</p>
+      <div class="vs-grid">
+        <div class="vs-old">
+          <div class="vs-lbl">Traditional Screenshot-Reason Loop</div>
+          <div class="vs-big">14&ndash;20 s per 5-step workflow</div>
+          <div class="vs-meta">Full upload + uncached prefill + one click per round-trip</div>
+        </div>
+        <div class="vs-new">
+          <div class="vs-lbl">Agentic System + Freefall + 1&times; RTX 3090</div>
+          <div class="vs-big">209 ms first action &middot; 559 ms 5-step CSV</div>
+          <div class="vs-meta">28 moves of <code>2048</code> in <code>1.38 s</code> (<code>49.4 ms/move</code>) &middot; 25&times;&ndash;145&times; faster</div>
+        </div>
+      </div>
+      <p style="margin-top:0.9rem;font-size:0.93rem;"><a href="../demos/"><strong>Watch the interactive millisecond race animation &rarr;</strong></a></p>
+    </div>
+  </section>
+
   <!-- ADOPT / RUN SECTION (Matching Engine's clean closing section) -->
   <section class="band" id="adopt-system"><span id="ambitious-research"></span>
     <div class="wrap">
       <h2>Adopt Clover System in one step</h2>
-      <p class="lede"><strong>Drop the 5-file Clover Chain into your workspace &mdash; or boot a dedicated Clover System GPU host in one command.</strong></p>
+      <p class="lede"><strong>Drop the 6-file Clover Chain into your workspace &mdash; or boot a dedicated Clover System GPU host in one command.</strong></p>
 
       <div class="inline-proof">
         <div class="inline-proof__eyebrow">Self-Bootstrapping Context Chain + GPU Host</div>
         <pre style="background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:0.9rem 1.1rem;overflow-x:auto;font-size:0.86rem;white-space:pre-wrap;margin:0.45rem 0 0"><code># Boot Clover System + HG organs on any &gt;= 24 GB Linux GPU
 curl -fsSL https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/clover-ai-system/scripts/start_host.sh | bash</code></pre>
         <p style="margin:0.75rem 0 0;font-size:0.88rem;color:var(--muted)">
-          Explore the chain: <a href="../getting-started/"><strong>5-File Autonomous Chain (<code>AGENTS.md</code> &rarr; <code>Framework</code> &rarr; <code>Engine</code> &rarr; <code>System</code> &rarr; <code>Team</code>) &rarr;</strong></a> &middot;
+          Explore the chain: <a href="../getting-started/"><strong>Autonomous Chain (<code>AGENTS.md</code> + <code>RULES.md</code> &rarr; <code>Framework</code> &rarr; <code>Engine</code> &rarr; <code>System</code> &rarr; <code>Team</code>) &rarr;</strong></a> &middot;
           <a href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system"><strong><code>clover-ai-system/</code> Source on GitHub &rarr;</strong></a> &middot;
           <a href="../atlas/?view=team"><strong>See Real-Work Delivery in Clover Atlas &rarr;</strong></a>
         </p>

@@ -502,10 +502,10 @@ done</pre>
                 <tr><th>Coding Agent / IDE</th><th>Exact File Path Read Automatically</th><th>How to Wire Without Duplicating</th></tr>
               </thead>
               <tbody>
-                <tr><td><strong>VS Code GitHub Copilot / Codex / OpenHands</strong></td><td><code>./AGENTS.md</code> (workspace root)</td><td>Native — detected automatically on Turn 1.</td></tr>
-                <tr><td><strong>Claude Code CLI</strong></td><td><code>./CLAUDE.md</code></td><td>Put <code>@AGENTS.md</code> on line 1 of <code>CLAUDE.md</code> so one file governs every tool.</td></tr>
-                <tr><td><strong>Cursor IDE</strong></td><td><code>./AGENTS.md</code> &amp; <code>.cursor/rules/clover.mdc</code></td><td>Set <code>alwaysApply: true</code> in <code>clover.mdc</code> referencing <code>@AGENTS.md</code>.</td></tr>
-                <tr><td><strong>GitHub.com Coding Agent / PR Review</strong></td><td><code>.github/copilot-instructions.md</code></td><td>Point to <code>AGENTS.md</code> and keep repo-specific linter/test commands below it.</td></tr>
+                <tr><td><strong>VS Code GitHub Copilot / Codex / OpenHands</strong></td><td><code>./AGENTS.md</code> + <code>./RULES.md</code></td><td>Native &mdash; detected automatically on Turn 1.</td></tr>
+                <tr><td><strong>Claude Code CLI</strong></td><td><code>./CLAUDE.md</code></td><td>Put <code>@AGENTS.md</code> and <code>@RULES.md</code> at the top of <code>CLAUDE.md</code> so two lean files govern every tool.</td></tr>
+                <tr><td><strong>Cursor IDE</strong></td><td><code>./AGENTS.md</code> &amp; <code>.cursor/rules/clover.mdc</code></td><td>Set <code>alwaysApply: true</code> in <code>clover.mdc</code> referencing <code>@AGENTS.md</code> and <code>@RULES.md</code>.</td></tr>
+                <tr><td><strong>GitHub.com Coding Agent / PR Review</strong></td><td><code>.github/copilot-instructions.md</code></td><td>Point to <code>AGENTS.md</code> + <code>RULES.md</code> and keep repo-specific linter/test commands below them.</td></tr>
               </tbody>
             </table>
           </div>
