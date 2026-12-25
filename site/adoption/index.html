@@ -405,51 +405,82 @@
 
 <main id="main" tabindex="-1">
   <style>
-  #aw-root{--bg:#faf8f2;--card:#fffefb;--soft:#f3efe4;--ink:#132018;--muted:#4b5d52;--line:#ddd7c8;--green:#1b5e46;--green-soft:#e6f0eb;--gold:#c89423;--gold-soft:#f9f0d8;
-    max-width:960px;margin:1.5rem auto 2rem;background:var(--bg);color:var(--ink);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 18px;border:1px solid var(--line);border-radius:16px}
-  #aw-root *{box-sizing:border-box}
-  #aw-root h1{margin:0 0 6px;font-family:Georgia,"Iowan Old Style",serif;font-size:clamp(1.7rem,3.4vw,2.3rem);line-height:1.2;letter-spacing:-.015em}
-  #aw-root h3{margin:0 0 8px;font-size:1.05rem}
-  #aw-root h4{margin:0 0 4px;font-size:.98rem}
-  #aw-root p{margin:0 0 8px}
-  #aw-root a{color:var(--green);text-underline-offset:2px;font-weight:600}
-  #aw-root .aw-eyebrow{display:inline-block;font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--green);background:var(--green-soft);border:1px solid #c3dccf;padding:3px 10px;border-radius:999px;margin-bottom:10px}
-  #aw-root .aw-lede{color:var(--muted);max-width:64ch;margin-bottom:18px;font-size:.98rem}
-  #aw-root .aw-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;list-style:none;margin:0 0 14px;padding:0;width:100%;max-width:none !important}
+  #aw-root{--bg:#faf8f2;--card:#fffefb;--soft:#efebe0;--ink:#132018;--muted:#4f6055;--line:rgba(19,32,24,0.09);
+    --green:#1b5e46;--green-soft:#e6f0eb;--gold:#b88418;--gold-soft:#faf0d7;--ease:cubic-bezier(0.22,1,0.36,1);
+    max-width:1040px;margin:0 auto 2.5rem;padding:clamp(2.4rem,5vw,3.8rem) clamp(1.1rem,3.6vw,2rem) 0;
+    color:var(--ink);font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    border-bottom:0;-webkit-font-smoothing:antialiased}
+  #aw-root *,#aw-root *::before,#aw-root *::after{box-sizing:border-box}
+  #aw-root p,#aw-root ul{max-width:none}
+  #aw-root h1{margin:0 0 12px;font-family:Georgia,"Iowan Old Style","New York",serif;
+    font-size:clamp(2.2rem,4.6vw,3.4rem);font-weight:600;line-height:1.05;letter-spacing:-0.03em}
+  #aw-root h3{margin:0 0 10px;font-family:Georgia,serif;font-size:1.3rem;font-weight:600;letter-spacing:-0.015em}
+  #aw-root h4{margin:0 0 4px;font-size:.98rem;font-weight:650}
+  #aw-root p{margin:0 0 10px}
+  #aw-root a{color:var(--green);text-underline-offset:3px;font-weight:600}
+  #aw-root .aw-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:.73rem;font-weight:700;
+    text-transform:uppercase;letter-spacing:.11em;color:var(--green);margin-bottom:12px}
+  #aw-root .aw-eyebrow::before{content:"";width:16px;height:1px;background:var(--gold);display:inline-block}
+  #aw-root .aw-lede{color:var(--muted);max-width:60ch;margin-bottom:24px;font-size:clamp(1.02rem,1.5vw,1.14rem);line-height:1.58}
+  #aw-root .aw-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;list-style:none;
+    margin:0 0 18px;padding:4px;background:var(--soft);border-radius:999px;width:100%;max-width:none !important}
   #aw-root .aw-steps li{min-width:0;max-width:none !important;margin:0}
-  #aw-root .aw-steps button{width:100%;display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:10px;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;text-align:left}
-  #aw-root .aw-steps button[aria-selected="true"]{background:var(--green-soft);border-color:var(--green);color:var(--green)}
-  #aw-root .aw-num{flex:0 0 24px;height:24px;border-radius:50%;background:var(--soft);color:var(--muted);display:grid;place-items:center;font-size:.8rem;font-weight:700}
+  #aw-root .aw-steps button{width:100%;display:flex;align-items:center;justify-content:center;gap:9px;
+    padding:11px 14px;border:0;background:transparent;color:var(--muted);border-radius:999px;
+    font:inherit;font-size:.88rem;font-weight:600;cursor:pointer;text-align:center;
+    transition:background .25s var(--ease),color .25s,box-shadow .25s}
+  #aw-root .aw-steps button[aria-selected="true"]{background:var(--card);color:var(--ink);
+    box-shadow:0 2px 10px rgba(19,32,24,0.10),0 1px 1px rgba(19,32,24,0.06)}
+  #aw-root .aw-num{flex:0 0 22px;height:22px;border-radius:50%;background:rgba(19,32,24,0.08);
+    color:var(--muted);display:grid;place-items:center;font-size:.76rem;font-weight:700}
   #aw-root .aw-steps button[aria-selected="true"] .aw-num{background:var(--green);color:#fffefb}
-  #aw-root .aw-panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+  #aw-root .aw-panel{background:rgba(255,254,251,0.95);border:1px solid var(--line);border-radius:24px;
+    padding:clamp(20px,3vw,32px);box-shadow:0 22px 50px -30px rgba(19,32,24,0.18),0 1px 2px rgba(19,32,24,0.04)}
   #aw-root .aw-panel[hidden]{display:none}
-  #aw-root .aw-tools{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 12px}
-  #aw-root .aw-tools button{padding:7px 13px;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:999px;font:inherit;font-size:.86rem;cursor:pointer}
-  #aw-root .aw-tools button[aria-selected="true"]{background:var(--gold-soft);border-color:var(--gold);color:var(--ink);font-weight:700}
-  #aw-root .aw-box{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:11px 13px;font-size:.9rem;margin-bottom:12px}
-  #aw-root .aw-row-lbl{font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;margin:12px 0 5px}
-  #aw-root .aw-pre{margin:0;white-space:pre-wrap;word-break:break-word;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.82rem;line-height:1.45}
-  #aw-root .aw-copy{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:6px 12px;border:1px solid var(--green);background:var(--green);color:#fffefb;border-radius:8px;font:inherit;font-size:.83rem;font-weight:600;cursor:pointer}
-  #aw-root .aw-cards{display:grid;gap:12px;grid-template-columns:1fr;margin-top:10px}
-  #aw-root .aw-card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px}
-  #aw-root .aw-card svg{color:var(--green);margin-bottom:6px}
-  #aw-root .aw-kb{font-size:.75rem;font-weight:700;color:var(--green);background:var(--green-soft);border-radius:6px;padding:2px 7px;margin-left:6px;vertical-align:middle}
-  #aw-root .aw-sub{font-size:.82rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#875f0c;margin-bottom:6px}
-  #aw-root .aw-acc h4{margin:8px 0 0}
-  #aw-root .aw-acc button{width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 14px;font:inherit;font-weight:700;color:var(--ink);cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
-  #aw-root .aw-acc button[aria-expanded="true"]{border-color:var(--green);background:var(--green-soft);border-radius:10px 10px 0 0}
-  #aw-root .aw-acc-body{padding:11px 14px;background:var(--soft);border:1px solid var(--green);border-top:0;border-radius:0 0 10px 10px;font-size:.92rem}
+  #aw-root .aw-tools{display:inline-flex;gap:3px;padding:4px;background:var(--soft);border-radius:999px;
+    flex-wrap:wrap;margin:8px 0 16px;max-width:100%}
+  #aw-root .aw-tools button{border:0;padding:7px 14px;background:transparent;color:var(--muted);
+    border-radius:999px;font:inherit;font-size:.84rem;font-weight:600;cursor:pointer;
+    transition:background .22s var(--ease),color .22s,box-shadow .22s}
+  #aw-root .aw-tools button[aria-selected="true"]{background:var(--card);color:var(--ink);
+    box-shadow:0 2px 8px rgba(19,32,24,0.10)}
+  #aw-root .aw-box{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 16px;
+    font-size:.9rem;margin-bottom:14px;color:var(--muted)}
+  #aw-root .aw-row-lbl{font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);
+    font-weight:700;margin:14px 0 6px}
+  #aw-root .aw-pre{margin:0;white-space:pre-wrap;word-break:break-word;background:var(--bg);
+    border:1px solid var(--line);border-radius:14px;padding:14px 16px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.83rem;line-height:1.52;color:var(--ink)}
+  #aw-root .aw-copy{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:8px 16px;
+    border:0;background:var(--green);color:#fffefb;border-radius:999px;font:inherit;font-size:.83rem;
+    font-weight:600;cursor:pointer;transition:background .2s,transform .2s}
+  #aw-root .aw-copy:hover{background:#144935;transform:translateY(-1px)}
+  #aw-root .aw-cards{display:grid;gap:14px;grid-template-columns:1fr;margin-top:12px}
+  #aw-root .aw-card{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:20px}
+  #aw-root .aw-card svg{color:var(--green);margin-bottom:8px}
+  #aw-root .aw-kb{font-size:.72rem;font-weight:700;color:var(--green);background:var(--green-soft);
+    border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+  #aw-root .aw-sub{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#875f0c;margin-bottom:6px}
+  #aw-root .aw-acc h4{margin:10px 0 0}
+  #aw-root .aw-acc button{width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);
+    border-radius:14px;padding:13px 16px;font:inherit;font-weight:650;color:var(--ink);cursor:pointer;
+    display:flex;justify-content:space-between;align-items:center;gap:8px;transition:background .22s}
+  #aw-root .aw-acc button[aria-expanded="true"]{border-color:rgba(27,94,70,0.34);background:var(--green-soft);border-radius:14px 14px 0 0}
+  #aw-root .aw-acc-body{padding:14px 16px;background:var(--bg);border:1px solid rgba(27,94,70,0.28);
+    border-top:0;border-radius:0 0 14px 14px;font-size:.92rem;color:var(--muted)}
   #aw-root .aw-acc-body[hidden]{display:none}
-  #aw-root .aw-verify{margin-top:16px;background:var(--gold-soft);border:1px solid var(--gold);border-radius:12px;padding:14px 16px}
-  #aw-root .aw-verify label{display:flex;gap:9px;align-items:flex-start;margin-top:7px;cursor:pointer;font-size:.92rem}
+  #aw-root .aw-verify{margin-top:18px;background:var(--gold-soft);border:1px solid rgba(184,132,24,0.3);
+    border-radius:20px;padding:18px 22px}
+  #aw-root .aw-verify label{display:flex;gap:10px;align-items:flex-start;margin-top:8px;cursor:pointer;font-size:.92rem}
   #aw-root .aw-verify input{margin-top:4px;accent-color:var(--green);width:16px;height:16px;flex:0 0 auto}
-  #aw-root #aw-status{margin:10px 0 0;font-weight:700;color:var(--green);font-size:.9rem}
+  #aw-root #aw-status{margin:12px 0 0;font-weight:700;color:var(--green);font-size:.9rem}
   #aw-root :is(button,a,input):focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-  .adopt-advanced{max-width:960px;margin:0 auto 2.5rem;background:#fffefb;border:1px solid #ddd7c8;border-radius:12px;padding:14px 18px}
-  .adopt-advanced>summary{cursor:pointer;font-weight:700;color:#1b5e46;font-size:.98rem;padding:4px 0}
-  .adopt-advanced[open]>summary{margin-bottom:14px;border-bottom:1px solid #ece7da;padding-bottom:10px}
+  .adopt-advanced{max-width:1000px;margin:0 auto 3rem;background:#fffefb;border:1px solid rgba(19,32,24,0.09);
+    border-radius:18px;padding:16px 20px;box-shadow:0 12px 32px -24px rgba(19,32,24,0.14)}
+  .adopt-advanced>summary{cursor:pointer;font-weight:650;color:#1b5e46;font-size:.95rem;padding:4px 0}
+  .adopt-advanced[open]>summary{margin-bottom:14px;border-bottom:1px solid rgba(19,32,24,0.08);padding-bottom:10px}
   @media (min-width:680px){#aw-root .aw-cards{grid-template-columns:1fr 1fr}}
-  @media (max-width:600px){#aw-root .aw-steps{grid-template-columns:1fr}}
+  @media (max-width:600px){#aw-root .aw-steps{grid-template-columns:1fr;border-radius:18px}}
   @media (prefers-reduced-motion:reduce){#aw-root *{animation:none!important;transition:none!important}}
 </style>
 
@@ -580,7 +611,7 @@
           <p class="track-outcome"><strong>What you get:</strong> Every AI agent in your workspace reads real <code>Context</code> before acting, pauses for human <code>Direction</code> (<code>STOP_AND_ASK</code>) before irreversible changes, tests <code>N = 1</code> before naming or scaling, and records the full <code>Growth</code> triad (<code>attempted / worked / did_not_work</code>).</p>
           <div class="prereq-strip">
             <span class="prereq-pill">Setup Time: ~60 seconds</span>
-            <span class="prereq-pill">Dependencies: Zero (5.4 KB Markdown)</span>
+            <span class="prereq-pill">Dependencies: Zero (6.0 KB Markdown: AGENTS.md + RULES.md)</span>
             <span class="prereq-pill prereq-pill--neutral">Works With: Copilot &middot; Claude Code &middot; Cursor &middot; Codex &middot; OpenHands</span>
           </div>
         </div>
