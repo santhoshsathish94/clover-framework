@@ -395,104 +395,161 @@
 <main id="main" tabindex="-1">
 
   <style>
-#hgv-root{background:#faf8f2;color:#132018;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;padding:18px;border-radius:14px;border:1px solid #ddd7c8;max-width:980px;margin:1.25rem auto 1.75rem}
-#hgv-root *{box-sizing:border-box}
-#hgv-root h2{margin:0 0 4px;font-size:1.25rem}
-#hgv-root .hgv-sub{margin:0 0 14px;color:#4b5d52;font-size:.9rem}
-#hgv-root .hgv-card{background:#fffefb;border:1px solid #ddd7c8;border-radius:12px;padding:14px;margin-bottom:12px}
-#hgv-root .hgv-pills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-#hgv-root .hgv-pill{background:#f3efe4;border:1px solid #ddd7c8;color:#132018;padding:7px 13px;border-radius:999px;font:inherit;font-size:.85rem;cursor:pointer}
-#hgv-root .hgv-pill[aria-pressed="true"]{background:#1b5e46;border-color:#1b5e46;color:#fffefb}
-#hgv-root .hgv-pill:focus-visible,#hgv-root button:focus-visible{outline:2px solid #c89423;outline-offset:2px}
-#hgv-root .hgv-lane{width:100%;height:auto;display:block;background:#f3efe4;border:1px solid #ddd7c8;border-radius:10px}
-#hgv-root .hgv-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:#4b5d52;margin-top:8px}
-#hgv-root .hgv-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
-#hgv-root .hgv-replay{margin-top:10px;background:#e6f0eb;border:1px solid #1b5e46;color:#1b5e46;padding:7px 14px;border-radius:8px;font:inherit;font-size:.85rem;cursor:pointer}
-#hgv-root .hgv-note{font-size:.75rem;color:#4b5d52;margin:8px 0 0}
-#hgv-root .hgv-bars{display:grid;gap:10px}
-#hgv-root .hgv-row{display:grid;grid-template-columns:1fr;gap:4px}
-#hgv-root .hgv-rowhead{display:flex;justify-content:space-between;gap:8px;font-size:.82rem}
-#hgv-root .hgv-rowhead b{font-weight:600}
-#hgv-root .hgv-track{background:#f3efe4;border:1px solid #ddd7c8;border-radius:6px;height:16px;overflow:hidden}
-#hgv-root .hgv-fill{height:100%;border-radius:5px;transition:width .5s ease}
-#hgv-root .hgv-fill.bf16{background:#b35f42}
-#hgv-root .hgv-fill.hg4{background:#1b5e46}
-#hgv-root .hgv-stat{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-#hgv-root .hgv-chip{background:#f9f0d8;border:1px solid #c89423;color:#132018;border-radius:8px;padding:6px 10px;font-size:.8rem}
-#hgv-root .hgv-chip.green{background:#e6f0eb;border-color:#1b5e46}
-@media(min-width:640px){#hgv-root .hgv-row{grid-template-columns:190px 1fr 84px;align-items:center;gap:10px}}
-@media(prefers-reduced-motion:reduce){#hgv-root .hgv-fill{transition:none}}
+#hgv-root{--h-bg:#faf8f2;--h-surf:#fffefb;--h-track:#efebe0;--h-ink:#132018;--h-mut:#4f6055;
+  --h-line:rgba(19,32,24,0.09);--h-grn:#1b5e46;--h-gsf:#e6f0eb;--h-gld:#b88418;--h-cly:#a85236;
+  --h-ease:cubic-bezier(0.22,1,0.36,1);
+  max-width:1040px;margin:0 auto 2.5rem;padding:clamp(2.4rem,5vw,3.8rem) clamp(1.1rem,3.6vw,2rem) 0;
+  color:var(--h-ink);font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased}
+#hgv-root *,#hgv-root *::before,#hgv-root *::after{box-sizing:border-box}
+#hgv-root p{max-width:none}
+#hgv-root .hgv-kicker{display:inline-flex;align-items:center;gap:8px;font-size:.73rem;font-weight:700;
+  letter-spacing:.11em;text-transform:uppercase;color:var(--h-grn);margin:0 0 12px}
+#hgv-root .hgv-kicker::before{content:"";width:16px;height:1px;background:var(--h-gld);display:inline-block}
+#hgv-root h2{font-family:Georgia,"Iowan Old Style","New York",serif;font-size:clamp(2.1rem,4.4vw,3.2rem);
+  font-weight:600;line-height:1.06;letter-spacing:-0.03em;margin:0 0 14px;color:var(--h-ink);max-width:20ch}
+#hgv-root .hgv-sub{margin:0 0 24px;color:var(--h-mut);font-size:clamp(1.02rem,1.5vw,1.15rem);line-height:1.58;max-width:58ch}
+#hgv-root .hgv-stage{background:rgba(255,254,251,0.95);border:1px solid var(--h-line);border-radius:24px;
+  padding:clamp(20px,3vw,34px);box-shadow:0 22px 50px -30px rgba(19,32,24,0.18),0 1px 2px rgba(19,32,24,0.04)}
+#hgv-root .hgv-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}
+#hgv-root .hgv-pills{display:inline-flex;gap:3px;padding:4px;background:var(--h-track);border-radius:999px;flex-wrap:wrap}
+#hgv-root .hgv-pill{appearance:none;border:0;background:transparent;color:var(--h-mut);padding:8px 16px;
+  border-radius:999px;font:inherit;font-size:.86rem;font-weight:600;cursor:pointer;
+  transition:background .25s var(--h-ease),color .25s var(--h-ease),box-shadow .25s var(--h-ease)}
+#hgv-root .hgv-pill[aria-pressed="true"]{background:var(--h-surf);color:var(--h-ink);
+  box-shadow:0 2px 8px rgba(19,32,24,0.10),0 1px 1px rgba(19,32,24,0.06)}
+#hgv-root .hgv-replay{appearance:none;background:var(--h-gsf);border:1px solid rgba(27,94,70,0.24);
+  color:var(--h-grn);padding:8px 16px;border-radius:999px;font:inherit;font-size:.84rem;font-weight:600;cursor:pointer;
+  transition:background .2s,transform .2s}
+#hgv-root .hgv-replay:hover{background:#d7e8df;transform:translateY(-1px)}
+#hgv-root .hgv-pill:focus-visible,#hgv-root button:focus-visible{outline:2px solid var(--h-gld);outline-offset:2px}
+#hgv-root .hgv-lane-box{background:var(--h-bg);border:1px solid var(--h-line);border-radius:18px;padding:16px}
+#hgv-root .hgv-lane{width:100%;height:auto;display:block}
+#hgv-root .hgv-cap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;
+  margin-top:10px;font-size:.8rem;color:var(--h-mut)}
+#hgv-root .hgv-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#hgv-root .hgv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:20px 0}
+#hgv-root .hgv-kpi{padding:16px 18px;background:var(--h-bg);border:1px solid rgba(19,32,24,0.07);border-radius:16px}
+#hgv-root .hgv-kpi strong{display:block;font-family:Georgia,serif;font-size:1.55rem;font-weight:600;
+  letter-spacing:-0.025em;color:var(--h-ink);line-height:1.1;font-variant-numeric:tabular-nums}
+#hgv-root .hgv-kpi.is-green strong{color:var(--h-grn)}
+#hgv-root .hgv-kpi span{display:block;margin-top:5px;font-size:.8rem;color:var(--h-mut);line-height:1.38}
+#hgv-root .hgv-bars-head{font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--h-mut);margin:4px 0 12px}
+#hgv-root .hgv-bars{display:grid;gap:12px}
+#hgv-root .hgv-row{display:grid;grid-template-columns:1fr;gap:5px}
+#hgv-root .hgv-rowhead{display:flex;align-items:center;gap:8px;font-size:.86rem;color:var(--h-mut)}
+#hgv-root .hgv-tag{font-size:.69rem;font-weight:700;letter-spacing:.05em;padding:2px 7px;border-radius:999px;
+  background:var(--h-gsf);color:var(--h-grn)}
+#hgv-root .hgv-tag.bf16{background:#f8eae4;color:var(--h-cly)}
+#hgv-root .hgv-track{background:var(--h-track);border-radius:999px;height:12px;overflow:hidden}
+#hgv-root .hgv-fill{height:100%;border-radius:999px;transition:width .55s var(--h-ease)}
+#hgv-root .hgv-fill.bf16{background:var(--h-cly)}
+#hgv-root .hgv-fill.hg4{background:var(--h-grn)}
+#hgv-root .hgv-spd{font-size:.86rem;font-weight:700;color:var(--h-ink);font-variant-numeric:tabular-nums;text-align:left}
+#hgv-root .hgv-note{font-size:.78rem;color:var(--h-mut);margin:14px 0 0;padding-top:12px;border-top:1px solid var(--h-line)}
+@media(min-width:680px){
+  #hgv-root .hgv-row{grid-template-columns:230px 1fr 94px;align-items:center;gap:14px}
+  #hgv-root .hgv-spd{text-align:right}
+}
+@media(prefers-reduced-motion:reduce){#hgv-root .hgv-fill,#hgv-root .hgv-pill{transition:none}}
 </style>
 <section id="hgv-root" aria-labelledby="hgv-title">
-<h2 id="hgv-title">Highway Bandwidth Lanes</h2>
-<p class="hgv-sub">Memory wire speed — not chip compute — is the bottleneck. HG4 packs weights 4x smaller, so 4x more weights cross the exact same wire.</p>
-<div class="hgv-card">
-<div class="hgv-pills" role="group" aria-label="Model switcher">
-<button type="button" class="hgv-pill" id="hgv-p0" aria-pressed="true" data-m="0">Nemotron-120B</button>
-<button type="button" class="hgv-pill" id="hgv-p1" aria-pressed="false" data-m="1">Qwen4-35B</button>
-</div>
-<svg class="hgv-lane" viewBox="0 0 600 190" role="img" aria-labelledby="hgv-lane-t">
-<title id="hgv-lane-t">Illustrative animation: one wide BF16 truck versus four compact HG4 trucks crossing the same wire.</title>
-<text x="10" y="20" font-size="12" fill="#4b5d52">BF16 — 1 wide load</text>
-<line x1="10" y1="46" x2="590" y2="46" stroke="#ddd7c8" stroke-width="2"/>
-<rect id="hgv-truckA" x="10" y="26" width="86" height="34" rx="5" fill="#b35f42"/>
-<text x="10" y="86" font-size="12" fill="#4b5d52">HG4 — 4 compact loads, same wire</text>
-<line x1="10" y1="150" x2="590" y2="150" stroke="#ddd7c8" stroke-width="2"/>
-<g id="hgv-trucks">
-<rect x="0" y="112" width="34" height="30" rx="4" fill="#1b5e46"/>
-<rect x="0" y="112" width="34" height="30" rx="4" fill="#1b5e46" transform="translate(46,0)"/>
-<rect x="0" y="112" width="34" height="30" rx="4" fill="#1b5e46" transform="translate(92,0)"/>
-<rect x="0" y="112" width="34" height="30" rx="4" fill="#1b5e46" transform="translate(138,0)"/>
-</g>
-<text x="10" y="178" font-size="11" fill="#4b5d52">Same wire, 4x the weights per crossing</text>
-</svg>
-<div class="hgv-legend"><span><span class="hgv-dot" style="background:#b35f42"></span>BF16 wide truck</span><span><span class="hgv-dot" style="background:#1b5e46"></span>HG4 compact trucks</span></div>
-<button type="button" class="hgv-replay" id="hgv-replay">Replay Lane</button>
-<p class="hgv-note">Animation is illustrative — figures below are the verified measurements.</p>
-</div>
-<div class="hgv-card">
-<div class="hgv-bars" id="hgv-bars"></div>
-<div class="hgv-stat" id="hgv-stat"></div>
-</div>
+  <p class="hgv-kicker">Clover Engine &middot; Walsh&ndash;Hadamard 4-Bit</p>
+  <h2 id="hgv-title">4&times; more through the same wire.</h2>
+  <p class="hgv-sub">Most AI chips spend their time waiting on memory traffic, not thinking. Shrinking model weights <strong>4&times;</strong> lets smaller, lower-cost GPUs deliver more speed without buying bigger servers.</p>
+  <div class="hgv-stage">
+    <div class="hgv-top">
+      <div class="hgv-pills" role="group" aria-label="Model switcher">
+        <button type="button" class="hgv-pill" id="hgv-p0" aria-pressed="true" data-m="0">Nemotron-120B</button>
+        <button type="button" class="hgv-pill" id="hgv-p1" aria-pressed="false" data-m="1">Qwen4-35B</button>
+      </div>
+      <button type="button" class="hgv-replay" id="hgv-replay">&#8635; Replay traffic</button>
+    </div>
+    <div class="hgv-lane-box">
+      <svg class="hgv-lane" viewBox="0 0 600 176" role="img" aria-labelledby="hgv-lane-t">
+        <title id="hgv-lane-t">Illustrative animation: one wide BF16 load versus four compact HG4 loads crossing the exact same memory wire.</title>
+        <text x="10" y="20" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#4f6055">BF16 &mdash; 1 wide load per trip</text>
+        <line x1="10" y1="62" x2="590" y2="62" stroke="rgba(19,32,24,0.14)" stroke-width="2" stroke-linecap="round"/>
+        <rect id="hgv-truckA" x="10" y="29" width="86" height="30" rx="8" fill="#a85236"/>
+        <text x="10" y="100" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#1b5e46">HG4 &mdash; 4 compact loads, same wire</text>
+        <line x1="10" y1="144" x2="590" y2="144" stroke="rgba(27,94,70,0.28)" stroke-width="2" stroke-linecap="round"/>
+        <g id="hgv-trucks">
+          <rect x="0" y="112" width="34" height="28" rx="7" fill="#1b5e46"/>
+          <rect x="0" y="112" width="34" height="28" rx="7" fill="#1b5e46" transform="translate(46,0)"/>
+          <rect x="0" y="112" width="34" height="28" rx="7" fill="#1b5e46" transform="translate(92,0)"/>
+          <rect x="0" y="112" width="34" height="28" rx="7" fill="#1b5e46" transform="translate(138,0)"/>
+        </g>
+        <text x="10" y="166" font-family="ui-sans-serif,system-ui,sans-serif" font-size="10.5" fill="#4f6055">Same road, 4&times; the weights moving in parallel</text>
+      </svg>
+      <div class="hgv-cap">
+        <span><span class="hgv-dot" style="background:#a85236"></span>BF16 wide truck &nbsp;&nbsp;<span class="hgv-dot" style="background:#1b5e46"></span>HG4 compact trucks</span>
+        <span>Animation is illustrative &middot; bars below are verified runs</span>
+      </div>
+    </div>
+    <div class="hgv-kpis" id="hgv-kpis"></div>
+    <p class="hgv-bars-head" id="hgv-bars-head">Measured Throughput</p>
+    <div class="hgv-bars" id="hgv-bars"></div>
+    <p class="hgv-note" id="hgv-note"></p>
+  </div>
 </section>
 <script>
 (function(){
 var D=[
-{n:"Nemotron-120B",rows:[["BF16","4x A100-80GB",19.6],["HG4","1x H100-80GB",53.1]],
-chips:[["~60% lower GPU cost",""],["2.7x tok/s on fewer GPUs","green"]]},
-{n:"Qwen4-35B (Qwen3.5-35B)",rows:[["BF16","2x L40S (~100)",100],["HG4","1x RTX 3090 MTP",119.9],["HG4","1x RTX 3090 (32-slot)",483],["HG4","8x RTX 3090 (8 streams)",895],["HG4","2x 4x4090 (8 streams)",1226]],
-chips:[["8x 3090: 895 (4,366 clubbed) · 2x 4x4090: 1,226 (10,288 clubbed)",""],["Prefix restore: 0.45 ms vs full re-prefill","green"]]}];
-var r=document.getElementById("hgv-root"),bars=document.getElementById("hgv-bars"),stat=document.getElementById("hgv-stat"),
-pills=r.querySelectorAll(".hgv-pill"),A=document.getElementById("hgv-truckA"),G=document.getElementById("hgv-trucks"),
-raf=null,rm=window.matchMedia("(prefers-reduced-motion:reduce)");
+  {n:"Nemotron-120B",
+   kpis:[["2.7×","faster on 1 H100 vs 4 A100s",1],["−60%","GPU hourly cost ($10.00 → $3.95/hr)",1],["4× smaller","weights crossing the same wire",0]],
+   rows:[["BF16","4× A100-80GB",19.6],["HG4","1× H100-80GB",53.1]],
+   note:"Official BF16 requires 4× A100-80GB (~$10.00/hr) for 19.6 tok/s. Clover HG4 runs on 1× H100-80GB ($3.95/hr) at 53.1 tok/s solo (279 tok/s clubbed)."},
+  {n:"Qwen4-35B (Qwen3.5-35B)",
+   kpis:[["895 tok/s","8× RTX 3090 (4,366 clubbed)",1],["1,226 tok/s","2× 4×4090 (10,288 clubbed)",1],["0.45 ms","static prefix restore vs full prefill",0]],
+   rows:[["BF16","2× L40S (~100)",100],["HG4","1× RTX 3090 MTP",119.9],["HG4","1× RTX 3090 (32-slot)",483],["HG4","8× RTX 3090 (8 streams)",895],["HG4","2× 4×4090 (8 streams)",1226]],
+   note:"8× RTX 3090 (8 streams) = 895 tok/s (4,366 clubbed) and 2× 4×4090 (8 streams) = 1,226 tok/s (10,288 clubbed) — distinct verified hardware setups."}
+];
+var r=document.getElementById("hgv-root"),bars=document.getElementById("hgv-bars"),kpis=document.getElementById("hgv-kpis"),
+    note=document.getElementById("hgv-note"),head=document.getElementById("hgv-bars-head"),
+    pills=r.querySelectorAll(".hgv-pill"),A=document.getElementById("hgv-truckA"),G=document.getElementById("hgv-trucks"),
+    raf=null,rm=window.matchMedia("(prefers-reduced-motion:reduce)");
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;")}
 function render(i){
-var d=D[i],max=Math.max.apply(null,d.rows.map(function(x){return x[2]})),h="";
-d.rows.forEach(function(x){
-h+='<div class="hgv-row"><div class="hgv-rowhead"><b>'+esc(x[0])+'</b><span>'+esc(x[1])+'</span></div>'+
-'<div class="hgv-track"><div class="hgv-fill '+(x[0]==="BF16"?"bf16":"hg4")+'" style="width:'+Math.max(4,x[2]/max*100)+'%"></div></div>'+
-'<div class="hgv-rowhead"><span class="hgv-note">'+x[2].toLocaleString('en-US')+' tok/s</span></div></div>'});
-bars.innerHTML=h;
-stat.innerHTML=d.chips.map(function(c){return '<span class="hgv-chip '+c[1]+'">'+esc(c[0])+'</span>'}).join("")+
-'<span class="hgv-chip">'+esc(d.n)+'</span>';
+  var d=D[i],max=Math.max.apply(null,d.rows.map(function(x){return x[2]}));
+  kpis.innerHTML=d.kpis.map(function(k){
+    return '<div class="hgv-kpi'+(k[2]?' is-green':'')+'"><strong>'+esc(k[0])+'</strong><span>'+esc(k[1])+'</span></div>';
+  }).join("");
+  head.textContent="Measured Throughput — "+d.n;
+  bars.innerHTML=d.rows.map(function(x){
+    var bf=x[0]==="BF16";
+    return '<div class="hgv-row"><div class="hgv-rowhead"><span class="hgv-tag'+(bf?' bf16':'')+'">'+esc(x[0])+'</span><span>'+esc(x[1])+'</span></div>'+
+      '<div class="hgv-track"><div class="hgv-fill '+(bf?'bf16':'hg4')+'" style="width:'+Math.max(4,x[2]/max*100)+'%"></div></div>'+
+      '<span class="hgv-spd">'+x[2].toLocaleString('en-US')+' tok/s</span></div>';
+  }).join("");
+  note.textContent=d.note;
 }
 function stop(){if(raf){cancelAnimationFrame(raf);raf=null}}
 function play(){
-stop();
-if(rm.matches){A.setAttribute("x",504);G.setAttribute("transform","translate(418,0)");return}
-var t0=null;A.setAttribute("x",10);G.setAttribute("transform","translate(10,0)");
-function step(t){
-if(t0===null)t0=t;
-var p=Math.min(1,(t-t0)/2200),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
-A.setAttribute("x",10+e*494);G.setAttribute("transform","translate("+(10+e*408)+",0)");
-if(p<1)raf=requestAnimationFrame(step);else raf=null;
+  stop();
+  if(rm.matches){A.setAttribute("x",504);G.setAttribute("transform","translate(418,0)");return}
+  var t0=null;A.setAttribute("x",10);G.setAttribute("transform","translate(10,0)");
+  function step(t){
+    if(t0===null)t0=t;
+    var p=Math.min(1,(t-t0)/2000),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+    A.setAttribute("x",10+e*494);G.setAttribute("transform","translate("+(10+e*408)+",0)");
+    if(p<1)raf=requestAnimationFrame(step);else raf=null;
+  }
+  raf=requestAnimationFrame(step);
 }
-raf=requestAnimationFrame(step);
-}
-pills.forEach(function(b){b.addEventListener("click",function(){
-pills.forEach(function(o){o.setAttribute("aria-pressed",String(o===b))});
-render(+b.dataset.m);play();
-})});
+pills.forEach(function(b,i){
+  b.addEventListener("click",function(){
+    pills.forEach(function(o){o.setAttribute("aria-pressed",String(o===b))});
+    render(i);play();
+  });
+  b.addEventListener("keydown",function(e){
+    if(e.key==="ArrowRight"||e.key==="ArrowLeft"){
+      e.preventDefault();
+      var n=(i+(e.key==="ArrowRight"?1:-1)+pills.length)%pills.length;
+      pills[n].focus();pills[n].click();
+    }
+  });
+});
 document.getElementById("hgv-replay").addEventListener("click",play);
 render(0);play();
 })();

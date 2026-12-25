@@ -120,100 +120,184 @@
   </section>
 
   <style>
-#dnv-root{--bg:#faf8f2;--card:#fffefb;--soft:#f3efe4;--ink:#132018;--mut:#4b5d52;--line:#ddd7c8;--grn:#1b5e46;--gsf:#e6f0eb;--gld:#c89423;--gsd:#f9f0d8;--cly:#b35f42;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink);padding:14px;border:1px solid var(--line);border-radius:14px;max-width:1180px;margin:0 auto 20px}
-#dnv-root *{box-sizing:border-box}
-.dnv-card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
-.dnv-h{font-size:15px;font-weight:700;margin:0 0 4px}
-.dnv-sub{font-size:12px;color:var(--mut);margin:0 0 10px}
-.dnv-tog{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-.dnv-tog button{font:inherit;font-size:12px;padding:6px 10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:999px;cursor:pointer}
-.dnv-tog button[aria-pressed="true"]{background:var(--grn);border-color:var(--grn);color:#fff}
-.dnv-tape{display:flex;gap:2px;flex-wrap:wrap;font-family:ui-monospace,Menlo,monospace;font-size:12px;margin-bottom:8px}
-.dnv-b{width:20px;height:24px;display:grid;place-items:center;border-radius:3px;background:var(--soft);border:1px solid var(--line)}
-.dnv-b.dnv-bad{background:#f6e2da;border-color:var(--cly);color:var(--cly);font-weight:700}
-.dnv-b.dnv-ok{background:var(--gsf);border-color:var(--grn);color:var(--grn)}
-.dnv-note{font-size:12px;color:var(--mut);border-left:3px solid var(--line);padding-left:8px}
-.dnv-note b{color:var(--ink)}
-.dnv-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-@media(max-width:560px){.dnv-grid{grid-template-columns:1fr}}
-.dnv-stat{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px}
-.dnv-stat b{display:block;font-size:13px}
-.dnv-bar{height:10px;background:var(--soft);border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:6px}
-.dnv-bar i{display:block;height:100%;background:var(--grn)}
-.dnv-bar.gold i{background:var(--gld)}
-.dnv-bar.clay i{background:var(--cly)}
-input[type=range]{width:100%;accent-color:var(--grn)}
-.dnv-bands{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
-.dnv-bands button{font:inherit;font-size:11px;padding:4px 8px;border:1px solid var(--line);background:var(--soft);border-radius:6px;cursor:pointer}
-.dnv-bands button[aria-pressed="true"]{background:var(--gsd);border-color:var(--gld);color:var(--ink);font-weight:700}
-.dnv-read{font-size:13px;background:var(--gsf);border:1px solid var(--grn);border-radius:8px;padding:8px}
-.dnv-read.win{background:var(--gsf)}
-.dnv-read.xor{background:var(--gsd);border-color:var(--gld)}
-.dnv-row{display:grid;grid-template-columns:150px 1fr 92px;gap:8px;align-items:center;font-size:12px;margin-bottom:6px}
-@media(max-width:560px){.dnv-row{grid-template-columns:1fr;gap:2px}}
-.dnv-foot{font-size:11px;color:var(--mut);margin-top:8px}
-#dnv-root :focus-visible{outline:2px solid var(--gld);outline-offset:2px}
+#dnv-root{--d-bg:#faf8f2;--d-surf:#fffefb;--d-track:#efebe0;--d-ink:#132018;--d-mut:#4f6055;
+  --d-line:rgba(19,32,24,0.09);--d-grn:#1b5e46;--d-gsf:#e6f0eb;--d-gld:#b88418;--d-gsd:#faf0d7;
+  --d-cly:#a85236;--d-csf:#f8eae4;--d-ease:cubic-bezier(0.22,1,0.36,1);
+  max-width:1080px;margin:0 auto 2.5rem;padding:clamp(2rem,4vw,3.2rem) clamp(1rem,3.4vw,1.8rem) 0;
+  color:var(--d-ink);font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased}
+#dnv-root *,#dnv-root *::before,#dnv-root *::after{box-sizing:border-box}
+#dnv-root p{max-width:none}
+.dnv-kicker{display:inline-flex;align-items:center;gap:8px;font-size:.73rem;font-weight:700;
+  letter-spacing:.11em;text-transform:uppercase;color:var(--d-grn);margin:0 0 12px}
+.dnv-kicker::before{content:"";width:16px;height:1px;background:var(--d-gld);display:inline-block}
+.dnv-title{font-family:Georgia,"Iowan Old Style","New York",serif;font-size:clamp(2rem,4.2vw,3rem);
+  font-weight:600;line-height:1.06;letter-spacing:-0.03em;margin:0 0 12px;color:var(--d-ink);max-width:22ch}
+.dnv-intro{margin:0 0 24px;color:var(--d-mut);font-size:clamp(1rem,1.5vw,1.12rem);line-height:1.58;max-width:60ch}
+.dnv-stage{background:rgba(255,254,251,0.95);border:1px solid var(--d-line);border-radius:24px;
+  padding:clamp(20px,3vw,32px);box-shadow:0 22px 50px -30px rgba(19,32,24,0.18),0 1px 2px rgba(19,32,24,0.04);
+  margin-bottom:20px}
+.dnv-h{font-family:Georgia,serif;font-size:1.35rem;font-weight:600;letter-spacing:-0.015em;margin:0 0 6px;color:var(--d-ink)}
+.dnv-sub{font-size:.92rem;color:var(--d-mut);margin:0 0 16px;line-height:1.52;max-width:62ch}
+.dnv-tog{display:inline-flex;gap:3px;padding:4px;background:var(--d-track);border-radius:999px;flex-wrap:wrap;margin-bottom:16px}
+.dnv-tog button{appearance:none;border:0;background:transparent;font:inherit;font-size:.84rem;font-weight:600;
+  padding:8px 15px;color:var(--d-mut);border-radius:999px;cursor:pointer;
+  transition:background .25s var(--d-ease),color .25s,box-shadow .25s}
+.dnv-tog button[aria-pressed="true"]{background:var(--d-surf);color:var(--d-ink);
+  box-shadow:0 2px 8px rgba(19,32,24,0.10),0 1px 1px rgba(19,32,24,0.06)}
+.dnv-tape-box{background:var(--d-bg);border:1px solid var(--d-line);border-radius:16px;padding:14px 16px;overflow-x:auto}
+.dnv-trow{display:flex;align-items:center;gap:8px;margin-bottom:6px;min-width:max-content}
+.dnv-trow:last-child{margin-bottom:0}
+.dnv-tlbl{width:46px;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--d-mut);flex:0 0 46px}
+.dnv-tape{display:flex;gap:3px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem}
+.dnv-b{width:21px;height:26px;display:grid;place-items:center;border-radius:6px;background:var(--d-surf);
+  border:1px solid var(--d-line);color:var(--d-ink);font-weight:600}
+.dnv-b.dnv-bad{background:var(--d-csf);border-color:rgba(168,82,54,0.45);color:var(--d-cly);font-weight:700}
+.dnv-b.dnv-ok{background:var(--d-gsf);border-color:rgba(27,94,70,0.35);color:var(--d-grn)}
+.dnv-b.dnv-del{background:var(--d-gsd);border-color:rgba(184,132,24,0.5);color:#7a5306;font-size:.66rem;font-weight:700}
+.dnv-note{margin-top:14px;font-size:.9rem;line-height:1.54;color:var(--d-mut);background:var(--d-bg);
+  border-left:3px solid var(--d-gld);padding:12px 16px;border-radius:12px}
+.dnv-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+@media(max-width:580px){.dnv-grid{grid-template-columns:1fr}}
+.dnv-stat{background:var(--d-bg);border:1px solid rgba(19,32,24,0.07);border-radius:16px;padding:14px 16px;font-size:.84rem;color:var(--d-mut);line-height:1.45}
+.dnv-stat b{display:block;font-size:.9rem;color:var(--d-ink);margin-bottom:3px}
+.dnv-stat.is-good{background:var(--d-gsf);border-color:rgba(27,94,70,0.22)}
+.dnv-stat.is-good b{color:var(--d-grn)}
+.dnv-chart{background:var(--d-bg);border:1px solid var(--d-line);border-radius:16px;padding:14px;margin-bottom:14px}
+.dnv-chart svg{width:100%;height:auto;display:block}
+input[type=range]{width:100%;accent-color:var(--d-grn);margin:6px 0}
+.dnv-bands{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 12px}
+.dnv-bands button{appearance:none;font:inherit;font-size:.78rem;font-weight:600;padding:6px 12px;
+  border:1px solid var(--d-line);background:var(--d-surf);color:var(--d-mut);border-radius:999px;cursor:pointer}
+.dnv-bands button[aria-pressed="true"]{background:var(--d-gsd);border-color:var(--d-gld);color:var(--d-ink)}
+.dnv-read{font-size:.9rem;background:var(--d-gsf);border:1px solid rgba(27,94,70,0.28);border-radius:14px;padding:12px 16px;color:var(--d-ink)}
+.dnv-read.xor{background:var(--d-gsd);border-color:rgba(184,132,24,0.45)}
+.dnv-row{display:grid;grid-template-columns:190px 1fr 100px;gap:14px;align-items:center;padding:9px 0}
+@media(max-width:600px){.dnv-row{grid-template-columns:1fr;gap:4px}}
+.dnv-bar{height:12px;background:var(--d-track);border-radius:999px;overflow:hidden}
+.dnv-bar i{display:block;height:100%;border-radius:999px;background:var(--d-grn)}
+.dnv-bar.gold i{background:var(--d-gld)}
+.dnv-bar.clay i{background:var(--d-cly)}
+.dnv-sval{text-align:right;font-weight:700;font-size:.86rem;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.dnv-sval{text-align:left}}
+.dnv-foot{font-size:.78rem;color:var(--d-mut);margin:14px 0 0;padding-top:12px;border-top:1px solid var(--d-line)}
+#dnv-root :focus-visible{outline:2px solid var(--d-gld);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){#dnv-root *{transition:none!important;animation:none!important}}
 </style>
-<section id="dnv-root" aria-label="Clover DNA visual explainer">
-  <div class="dnv-card">
-    <h2 class="dnv-h">1 · Indel-snapped edge vs naive 64 bp tile</h2>
-    <p class="dnv-sub">Illustrative base tape with a 1 bp deletion. Naive tiling keeps reading past the break; snapping stops dead at it.</p>
+<section id="dnv-root" aria-label="Clover DNA interactive explainer">
+  <p class="dnv-kicker">Clover DNA &middot; Lossless Compression</p>
+  <h2 class="dnv-title">4 human genomes in less space than 2.</h2>
+  <p class="dnv-intro">When comparing DNA, a single missing letter shifts every letter after it &mdash; creating thousands of fake mismatches. Stopping cleanly at the break deletes <strong>994,119 fake SNPs</strong> and cuts archive size dramatically.</p>
+
+  <div class="dnv-stage">
+    <h3 class="dnv-h">1 &middot; Why one missing letter creates fake errors</h3>
+    <p class="dnv-sub">Toggle below to see what happens after a single deletion (<code>G</code>) at position 12.</p>
     <div class="dnv-tog" role="group" aria-label="Tape mode">
       <button type="button" id="dnv-naive" aria-pressed="true">Naive 64 bp tile</button>
       <button type="button" id="dnv-snap" aria-pressed="false">Indel-snapped edge</button>
     </div>
-    <div class="dnv-tape" id="dnv-tape" aria-live="polite"></div>
+    <div class="dnv-tape-box">
+      <div class="dnv-trow"><span class="dnv-tlbl">Ref</span><div class="dnv-tape" id="dnv-ref"></div></div>
+      <div class="dnv-trow"><span class="dnv-tlbl">Sample</span><div class="dnv-tape" id="dnv-tape" aria-live="polite"></div></div>
+    </div>
     <div class="dnv-note" id="dnv-note"></div>
-    <div class="dnv-grid" style="margin-top:10px">
+    <div class="dnv-grid">
       <div class="dnv-stat" id="dnv-s-naive"></div>
-      <div class="dnv-stat" id="dnv-s-snap"></div>
+      <div class="dnv-stat is-good" id="dnv-s-snap"></div>
     </div>
   </div>
 
-  <div class="dnv-card">
-    <h2 class="dnv-h">2 · Evolutionary distance slider</h2>
-    <p class="dnv-sub">Verified panTro6 chr22: SUB vs Z&#8322;&#178; XOR bpb crossover.</p>
-    <label for="dnv-range" class="dnv-sub">Distance: <b id="dnv-val">0%</b></label>
+  <div class="dnv-stage">
+    <h3 class="dnv-h">2 &middot; When XOR beats plain subtraction</h3>
+    <p class="dnv-sub">Verified <code>panTro6 chr22</code> crossover: close cousins store differences best with <code>SUB</code>; distant genomes cross over to <code>Z&#8322;&#178; XOR</code>, beating the 2.00 raw baseline.</p>
+    <div class="dnv-chart">
+      <svg id="dnv-svg" viewBox="0 0 600 176" role="img" aria-label="SUB versus Z2 squared XOR bits per base crossover curve"></svg>
+    </div>
+    <label for="dnv-range" style="font-size:.86rem;color:var(--d-mut)">Evolutionary distance: <b id="dnv-val" style="color:var(--d-ink)">0%</b></label>
     <input type="range" id="dnv-range" min="0" max="35" value="0" step="1" aria-describedby="dnv-read">
     <div class="dnv-bands" id="dnv-bands" role="group" aria-label="Distance bands"></div>
     <div class="dnv-read" id="dnv-read" aria-live="polite"></div>
   </div>
 
-  <div class="dnv-card">
-    <h2 class="dnv-h">3 · 4-genome storage bar</h2>
-    <p class="dnv-sub">Bars scaled to the raw 2-bit baseline.</p>
+  <div class="dnv-stage">
+    <h3 class="dnv-h">3 &middot; 4-genome lossless archive</h3>
+    <p class="dnv-sub">Exact measured bytes scaled to the raw 2-bit baseline &mdash; every genome restores identically by SHA-256.</p>
     <div id="dnv-store"></div>
-    <p class="dnv-foot">70/70 SHA-256 OK · CHM13 &amp; HG002 share the same HG002 chrY assembly.</p>
+    <p class="dnv-foot">70/70 SHA-256 verified &middot; Honest note: CHM13 &amp; HG002 share the same HG002 <code>chrY</code> assembly (~3 KB delta).</p>
   </div>
 </section>
 <script>
 (function(){
 var R=document.getElementById('dnv-root'),$=function(i){return R.querySelector('#dnv-'+i)};
 var REF='ACGTACGTACGGTACGTACGTA',DEL='ACGTACGTACGTACGTACGTAT';
-var N={n:'Naive tile keeps the 64 bp window aligned to the reference, so every base past the 1 bp deletion is compared to the wrong partner. The red tail is fabricated edge mismatch, not real variation.',
- s:'Snapping stops the tile at the exact break. No base is compared across the deletion, so the false edge mismatches never enter the call set.'};
-var S={n:'<b>v4 · naive</b>0–7 bp edge Ti/Tv 0.676 · pooled 1.17 · hs1 25.24 MiB',
- s:'<b>v5 · indel-snapped</b>994,119 fake SNPs removed · pooled Ti/Tv 1.53 · chrX 1.72 · ULTRA_CLEAN 2.11 · hs1 21.39 MiB'};
-function tape(mode){var h='',i;for(i=0;i<REF.length;i++){var c=mode==='n'&&i>=10?'dnv-bad':(mode==='s'&&i>=10?'dnv-ok':'');h+='<span class="dnv-b '+c+'">'+(mode==='s'&&i>=10?'·':DEL[i])+'</span>'}
- $('tape').innerHTML=h;$('note').innerHTML=N[mode];
- $('s-naive').innerHTML=S.n;$('s-snap').innerHTML=S.s;
- $('naive').setAttribute('aria-pressed',mode==='n');$('snap').setAttribute('aria-pressed',mode==='s');}
+var N={
+  n:'Naive tiling keeps reading past the missing G, so every letter on the right compares against the wrong partner. All those red bases are fake edge mismatches &mdash; not real mutations.',
+  s:'Indel-snapping stops the tile right at the deletion (DEL). Zero bases are compared across the break, so the fake edge mismatches never enter the archive.'
+};
+var S={
+  n:'<b>v4 &middot; Naive tile</b>0&ndash;7 bp edge Ti/Tv 0.676 &middot; pooled 1.17 &middot; hs1 25.24 MiB',
+  s:'<b>v5 &middot; Indel-snapped</b>994,119 fake SNPs removed &middot; pooled Ti/Tv 1.53 &middot; chrX 1.72 &middot; ULTRA_CLEAN 2.11 &middot; hs1 21.39 MiB'
+};
+$('ref').innerHTML=REF.split('').map(function(ch,i){
+  return '<span class="dnv-b'+(i===11?' dnv-del':'')+'">'+ch+'</span>';
+}).join('');
+function tape(mode){
+  var h='',i;
+  for(i=0;i<REF.length;i++){
+    if(mode==='s'&&i===11){h+='<span class="dnv-b dnv-del">DEL</span>';}
+    else if(mode==='s'&&i>11){h+='<span class="dnv-b dnv-ok">&middot;</span>';}
+    else{var c=(mode==='n'&&i>=11)?' dnv-bad':'';h+='<span class="dnv-b'+c+'">'+DEL[i]+'</span>';}
+  }
+  $('tape').innerHTML=h;$('note').innerHTML=N[mode];
+  $('s-naive').innerHTML=S.n;$('s-snap').innerHTML=S.s;
+  $('naive').setAttribute('aria-pressed',mode==='n');$('snap').setAttribute('aria-pressed',mode==='s');
+}
 $('naive').onclick=function(){tape('n')};$('snap').onclick=function(){tape('s')};tape('n');
 
 var B=[[0,2,0.102,1.010,'SUB wins'],[2,5,0.308,1.038,'SUB wins'],[5,10,0.639,1.106,'SUB wins'],[10,20,1.208,1.221,'Crossover'],[20,35,2.215,1.438,'XOR wins, beats raw 2.00']];
-var bw=$('bands');B.forEach(function(b,i){var el=document.createElement('button');el.type='button';el.textContent=b[0]+'–'+b[1]+'%';el.setAttribute('aria-pressed',i===0);el.onclick=function(){var r=$('range');r.value=b[0];upd()};bw.appendChild(el)});
-function upd(){var v=+$('range').value,k=0,i;for(i=0;i<B.length;i++){if(v>=B[i][0]&&v<=B[i][1]){k=i;break}}var b=B[k];
- $('val').textContent=v+'%';
- var w=b[4].indexOf('XOR wins')===0;
- $('read').className='dnv-read '+(w?'xor':'win');
- $('read').innerHTML='<b>'+b[0]+'–'+b[1]+'%</b> · SUB '+b[2].toFixed(3)+' bpb vs XOR '+b[3].toFixed(3)+' bpb — '+b[4];
- Array.prototype.forEach.call(bw.children,function(el,j){el.setAttribute('aria-pressed',j===k)});}
+var MX=[1,3.5,7.5,15,27.5];
+function drawChart(v){
+  var svg=$('svg'),NS='http://www.w3.org/2000/svg';
+  svg.textContent='';
+  function el(t,a,tx){var n=document.createElementNS(NS,t);for(var k in a)n.setAttribute(k,a[k]);if(tx!==undefined)n.textContent=tx;return n;}
+  var sx=function(x){return 46+(x/35)*530}, sy=function(y){return 146-(y/2.4)*122};
+  [0.5,1.0,1.5,2.0].forEach(function(y){
+    svg.appendChild(el('line',{x1:46,y1:sy(y),x2:576,y2:sy(y),stroke:y===2?'rgba(168,82,54,0.45)':'rgba(19,32,24,0.08)','stroke-dasharray':y===2?'5 4':'none'}));
+    svg.appendChild(el('text',{x:40,y:sy(y)+4,'text-anchor':'end','font-size':'10',fill:'#4f6055'},y.toFixed(1)));
+  });
+  svg.appendChild(el('text',{x:576,y:sy(2)-5,'text-anchor':'end','font-size':'9.5',fill:'#a85236'},'raw 2.00 bpb'));
+  var dS=MX.map(function(x,i){return (i?'L':'M')+sx(x).toFixed(1)+' '+sy(B[i][2]).toFixed(1)}).join('');
+  var dX=MX.map(function(x,i){return (i?'L':'M')+sx(x).toFixed(1)+' '+sy(B[i][3]).toFixed(1)}).join('');
+  svg.appendChild(el('path',{d:dS,fill:'none',stroke:'#a85236','stroke-width':'2.4','stroke-linecap':'round','stroke-linejoin':'round'}));
+  svg.appendChild(el('path',{d:dX,fill:'none',stroke:'#1b5e46','stroke-width':'2.4','stroke-linecap':'round','stroke-linejoin':'round'}));
+  svg.appendChild(el('line',{x1:sx(v),y1:20,x2:sx(v),y2:146,stroke:'#b88418','stroke-width':'2','stroke-dasharray':'3 3'}));
+  MX.forEach(function(x,i){
+    svg.appendChild(el('circle',{cx:sx(x),cy:sy(B[i][2]),r:'3.5',fill:'#a85236'}));
+    svg.appendChild(el('circle',{cx:sx(x),cy:sy(B[i][3]),r:'3.5',fill:'#1b5e46'}));
+  });
+  [0,10,20,35].forEach(function(t){svg.appendChild(el('text',{x:sx(t),y:164,'text-anchor':'middle','font-size':'10',fill:'#4f6055'},t+'%'));});
+  svg.appendChild(el('text',{x:54,y:16,'font-size':'10.5','font-weight':'700',fill:'#a85236'},'● SUB'));
+  svg.appendChild(el('text',{x:108,y:16,'font-size':'10.5','font-weight':'700',fill:'#1b5e46'},'● Z₂² XOR'));
+}
+var bw=$('bands');B.forEach(function(b,i){
+  var el=document.createElement('button');el.type='button';el.textContent=b[0]+'–'+b[1]+'%';
+  el.setAttribute('aria-pressed',i===0);el.onclick=function(){$('range').value=b[0];upd()};bw.appendChild(el);
+});
+function upd(){
+  var v=+$('range').value,k=0,i;for(i=0;i<B.length;i++){if(v>=B[i][0]&&v<=B[i][1]){k=i;break}}var b=B[k];
+  $('val').textContent=v+'%';drawChart(v);
+  var w=b[4].indexOf('XOR wins')===0;
+  $('read').className='dnv-read '+(w?'xor':'win');
+  $('read').innerHTML='<b>'+b[0]+'–'+b[1]+'%</b> &middot; SUB '+b[2].toFixed(3)+' bpb vs XOR '+b[3].toFixed(3)+' bpb &mdash; <b>'+b[4]+'</b>';
+  Array.prototype.forEach.call(bw.children,function(el,j){el.setAttribute('aria-pressed',j===k)});
+}
 $('range').oninput=upd;upd();
 
-var ST=[['Raw 2-bit','~2,973 MiB',2973,'clay'],['AGC v3.2.5 · 2 genomes','701.44 MiB',701.44,'gold'],['Clover-DNA · 4 genomes','698.47 MiB',698.47,'']];
-$('store').innerHTML=ST.map(function(s){var p=(s[2]/2973*100).toFixed(1);
- return '<div class="dnv-row"><span>'+s[0]+'</span><span class="dnv-bar '+s[3]+'"><i style="width:'+p+'%"></i></span><span><b>'+s[1]+'</b></span></div>'}).join('');
+var ST=[['Raw 2-bit baseline','~2,973 MiB',2973,'clay'],['AGC v3.2.5 · 2 genomes','701.44 MiB',701.44,'gold'],['Clover-DNA · 4 genomes','698.47 MiB',698.47,'']];
+$('store').innerHTML=ST.map(function(s){
+  var p=(s[2]/2973*100).toFixed(1);
+  return '<div class="dnv-row"><span>'+s[0]+'</span><span class="dnv-bar '+s[3]+'"><i style="width:'+p+'%"></i></span><span class="dnv-sval">'+s[1]+'</span></div>';
+}).join('');
 })();</script>
 <section class="takeaways" aria-label="Key community learnings">
     <div class="tcard">

@@ -137,72 +137,101 @@
 <main id="main" tabindex="-1">
 
   <style>
-#syv-root{background:#faf8f2;color:#132018;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;padding:18px;border-radius:14px;border:1px solid #ddd7c8;max-width:980px;margin:1.25rem auto 1.75rem}
-#syv-root *{box-sizing:border-box}
-.syv-h{font-size:1.15rem;font-weight:700;margin:0 0 4px}
-.syv-sub{color:#4b5d52;font-size:.85rem;margin:0 0 14px}
-.syv-pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
-.syv-pill{background:#fffefb;border:1px solid #ddd7c8;color:#4b5d52;padding:7px 12px;border-radius:999px;font:600 13px system-ui;cursor:pointer}
-.syv-pill[aria-pressed="true"]{background:#1b5e46;border-color:#1b5e46;color:#fffefb}
-.syv-pill:focus-visible{outline:2px solid #c89423;outline-offset:2px}
-.syv-trace{background:#f9f0d8;border:1px solid #c89423;border-radius:10px;padding:10px 12px;font-size:.86rem;margin-bottom:14px;min-height:42px}
-.syv-stack{display:flex;flex-direction:column;gap:8px}
-.syv-layer{display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:center;background:#fffefb;border:1px solid #ddd7c8;border-left:4px solid #ddd7c8;border-radius:10px;padding:10px 12px;transition:background .18s,border-color .18s}
-.syv-layer[data-on="1"]{background:#e6f0eb;border-left-color:#1b5e46}
-.syv-num{width:26px;height:26px;border-radius:50%;background:#f3efe4;color:#4b5d52;font:700 12px system-ui;display:grid;place-items:center}
-.syv-layer[data-on="1"] .syv-num{background:#1b5e46;color:#fffefb}
-.syv-name{font-weight:700;font-size:.9rem}
-.syv-meta{color:#4b5d52;font-size:.78rem}
-.syv-flow{display:flex;align-items:center;gap:6px;color:#c89423;font-size:.7rem;margin:2px 0 2px 12px}
-.syv-race{margin-top:16px;background:#fffefb;border:1px solid #ddd7c8;border-radius:10px;padding:12px}
-.syv-race h4{margin:0 0 10px;font-size:.85rem}
-.syv-row{display:grid;grid-template-columns:1fr;gap:4px;margin-bottom:10px}
-.syv-lab{font-size:.78rem;color:#4b5d52;display:flex;justify-content:space-between}
-.syv-bar{height:16px;background:#f3efe4;border-radius:8px;overflow:hidden}
-.syv-fill{height:100%;width:0;border-radius:8px;background:#1b5e46}
-.syv-fill.alt{background:#b35f42}
-.syv-note{font-size:.72rem;color:#4b5d52;margin:6px 0 0}
-@media(min-width:560px){.syv-row{grid-template-columns:190px 1fr;align-items:center;gap:10px}.syv-lab{flex-direction:column;align-items:flex-start}}
-@media(prefers-reduced-motion:reduce){.syv-layer,.syv-fill{transition:none}}
+#syv-root{--s-bg:#faf8f2;--s-surf:#fffefb;--s-track:#efebe0;--s-ink:#132018;--s-mut:#4f6055;
+  --s-line:rgba(19,32,24,0.09);--s-grn:#1b5e46;--s-gsf:#e6f0eb;--s-gld:#b88418;--s-cly:#a85236;
+  --s-ease:cubic-bezier(0.22,1,0.36,1);
+  max-width:1040px;margin:0 auto 2.5rem;padding:clamp(2.4rem,5vw,3.8rem) clamp(1.1rem,3.6vw,2rem) 0;
+  color:var(--s-ink);font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased}
+#syv-root *,#syv-root *::before,#syv-root *::after{box-sizing:border-box}
+#syv-root p{max-width:none}
+.syv-kicker{display:inline-flex;align-items:center;gap:8px;font-size:.73rem;font-weight:700;
+  letter-spacing:.11em;text-transform:uppercase;color:var(--s-grn);margin:0 0 12px}
+.syv-kicker::before{content:"";width:16px;height:1px;background:var(--s-gld);display:inline-block}
+.syv-h{font-family:Georgia,"Iowan Old Style","New York",serif;font-size:clamp(2.1rem,4.4vw,3.2rem);
+  font-weight:600;line-height:1.06;letter-spacing:-0.03em;margin:0 0 14px;color:var(--s-ink);max-width:20ch}
+.syv-sub{color:var(--s-mut);font-size:clamp(1.02rem,1.5vw,1.15rem);line-height:1.58;margin:0 0 24px;max-width:58ch}
+.syv-stage{background:rgba(255,254,251,0.95);border:1px solid var(--s-line);border-radius:24px;
+  padding:clamp(20px,3vw,34px);box-shadow:0 22px 50px -30px rgba(19,32,24,0.18),0 1px 2px rgba(19,32,24,0.04)}
+.syv-pills{display:inline-flex;flex-wrap:wrap;gap:3px;padding:4px;background:var(--s-track);
+  border-radius:999px;margin-bottom:18px;max-width:100%}
+.syv-pill{appearance:none;border:0;background:transparent;color:var(--s-mut);padding:8px 15px;
+  border-radius:999px;font:inherit;font-size:.84rem;font-weight:600;cursor:pointer;
+  transition:background .25s var(--s-ease),color .25s var(--s-ease),box-shadow .25s var(--s-ease)}
+.syv-pill[aria-pressed="true"]{background:var(--s-surf);color:var(--s-ink);
+  box-shadow:0 2px 8px rgba(19,32,24,0.10),0 1px 1px rgba(19,32,24,0.06)}
+.syv-pill:focus-visible,#syv-play:focus-visible{outline:2px solid var(--s-gld);outline-offset:2px}
+.syv-split{display:grid;grid-template-columns:1fr;gap:24px;align-items:start}
+@media(min-width:820px){.syv-split{grid-template-columns:1.1fr .9fr}}
+.syv-trace{background:var(--s-bg);border:1px solid rgba(184,132,24,0.22);border-left:3px solid var(--s-gld);
+  border-radius:14px;padding:14px 18px;font-size:.92rem;line-height:1.52;color:var(--s-ink);margin:0 0 18px}
+.syv-stack{display:grid;gap:8px}
+.syv-layer{display:grid;grid-template-columns:30px 1fr;gap:12px;align-items:center;
+  background:var(--s-bg);border:1px solid var(--s-line);border-radius:16px;padding:13px 16px;
+  opacity:.62;transition:opacity .28s var(--s-ease),background .28s var(--s-ease),border-color .28s var(--s-ease),transform .28s var(--s-ease)}
+.syv-layer[data-on="1"]{opacity:1;background:var(--s-gsf);border-color:rgba(27,94,70,0.34);transform:translateX(3px)}
+.syv-num{width:30px;height:30px;border-radius:50%;background:var(--s-track);color:var(--s-mut);
+  font:700 12px ui-sans-serif,system-ui,sans-serif;display:grid;place-items:center;
+  transition:background .28s var(--s-ease),color .28s}
+.syv-layer[data-on="1"] .syv-num{background:var(--s-grn);color:#fffefb}
+.syv-name{font-weight:650;font-size:.93rem;color:var(--s-ink)}
+.syv-meta{color:var(--s-mut);font-size:.81rem;margin-top:2px;line-height:1.4}
+.syv-race{background:var(--s-bg);border:1px solid var(--s-line);border-radius:20px;padding:20px}
+.syv-race-label{font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--s-grn);margin:0 0 6px}
+.syv-race h4{font-family:Georgia,serif;font-size:1.3rem;font-weight:600;margin:0 0 6px;color:var(--s-ink);letter-spacing:-0.015em}
+.syv-race-sub{font-size:.84rem;color:var(--s-mut);margin:0 0 18px;line-height:1.45}
+.syv-row{margin-bottom:14px}
+.syv-lab{font-size:.84rem;color:var(--s-ink);display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}
+.syv-lab strong{font-variant-numeric:tabular-nums}
+.syv-bar{height:12px;background:var(--s-track);border-radius:999px;overflow:hidden}
+.syv-fill{height:100%;width:0;border-radius:999px;background:var(--s-grn)}
+.syv-fill.alt{background:var(--s-cly)}
+.syv-play{appearance:none;background:var(--s-gsf);border:1px solid rgba(27,94,70,0.24);color:var(--s-grn);
+  padding:8px 16px;border-radius:999px;font:inherit;font-size:.84rem;font-weight:600;cursor:pointer;margin-top:4px}
+.syv-note{font-size:.76rem;color:var(--s-mut);margin:10px 0 0;line-height:1.45}
+@media(prefers-reduced-motion:reduce){.syv-layer,.syv-fill,.syv-pill{transition:none}}
 </style>
 
 <section id="syv-root" aria-labelledby="syv-title">
-  <h3 class="syv-h" id="syv-title">Agentic System — Live 5-Layer Circuit Board</h3>
-  <p class="syv-sub">Pick a task. Only the layers that fire light up, and the trace shows the exact path.</p>
+  <p class="syv-kicker">Clover System &middot; 1&times; RTX 3090 Stack</p>
+  <h2 class="syv-h" id="syv-title">One GPU, acting like a team.</h2>
+  <p class="syv-sub">Pick a task to see which layers wake up. Simple math never even touches the GPU &mdash; while big multi-agent streams share one card without colliding.</p>
 
-  <div class="syv-pills" role="group" aria-label="Task selector">
-    <button type="button" class="syv-pill" data-t="math" aria-pressed="true">Exact Math</button>
-    <button type="button" class="syv-pill" data-t="desktop" aria-pressed="false">Desktop Action</button>
-    <button type="button" class="syv-pill" data-t="coding" aria-pressed="false">Coding Task</button>
-    <button type="button" class="syv-pill" data-t="stream" aria-pressed="false">Multi-Agent Stream</button>
-  </div>
-
-  <p class="syv-trace" id="syv-trace" role="status" aria-live="polite"></p>
-
-  <div class="syv-stack" id="syv-stack">
-    <div class="syv-layer" data-l="1"><span class="syv-num">1</span><div><div class="syv-name">Edge Gate</div><div class="syv-meta">0B tools + 91 KB WASM — runs on CPU at $0 tokens</div></div></div>
-    <div class="syv-flow" aria-hidden="true">▼</div>
-    <div class="syv-layer" data-l="2"><span class="syv-num">2</span><div><div class="syv-name">Prefix-Cached Brain</div><div class="syv-meta">0.45 ms static prefix restore on 1x RTX 3090</div></div></div>
-    <div class="syv-flow" aria-hidden="true">▼</div>
-    <div class="syv-layer" data-l="3"><span class="syv-num">3</span><div><div class="syv-name">Host-RAM Session Park</div><div class="syv-meta">parks 32 interleaved agents, 3.4–3.6 ms restore, flat 22.2 GiB VRAM</div></div></div>
-    <div class="syv-flow" aria-hidden="true">▼</div>
-    <div class="syv-layer" data-l="4"><span class="syv-num">4</span><div><div class="syv-name">Isolated Worktrees</div><div class="syv-meta">disjoint git worktrees + CONTEXT/TODO per worker</div></div></div>
-    <div class="syv-flow" aria-hidden="true">▼</div>
-    <div class="syv-layer" data-l="5"><span class="syv-num">5</span><div><div class="syv-name">Verifier &amp; Metrics</div><div class="syv-meta">shadow-vault tests + live telemetry</div></div></div>
-  </div>
-
-  <div class="syv-race">
-    <h4>Playable Race — 5-step CSV, illustrative timing</h4>
-    <div class="syv-row">
-      <div class="syv-lab"><span>Freefall + RTX 3090</span><span>0.56 s</span></div>
-      <div class="syv-bar"><div class="syv-fill" id="syv-b1"></div></div>
+  <div class="syv-stage">
+    <div class="syv-pills" role="group" aria-label="Task selector">
+      <button type="button" class="syv-pill" data-t="math" aria-pressed="true">Exact Math</button>
+      <button type="button" class="syv-pill" data-t="desktop" aria-pressed="false">Desktop Action</button>
+      <button type="button" class="syv-pill" data-t="coding" aria-pressed="false">Coding Task</button>
+      <button type="button" class="syv-pill" data-t="stream" aria-pressed="false">Multi-Agent Stream</button>
     </div>
-    <div class="syv-row">
-      <div class="syv-lab"><span>Traditional Screenshot Loop</span><span>14–20 s</span></div>
-      <div class="syv-bar"><div class="syv-fill alt" id="syv-b2"></div></div>
+
+    <p class="syv-trace" id="syv-trace" role="status" aria-live="polite"></p>
+
+    <div class="syv-split">
+      <div class="syv-stack" id="syv-stack">
+        <div class="syv-layer" data-l="1"><span class="syv-num">1</span><div><div class="syv-name">CPU Edge Gate</div><div class="syv-meta">0B tools + 91 KB WASM &mdash; exact answers at $0 tokens</div></div></div>
+        <div class="syv-layer" data-l="2"><span class="syv-num">2</span><div><div class="syv-name">Prefix-Cached Brain</div><div class="syv-meta">0.45 ms static prefix restore on 1&times; RTX 3090</div></div></div>
+        <div class="syv-layer" data-l="3"><span class="syv-num">3</span><div><div class="syv-name">Host-RAM Session Park</div><div class="syv-meta">32 interleaved agents &middot; 3.4&ndash;3.6 ms restore &middot; flat 22.2 GiB VRAM</div></div></div>
+        <div class="syv-layer" data-l="4"><span class="syv-num">4</span><div><div class="syv-name">Isolated Worktrees</div><div class="syv-meta">Separate git worktrees so workers never overwrite each other</div></div></div>
+        <div class="syv-layer" data-l="5"><span class="syv-num">5</span><div><div class="syv-name">Verifier &amp; Live Health</div><div class="syv-meta">Deterministic checks, shadow-vault tests &amp; live telemetry</div></div></div>
+      </div>
+
+      <div class="syv-race">
+        <p class="syv-race-label">Playable Speed Test</p>
+        <h4>5-step CSV desktop task</h4>
+        <p class="syv-race-sub">Instead of taking slow full-screen pictures on every click, Clover reads tiny structured events and acts straight away.</p>
+        <div class="syv-row">
+          <div class="syv-lab"><span>Freefall + RTX 3090</span><strong style="color:var(--s-grn)">0.56 s</strong></div>
+          <div class="syv-bar"><div class="syv-fill" id="syv-b1"></div></div>
+        </div>
+        <div class="syv-row">
+          <div class="syv-lab"><span>Screenshot Loop</span><strong style="color:var(--s-cly)">14&ndash;20 s</strong></div>
+          <div class="syv-bar"><div class="syv-fill alt" id="syv-b2"></div></div>
+        </div>
+        <button type="button" class="syv-play" id="syv-play">&#8635; Replay race</button>
+        <p class="syv-note">Proportional to elapsed time (20 s = full track). Illustrative animation; timings are measured runs.</p>
+      </div>
     </div>
-    <p class="syv-note">Bar length is proportional to elapsed time (20 s = full track).</p>
-    <button type="button" class="syv-pill" id="syv-play" style="margin-top:8px">Replay race</button>
   </div>
 </section>
 
@@ -210,19 +239,29 @@
 (function(){
   var r=document.getElementById('syv-root');
   var T={
-    math:{l:[1],t:"Exact Math: only the Edge Gate fires — 0B tools plus 91 KB WASM answers on CPU in under 1 ms, at $0 tokens, never touching the GPU."},
-    desktop:{l:[1,2],t:"Desktop Action: Edge Gate plus Prefix-Cached Brain — 18.4 us Micro-Eye and a 0.45 ms prefix restore reach the first action in 209 ms, finishing a 5-step CSV in 559 ms."},
-    coding:{l:[2,3,4,5],t:"Coding Task: the cached brain restores, the session parks in host RAM, work runs in an isolated worktree, and shadow-vault tests verify before anything ships."},
-    stream:{l:[1,2,3,4,5],t:"Multi-Agent Stream: all five layers fire — 32 parked sessions interleave at a 4.20 B/tok wire rate on flat 22.2 GiB VRAM."}
+    math:{l:[1],t:"Exact Math — Only Layer 1 fires: deterministic 0B tools and 91 KB WASM answer on CPU in under 1 ms at $0 tokens, keeping the GPU completely free."},
+    desktop:{l:[1,2],t:"Desktop Action — Layers 1 & 2 fire: an 18.4 µs Micro-Eye plus a 0.45 ms prefix restore hit the first action in 209 ms and finish a 5-step CSV in 559 ms."},
+    coding:{l:[2,3,4,5],t:"Coding Task — Brain restores, session parks in host RAM, edits happen inside an isolated git worktree, and checks verify before anything merges."},
+    stream:{l:[1,2,3,4,5],t:"Multi-Agent Stream — All five layers coordinate 32 parked sessions over a 4.20 B/tok wire rate while holding VRAM flat at 22.2 GiB."}
   };
-  var pills=r.querySelectorAll('.syv-pill[data-t]'),layers=r.querySelectorAll('.syv-layer'),trace=document.getElementById('syv-trace');
+  var pills=Array.prototype.slice.call(r.querySelectorAll('.syv-pill[data-t]')),
+      layers=r.querySelectorAll('.syv-layer'),trace=document.getElementById('syv-trace');
   function pick(k){
     var d=T[k];
     pills.forEach(function(p){p.setAttribute('aria-pressed',String(p.dataset.t===k));});
     layers.forEach(function(l){l.dataset.on=d.l.indexOf(+l.dataset.l)>-1?'1':'0';});
     trace.textContent=d.t;
   }
-  pills.forEach(function(p){p.addEventListener('click',function(){pick(p.dataset.t);});});
+  pills.forEach(function(p,i){
+    p.addEventListener('click',function(){pick(p.dataset.t);});
+    p.addEventListener('keydown',function(e){
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+        e.preventDefault();
+        var n=(i+(e.key==='ArrowRight'?1:-1)+pills.length)%pills.length;
+        pills[n].focus();pick(pills[n].dataset.t);
+      }
+    });
+  });
   pick('math');
 
   var b1=document.getElementById('syv-b1'),b2=document.getElementById('syv-b2'),
@@ -232,8 +271,8 @@
     [b1,b2].forEach(function(b){b.style.transition='none';b.style.width='0';});
     void b1.offsetWidth;
     if(rm.matches){b1.style.width=b1w;b2.style.width=b2w;return;}
-    b1.style.transition='width .5s ease-out';b1.style.width=b1w;
-    b2.style.transition='width 1.6s ease-out';b2.style.width=b2w;
+    b1.style.transition='width .55s cubic-bezier(0.22,1,0.36,1)';b1.style.width=b1w;
+    b2.style.transition='width 1.65s cubic-bezier(0.22,1,0.36,1)';b2.style.width=b2w;
   }
   document.getElementById('syv-play').addEventListener('click',race);
   race();
