@@ -294,7 +294,7 @@
           <div class="vs-new">
             <div class="vs-lbl">Clover Team Lead</div>
             <div class="vs-big">Aligns first &middot; proves N = 1 &middot; orchestrates clean flow</div>
-            <div class="vs-meta">Customizable: e.g. Frontier Lead (<code>Carbon</code>) or Human/Local Coordinator</div>
+            <div class="vs-meta">Example: an intelligent, efficient AI model (gets Architect sign-off before major changes)</div>
           </div>
         </div>
       </div>
@@ -305,7 +305,7 @@
       <div class="wrap">
         <h2>2. Reviewer &mdash; Independent second set of eyes challenging plans, <code>N = 1</code>, and samples at <code>O(1)</code> cost.</h2>
         <p><strong>A worker grading its own homework misses its own blind spots &mdash; while reviewing every single item with a heavyweight frontier model costs a fortune.</strong></p>
-        <p>The <strong>Reviewer</strong> (such as <code>Claude Opus 5.5</code> or an independent senior reviewer) debates and stress-tests the plan with the Lead <em>before</em> execution begins, inspects <code>N = 1</code> and the <code>N = 10</code> cross-category pilot before the Architect signs off scale, and spot-checks pre-packed single-file wave bundles without ever blocking the production stream. Every subtle flaw the Reviewer catches is immediately turned by the Lead into a permanent <code>$0</code> deterministic <code>0B</code> gate that guards all remaining thousands of items automatically.</p>
+        <p>The <strong>Reviewer</strong> (a pro AI model from a <strong>different model family than the Lead</strong>, such as <code>Claude Opus 5.5</code> in our reference setup) debates and stress-tests the plan with the Lead <em>before</em> execution begins, gets <strong>Architect sign-off</strong> with the Lead before major changes, inspects <code>N = 1</code> and the <code>N = 10</code> cross-category pilot before scaling, and spot-checks pre-packed single-file wave bundles without blocking the stream. Every subtle flaw the Reviewer catches is turned into a permanent <code>$0</code> deterministic <code>0B</code> gate.</p>
 
         <div class="vs-grid">
           <div class="vs-old">
@@ -411,25 +411,25 @@
               <td><strong>1. Lead</strong></td>
               <td>Aligns plan, writes <code>0B</code> gates, manages worktrees &amp; queues</td>
               <td><code>Carbon</code> (Frontier Lead, <code>1&times;</code>)</td>
-              <td>Intelligent, efficient model (or person) — keeps token burn lean</td>
+              <td>Intelligent, efficient <strong>AI model</strong> &mdash; gets Architect sign-off before major changes</td>
             </tr>
             <tr>
               <td><strong>2. Reviewer</strong></td>
               <td><code>O(1)</code> upfront plan critique + single-file pilot/wave reviews</td>
               <td><code>Claude Opus 5.5</code> (<code>15&times;</code>)</td>
-              <td><strong>Pro model from a different family than the Lead</strong> (or senior human)</td>
+              <td><strong>Pro AI model from a different family than the Lead</strong> &mdash; Architect sign-off before major changes</td>
             </tr>
             <tr>
               <td><strong>3. Architect</strong></td>
               <td>Owns Direction, taste, <code>N = 1</code> sign-off &amp; accountability</td>
               <td>Human Architect</td>
-              <td>Your product, engineering, clinical, or domain owner</td>
+              <td><strong>The human</strong> (only human role) &mdash; approves major changes &amp; scaling</td>
             </tr>
             <tr>
               <td><strong>4. Engineers</strong></td>
-              <td>Non-batched <code>O(N)</code> execution in isolated worktrees / slots</td>
-              <td><code>Qwen4-35B-A3B-HG4</code> on elastic <code>4&times;3090</code></td>
-              <td><strong>Local / self-hosted models</strong> (cost-effective bulk token burning)</td>
+              <td>Non-batched <code>O(N)</code> execution across multiple GPUs over <code>tsock://</code></td>
+              <td><code>Qwen4-35B-A3B-HG4</code> on elastic multi-GPU fleet</td>
+              <td><strong>Local / self-hosted AI models</strong> (cost-effective bulk token burning)</td>
             </tr>
             <tr>
               <td><strong>5. Specialist</strong></td>
