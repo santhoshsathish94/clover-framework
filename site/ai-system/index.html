@@ -140,9 +140,11 @@
 #syv-root{--s-bg:#faf8f2;--s-surf:#fffefb;--s-track:#efebe0;--s-ink:#132018;--s-mut:#4f6055;
   --s-line:rgba(19,32,24,0.09);--s-grn:#1b5e46;--s-gsf:#e6f0eb;--s-gld:#b88418;--s-cly:#a85236;
   --s-ease:cubic-bezier(0.22,1,0.36,1);
-  max-width:1040px;margin:0 auto 2.5rem;padding:clamp(2.4rem,5vw,3.8rem) clamp(1.1rem,3.6vw,2rem) 0;
+  position:relative;z-index:4;background:#faf8f2;
+  max-width:1040px;margin:0 auto clamp(3.5rem,7vw,5.5rem);padding:clamp(2.4rem,5vw,3.8rem) clamp(1.1rem,3.6vw,2rem) 1.5rem;
   color:var(--s-ink);font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
   -webkit-font-smoothing:antialiased}
+.pinned[data-story]{overflow:clip;z-index:1;margin-top:0}
 #syv-root *,#syv-root *::before,#syv-root *::after{box-sizing:border-box}
 #syv-root p{max-width:none}
 .syv-kicker{display:inline-flex;align-items:center;gap:8px;font-size:.73rem;font-weight:700;
