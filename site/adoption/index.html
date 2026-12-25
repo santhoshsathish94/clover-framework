@@ -458,9 +458,9 @@
   <p class="aw-lede">Two lean Markdown files &mdash; <strong><code>AGENTS.md</code></strong> (the Framework) and <strong><code>RULES.md</code></strong> (Golden &amp; Craft Rules). Pick your tool, understand the two jobs, and add optional Works only when you need them.</p>
 
   <ul class="aw-steps" role="tablist" aria-label="Adoption steps">
-    <li><button type="button" role="tab" id="aw-tab-1" aria-controls="aw-panel-1" aria-selected="true"><span class="aw-num">1</span>Wire your agent</button></li>
-    <li><button type="button" role="tab" id="aw-tab-2" aria-controls="aw-panel-2" aria-selected="false" tabindex="-1"><span class="aw-num">2</span>Two files, two jobs</button></li>
-    <li><button type="button" role="tab" id="aw-tab-3" aria-controls="aw-panel-3" aria-selected="false" tabindex="-1"><span class="aw-num">3</span>Optional add-ons</button></li>
+    <li role="presentation"><button type="button" role="tab" id="aw-tab-1" aria-controls="aw-panel-1" aria-selected="true"><span class="aw-num">1</span>Wire your agent</button></li>
+    <li role="presentation"><button type="button" role="tab" id="aw-tab-2" aria-controls="aw-panel-2" aria-selected="false" tabindex="-1"><span class="aw-num">2</span>Two files, two jobs</button></li>
+    <li role="presentation"><button type="button" role="tab" id="aw-tab-3" aria-controls="aw-panel-3" aria-selected="false" tabindex="-1"><span class="aw-num">3</span>Optional add-ons</button></li>
   </ul>
 
   <div class="aw-panel" id="aw-panel-1" role="tabpanel" aria-labelledby="aw-tab-1">
@@ -1153,6 +1153,8 @@ python3 research/unobstructed-learning/tests/build_clover_wasm_package.py</pre>
       st.textContent=n===3?'3 of 3 checked \u2014 your agent is ready under Clover.':n+' of 3 checked.';
     });
   });
+  var adv=document.querySelector('.adopt-advanced');
+  if(adv && /^#(tab-|panel-|prompt-tab-)/.test(location.hash||'')) adv.open=true;
 })();
 </script>
 </main>
