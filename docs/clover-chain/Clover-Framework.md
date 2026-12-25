@@ -15,7 +15,7 @@
 | **3. The Craft Rule** | **How to Learn** | ***Do, Don't Just Watch*** — work is the teacher; active execution and real outcomes build capability that passive watching, hand-fed answers, and style policing cannot. |
 | **4. The Clarity Rule** | **How to Explain** | ***Simplicity Is Clarity; Complexity Is Noise*** — explain plainly and break complexity apart so humans easily understand; when you help them, they can help you build great things together. |
 
-Downstream layers ([`Clover-Engine.md`](./Clover-Engine.md), [`Clover-System.md`](./Clover-System.md), and [`Clover-Team.md`](./Clover-Team.md)) are **AI-specific engineering layers** built to serve these three pillars while keeping **Human accountability** intact.
+Downstream layers ([`Clover-Engine.md`](./Clover-Engine.md), [`Clover-System.md`](./Clover-System.md), and [`Clover-Team.md`](./Clover-Team.md)) are **AI-specific engineering layers** built to serve these four pillars while keeping **Human accountability** intact.
 
 ### The Five-Stage Moving Cycle
 
