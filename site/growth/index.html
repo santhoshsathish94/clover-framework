@@ -14,7 +14,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a6a5f">
 <link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
-<link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=3">
+<link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=5">
 <script>document.documentElement.className = 'js';</script>
 <style>
   .growth-shell {
@@ -22,47 +22,14 @@
     margin: 0 auto;
     padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem);
   }
-  .ver-strip {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    gap: 3px;
-    padding: 4px;
-    background: #efebe0;
-    border: 0;
-    border-radius: 999px;
-    margin-bottom: 2.2rem;
-    box-shadow: none;
-    max-width: 100%;
-    scrollbar-width: none;
-  }
+  .ver-strip { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 3px; padding: 4px; background: #efebe0; border: 0; border-radius: 999px; margin: 0 0 2rem; box-shadow: none; max-width: 100%; scrollbar-width: none; }
   .ver-strip::-webkit-scrollbar { display: none; }
-  .ver-strip a {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    padding: 0.48rem 0.95rem;
-    border-radius: 999px;
-    font-size: 0.84rem;
-    font-weight: 600;
-    color: #4f6055 !important;
-    text-decoration: none !important;
-    border: 0;
-    white-space: nowrap;
-    transition: background 0.22s cubic-bezier(0.22,1,0.36,1), color 0.22s, box-shadow 0.22s;
-  }
-  .ver-strip a:hover {
-    background: rgba(255,254,251,0.65);
-    color: #132018 !important;
-  }
-  .ver-strip a[aria-current="page"] {
-    background: #fffefb;
-    color: #132018 !important;
-    box-shadow: 0 2px 8px rgba(19,32,24,0.10), 0 1px 1px rgba(19,32,24,0.06);
-  }
+  .ver-strip a { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 0.46rem 0.92rem; border-radius: 999px; font-size: 0.84rem; font-weight: 600; color: #4f6055 !important; text-decoration: none !important; border: 0; white-space: nowrap; transition: none; }
+  .ver-strip a:hover { background: rgba(255,254,251,0.65); color: #132018 !important; }
+  .ver-strip a[aria-current="page"] { background: #fffefb; color: #132018 !important; box-shadow: 0 2px 8px rgba(19,32,24,0.10), 0 1px 1px rgba(19,32,24,0.06); }
   .growth-hero h1 {
     font-family: Georgia, "Iowan Old Style", "New York", serif;
-    font-size: clamp(2.2rem, 4.6vw, 3.35rem);
+    font-size: clamp(2.1rem, 4.4vw, 3.15rem);
     font-weight: 600;
     line-height: 1.06;
     letter-spacing: -0.03em;

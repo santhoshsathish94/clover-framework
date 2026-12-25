@@ -14,16 +14,17 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a6a5f">
 <link rel="icon" type="image/svg+xml" href="../../clover-leaf-favicon.svg">
-<link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=3">
+<link rel="stylesheet" href="../../botanical-design-system.css?v=7.0.0&amp;r=5">
 <script>document.documentElement.className = 'js';</script>
 <style>
   .vpage { max-width: 1040px; margin: 0 auto; padding: clamp(2rem, 4.5vw, 3.4rem) clamp(1.1rem, 4vw, 2rem); }
-  .ver-strip { display: flex; flex-wrap: wrap; gap: 0.42rem; padding: 0.65rem 0.8rem; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 14px; margin-bottom: 1.8rem; box-shadow: var(--shadow-xs); }
-  .ver-strip a { display: inline-flex; align-items: center; padding: 0.36rem 0.78rem; border-radius: 999px; font-size: 0.82rem; font-weight: 700; color: var(--ink-2) !important; text-decoration: none !important; border: 1px solid transparent; }
-  .ver-strip a:hover { background: #eef7f3; color: var(--accent-hover) !important; border-color: var(--accent-line); }
-  .ver-strip a[aria-current="page"] { background: var(--accent); color: #ffffff !important; }
+  .ver-strip { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 3px; padding: 4px; background: #efebe0; border: 0; border-radius: 999px; margin: 0 0 2rem; box-shadow: none; max-width: 100%; scrollbar-width: none; }
+  .ver-strip::-webkit-scrollbar { display: none; }
+  .ver-strip a { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 0.46rem 0.92rem; border-radius: 999px; font-size: 0.84rem; font-weight: 600; color: #4f6055 !important; text-decoration: none !important; border: 0; white-space: nowrap; transition: none; }
+  .ver-strip a:hover { background: rgba(255,254,251,0.65); color: #132018 !important; }
+  .ver-strip a[aria-current="page"] { background: #fffefb; color: #132018 !important; box-shadow: 0 2px 8px rgba(19,32,24,0.10), 0 1px 1px rgba(19,32,24,0.06); }
   .eyebrow { display: inline-block; padding: 0.24rem 0.74rem; background: #eef7f3; border: 1px solid var(--accent-line); border-radius: 999px; font-size: 0.78rem; font-weight: 800; color: var(--accent-hover); margin-bottom: 0.65rem; }
-  .vpage h1 { font-size: clamp(2rem, 4.3vw, 2.95rem); line-height: 1.13; margin: 0 0 0.7rem; }
+  .vpage h1 { font-family: Georgia, "Iowan Old Style", "New York", serif; font-size: clamp(2.1rem, 4.4vw, 3.15rem); font-weight: 600; line-height: 1.06; letter-spacing: -0.03em; margin: 0 0 0.75rem; }
   .vpage__sub { font-family: var(--serif); font-size: clamp(1.15rem, 2.1vw, 1.44rem); color: var(--accent-hover); line-height: 1.42; margin: 0 0 1.2rem; max-width: 62ch; }
   .toc-box { background: #fffefb; border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.25rem; margin: 1.4rem 0 2.2rem; }
   .toc-box__lbl { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 0.5rem; display: block; }
@@ -34,21 +35,21 @@
   .chapter__kicker { font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--accent); display: block; margin-bottom: 0.3rem; }
   .chapter h2 { font-size: clamp(1.45rem, 2.8vw, 1.9rem); margin: 0 0 0.75rem; line-height: 1.22; }
   .chapter p { font-size: 0.98rem; line-height: 1.65; color: var(--ink-2); }
-  .vis-box { margin: 1.45rem 0; background: #fffefb; border: 1.5px solid var(--accent-line); border-radius: 18px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
+  .vis-box { margin: 1.45rem 0; background: #fffefb; border: 1px solid rgba(19, 32, 24, 0.09); border-radius: 20px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow-xs); }
   .vis-box__title { font-family: var(--serif); font-size: 1.16rem; font-weight: 700; color: var(--ink); margin: 0 0 0.7rem; }
   .vis-box svg { display: block; width: 100%; height: auto; }
-  .cmp-wrap { overflow-x: auto; margin: 1.35rem 0; border: 1.5px solid var(--accent-line); border-radius: 14px; background: #fffefb; }
+  .cmp-wrap { overflow-x: auto; margin: 1.35rem 0; border: 1px solid rgba(19, 32, 24, 0.09); border-radius: 20px; background: #fffefb; }
   .cmp-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.88rem; line-height: 1.48; }
   .cmp-table th, .cmp-table td { text-align: left; padding: 0.78rem 0.95rem; border-bottom: 1px solid var(--line); vertical-align: top; }
   .cmp-table th { background: #eef7f3; color: var(--accent-hover); font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
   .cmp-table tr:last-child td { border-bottom: none; }
   .cmp-table tr.row-win td { background: #f4faf7; font-weight: 600; }
   .cmp-table tr.row-trap td { background: #fdf6ed; }
-  .pitch-hero { background: linear-gradient(180deg, #eef7f3 0%, #fffefb 100%); border: 2px solid var(--accent); border-radius: 18px; padding: 1.35rem 1.45rem; margin: 1.25rem 0 1.6rem; box-shadow: var(--shadow-sm); }
+  .pitch-hero { background: linear-gradient(180deg, #eef7f3 0%, #fffefb 100%); border: 1px solid rgba(27, 94, 70, 0.24); border-radius: 22px; padding: 1.35rem 1.45rem; margin: 1.25rem 0 1.6rem; box-shadow: var(--shadow-sm); }
   .pitch-hero__kicker { display: inline-block; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #ffffff; background: var(--accent); padding: 0.2rem 0.68rem; border-radius: 999px; margin-bottom: 0.6rem; }
   .pitch-hero__lead { font-size: 1.02rem; line-height: 1.6; color: var(--ink); margin: 0 0 1.05rem; font-weight: 500; }
   .hl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
-  .hl-card { background: #ffffff; border: 1.5px solid var(--accent-line); border-radius: 13px; padding: 0.95rem 1rem; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .hl-card { background: #ffffff; border: 1px solid rgba(19, 32, 24, 0.09); border-radius: 16px; padding: 0.95rem 1rem; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
   .hl-card__tag { font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-bottom: 0.25rem; }
   .hl-card__win { font-family: var(--serif); font-size: 1.28rem; font-weight: 700; color: var(--ink); line-height: 1.2; margin-bottom: 0.38rem; }
   .hl-card__vs { font-size: 0.81rem; line-height: 1.44; color: var(--muted); padding-top: 0.42rem; border-top: 1px dashed var(--line); }
