@@ -23,17 +23,27 @@ Ordinary 4-bit quantization breaks on rare `10×` outlier weights that crush qui
 
 ## 2. Clover System — Five Pillars Around the Engine
 1. **Persistence:** Git-backed Markdown memory graph in RAM (`/dev/shm`, typed `corrects` edges, secret redaction in `0 ms`). SQLite WAL locally; **PostgreSQL** on a persistent host for multi-worker queues and Growth Triads (never trapped in a disposable GPU container).
-2. **Awareness:** Live multi-host proprioception every `2 s` (CPU, RAM, disk, VRAM, toolchains, `tok/s`, running vs free resources) **before** choosing hardware or launching work. Byte-static system prompt prefix (`0.32 ms` restore, `33×` faster prefill); dynamic state goes in the user-turn header; `STOP_AND_ASK` gate protects human boundaries.
-3. **Orchestration:** Separate **Controller, Workers, Verifiers**. Isolated `git worktree` per worker with disjoint `owned_paths`, feature-scoped `CONTEXT.md`, and prerequisite-gated `TODO.md`. Write-lock `tests/**` outside the model (`verified_pass`, never majority vote). **Host-RAM Session Parking:** on `Qwen4-35B-HG4` (`1× 24 GB RTX 3090`), `4` live decode slots + pinned Host RAM parked up to **`N = 32`** agent sessions (`96/96` turns, `0` errors, `100%` hit rate, `3.4–3.6 ms` restore, flat `22.7 GiB` VRAM).
-4. **Capabilities (`0B` First):** Walk with deterministic `0B` CPU libraries first (*exact math via `x-cruncher`, `alphafill-qc`, AST/compiler/API checks, conformal forecasting*), escalate to Frontier models only on objective failures or wide-domain critique, and load specialist `HG` experts (image/video/audio/provers/folding) strictly for their window.
+2. **Awareness:** Live multi-host proprioception every `2 s` (CPU, RAM, disk, VRAM, toolchains, `tok/s`, running vs free resources) **before** choosing hardware or launching work. Byte-static system prompt prefix (`0.32 ms` / `33×` prefill benchmark; `0.45 ms` on `Qwen4-35B-HG4`); dynamic state goes in the user-turn header; `STOP_AND_ASK` gate protects human boundaries.
+3. **Orchestration:** Separate **Controller, Workers, Verifiers**. Isolated `git worktree` per worker with disjoint `owned_paths`, feature-scoped `CONTEXT.md`, and prerequisite-gated `TODO.md`. Write-lock `tests/**` outside the model (`verified_pass`, never majority vote). **Host-RAM Session Parking:** on `Qwen4-35B-HG4` (`1× 24 GB RTX 3090`), `4` live decode slots + pinned Host RAM parked up to **`N = 32`** agent sessions (`96/96` turns, `0` errors, `100%` hit rate, `3.4–3.6 ms` restore, flat **`22.2 GiB` VRAM** = `22,768 MiB`).
+4. **Capabilities (`0B` First):** Walk with deterministic `0B` CPU libraries first (*exact math via `x-cruncher`, `alphafill-qc`, AST/compiler/API checks, conformal forecasting*), escalate to Frontier models only on objective failures or wide-domain critique, and load specialist `HG` experts (image/video/audio/provers/folding) strictly for their window. *(Desktop control example: Freefall + `18.4 µs` Micro-Eye finishes 5–7 step workflows in `0.41–0.75 s` on `1× 24 GB` GPU.)*
 5. **Improvise:** Separate technical `obstacle` from human `boundary`; reroute to free hands (other GPUs/CLI); stream continuously via PostgreSQL `FOR UPDATE SKIP LOCKED` (no batch wave barriers); circuit-break hung ports (`180s`).
 
 ---
 
 ## 3. Clover Team — Five Roles & Two Laws
-- **5 Customizable Roles** *(swap any vendor/model to fit your budget & privacy)*: **1. Lead** (plans, `0B` gates, queues) · **2. Reviewer** (independent `O(1)` eyes on plans, `N=1`, `N=10`) · **3. Architect** (Human owner of Direction & sign-off) · **4. Engineers** (`O(N)` multi-slot `HG` workers) · **5. Specialist** (on-demand domain expert, unloaded after use).
+
+Clover Team and Clover System are **not tied to any specific model, vendor, or machine** — keep the roles and swap any hardware or model to fit your budget and privacy:
+
+- **1. Lead:** An **intelligent, efficient** model (or person) — plans, builds `0B` gates, keeps token burn lean, manages queues, and delegates heavy work.
+- **2. Reviewer:** A **pro / strong model from a *different* model family than the Lead** (or senior human) — independent `O(1)` second pair of eyes on plans, `N = 1`, and `N = 10` to avoid self-review blind spots.
+- **3. Architect:** **Human** owner of Direction, taste, boundaries, and `N = 1` sign-off.
+- **4. Engineers:** **Local / self-hosted models** — cost-effective high-throughput `O(N)` token burning at `$0` marginal API cost.
+- **5. Specialist:** On-demand domain expert (vision, image, video, audio, proofs, folding) — loaded only for its window and unloaded right after.
+
 - **Law A — Team Player:** Align with the Reviewer *before* execution, keep the Human Architect updated concisely, and let each role do what it does best.
 - **Law B — Turtle Cycle (`N = 1 → N = 10 → Continuous Stream`):** Build & verify **`1`** real item + get sign-off → run **`10`** diverse items to forge `0B` gates & log the Growth Triad → stream **`1 → Peak → 0`** (release rented GPUs back to `$0/hr` when done).
+
+*(Examples above like `RTX 3090`, `Qwen4`, and `PostgreSQL` are measured reference setups, not locked requirements.)*
 
 ---
 
