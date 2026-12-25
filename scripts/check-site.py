@@ -227,6 +227,16 @@ def check_site(root):
             if not (root / rel_p).is_file():
                 errors.append(f"llms.txt: missing repository file for {raw_pfx}{rel_p}")
 
+    # Validate byte-exact parity for the 3-file universal kit across root and site/ mirrors
+    for kit_name in ("AGENTS.md", "RULES.md", "CLOVER.md"):
+        src_kit = root / kit_name
+        dst_kit = site / kit_name
+        if src_kit.is_file():
+            if not dst_kit.is_file():
+                errors.append(f"site/{kit_name}: missing mirror of root {kit_name}")
+            elif src_kit.read_bytes() != dst_kit.read_bytes():
+                errors.append(f"site/{kit_name}: differs from root {kit_name}")
+
     # Validate byte-exact parity between root AGENTS.md / RULES.md and site/getting-started/index.html copy payloads
     gs_html = site / "getting-started" / "index.html"
     if gs_html.is_file():

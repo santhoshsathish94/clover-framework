@@ -519,7 +519,7 @@
     <div class="aw-cards">
       <article class="aw-card">
         <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false"><rect x="4" y="3" width="24" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 11h14M9 16h14M9 21h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <h4>AGENTS.md <span class="aw-kb">3.5 KB</span></h4>
+        <h4>AGENTS.md <span class="aw-kb">3.9 KB</span></h4>
         <div class="aw-sub">How to Work (The Framework)</div>
         <p><code>Context &rarr; Direction &rarr; Execution &rarr; Outcome &rarr; Growth</code>. Human owns Direction and accountability.</p>
         <p>Four operating states: <strong>Proceed</strong> / <strong>STOP_AND_ASK</strong> / <strong>Unknown</strong> / <strong>Refuse</strong>.</p>
@@ -627,7 +627,7 @@
           <p class="track-outcome"><strong>What you get:</strong> Every AI agent in your workspace reads real <code>Context</code> before acting, pauses for human <code>Direction</code> (<code>STOP_AND_ASK</code>) before irreversible changes, tests <code>N = 1</code> before naming or scaling, and records the full <code>Growth</code> triad (<code>attempted / worked / did_not_work</code>).</p>
           <div class="prereq-strip">
             <span class="prereq-pill">Setup Time: ~60 seconds</span>
-            <span class="prereq-pill">Dependencies: Zero (6.6 KB Markdown: AGENTS.md + RULES.md)</span>
+            <span class="prereq-pill">Dependencies: Zero (7.0 KB: AGENTS.md + RULES.md; +13.1 KB CLOVER.md for full stack)</span>
             <span class="prereq-pill prereq-pill--neutral">Works With: Copilot &middot; Claude Code &middot; Cursor &middot; Codex &middot; OpenHands</span>
           </div>
         </div>
@@ -659,8 +659,8 @@ curl -fsSLO https://raw.githubusercontent.com/santhoshsathish94/clover-framework
 curl -fsSLO https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/RULES.md
 
 # Option B — Full Autonomous Clover Chain (Framework + Rules + Engine + System + Team):
-for f in AGENTS.md RULES.md Clover-Framework.md Clover-Engine.md Clover-System.md Clover-Team.md; do
-  curl -fsSLO "https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/clover-chain/$f"
+for f in AGENTS.md RULES.md CLOVER.md; do
+  curl -fsSLO "https://cloverframework.com/$f"
 done</pre>
         </div>
 
