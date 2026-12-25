@@ -27,13 +27,14 @@
 
 # Clover (`v7.0.0`)
 
-**Clover** rests on **three general pillars** that apply equally to humans, teams, engineering, and learning — served downstream by AI-specific layers (`Clover Engine`, `Clover System`, and `Clover Team`):
+**Clover** rests on **four general pillars** that apply equally to humans, teams, engineering, and learning — served downstream by AI-specific layers (`Clover Engine`, `Clover System`, and `Clover Team`):
 
 | General Pillar | Role | Core Principle |
 | :--- | :--- | :--- |
 | **1. Clover Framework** | **How to Work** | `Context → Direction → Execution → Outcome → Growth` *(Direction and accountability stay with a named human)* |
 | **2. The Golden Rule** | **How to Look** | ***Look Before You Name*** — observe reality step by step before locking categories, labels, or expected outcomes |
 | **3. The Craft Rule** | **How to Learn** | ***Do, Don't Just Watch*** — work is the teacher; active execution against real outcomes teaches what passive watching and style policing cannot |
+| **4. The Clarity Rule** | **How to Explain** | ***Simplicity Is Clarity; Complexity Is Noise*** — break complexity apart so humans easily understand; when you help them, they can help you build great things together |
 
 > **The model can propose. The system decides. Deterministic tools compute. Evidence verifies. Humans remain accountable.**
 
@@ -47,7 +48,7 @@
 | **Explore Growth (`v1.0 → v7.0` Journey: Failures, Pivots & Visual Architecture)** | [**cloverframework.com/growth/**](https://cloverframework.com/growth/) · [`docs/reference/release-v7.md`](docs/reference/release-v7.md) · [`CHANGELOG.md`](CHANGELOG.md) |
 | **Try Unobstructed Learning (`40 KB – 8.95 MB` Organs & `99 KB` Live Browser WASM)** | [**cloverframework.com/growth/v7/**](https://cloverframework.com/growth/v7/) · [`research/unobstructed-learning/README.md`](research/unobstructed-learning/README.md) · [**Hugging Face Collection**](https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720) |
 | **Browse the `2,842`-Study Science Atlas (`Look Without Labels`)** | [**cloverframework.com/atlas/**](https://cloverframework.com/atlas/) · [`site/atlas/index.html`](site/atlas/index.html) |
-| **Adopt the 5-File Autonomous Clover Chain (`Framework → Engine → System → Team`)** | [`AGENTS.md`](AGENTS.md) · [`Clover-Framework.md`](Clover-Framework.md) · [`Clover-Engine.md`](Clover-Engine.md) · [`Clover-System.md`](Clover-System.md) · [`Clover-Team.md`](Clover-Team.md) · [`docs/clover-chain/`](docs/clover-chain/) |
+| **Adopt the 6-File Autonomous Clover Chain (`Framework → Engine → System → Team`)** | [`AGENTS.md`](AGENTS.md) · [`RULES.md`](RULES.md) · [`Clover-Framework.md`](Clover-Framework.md) · [`Clover-Engine.md`](Clover-Engine.md) · [`Clover-System.md`](Clover-System.md) · [`Clover-Team.md`](Clover-Team.md) · [`docs/clover-chain/`](docs/clover-chain/) |
 | **Understand the Clover Framework** | [**cloverframework.com**](https://cloverframework.com/) · [`QUICKSTART.md`](QUICKSTART.md) · [`docs/README.md`](docs/README.md) · [`docs/case-studies/`](docs/case-studies/) |
 | **Read the 5 Myths Around AI Servers & `HG` Engine** | [**cloverframework.com/hg-format/**](https://cloverframework.com/hg-format/) · [`site/hg-format/REPRODUCE_AGENTS.md`](site/hg-format/REPRODUCE_AGENTS.md) · [`site/hg-format/reproduce_hg_myths.py`](site/hg-format/reproduce_hg_myths.py) |
 | **Self-Host Clover System & Team (`Desktop/Mobile GUI Apps: WIP`)** | [**cloverframework.com/ai-system/**](https://cloverframework.com/ai-system/) · [**cloverframework.com/team/**](https://cloverframework.com/team/) · [`clover-ai-system/README.md`](clover-ai-system/README.md) |

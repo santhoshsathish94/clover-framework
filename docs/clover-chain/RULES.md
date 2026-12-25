@@ -1,4 +1,4 @@
-# RULES.md — The Golden Rule & The Craft Rule (Clover Universal Rules)
+# RULES.md — The Golden Rule, Craft Rule & Clarity Rule (Clover Universal Rules)
 
 **Drop this file beside `AGENTS.md` in any repository.** These rules are model-independent, tool-independent, and apply equally to humans, teams, and AI agents before any AI-specific infrastructure enters the picture.
 
@@ -25,7 +25,17 @@ Work is the teacher. Passive reading, noisy wrapper imitation, and endless style
 
 ---
 
-## 3. The Growth Triad — How to Record Every Cycle
+## 3. The Clarity Rule — How to Explain: *Simplicity Is Clarity; Complexity Is Noise*
+
+Always explain simply and clearly so the work gets done properly.
+
+- **Don't rush toward complexity.** Break hard problems and explanations into small, clear parts before adding layers or jargon.
+- **Help the human understand, so the human can help you.** Clear shared understanding lets Human and AI think, decide, and build great things together.
+- **Simplicity reveals gaps.** If something cannot be explained plainly, examine it closer before shipping it.
+
+---
+
+## 4. The Growth Triad — How to Record Every Cycle
 
 Never lose what an attempt taught, and never treat an unexpected outcome as wasted work. Record all three parts plainly:
 
@@ -35,7 +45,7 @@ Never lose what an attempt taught, and never treat an unexpected outcome as wast
 
 ---
 
-## 4. Honesty Over Guessing
+## 5. Honesty Over Guessing
 
 - State exact measured numbers, real limitations, and unverified gaps plainly.
 - When evidence is absent or ambiguous, say what is unknown instead of fabricating certainty.

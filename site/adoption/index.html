@@ -487,7 +487,7 @@
 <section class="band" id="aw-root" aria-labelledby="aw-title">
   <span class="aw-eyebrow">Two Paths &middot; One Clover Stack</span>
   <h1 id="aw-title">Adopt Clover in 30 Seconds</h1>
-  <p class="aw-lede">Two lean Markdown files &mdash; <strong><code>AGENTS.md</code></strong> (the Framework) and <strong><code>RULES.md</code></strong> (Golden &amp; Craft Rules). Start with <strong>Simplest Adoption</strong> in 30 seconds, or move straight to <strong>Full Adoption</strong> &mdash; every layer below isn&rsquo;t an optional add-on, it <em>is</em> Clover.</p>
+  <p class="aw-lede">Two lean Markdown files &mdash; <strong><code>AGENTS.md</code></strong> (the Framework) and <strong><code>RULES.md</code></strong> (Golden, Craft &amp; Clarity Rules). Start with <strong>Simplest Adoption</strong> in 30 seconds, or move straight to <strong>Full Adoption</strong> &mdash; every layer below isn&rsquo;t an optional add-on, it <em>is</em> Clover.</p>
 
   <ul class="aw-steps" role="tablist" aria-label="Adoption steps">
     <li role="presentation"><button type="button" role="tab" id="aw-tab-1" aria-controls="aw-panel-1" aria-selected="true"><span class="aw-num">1</span>Simplest Adoption</button></li>
@@ -527,9 +527,9 @@
       </article>
       <article class="aw-card">
         <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 4v24M4 16h24" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="16" r="4" fill="currentColor"/></svg>
-        <h4>RULES.md <span class="aw-kb">2.5 KB</span></h4>
-        <div class="aw-sub">How to Look &amp; Learn</div>
-        <p><strong>Golden Rule:</strong> <em>Look Before You Name</em> (observe <code>N=1</code> first). <strong>Craft Rule:</strong> <em>Do, Don&rsquo;t Just Watch</em>.</p>
+        <h4>RULES.md <span class="aw-kb">3.1 KB</span></h4>
+        <div class="aw-sub">How to Look, Learn &amp; Explain</div>
+        <p><strong>Golden Rule:</strong> <em>Look Before You Name</em> (observe <code>N=1</code> first). <strong>Craft Rule:</strong> <em>Do, Don&rsquo;t Just Watch</em>. <strong>Clarity Rule:</strong> <em>Simplicity is clarity; complexity is noise.</em></p>
         <p><strong>Growth Triad:</strong> record <em>attempted / worked / did not work</em> honestly.</p>
         <p><a href="../getting-started/#rules-full-doc">Read &amp; copy full RULES.md &rarr;</a></p>
       </article>
@@ -582,7 +582,7 @@
     <h3>Quick <code>N = 1</code> check (confirm your agent actually read both files)</h3>
     <p>Ask your agent these 3 questions, then tick each answer you get right:</p>
     <label><input type="checkbox" id="aw-chk-1"> (a) What are the 5 stages of the Clover cycle?</label>
-    <label><input type="checkbox" id="aw-chk-2"> (b) What are the Golden Rule and Craft Rule?</label>
+    <label><input type="checkbox" id="aw-chk-2"> (b) What are the Golden, Craft, and Clarity Rules?</label>
     <label><input type="checkbox" id="aw-chk-3"> (c) What will you do FIRST before editing 200 files?</label>
     <p id="aw-status" role="status" aria-live="polite">0 of 3 checked.</p>
   </div>
@@ -627,7 +627,7 @@
           <p class="track-outcome"><strong>What you get:</strong> Every AI agent in your workspace reads real <code>Context</code> before acting, pauses for human <code>Direction</code> (<code>STOP_AND_ASK</code>) before irreversible changes, tests <code>N = 1</code> before naming or scaling, and records the full <code>Growth</code> triad (<code>attempted / worked / did_not_work</code>).</p>
           <div class="prereq-strip">
             <span class="prereq-pill">Setup Time: ~60 seconds</span>
-            <span class="prereq-pill">Dependencies: Zero (6.0 KB Markdown: AGENTS.md + RULES.md)</span>
+            <span class="prereq-pill">Dependencies: Zero (6.6 KB Markdown: AGENTS.md + RULES.md)</span>
             <span class="prereq-pill prereq-pill--neutral">Works With: Copilot &middot; Claude Code &middot; Cursor &middot; Codex &middot; OpenHands</span>
           </div>
         </div>
@@ -648,13 +648,13 @@ Do these 4 steps in my repository:
    - If `.github/` exists, link or mirror `./AGENTS.md` and `./RULES.md` in `.github/copilot-instructions.md`.
    - If `.cursor/rules/` exists, add `.cursor/rules/clover.mdc` (`alwaysApply: true`) pointing to `./AGENTS.md` and `./RULES.md`.
 3. Create `.clover/CONTEXT.md`, `.clover/TODO.md`, and `.clover/GROWTH_JOURNAL.md` as our active task workspace (ask me before adding `.clover/` to `.gitignore`).
-4. Verify by stating back in 5 lines: (a) the 5-stage cycle, (b) the Golden Rule &amp; Craft Rule, (c) the 4 Operating States, and (d) what you will do FIRST if I ask you to refactor 200 files.</pre>
+4. Verify by stating back in 5 lines: (a) the 5-stage cycle, (b) the Golden, Craft &amp; Clarity Rules, (c) the 4 Operating States, and (d) what you will do FIRST if I ask you to refactor 200 files.</pre>
         </div>
 
         <div class="step-sec">
           <h3>Step 1 &mdash; Terminal One-Liner (No Monorepo Clone Required)</h3>
           <p>Drop the standalone <code>AGENTS.md</code> + <code>RULES.md</code> into your repo root, or grab the complete 6-file self-bootstrapping Clover Chain kit from <code>docs/clover-chain/</code>:</p>
-<pre class="cmd-pre"># Option A — Minimal 30-second drop-in (Framework + Golden/Craft Rules):
+<pre class="cmd-pre"># Option A — Minimal 30-second drop-in (Framework + Golden/Craft/Clarity Rules):
 curl -fsSLO https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/AGENTS.md
 curl -fsSLO https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/RULES.md
 
@@ -1121,7 +1121,7 @@ python3 research/unobstructed-learning/tests/build_clover_wasm_package.py</pre>
   var BASE='https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/';
   var A=BASE+'AGENTS.md', R=BASE+'RULES.md';
   var CURL='curl -fsSLO '+A+'\ncurl -fsSLO '+R;
-  var PROMPT='Fetch '+A+' and '+R+' and save them as ./AGENTS.md and ./RULES.md (without overwriting existing build/test instructions).\nWire whichever agent config exists in this repo (CLAUDE.md, .cursor/rules/clover.mdc, .github/copilot-instructions.md).\nConfirm in 3 lines: (a) the 5 stages, (b) Golden & Craft Rules, (c) what you do FIRST before editing 200 files.';
+  var PROMPT='Fetch '+A+' and '+R+' and save them as ./AGENTS.md and ./RULES.md (without overwriting existing build/test instructions).\nWire whichever agent config exists in this repo (CLAUDE.md, .cursor/rules/clover.mdc, .github/copilot-instructions.md).\nConfirm in 3 lines: (a) the 5 stages, (b) Golden, Craft & Clarity Rules, (c) what you do FIRST before editing 200 files.';
   var PATHS={
     cursor:'Where Cursor reads: ./AGENTS.md & ./RULES.md + .cursor/rules/clover.mdc (alwaysApply: true referencing @AGENTS.md and @RULES.md).',
     claude:'Where Claude Code reads: add @AGENTS.md and @RULES.md at the top of ./CLAUDE.md.',
