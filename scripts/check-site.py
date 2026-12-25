@@ -227,22 +227,25 @@ def check_site(root):
             if not (root / rel_p).is_file():
                 errors.append(f"llms.txt: missing repository file for {raw_pfx}{rel_p}")
 
-    # Validate byte-exact parity between root AGENTS.md and site/getting-started/index.html copy payload
-    agents_md = root / "AGENTS.md"
+    # Validate byte-exact parity between root AGENTS.md / RULES.md and site/getting-started/index.html copy payloads
     gs_html = site / "getting-started" / "index.html"
-    if agents_md.is_file() and gs_html.is_file():
+    if gs_html.is_file():
         gs_txt = gs_html.read_text(encoding="utf-8")
-        m_raw = re.search(r'var\s+RAW_AGENTS_MD\s*=\s*("(?:\\.|[^"\\])*");', gs_txt)
-        if not m_raw:
-            errors.append("getting-started/index.html: missing RAW_AGENTS_MD payload")
-        else:
-            try:
-                embedded = json.loads(m_raw.group(1)).replace("\r\n", "\n")
-                source_md = agents_md.read_text(encoding="utf-8").replace("\r\n", "\n")
-                if embedded != source_md:
-                    errors.append("getting-started/index.html: RAW_AGENTS_MD differs from root AGENTS.md")
-            except ValueError as exc:
-                errors.append(f"getting-started/index.html: invalid RAW_AGENTS_MD JSON literal ({exc})")
+        for var_name, md_name in (("RAW_AGENTS_MD", "AGENTS.md"), ("RAW_RULES_MD", "RULES.md")):
+            src_md = root / md_name
+            if not src_md.is_file():
+                continue
+            m_raw = re.search(rf'var\s+{var_name}\s*=\s*("(?:\\.|[^"\\])*");', gs_txt)
+            if not m_raw:
+                errors.append(f"getting-started/index.html: missing {var_name} payload")
+            else:
+                try:
+                    embedded = json.loads(m_raw.group(1)).replace("\r\n", "\n")
+                    source_md = src_md.read_text(encoding="utf-8").replace("\r\n", "\n")
+                    if embedded != source_md:
+                        errors.append(f"getting-started/index.html: {var_name} differs from root {md_name}")
+                except ValueError as exc:
+                    errors.append(f"getting-started/index.html: invalid {var_name} JSON literal ({exc})")
 
     # Validate strict CSP script-src sha256 hashes (no unsafe-inline in script-src) on site/atlas/index.html
     atlas_html = site / "atlas" / "index.html"

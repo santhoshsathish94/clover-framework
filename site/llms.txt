@@ -50,6 +50,8 @@ Accountability follows the same scale boundary. Within a task or piece of work, 
 - [Clover-System.md](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/Clover-System.md): Layer 3 — `Persistence · Awareness · Orchestration · Capabilities · Improvise`.
 - [Clover-Team.md](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/Clover-Team.md): Layer 4 — Customizable Hybrid Team & `N = 1` Turtle Cycles.
 - [Unobstructed Learning Code & Proofs](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/research/unobstructed-learning/README.md): Cycles 1–50 reproducible scripts, C11/CUDA/WASM engines, verbatim pure C discoveries, and proof ledgers.
+- [RULES.md](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/RULES.md): The Golden Rule (Look Before You Name), the Craft Rule (Do, Don't Just Watch), and the Growth Triad.
+- [AGENTS.md](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/AGENTS.md): The Clover Framework operating contract for AI agents (5-stage cycle, human Direction boundary, 4 operating states).
 - [README](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/README.md): What Clover is, what makes it distinct, the five stages, adoption, and limits.
 - [The five stages](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/framework/04-framework.md): The framework, distinction, delegated execution, and evaluation model.
 - [Principles](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/framework/03-principles.md): One principle per stage, including the human Direction boundary.
