@@ -162,6 +162,8 @@
 .ulc-match{display:inline-flex;align-items:center;gap:8px;margin:16px 0 22px;background:var(--ul-green-soft);
   border:1px solid rgba(27,94,70,0.24);border-radius:999px;padding:7px 14px;font-size:.84rem;font-weight:600;
   color:var(--ul-green);font-variant-numeric:tabular-nums}
+.ulc-match[data-mismatch="1"]{background:var(--ul-clay-soft);border-color:rgba(168,82,54,0.28);color:var(--ul-clay)}
+.ulc-match[data-mismatch="1"] .ulc-dot{background:var(--ul-clay)}
 .ulc-dot{width:8px;height:8px;border-radius:50%;background:var(--ul-green);flex:0 0 auto}
 
 /* Chapter 3: Logic Gates */
@@ -328,7 +330,7 @@
     <div class="ul-stage">
       <div class="ul-seg" role="tablist" aria-label="Discovered C functions" id="ulc-tabs">
         <button type="button" role="tab" aria-selected="true" data-fn="pow2">is_pow2</button>
-        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-fn="neg">is_neg</button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-fn="nonneg">is_nonneg</button>
         <button type="button" role="tab" aria-selected="false" tabindex="-1" data-fn="max">max</button>
         <button type="button" role="tab" aria-selected="false" tabindex="-1" data-fn="sub">sub</button>
       </div>
@@ -603,20 +605,21 @@
       }
       document.getElementById('ulm-cap').textContent='DFT(97) = 84.1% · Additive Circle (k → 2k mod 97 chords)';
     } else {
-      var R0=26, R1=134, STEP=(24/97)*TAU, d='';
-      for(var s=0;s<N;s++){
-        var r=R0+(R1-R0)*(s/(N-1)), ang=s*STEP-Math.PI/2;
-        d+=(s?'L':'M')+(CX+r*Math.cos(ang)).toFixed(1)+' '+(CY+r*Math.sin(ang)).toFixed(1);
+      var R0=26, R1=134, d='', gVal=1, pts=[];
+      for(var s=0;s<96;s++){ pts.push(gVal); gVal=(gVal*5)%97; }
+      for(var s2=0;s2<pts.length;s2++){
+        var r=R0+(R1-R0)*(pts[s2]/96), ang=(s2/96)*TAU-Math.PI/2;
+        d+=(s2?'L':'M')+(CX+r*Math.cos(ang)).toFixed(1)+' '+(CY+r*Math.sin(ang)).toFixed(1);
       }
-      svg.appendChild(el('path',{d:d,fill:'none',stroke:'#1b5e46','stroke-width':'1.2',opacity:'0.5'}));
-      for(var p=0;p<N;p++){
-        var rr=R0+(R1-R0)*(p/(N-1)), aa=p*STEP-Math.PI/2;
+      svg.appendChild(el('path',{d:d,fill:'none',stroke:'#1b5e46','stroke-width':'0.9',opacity:'0.35'}));
+      for(var p=0;p<pts.length;p++){
+        var rr=R0+(R1-R0)*(pts[p]/96), aa=(p/96)*TAU-Math.PI/2;
         svg.appendChild(el('circle',{
           cx:(CX+rr*Math.cos(aa)).toFixed(1),cy:(CY+rr*Math.sin(aa)).toFixed(1),
           r:p%8===0?'3.4':'2.2',fill:p%8===0?'#b88418':'#1b5e46',opacity:'0.92'
         }));
       }
-      document.getElementById('ulm-cap').textContent='DFT(96) = 49.7% · Discrete-Log Spiral (multiplicative order)';
+      document.getElementById('ulm-cap').textContent='DFT(96) = 49.7% · Discrete-Log Spiral (illustrative; powers of g=5 mod 97)';
     }
     svg.appendChild(el('circle',{cx:CX,cy:CY,r:'3',fill:'#b88418'}));
   }
@@ -632,8 +635,8 @@
   var fns={
     pow2:{two:false,badge:'3.54× faster in WASM',tb:'(ux != 0) && ((ux & (ux - 1)) == 0)',cl:'(!ux) == ((ux - 1) & ux)',
       ev:function(x){var ux=BigInt.asUintN(32,BigInt(x));var tb=(ux!==0n && ((ux&(ux-1n))===0n))?1n:0n;var cl=((ux===0n?1n:0n)===BigInt.asUintN(32,(ux-1n)&ux))?1n:0n;return [tb.toString(),cl.toString(),'uint32 ux = '+ux.toString()];}},
-    neg:{two:false,badge:'0 branches',tb:'x < 0',cl:'(~x) < x',
-      ev:function(x){var sx=BigInt.asIntN(32,BigInt(x));var tb=sx<0n?1n:0n;var cl=BigInt.asIntN(32,~sx)<sx?1n:0n;return [tb.toString(),cl.toString(),'int32 x = '+sx.toString()];}},
+    nonneg:{two:false,badge:'0 branches',tb:'x >= 0',cl:'(~x) < x',
+      ev:function(x){var sx=BigInt.asIntN(32,BigInt(x));var tb=sx>=0n?1n:0n;var cl=BigInt.asIntN(32,~sx)<sx?1n:0n;return [tb.toString(),cl.toString(),'int32 x = '+sx.toString()];}},
     max:{two:true,badge:'Bit-inverted compare',tb:'(x > y) ? x : y',cl:'((~x) < (~y)) ? x : y',
       ev:function(x,y){var sx=BigInt.asIntN(32,BigInt(x)),sy=BigInt.asIntN(32,BigInt(y));var tb=sx>sy?sx:sy;var cl=BigInt.asIntN(32,~sx)<BigInt.asIntN(32,~sy)?sx:sy;return [tb.toString(),cl.toString(),'int32 ('+sx+', '+sy+')'];}},
     sub:{two:true,badge:'Two’s-complement identity',tb:'x - y',cl:'(~y) - (~x)',
@@ -649,7 +652,10 @@
     document.getElementById('ulc-badge').textContent=f.badge;
     document.getElementById('ulc-tb-out').innerHTML=r[2]+' &rarr; <b>'+r[0]+'</b>';
     document.getElementById('ulc-cl-out').innerHTML=r[2]+' &rarr; <b>'+r[1]+'</b>';
-    document.getElementById('ulc-match-txt').textContent='Exact match: '+r[0]+' === '+r[1];
+    var ok=(r[0]===r[1]);
+    var mEl=document.getElementById('ulc-match-txt');
+    mEl.textContent=ok?('Exact match: '+r[0]+' === '+r[1]):('Mismatch: '+r[0]+' !== '+r[1]);
+    mEl.parentElement.setAttribute('data-mismatch',ok?'0':'1');
     document.querySelectorAll('#ulc-presets button').forEach(function(p){
       p.classList.toggle('is-active', parseInt(p.getAttribute('data-p'),10)===xv);
     });
@@ -677,7 +683,7 @@
     svg.textContent='';
     function el(tag,attrs,txt){var n=document.createElementNS(NS,tag);for(var k in attrs)n.setAttribute(k,attrs[k]);if(txt!==undefined)n.textContent=txt;return n;}
     var wA='ulg-wire'+(A?' ulg-wire--hot':''), wB='ulg-wire'+(B?' ulg-wire--hot':''), wO='ulg-wire'+(out?' ulg-wire--hot':'');
-    var xStop=(gate==='AND')?130:136, xOut=(gate==='AND')?218:226;
+    var xStop=(gate==='AND')?130:(gate==='OR'?138:140), xOut=(gate==='AND')?218:226;
     svg.appendChild(el('line',{x1:48,y1:58,x2:xStop,y2:58,'class':wA}));
     svg.appendChild(el('line',{x1:48,y1:106,x2:xStop,y2:106,'class':wB}));
     svg.appendChild(el('line',{x1:xOut,y1:82,x2:292,y2:82,'class':wO}));
