@@ -47,5 +47,5 @@ At every decision point, operate explicitly in one of **four states**:
 | **[`RULES.md`](RULES.md)** | **The 3 Rules** — Golden · Craft · Clarity · Growth Triad · Honesty Over Guessing | Always (every project) |
 | **[`CLOVER.md`](CLOVER.md)** | **The Full Stack** — `HG` Engine (5 myths) · 5 System Leaves · 5-Role Team & Turtle Cycle | Full Clover adoption / AI-engineering work |
 
-*Deep 22-chapter reference specification (optional, read only when needed): [`docs/framework/11-agent-operating-specification.md`](../framework/11-agent-operating-specification.md).*
-*Drop-in kit mirror: [`docs/clover-chain/README.md`](README.md).*
+*Deep 22-chapter reference specification (optional, read only when needed): [`11-agent-operating-specification.md`](https://github.com/santhoshsathish94/clover-framework/blob/main/docs/framework/11-agent-operating-specification.md).*
+*Drop-in kit mirror: [`docs/clover-chain/README.md`](https://github.com/santhoshsathish94/clover-framework/blob/main/docs/clover-chain/README.md).*
