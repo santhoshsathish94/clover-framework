@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Unobstructed Learning &amp; Live 99 KB WASM Engine — Clover</title>
-<meta name="description" content="Cycles 1–50 reproducible experiments on how models actually learn: emergent 96 KB hypercubes, the perplexity trap, untaught pure-C discoveries, and a live 99 KB browser WebAssembly engine.">
+<title>Unobstructed Learning — Clover</title>
+<meta name="description" content="How small networks learn by doing — not watching — across Math, Code, Logic Gates, and Video &amp; Audio, finishing with the live 99 KB WebAssembly implementation showcase.">
 <link rel="canonical" href="https://cloverframework.com/unobstructed-learning/">
-<meta property="og:title" content="Unobstructed Learning &amp; Live 99 KB WASM Engine — Clover">
-<meta property="og:description" content="Work reveals truth; expectation hides it. Explore Clover's Cycles 1–50 discoveries and launch the live 99 KB browser WebAssembly studio.">
+<meta property="og:title" content="Unobstructed Learning — Clover">
+<meta property="og:description" content="Work reveals truth; expectation hides it. Explore Math, Code, Logic Gates, and Video &amp; Audio — then run the live 99 KB browser implementation.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://cloverframework.com/unobstructed-learning/">
 <meta property="og:image" content="https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/assets/branding/social-preview.png">
@@ -42,208 +42,685 @@
     <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <span class="nav-toggle__box" aria-hidden="true"><span></span></span>
     </button>
-    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed &amp; WASM</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="https://github.com/santhoshsathish94/x-cruncher">x-cruncher</a></li><li><a href="https://github.com/santhoshsathish94/alphafill-qc">AlphaFill QC &amp; Relax</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
+    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed Learning</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="https://github.com/santhoshsathish94/x-cruncher">x-cruncher</a></li><li><a href="https://github.com/santhoshsathish94/alphafill-qc">AlphaFill QC &amp; Relax</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
-  <section class="hero" id="overview">
-    <div class="wrap">
-      <h1>Unobstructed Learning &amp; Live 99 KB WASM Engine</h1>
-      <p class="lede">Applying the <strong>Golden Rule</strong> (<em>Look Before You Name</em>) and the <strong>Craft Rule</strong> (<em>Do, Don&rsquo;t Just Watch</em>) across Cycles 1&ndash;50: stripping noisy intermediaries to discover compact <strong><code>40 KB &ndash; 8.95 MB</code> task-native organs</strong> and a live <strong><code>99 KB</code> browser WebAssembly engine</strong>.</p>
-      <div class="actions">
-        <a class="btn btn--primary" href="../growth/v7/">Open Live 99 KB Browser Engine (v7) &rarr;</a>
-        <a class="btn" href="https://github.com/santhoshsathish94/clover-framework/blob/main/research/unobstructed-learning/README.md">Cycles 1&ndash;50 Source &amp; Proofs &rarr;</a>
-        <a class="btn btn--plain" href="https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720">Hugging Face Collection &rarr;</a>
+<style id="ul-styles">
+/* Unobstructed Learning — Botanical Editorial Design System (drafted w/ Qwen4-HG4) */
+.ul-page{--ul-bg:#faf8f2;--ul-surface:#fffefb;--ul-track:#efebe0;--ul-ink:#132018;--ul-muted:#4f6055;
+  --ul-line:rgba(19,32,24,0.09);--ul-line-strong:rgba(19,32,24,0.16);
+  --ul-green:#1b5e46;--ul-green-soft:#e6f0eb;--ul-gold:#b88418;--ul-gold-soft:#faf0d7;
+  --ul-clay:#a85236;--ul-clay-soft:#f8eae4;--ul-ease:cubic-bezier(0.22,1,0.36,1);
+  max-width:1080px;margin:0 auto;padding:0 clamp(1.1rem,4vw,2.2rem) 5rem;color:var(--ul-ink);
+  font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.ul-page *,.ul-page *::before,.ul-page *::after{box-sizing:border-box}
+.ul-page p,.ul-page ul,.ul-page ol{max-width:none}
+.ul-page svg{max-width:100%;height:auto;display:block}
+.ul-page :is(button,a,input):focus-visible{outline:2px solid var(--ul-gold);outline-offset:2px}
+
+/* Hero */
+.ul-hero{padding:clamp(3.2rem,7vw,5.4rem) 0 clamp(2.6rem,5vw,4.2rem)}
+.ul-kicker{display:inline-flex;align-items:center;gap:8px;font-size:.73rem;font-weight:700;letter-spacing:.11em;
+  text-transform:uppercase;color:var(--ul-green);margin:0 0 14px}
+.ul-kicker::before{content:"";width:16px;height:1px;background:var(--ul-gold);display:inline-block}
+.ul-hero-title{font-family:Georgia,"Iowan Old Style","New York",serif;font-size:clamp(2.6rem,5.8vw,4.3rem);
+  font-weight:600;line-height:1.03;letter-spacing:-0.032em;margin:0 0 18px;color:var(--ul-ink)}
+.ul-hero-sub{font-size:clamp(1.2rem,2.2vw,1.55rem);font-weight:500;line-height:1.3;letter-spacing:-0.015em;
+  color:var(--ul-green);margin:0 0 16px;max-width:34ch}
+.ul-lead{font-size:clamp(1.01rem,1.5vw,1.14rem);line-height:1.62;color:var(--ul-muted);max-width:62ch;margin:0 0 28px}
+.ul-nav-pills{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 34px}
+.ul-nav-pills a{text-decoration:none;font-size:.85rem;font-weight:600;color:var(--ul-ink);background:var(--ul-surface);
+  border:1px solid var(--ul-line-strong);border-radius:999px;padding:9px 16px;
+  transition:border-color .22s var(--ul-ease),background .22s var(--ul-ease),color .22s,transform .22s var(--ul-ease)}
+.ul-nav-pills a:hover{border-color:var(--ul-green);background:var(--ul-green-soft);color:var(--ul-green);transform:translateY(-1px)}
+
+/* Sections & Surfaces */
+.ul-section{padding:clamp(3.6rem,7vw,5.6rem) 0;border-top:1px solid var(--ul-line)}
+.ul-h2{font-family:Georgia,"Iowan Old Style","New York",serif;font-size:clamp(1.9rem,3.8vw,2.9rem);
+  font-weight:600;line-height:1.08;letter-spacing:-0.028em;margin:0 0 14px;max-width:22ch;color:var(--ul-ink)}
+.ul-stage{background:rgba(255,254,251,0.94);border:1px solid var(--ul-line);border-radius:24px;
+  padding:clamp(20px,3.2vw,36px);box-shadow:0 22px 50px -30px rgba(19,32,24,0.18),0 1px 2px rgba(19,32,24,0.04)}
+.ul-split{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(20px,3vw,34px);align-items:start}
+@media (min-width:840px){.ul-split{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr)}.ul-split--even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.ul-label{font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ul-muted);margin:0 0 10px}
+.ul-subhead{font-size:1.02rem;font-weight:650;letter-spacing:-0.01em;margin:0 0 8px;color:var(--ul-ink)}
+
+/* Apple-style Segmented Control */
+.ul-seg{display:inline-flex;flex-wrap:wrap;gap:3px;padding:4px;background:var(--ul-track);border-radius:999px;
+  margin:0 0 18px;max-width:100%}
+.ul-seg button{appearance:none;border:0;background:transparent;color:var(--ul-muted);font:inherit;font-size:.83rem;
+  font-weight:600;padding:8px 14px;border-radius:999px;cursor:pointer;white-space:nowrap;
+  transition:background .28s var(--ul-ease),color .28s var(--ul-ease),box-shadow .28s var(--ul-ease)}
+.ul-seg button:hover{color:var(--ul-ink)}
+.ul-seg button[aria-selected="true"],.ul-seg button[aria-pressed="true"]{background:var(--ul-surface);color:var(--ul-ink);
+  box-shadow:0 2px 8px rgba(19,32,24,0.10),0 1px 1px rgba(19,32,24,0.06)}
+
+/* KPIs & Callouts */
+.ul-kpi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ul-kpi-grid--3{grid-template-columns:repeat(auto-fit,minmax(175px,1fr))}
+.ul-kpi{padding:18px 20px;background:var(--ul-bg);border:1px solid rgba(19,32,24,0.07);border-radius:18px}
+.ul-kpi strong{display:block;font-family:Georgia,serif;font-size:clamp(1.45rem,2.4vw,1.8rem);font-weight:600;
+  letter-spacing:-0.025em;color:var(--ul-ink);line-height:1.1;font-variant-numeric:tabular-nums}
+.ul-kpi span{display:block;margin-top:6px;font-size:.82rem;color:var(--ul-muted);line-height:1.42}
+.ul-note{margin-top:22px;padding:15px 20px;border-radius:16px;background:var(--ul-bg);
+  border:1px solid rgba(184,132,24,0.22);border-left:3px solid var(--ul-gold);
+  font-size:.9rem;line-height:1.56;color:var(--ul-muted)}
+.ul-note strong{color:var(--ul-ink)}
+
+/* Hero Bento specifics */
+.ul0-card{background:var(--ul-bg);border:1px solid rgba(19,32,24,0.07);border-radius:18px;padding:18px 20px}
+.ul0-contrast{display:grid;grid-template-columns:1fr;gap:10px;margin-top:12px}
+@media (min-width:520px){.ul0-contrast{grid-template-columns:1fr 1fr}}
+.ul0-chip{border-radius:12px;padding:12px 14px;font-size:.86rem;line-height:1.45}
+.ul0-chip b{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
+.ul0-chip--old{background:var(--ul-clay-soft);color:#6e311f}
+.ul0-chip--new{background:var(--ul-green-soft);color:#134533}
+.ul0-gauge{height:12px;border-radius:999px;background:var(--ul-track);overflow:hidden;margin:12px 0 10px}
+.ul0-fill{display:block;height:100%;border-radius:999px;width:4%;background:var(--ul-clay);
+  transition:width .55s var(--ul-ease),background .35s var(--ul-ease)}
+.ul0-big{font-family:Georgia,serif;font-size:2rem;font-weight:600;letter-spacing:-0.03em;line-height:1.05;margin:0}
+.ul0-big small{font-family:inherit;font-size:.95rem;font-weight:500;color:var(--ul-muted);margin-left:6px}
+
+/* Chapter 1: Math polar plot */
+.ulm-frame{background:var(--ul-bg);border:1px solid var(--ul-line);border-radius:20px;padding:18px}
+.ulm-svg{width:100%;max-width:360px;margin:0 auto}
+.ulm-cap{margin:10px 0 0;font-size:.8rem;color:var(--ul-muted);text-align:center;font-variant-numeric:tabular-nums}
+.ulm-attr{background:var(--ul-surface);border:1px solid var(--ul-line);border-radius:18px;padding:18px 20px;margin-top:16px}
+.ulm-attr p{margin:6px 0 0;font-size:.9rem;line-height:1.55;color:var(--ul-muted)}
+
+/* Chapter 2: Pure C compare */
+.ulc-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.ulc-field{display:inline-flex;align-items:center;gap:8px;background:var(--ul-track);border:1px solid var(--ul-line);
+  border-radius:12px;padding:6px 12px}
+.ulc-field label{font-size:.8rem;font-weight:600;color:var(--ul-muted)}
+.ulc-field input{width:84px;background:transparent;border:0;font:inherit;font-size:.92rem;font-weight:600;
+  color:var(--ul-ink);font-variant-numeric:tabular-nums;padding:2px 0}
+.ulc-field.is-hidden{display:none}
+.ulc-presets{display:inline-flex;gap:6px;flex-wrap:wrap}
+.ulc-pill{appearance:none;border:1px solid var(--ul-line-strong);background:var(--ul-surface);color:var(--ul-muted);
+  border-radius:999px;padding:6px 12px;font:inherit;font-size:.8rem;font-weight:600;cursor:pointer;
+  transition:background .22s var(--ul-ease),color .22s,border-color .22s}
+.ulc-pill:hover{color:var(--ul-ink);border-color:var(--ul-green)}
+.ulc-pill.is-active{background:var(--ul-green-soft);color:var(--ul-green);border-color:rgba(27,94,70,0.32)}
+.ulc-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:740px){.ulc-cards{grid-template-columns:minmax(0,1fr)}}
+.ulc-card{background:var(--ul-bg);border:1px solid var(--ul-line);border-radius:18px;padding:18px 20px}
+.ulc-card--clover{border-color:rgba(27,94,70,0.28);background:linear-gradient(180deg,var(--ul-green-soft) 0%,var(--ul-surface) 44%)}
+.ulc-card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.ulc-card-t{font-size:.73rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ul-muted)}
+.ulc-card--clover .ulc-card-t{color:var(--ul-green)}
+.ulc-badge{font-size:.72rem;font-weight:700;color:#7f5807;background:var(--ul-gold-soft);
+  border:1px solid rgba(184,132,24,0.28);border-radius:999px;padding:3px 9px}
+.ulc-code{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem;
+  line-height:1.58;color:var(--ul-ink);white-space:pre-wrap;word-break:break-word}
+.ulc-out{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--ul-line);font-size:.86rem;color:var(--ul-muted);
+  font-variant-numeric:tabular-nums}
+.ulc-out b{color:var(--ul-ink)}
+.ulc-match{display:inline-flex;align-items:center;gap:8px;margin:16px 0 22px;background:var(--ul-green-soft);
+  border:1px solid rgba(27,94,70,0.24);border-radius:999px;padding:7px 14px;font-size:.84rem;font-weight:600;
+  color:var(--ul-green);font-variant-numeric:tabular-nums}
+.ulc-dot{width:8px;height:8px;border-radius:50%;background:var(--ul-green);flex:0 0 auto}
+
+/* Chapter 3: Logic Gates */
+.ulg-switches{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0 18px}
+.ulg-sw{display:inline-flex;align-items:center;gap:10px;background:var(--ul-bg);border:1px solid var(--ul-line-strong);
+  border-radius:999px;padding:7px 14px 7px 7px;cursor:pointer;font:inherit;font-size:.86rem;font-weight:600;
+  color:var(--ul-ink);transition:border-color .28s var(--ul-ease)}
+.ulg-track{position:relative;width:44px;height:24px;border-radius:999px;background:var(--ul-track);flex:0 0 auto;
+  transition:background .28s var(--ul-ease)}
+.ulg-knob{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:999px;background:#fffefb;
+  box-shadow:0 1px 3px rgba(19,32,24,0.22);transition:transform .28s var(--ul-ease)}
+.ulg-sw[aria-pressed="true"] .ulg-track{background:var(--ul-green)}
+.ulg-sw[aria-pressed="true"] .ulg-knob{transform:translateX(20px)}
+.ulg-sw b{font-variant-numeric:tabular-nums;color:var(--ul-muted);min-width:.9em}
+.ulg-sw[aria-pressed="true"] b{color:var(--ul-green)}
+.ulg-canvas{background:var(--ul-bg);border:1px solid var(--ul-line);border-radius:18px;padding:14px}
+.ulg-wire{fill:none;stroke:#c9c3b4;stroke-width:2.6;stroke-linecap:round;transition:stroke .28s var(--ul-ease)}
+.ulg-wire--hot{stroke:#1b5e46}
+.ulg-body{fill:#fffefb;stroke:#132018;stroke-width:2;stroke-linejoin:round}
+.ulg-led{fill:#efebe0;stroke:rgba(19,32,24,0.2);stroke-width:1.6;transition:fill .28s var(--ul-ease),stroke .28s}
+.ulg-led--hot{fill:#1b5e46;stroke:#1b5e46}
+.ulg-table{width:100%;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums;overflow:hidden;border-radius:14px}
+.ulg-table th{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ul-muted);
+  text-align:center;padding:10px 8px;background:var(--ul-bg);border-bottom:1px solid var(--ul-line)}
+.ulg-table td{text-align:center;padding:11px 8px;border-bottom:1px solid rgba(19,32,24,0.06);color:var(--ul-muted);
+  transition:background .22s var(--ul-ease),color .22s}
+.ulg-table tr:last-child td{border-bottom:0}
+.ulg-table tr.is-active td{background:var(--ul-green-soft);color:var(--ul-green);font-weight:700}
+.ulg-out-card{display:flex;align-items:center;justify-content:space-between;background:var(--ul-bg);
+  border:1px solid var(--ul-line);border-radius:16px;padding:14px 18px;margin-top:14px}
+.ulg-out-val{font-family:Georgia,serif;font-size:2rem;font-weight:600;line-height:1;color:var(--ul-muted)}
+.ulg-out-val.is-hot{color:var(--ul-green)}
+.ulg-race{margin-top:26px;padding-top:22px;border-top:1px solid var(--ul-line)}
+.ulg-bar-row{margin-top:14px}
+.ulg-bar-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:.86rem;margin-bottom:6px}
+.ulg-bar-top b{color:var(--ul-ink)}
+.ulg-bar-top span{color:var(--ul-muted);font-variant-numeric:tabular-nums}
+.ulg-track-bar{height:12px;border-radius:999px;background:var(--ul-track);overflow:hidden}
+.ulg-fill{height:100%;border-radius:999px}
+
+/* Chapter 4: Media */
+.ulm2-flow{background:var(--ul-bg);border:1px solid var(--ul-line);border-radius:18px;padding:18px 14px;margin-bottom:20px}
+.ulm2-panel[hidden]{display:none}
+.ulm2-discard{background:var(--ul-clay-soft);border:1px solid rgba(168,82,54,0.22);border-radius:18px;padding:22px 24px}
+.ulm2-discard h3{margin:0 0 8px;font-size:1.08rem;color:#6e311f}
+.ulm2-discard p{margin:0 0 10px;font-size:.93rem;line-height:1.58;color:#4f3c36}
+.ulm2-discard p:last-child{margin-bottom:0}
+
+/* Chapter 5: WASM Finale */
+.ulw-pipe{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 26px}
+.ulw-step{background:var(--ul-bg);border:1px solid var(--ul-line);border-radius:14px;padding:12px 16px;font-size:.84rem;
+  font-weight:600;color:var(--ul-ink);flex:1 1 190px}
+.ulw-step small{display:block;font-weight:400;color:var(--ul-muted);margin-top:3px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.76rem}
+.ulw-step--hi{background:var(--ul-green-soft);border-color:rgba(27,94,70,0.3);color:var(--ul-green)}
+.ulw-arrow{color:var(--ul-gold);font-weight:700;font-size:1.1rem;flex:0 0 auto}
+@media (max-width:680px){.ulw-arrow{display:none}}
+.ulw-scale{margin:0 0 26px}
+.ulw-srow{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr) 78px;gap:12px;align-items:center;padding:8px 0}
+@media (max-width:560px){.ulw-srow{grid-template-columns:minmax(0,1fr) 72px}.ulw-sbar{grid-column:1 / -1;order:3}}
+.ulw-slbl{font-size:.86rem;color:var(--ul-ink);font-weight:500}
+.ulw-sbar{height:10px;border-radius:999px;background:var(--ul-track);overflow:hidden}
+.ulw-sfill{display:block;height:100%;border-radius:999px;background:#7e8e83}
+.ulw-sfill--green{background:var(--ul-green)}
+.ulw-sfill--clay{background:repeating-linear-gradient(45deg,#a85236,#a85236 5px,#c97f66 5px,#c97f66 10px)}
+.ulw-sval{font-size:.83rem;font-weight:700;color:var(--ul-ink);text-align:right;font-variant-numeric:tabular-nums}
+.ulw-cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding-top:22px;border-top:1px solid var(--ul-line)}
+.ulw-btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:999px;background:var(--ul-green);
+  color:#fffefb;text-decoration:none;font-size:.92rem;font-weight:600;
+  transition:background .22s var(--ul-ease),transform .22s var(--ul-ease)}
+.ulw-btn:hover{background:#144935;transform:translateY(-1px)}
+.ulw-link{color:var(--ul-green);text-decoration:none;font-size:.88rem;font-weight:600;padding:8px 10px}
+.ulw-link:hover{text-decoration:underline;text-underline-offset:3px}
+
+@media (prefers-reduced-motion:reduce){.ul-page *{transition:none!important;animation:none!important}}
+</style>
+
+<div class="ul-page">
+
+  <!-- SECTION 0: Clear Explanation (No WASM in header) -->
+  <section class="ul-hero" id="overview">
+    <p class="ul-kicker">Golden Rule &amp; Craft Rule &middot; Cycles 1&ndash;50</p>
+    <h1 class="ul-hero-title">Unobstructed Learning</h1>
+    <p class="ul-hero-sub">A real teacher doesn&rsquo;t pour answers in first &mdash; they remove what blocks learning.</p>
+    <p class="ul-lead">When you strip away noisy intermediaries and hand a small network clean raw primitives plus real execution, <em>doing the work</em> builds crisp internal structure on its own. Walk through each step below &mdash; <strong>Math</strong>, <strong>Code</strong>, <strong>Logic Gates</strong>, and <strong>Video &amp; Audio</strong> &mdash; finishing with the live browser implementation.</p>
+    <nav class="ul-nav-pills" aria-label="Chapters">
+      <a href="#ul-math">1 &middot; Math</a>
+      <a href="#ul-code">2 &middot; Code</a>
+      <a href="#ul-gates">3 &middot; Logic Gates</a>
+      <a href="#ul-media">4 &middot; Video &amp; Audio</a>
+      <a href="#ul-wasm">5 &middot; WASM Implementation</a>
+    </nav>
+
+    <div class="ul-stage">
+      <div class="ul-split ul-split--even">
+        <div>
+          <p class="ul-label">The 5 Barriers Removed</p>
+          <div class="ul-seg" role="tablist" aria-label="Five barriers removed" id="ul0-barriers">
+            <button type="button" role="tab" aria-selected="true" data-b="0">Language</button>
+            <button type="button" role="tab" aria-selected="false" tabindex="-1" data-b="1">Data</button>
+            <button type="button" role="tab" aria-selected="false" tabindex="-1" data-b="2">Tests</button>
+            <button type="button" role="tab" aria-selected="false" tabindex="-1" data-b="3">Rules</button>
+            <button type="button" role="tab" aria-selected="false" tabindex="-1" data-b="4">Following</button>
+          </div>
+          <div class="ul0-card" id="ul0-barrier-out" role="tabpanel" aria-live="polite"></div>
+        </div>
+
+        <div>
+          <p class="ul-label">The Perplexity Trap</p>
+          <div class="ul-seg" role="group" aria-label="Evaluation mode" id="ul0-trap">
+            <button type="button" aria-pressed="true" data-t="proxy">Proxy Score &middot; Loss 2.15</button>
+            <button type="button" aria-pressed="false" data-t="real">Real Execution &middot; Purified C</button>
+          </div>
+          <div class="ul0-card" aria-live="polite">
+            <p class="ul0-big" id="ul0-trap-num">0 / 6<small>working C targets</small></p>
+            <div class="ul0-gauge"><span class="ul0-fill" id="ul0-trap-fill"></span></div>
+            <p style="margin:0;font-size:.9rem;line-height:1.52;color:var(--ul-muted)" id="ul0-trap-copy"></p>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
-  <style>
-  #ulv-root{--bg:#faf8f2;--card:#fffefb;--soft:#f3efe4;--ink:#132018;--muted:#4b5d52;--line:#ddd7c8;--green:#1b5e46;--gsoft:#e6f0eb;--gold:#c89423;--goldsoft:#f9f0d8;--clay:#b35f42;background:var(--bg);color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;padding:18px 14px 22px;border:1px solid var(--line);border-radius:14px;max-width:980px;margin:0 auto;box-sizing:border-box}
-  #ulv-root *{box-sizing:border-box}
-  #ulv-root .ulv-head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;justify-content:space-between;margin-bottom:4px}
-  #ulv-root h2{font-size:clamp(1.05rem,3.4vw,1.4rem);margin:0;letter-spacing:-.01em}
-  #ulv-root .ulv-sub{margin:2px 0 14px;font-size:.86rem;color:var(--muted);max-width:62ch;line-height:1.45}
-  #ulv-root .ulv-tag{font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--green);background:var(--gsoft);border:1px solid var(--line);border-radius:999px;padding:3px 9px;white-space:nowrap}
-  #ulv-root .ulv-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
-  #ulv-root .ulv-tab{appearance:none;font:inherit;font-size:.82rem;font-weight:600;cursor:pointer;background:var(--soft);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:7px 13px;transition:background .18s ease,color .18s ease,border-color .18s ease}
-  #ulv-root .ulv-tab:hover{background:var(--gsoft);color:var(--green)}
-  #ulv-root .ulv-tab[aria-selected="true"]{background:var(--green);color:#fffefb;border-color:var(--green)}
-  #ulv-root .ulv-tab:focus-visible,#ulv-root .ulv-seg button:focus-visible,#ulv-root .ulv-cta:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-  #ulv-root .ulv-panel[hidden]{display:none}
-  #ulv-root .ulv-panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
-  #ulv-root .ulv-panel h3{margin:0 0 4px;font-size:.95rem}
-  #ulv-root .ulv-note{margin:0 0 12px;font-size:.8rem;color:var(--muted);line-height:1.45}
-  #ulv-root .ulv-seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px;flex-wrap:wrap}
-  #ulv-root .ulv-seg button{appearance:none;font:inherit;font-size:.78rem;font-weight:600;cursor:pointer;border:0;background:transparent;color:var(--muted);border-radius:999px;padding:6px 12px;transition:background .18s ease,color .18s ease}
-  #ulv-root .ulv-seg button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
-  #ulv-root .ulv-seg button[data-tone="clay"][aria-pressed="true"]{background:var(--clay);color:#fffefb;box-shadow:none}
-  #ulv-root .ulv-seg button[data-tone="green"][aria-pressed="true"]{background:var(--green);color:#fffefb;box-shadow:none}
-  #ulv-root .ulv-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-  #ulv-root .ulv-card{border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--soft)}
-  #ulv-root .ulv-card.is-green{background:var(--gsoft);border-color:var(--green)}
-  #ulv-root .ulv-card.is-clay{background:var(--goldsoft);border-color:var(--gold)}
-  #ulv-root .ulv-card h4{margin:0 0 6px;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-  #ulv-root .ulv-big{font-size:1.5rem;font-weight:700;line-height:1.1;letter-spacing:-.02em}
-  #ulv-root .ulv-card p{margin:6px 0 0;font-size:.79rem;color:var(--muted);line-height:1.45}
-  #ulv-root .ulv-verdict{margin-top:12px;border-left:3px solid var(--gold);background:var(--goldsoft);border-radius:0 8px 8px 0;padding:9px 11px;font-size:.82rem;line-height:1.45}
-  #ulv-root .ulv-verdict strong{color:var(--ink)}
-  #ulv-root .ulv-scale{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px;max-width:none;width:100%}
-  #ulv-root .ulv-scale li{display:grid;grid-template-columns:1fr;gap:3px;max-width:none}
-  #ulv-root .ulv-scale .ulv-lab{display:flex;justify-content:space-between;gap:8px;font-size:.79rem;align-items:baseline}
-  #ulv-root .ulv-scale .ulv-lab b{font-weight:600}
-  #ulv-root .ulv-scale .ulv-lab span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-  #ulv-root .ulv-track{height:16px;background:var(--soft);border:1px solid var(--line);border-radius:5px;overflow:hidden}
-  #ulv-root .ulv-fill{height:100%;border-radius:4px 0 0 4px;background:var(--green);width:0;transition:width .5s ease}
-  #ulv-root .ulv-fill.is-gold{background:var(--gold)}
-  #ulv-root .ulv-fill.is-clay{background:var(--clay)}
-  #ulv-root .ulv-scale .ulv-cap{font-size:.74rem;color:var(--muted);line-height:1.4}
-  #ulv-root .ulv-scale .ulv-scalefoot{margin-top:2px;font-size:.72rem;color:var(--muted)}
-  #ulv-root .ulv-limits{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  #ulv-root .ulv-limit{border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--soft)}
-  #ulv-root .ulv-limit h4{margin:0 0 6px;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-  #ulv-root .ulv-limit .ulv-big{font-size:1.35rem}
-  #ulv-root .ulv-limit p{margin:6px 0 0;font-size:.79rem;color:var(--muted);line-height:1.45}
-  #ulv-root .ulv-limit.is-clay{background:var(--goldsoft);border-color:var(--gold)}
-  #ulv-root .ulv-limit.is-green{background:var(--gsoft);border-color:var(--green)}
-  #ulv-root .ulv-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-  #ulv-root .ulv-foot small{font-size:.72rem;color:var(--muted);line-height:1.4;max-width:46ch}
-  #ulv-root .ulv-cta{display:inline-block;text-decoration:none;font-size:.84rem;font-weight:700;color:#fffefb;background:var(--green);border:1px solid var(--green);border-radius:999px;padding:9px 15px;transition:background .18s ease,transform .18s ease}
-  #ulv-root .ulv-cta:hover{background:#164c39;transform:translateY(-1px)}
-  @media (max-width:560px){
-    #ulv-root .ulv-cards,#ulv-root .ulv-limits{grid-template-columns:1fr}
-    #ulv-root .ulv-foot{flex-direction:column;align-items:flex-start}
-  }
-  @media (prefers-reduced-motion:reduce){
-    #ulv-root *{transition:none!important;animation:none!important}
-    #ulv-root .ulv-cta:hover{transform:none}
-  }
-</style>
-<section id="ulv-root" aria-labelledby="ulv-title">
-  <div class="ulv-head">
-    <h2 id="ulv-title">Unobstructed Learning &amp; WASM — Microscope Lab Bench</h2>
-    <span class="ulv-tag">Verified facts only</span>
-  </div>
-  <p class="ulv-sub">Three bench cards: what a proxy score can hide, how honest the organ sizes really are, and where the limits sit. Use the tabs, then the toggles.</p>
+  <!-- CHAPTER 1: MATH -->
+  <section class="ul-section" id="ul-math">
+    <p class="ul-kicker">Chapter 1 &middot; Math</p>
+    <h2 class="ul-h2">Geometry without digits.</h2>
+    <p class="ul-lead">Given 97 scrambled mystery symbols (<code>perm[0..96]</code>) &mdash; zero digits, zero formulas, and zero prime labels &mdash; the network organized addition into a circle and multiplication into a spiral on its own.</p>
+    <div class="ul-stage">
+      <div class="ul-split">
+        <div class="ulm-frame">
+          <div class="ul-seg" role="group" aria-label="Math geometry view" id="ulm-mode">
+            <button type="button" aria-pressed="true" data-m="add">Additive Circle &middot; 84.1%</button>
+            <button type="button" aria-pressed="false" data-m="mul">Discrete-Log Spiral &middot; 49.7%</button>
+          </div>
+          <svg class="ulm-svg" id="ulm-svg" viewBox="0 0 360 320" role="img" aria-label="Polar math geometry plot"></svg>
+          <p class="ulm-cap" id="ulm-cap"></p>
+        </div>
 
-  <div class="ulv-tabs" role="tablist" aria-label="Lab bench cards">
-    <button class="ulv-tab" type="button" role="tab" id="ulv-tab-1" aria-controls="ulv-panel-1" aria-selected="true" tabindex="0">Perplexity Trap</button>
-    <button class="ulv-tab" type="button" role="tab" id="ulv-tab-2" aria-controls="ulv-panel-2" aria-selected="false" tabindex="-1">Size Scale Bar</button>
-    <button class="ulv-tab" type="button" role="tab" id="ulv-tab-3" aria-controls="ulv-panel-3" aria-selected="false" tabindex="-1">Honest Limits</button>
-  </div>
+        <div>
+          <div class="ul-kpi-grid">
+            <div class="ul-kpi"><strong>24 / 24</strong><span>Primes &lt; 97 discovered autonomously</span></div>
+            <div class="ul-kpi"><strong>71 / 71</strong><span>Composite factorizations recovered</span></div>
+            <div class="ul-kpi"><strong>55 / 55</strong><span>Held-out Fermat <code>a<sup>96</sup> &equiv; 1</code> checks</span></div>
+            <div class="ul-kpi"><strong>98.1%</strong><span>Held-out derivatives (52 / 53)</span></div>
+          </div>
+          <div class="ulm-attr">
+            <p class="ul-label">Honest Attribution</p>
+            <div class="ul-seg" role="group" aria-label="Prime attribution" id="ulm-attr-seg" style="margin-bottom:10px">
+              <button type="button" aria-pressed="true" data-a="neural">40 KB Neural Organ</button>
+              <button type="button" aria-pressed="false" data-a="cuda">Giant Primes &middot; 0 params</button>
+            </div>
+            <p id="ulm-attr-copy"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-  <div class="ulv-panel" id="ulv-panel-1" role="tabpanel" aria-labelledby="ulv-tab-1" tabindex="0">
-    <h3>Perplexity Trap</h3>
-    <p class="ulv-note">Flip the lens. The same run reads as a win under a proxy score and as a failure under execution.</p>
-    <div class="ulv-seg" role="group" aria-label="Evaluation lens">
-      <button type="button" id="ulv-lens-proxy" data-tone="clay" aria-pressed="true">Proxy Score (Loss 2.15)</button>
-      <button type="button" id="ulv-lens-exec" data-tone="green" aria-pressed="false">Execution Outcome (0 / 6)</button>
+  <!-- CHAPTER 2: CODE -->
+  <section class="ul-section" id="ul-code">
+    <p class="ul-kicker">Chapter 2 &middot; Code</p>
+    <h2 class="ul-h2">Untaught equations verified by <code>gcc</code>.</h2>
+    <p class="ul-lead">A blank 4,694,568-parameter (<code>8.95 MB</code>) model with <strong>0.0% human code</strong> received only raw C11 operators and 20 input-output probes &mdash; verified in real <code>gcc -O1</code> with <code>PROT_NONE</code> guard pages across 500 unseen 64-bit/array cases.</p>
+    <div class="ul-stage">
+      <div class="ul-seg" role="tablist" aria-label="Discovered C functions" id="ulc-tabs">
+        <button type="button" role="tab" aria-selected="true" data-fn="pow2">is_pow2</button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-fn="neg">is_neg</button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-fn="max">max</button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-fn="sub">sub</button>
+      </div>
+      <div class="ulc-bar">
+        <span class="ulc-field"><label for="ulc-x">x</label><input id="ulc-x" type="number" value="8" step="1"></span>
+        <span class="ulc-field is-hidden" id="ulc-y-wrap"><label for="ulc-y">y</label><input id="ulc-y" type="number" value="12" step="1"></span>
+        <div class="ulc-presets" role="group" aria-label="Preset x values" id="ulc-presets">
+          <button type="button" class="ulc-pill" data-p="0">0</button>
+          <button type="button" class="ulc-pill" data-p="1">1</button>
+          <button type="button" class="ulc-pill is-active" data-p="8">8</button>
+          <button type="button" class="ulc-pill" data-p="12">12</button>
+          <button type="button" class="ulc-pill" data-p="-5">-5</button>
+          <button type="button" class="ulc-pill" data-p="42">42</button>
+        </div>
+      </div>
+      <div class="ulc-cards">
+        <div class="ulc-card">
+          <div class="ulc-card-h"><span class="ulc-card-t">Textbook C</span></div>
+          <pre class="ulc-code" id="ulc-tb-code"></pre>
+          <p class="ulc-out" id="ulc-tb-out"></p>
+        </div>
+        <div class="ulc-card ulc-card--clover">
+          <div class="ulc-card-h"><span class="ulc-card-t">Clover Untaught C</span><span class="ulc-badge" id="ulc-badge">3.54&times; faster in WASM</span></div>
+          <pre class="ulc-code" id="ulc-cl-code"></pre>
+          <p class="ulc-out" id="ulc-cl-out"></p>
+        </div>
+      </div>
+      <p class="ulc-match" aria-live="polite"><span class="ulc-dot"></span><span id="ulc-match-txt"></span></p>
+      <div class="ul-kpi-grid ul-kpi-grid--3">
+        <div class="ul-kpi"><strong>2.20&times;</strong><span>Solved goals (11/18 in 59 ways vs 5/18 frozen)</span></div>
+        <div class="ul-kpi"><strong>500 / 500</strong><span>Unseen 64-bit &amp; array fuzz cases passed</span></div>
+        <div class="ul-kpi"><strong>0.0%</strong><span>Human reference code seen in training</span></div>
+      </div>
+      <div class="ul-note"><strong>Honest Boundary:</strong> Rung 1 (<code>6/6</code>), Rung 2 (<code>2/4</code>), and pointer/array <code>for</code>-scans (<code>3/3</code>: <code>array_sum</code>, <code>array_max</code>, <code>count_until_zero</code> via <code>*(p + i)</code>) passed cleanly. Unconstrained <code>while</code> loops scored <code>0/5</code> due to random search density (<code>~1 in 10<sup>7</sup></code> vs <code>~1 in 3,200</code>).</div>
     </div>
-    <div class="ulv-cards">
-      <div class="ulv-card is-clay" id="ulv-card-proxy"><h4>Validation Loss</h4><div class="ulv-big">2.15</div><p>Looks better on a chart &mdash; passive token loss went down.</p></div>
-      <div class="ulv-card" id="ulv-card-exec"><h4>Real Execution</h4><div class="ulv-big">0 / 6</div><p>Zero working programs compiled &amp; passed &mdash; proxy loss hid failure.</p></div>
+  </section>
+
+  <!-- CHAPTER 3: LOGIC GATES -->
+  <section class="ul-section" id="ul-gates">
+    <p class="ul-kicker">Chapter 3 &middot; Logic Gates</p>
+    <h2 class="ul-h2">Three tiny gates beneath everything.</h2>
+    <p class="ul-lead">Strip away Python, C, and Assembly and digital machines reduce to <code>AND</code>, <code>OR</code>, and <code>XOR</code>. Our experiments revealed a strict order: learn the gates first, then attach the senses.</p>
+    <div class="ul-stage">
+      <div class="ul-split ul-split--even">
+        <div>
+          <div class="ul-seg" role="group" aria-label="Logic gate selector" id="ulg-sel">
+            <button type="button" aria-pressed="true" data-g="AND">AND</button>
+            <button type="button" aria-pressed="false" data-g="OR">OR</button>
+            <button type="button" aria-pressed="false" data-g="XOR">XOR</button>
+          </div>
+          <div class="ulg-switches">
+            <button type="button" class="ulg-sw" id="ulg-a" aria-pressed="true"><span class="ulg-track"><span class="ulg-knob"></span></span>Input A <b>1</b></button>
+            <button type="button" class="ulg-sw" id="ulg-b" aria-pressed="false"><span class="ulg-track"><span class="ulg-knob"></span></span>Input B <b>0</b></button>
+          </div>
+          <div class="ulg-canvas">
+            <svg id="ulg-svg" viewBox="0 0 360 164" role="img" aria-label="Interactive logic gate schematic"></svg>
+          </div>
+        </div>
+        <div>
+          <p class="ul-label">Live Truth Table</p>
+          <table class="ulg-table" aria-label="Gate truth table">
+            <thead><tr><th>A</th><th>B</th><th id="ulg-th-out">A AND B</th></tr></thead>
+            <tbody id="ulg-tbody"></tbody>
+          </table>
+          <div class="ulg-out-card">
+            <span style="font-size:.9rem;color:var(--ul-muted)" id="ulg-desc">Output is 1 only when both inputs are 1.</span>
+            <span class="ulg-out-val" id="ulg-out-val">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ulg-race">
+        <p class="ul-label">19-Bit ALU Binding Race &mdash; Why Order Matters</p>
+        <div class="ulg-bar-row">
+          <div class="ulg-bar-top"><b>GPU 0 &middot; Gates learned first</b><span>100.00% unseen &middot; 29.32 s &middot; 80.2% XOR (4,069 XOR, 497 AND, 509 OR)</span></div>
+          <div class="ulg-track-bar"><div class="ulg-fill" style="width:100%;background:#1b5e46"></div></div>
+        </div>
+        <div class="ulg-bar-row">
+          <div class="ulg-bar-top"><b>GPU 1 &middot; Cold-start (no gate grounding)</b><span>50.61% bit accuracy / 0.0% exact19 &middot; 24.18 s stall (&part;XOR/&part;a = 1 &minus; 2(0.5) = 0)</span></div>
+          <div class="ulg-track-bar"><div class="ulg-fill" style="width:50.6%;background:#a85236"></div></div>
+        </div>
+      </div>
+
+      <div class="ul-note"><strong>3 Early Prototypes That Failed:</strong> <code>gate_universe.py</code> (639 s sequential Python loop) &middot; <code>clover_bare_gates.cu</code> (hand-coded Reed&ndash;Muller heuristics) &middot; <code>unified_wave_gate_brain.py</code> (wrapped back inside a 57-token human DSL). Removing ourselves broke the stall.</div>
     </div>
-    <div class="ulv-verdict" id="ulv-verdict"><strong>Why this matters:</strong> Under a proxy metric alone, this run looked improved. Direct execution immediately caught the trap.</div>
-  </div>
-  <div class="ulv-panel" id="ulv-panel-2" role="tabpanel" aria-labelledby="ulv-tab-2" tabindex="0" hidden>
-    <h3>Compact Organs vs Discarded 3D Model</h3>
-    <p class="ulv-note">Bars use a compressed visual scale (max 2,210 KB) so tiny working organs stay legible next to the discarded 2.21 MB model.</p>
-    <ul class="ulv-scale">
-      <li><div class="ulv-lab"><b>Primes organ</b><span>40 KB</span></div><div class="ulv-track"><div class="ulv-fill" style="width:18%"></div></div><div class="ulv-cap">Honest note: trails tuned CUDA implementations.</div></li>
-      <li><div class="ulv-lab"><b>Emergent hypercubes &amp; spirals</b><span>96 KB</span></div><div class="ulv-track"><div class="ulv-fill" style="width:30%"></div></div><div class="ulv-cap">Discrete-log structure emerged with no base-10 digits.</div></li>
-      <li><div class="ulv-lab"><b>Live browser WASM engine</b><span>99 KB</span></div><div class="ulv-track"><div class="ulv-fill is-gold" style="width:32%"></div></div><div class="ulv-cap">Runs 3D vision, sound &amp; logic gates locally in microseconds.</div></li>
-      <li><div class="ulv-lab"><b>Discarded 3D model</b><span>2.21 MB</span></div><div class="ulv-track"><div class="ulv-fill is-clay" style="width:100%"></div></div><div class="ulv-cap">Thrown out cleanly when simpler rules beat it.</div></li>
-    </ul>
-  </div>
-  <div class="ulv-panel" id="ulv-panel-3" role="tabpanel" aria-labelledby="ulv-tab-3" tabindex="0" hidden>
-    <h3>Honest Limits &amp; Untaught Wins</h3>
-    <div class="ulv-limits">
-      <div class="ulv-limit is-clay"><h4>Cold-Start Stall</h4><div class="ulv-big">50.61%</div><p>Cold-start XOR stalled near random chance &mdash; recorded plainly rather than tuned away.</p></div>
-      <div class="ulv-limit is-green"><h4>Untaught Pure-C Equations</h4><div class="ulv-big">Passed</div><p>Two&rsquo;s-complement equations written with human reference code 100% aside passed direct execution tests.</p></div>
+  </section>
+
+  <!-- CHAPTER 4: VIDEO & AUDIO -->
+  <section class="ul-section" id="ul-media">
+    <p class="ul-kicker">Chapter 4 &middot; Video &amp; Audio</p>
+    <h2 class="ul-h2">Light and sound meet logic.</h2>
+    <p class="ul-lead">Once logic gates exist, physical vibrations &mdash; light waves and <code>16 kHz</code> audio &mdash; bind directly to them through compact wave receptors (<code>~93K</code> MACs).</p>
+    <div class="ul-stage">
+      <div class="ul-seg" role="tablist" aria-label="Video and audio results" id="ulm2-tabs">
+        <button type="button" role="tab" aria-selected="true" data-mt="worked">What Worked</button>
+        <button type="button" role="tab" aria-selected="false" tabindex="-1" data-mt="limit">Honest Limit (Discarded 3D)</button>
+      </div>
+
+      <div class="ulm2-panel" id="ulm2-worked" role="tabpanel">
+        <div class="ulm2-flow">
+          <svg viewBox="0 0 760 144" role="img" aria-label="Light and 16 kHz sound flowing through ~93K MAC wave receptors to AND OR XOR gates and 19-bit ALU">
+            <rect x="14" y="16" width="166" height="48" rx="14" fill="#fffefb" stroke="rgba(19,32,24,0.14)"/>
+            <path d="M28 40 C36 24, 44 56, 52 40 C60 24, 68 56, 76 40 C84 24, 92 56, 100 40" fill="none" stroke="#b88418" stroke-width="2.2" stroke-linecap="round"/>
+            <text x="110" y="37" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11.5" font-weight="700" fill="#132018">16 kHz</text>
+            <text x="110" y="51" font-family="ui-sans-serif,system-ui,sans-serif" font-size="10.5" fill="#4f6055">Audio</text>
+
+            <rect x="14" y="80" width="166" height="48" rx="14" fill="#fffefb" stroke="rgba(19,32,24,0.14)"/>
+            <g fill="#1b5e46">
+              <circle cx="34" cy="96" r="3"/><circle cx="46" cy="96" r="3" opacity=".6"/><circle cx="58" cy="96" r="3" opacity=".85"/><circle cx="70" cy="96" r="3" opacity=".4"/><circle cx="82" cy="96" r="3"/>
+              <circle cx="34" cy="110" r="3" opacity=".5"/><circle cx="46" cy="110" r="3"/><circle cx="58" cy="110" r="3" opacity=".45"/><circle cx="70" cy="110" r="3"/><circle cx="82" cy="110" r="3" opacity=".7"/>
+            </g>
+            <text x="102" y="101" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11.5" font-weight="700" fill="#132018">Light</text>
+            <text x="102" y="115" font-family="ui-sans-serif,system-ui,sans-serif" font-size="10.5" fill="#4f6055">Vision</text>
+
+            <path d="M182 40 C212 40, 206 72, 232 72" fill="none" stroke="#1b5e46" stroke-width="2" opacity=".7"/>
+            <path d="M182 104 C212 104, 206 72, 232 72" fill="none" stroke="#1b5e46" stroke-width="2" opacity=".7"/>
+
+            <rect x="234" y="42" width="162" height="60" rx="16" fill="#faf0d7" stroke="rgba(184,132,24,0.4)"/>
+            <text x="315" y="68" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#132018">~93K MACs</text>
+            <text x="315" y="86" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif" font-size="10.5" fill="#6b5114">Wave Receptors</text>
+
+            <line x1="398" y1="72" x2="430" y2="72" stroke="#1b5e46" stroke-width="2"/>
+            <polygon points="430,67 440,72 430,77" fill="#1b5e46"/>
+
+            <rect x="442" y="42" width="144" height="60" rx="16" fill="#e6f0eb" stroke="rgba(27,94,70,0.38)"/>
+            <text x="514" y="68" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#1b5e46">{AND, OR, XOR}</text>
+            <text x="514" y="86" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif" font-size="10.5" fill="#2c5c4a">Gate Core</text>
+
+            <line x1="588" y1="72" x2="620" y2="72" stroke="#1b5e46" stroke-width="2"/>
+            <polygon points="620,67 630,72 620,77" fill="#1b5e46"/>
+
+            <rect x="632" y="42" width="114" height="60" rx="16" fill="#1b5e46"/>
+            <text x="689" y="68" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#fffefb">19-bit ALU</text>
+            <text x="689" y="86" text-anchor="middle" font-family="ui-sans-serif,system-ui,sans-serif" font-size="10.5" fill="#d9eae2">100.00% unseen</text>
+          </svg>
+        </div>
+        <div class="ul-kpi-grid ul-kpi-grid--3">
+          <div class="ul-kpi"><strong>2.41 s</strong><span>Light + 16 kHz Sound &rarr; 19-bit ALU bind (33.2 &mu;s/stream)</span></div>
+          <div class="ul-kpi"><strong>39.9 dB</strong><span>250 ms NLMS vocal efference cancellation</span></div>
+          <div class="ul-kpi"><strong>100%</strong><span>3D view recognition on embodied spine</span></div>
+        </div>
+      </div>
+
+      <div class="ulm2-panel" id="ulm2-limit" role="tabpanel" hidden>
+        <div class="ulm2-discard">
+          <h3>Cycle 51 &middot; Why We Discarded Our 2.21 MB 3D World Model</h3>
+          <p>To test how far tiny weights could stretch on open-ended world generation, we trained a <strong>2.23M-parameter (<code>2.21 MB INT8</code>)</strong> text-to-360&deg; RGB-D + <code>ESC-50</code> audio CVAE across <strong>53,872 indoor/outdoor scenes</strong>.</p>
+          <p>It hit <strong>52.0% R@10</strong> retrieval &mdash; yet rendered blurry green-brown blobs in the browser. Rather than dressing up a weak demo, we <strong>discarded all 5.6 MB of artifacts</strong>. Open-world visual generation belongs to larger <code>HG</code> models; compact organs shine on exact closed mediums.</p>
+          <p><strong>Bioacoustics status:</strong> <code>clover-listen</code> is still in progress and intentionally excluded from completed Works.</p>
+        </div>
+      </div>
     </div>
-  </div>
-  <div class="ulv-foot">
-    <small>Every outcome reflects executed Cycles 1&ndash;50 runs, including failures and discarded models.</small>
-    <a class="ulv-cta" href="../growth/v7/">Launch Live 99 KB Browser Studio &rarr;</a>
-  </div>
-</section>
+  </section>
+
+  <!-- CHAPTER 5: FINALLY — WASM IMPLEMENTATION SHOWCASE -->
+  <section class="ul-section" id="ul-wasm">
+    <p class="ul-kicker">Chapter 5 &middot; Implementation Showcase</p>
+    <h2 class="ul-h2">All of it. One 99 KB file.</h2>
+    <p class="ul-lead">Only after Math, Code, Logic Gates, and Light &amp; Sound proved themselves independently did we compile the working core into freestanding WebAssembly &mdash; so you can try it live on your own CPU with zero servers.</p>
+    <div class="ul-stage">
+      <div class="ulw-pipe">
+        <div class="ulw-step">1. Verified Primitives<small>Math &middot; Code &middot; Gates &middot; Waves</small></div>
+        <span class="ulw-arrow" aria-hidden="true">&rarr;</span>
+        <div class="ulw-step">2. Freestanding Compile<small>zig cc -target wasm32-freestanding -O3 -nostdlib</small></div>
+        <span class="ulw-arrow" aria-hidden="true">&rarr;</span>
+        <div class="ulw-step ulw-step--hi">3. clover-gates.wasm<small>99 KB &middot; 0 libc &middot; 0 malloc &middot; ~200 &mu;s/frame</small></div>
+      </div>
+
+      <p class="ul-label">Organ Size Comparison</p>
+      <div class="ulw-scale">
+        <div class="ulw-srow"><span class="ulw-slbl">Prime Rhythm (Cycle 28)</span><span class="ulw-sbar"><i class="ulw-sfill" style="width:12%"></i></span><span class="ulw-sval">40 KB</span></div>
+        <div class="ulw-srow"><span class="ulw-slbl">6D Hypercube (Cycles 20&ndash;21)</span><span class="ulw-sbar"><i class="ulw-sfill" style="width:20%"></i></span><span class="ulw-sval">96 KB</span></div>
+        <div class="ulw-srow"><span class="ulw-slbl"><strong>clover-gates.wasm (Cycle 50)</strong></span><span class="ulw-sbar"><i class="ulw-sfill ulw-sfill--green" style="width:22%"></i></span><span class="ulw-sval" style="color:var(--ul-green)">99 KB</span></div>
+        <div class="ulw-srow"><span class="ulw-slbl">Math Realms 1&ndash;4 (Cycles 23&ndash;27)</span><span class="ulw-sbar"><i class="ulw-sfill" style="width:36%"></i></span><span class="ulw-sval">313 KB</span></div>
+        <div class="ulw-srow"><span class="ulw-slbl">Discarded 3D CVAE (Cycle 51)</span><span class="ulw-sbar"><i class="ulw-sfill ulw-sfill--clay" style="width:62%"></i></span><span class="ulw-sval" style="color:var(--ul-clay)">2.21 MB</span></div>
+        <div class="ulw-srow"><span class="ulw-slbl">Pure C Self-Coder (Cup 2)</span><span class="ulw-sbar"><i class="ulw-sfill" style="width:100%"></i></span><span class="ulw-sval">8.95 MB</span></div>
+      </div>
+      <p style="margin:-14px 0 22px;font-size:.8rem;color:var(--ul-muted)">Compressed visual scale (max 8.95 MB) &mdash; labels show exact measured sizes.</p>
+
+      <div class="ulw-cta">
+        <a class="ulw-btn" href="../growth/v7/#live-lab">Launch Live 99 KB Browser Studio &rarr;</a>
+        <a class="ulw-link" href="https://github.com/santhoshsathish94/clover-framework/tree/main/research/unobstructed-learning">Cycles 1&ndash;50 Source &amp; Proofs &rarr;</a>
+        <a class="ulw-link" href="https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720">Hugging Face Collection &rarr;</a>
+        <a class="ulw-link" href="../getting-started/#rules-full-doc">Read <code>RULES.md</code> &rarr;</a>
+      </div>
+    </div>
+  </section>
+
+</div>
+
 <script>
 (function(){
-  var r=document.getElementById('ulv-root'); if(!r) return;
-  var tabs=[].slice.call(r.querySelectorAll('.ulv-tab'));
-  tabs.forEach(function(b,i){
-    function sel(idx,foc){
-      tabs.forEach(function(o,j){
-        var on=(idx===j);
-        o.setAttribute('aria-selected',on?'true':'false');
-        o.tabIndex=on?0:-1;
-        var p=document.getElementById('ulv-panel-'+(j+1));
-        if(p) p.hidden=!on;
-        if(on&&foc) o.focus();
+  function wireSeg(containerSel, onPick){
+    var box=document.querySelector(containerSel);
+    if(!box) return;
+    var btns=Array.prototype.slice.call(box.querySelectorAll('button'));
+    var attr=btns[0] && btns[0].hasAttribute('aria-selected') ? 'aria-selected' : 'aria-pressed';
+    function select(i, focus){
+      btns.forEach(function(b,j){
+        b.setAttribute(attr, j===i ? 'true' : 'false');
+        if(attr==='aria-selected') b.tabIndex = j===i ? 0 : -1;
       });
+      if(focus) btns[i].focus();
+      onPick(btns[i], i);
     }
-    b.addEventListener('click',function(){sel(i,false);});
-    b.addEventListener('keydown',function(e){
-      var n=null;
-      if(e.key==='ArrowRight') n=(i+1)%tabs.length;
-      else if(e.key==='ArrowLeft') n=(i-1+tabs.length)%tabs.length;
-      else if(e.key==='Home') n=0;
-      else if(e.key==='End') n=tabs.length-1;
-      if(n!==null){e.preventDefault();sel(n,true);}
+    btns.forEach(function(b,i){
+      b.addEventListener('click', function(){ select(i,false); });
+      b.addEventListener('keydown', function(e){
+        var n=null;
+        if(e.key==='ArrowRight'||e.key==='ArrowDown') n=(i+1)%btns.length;
+        else if(e.key==='ArrowLeft'||e.key==='ArrowUp') n=(i-1+btns.length)%btns.length;
+        else if(e.key==='Home') n=0;
+        else if(e.key==='End') n=btns.length-1;
+        if(n!==null){ e.preventDefault(); select(n,true); }
+      });
     });
-  });
-  var lp=document.getElementById('ulv-lens-proxy'),le=document.getElementById('ulv-lens-exec');
-  var cp=document.getElementById('ulv-card-proxy'),ce=document.getElementById('ulv-card-exec'),vd=document.getElementById('ulv-verdict');
-  function lens(isExec){
-    lp.setAttribute('aria-pressed',isExec?'false':'true');
-    le.setAttribute('aria-pressed',isExec?'true':'false');
-    cp.className='ulv-card'+(isExec?'':' is-clay');
-    ce.className='ulv-card'+(isExec?' is-green':'');
-    vd.innerHTML=isExec?'<strong>Execution verdict:</strong> 0 / 6 working programs. Lower loss did not mean usable code.':'<strong>Why this matters:</strong> Under a proxy metric alone, this run looked improved. Direct execution immediately caught the trap.';
+    select(0,false);
   }
-  lp.addEventListener('click',function(){lens(false);});
-  le.addEventListener('click',function(){lens(true);});
+
+  /* Section 0: 5 Barriers + Perplexity Trap */
+  var barriers=[
+    ['Language','Text wrappers &amp; custom DSLs bake in human naming habits before structure forms.','Give raw primitives directly so geometry emerges first.'],
+    ['Data','Scraped repos mix working logic with noisy shortcuts and dead scaffolding.','Supply clean minimal input&ndash;output probes with zero clutter.'],
+    ['Tests','Style scores and token loss reward plausible phrasing, not correctness.','Judge strictly by whether real execution passes unseen inputs.'],
+    ['Rules','Hand-coded heuristics cap a model inside what the author already guessed.','Observe one real case (N = 1) before naming any rule.'],
+    ['Following','Passive imitation copies surface appearance without understanding cause.','Let active execution against reality teach the underlying law.']
+  ];
+  wireSeg('#ul0-barriers', function(_,i){
+    var b=barriers[i];
+    document.getElementById('ul0-barrier-out').innerHTML=
+      '<h3 class="ul-subhead" style="margin-bottom:4px">'+b[0]+'</h3>'+
+      '<div class="ul0-contrast">'+
+      '<div class="ul0-chip ul0-chip--old"><b>What blocks</b>'+b[1]+'</div>'+
+      '<div class="ul0-chip ul0-chip--new"><b>Unobstructed</b>'+b[2]+'</div></div>';
+  });
+  wireSeg('#ul0-trap', function(btn){
+    var real=btn.getAttribute('data-t')==='real';
+    document.getElementById('ul0-trap-num').innerHTML=(real?'6 / 6':'0 / 6')+'<small>working C targets</small>';
+    var fill=document.getElementById('ul0-trap-fill');
+    fill.style.width=real?'100%':'4%';
+    fill.style.background=real?'#1b5e46':'#a85236';
+    document.getElementById('ul0-trap-copy').textContent=real
+      ? 'Purified freestanding execution strips wrapper pollution: every target compiles and passes real unseen probes.'
+      : 'Unpurified repo training looked "better" on loss (2.15) yet failed every single real execution check (0/64 exact I/O).';
+  });
+
+  /* Chapter 1: Polar Math SVG */
+  function drawMathPlot(mode){
+    var svg=document.getElementById('ulm-svg');
+    var NS='http://www.w3.org/2000/svg', CX=180, CY=156, N=97, TAU=Math.PI*2;
+    svg.textContent='';
+    function el(tag,attrs){var n=document.createElementNS(NS,tag);for(var k in attrs)n.setAttribute(k,attrs[k]);return n;}
+    var isAdd=mode==='add';
+    (isAdd?[46,80,112,134]:[30,58,86,112,134]).forEach(function(r){
+      svg.appendChild(el('circle',{cx:CX,cy:CY,r:r,fill:'none',stroke:'rgba(19,32,24,0.09)','stroke-width':'0.9'}));
+    });
+    if(isAdd){
+      for(var k=0;k<N;k++){
+        var a1=(k/N)*TAU-Math.PI/2, a2=((2*k)%N/N)*TAU-Math.PI/2;
+        svg.appendChild(el('line',{
+          x1:(CX+134*Math.cos(a1)).toFixed(1),y1:(CY+134*Math.sin(a1)).toFixed(1),
+          x2:(CX+134*Math.cos(a2)).toFixed(1),y2:(CY+134*Math.sin(a2)).toFixed(1),
+          stroke:'#1b5e46','stroke-width':'0.65',opacity:'0.28'
+        }));
+      }
+      for(var m=0;m<N;m++){
+        var a=(m/N)*TAU-Math.PI/2;
+        svg.appendChild(el('circle',{
+          cx:(CX+134*Math.cos(a)).toFixed(1),cy:(CY+134*Math.sin(a)).toFixed(1),
+          r:m%12===0?'3.6':'2.5',fill:m%12===0?'#b88418':'#1b5e46',opacity:'0.92'
+        }));
+      }
+      document.getElementById('ulm-cap').textContent='DFT(97) = 84.1% · Additive Circle (k → 2k mod 97 chords)';
+    } else {
+      var R0=26, R1=134, STEP=(24/97)*TAU, d='';
+      for(var s=0;s<N;s++){
+        var r=R0+(R1-R0)*(s/(N-1)), ang=s*STEP-Math.PI/2;
+        d+=(s?'L':'M')+(CX+r*Math.cos(ang)).toFixed(1)+' '+(CY+r*Math.sin(ang)).toFixed(1);
+      }
+      svg.appendChild(el('path',{d:d,fill:'none',stroke:'#1b5e46','stroke-width':'1.2',opacity:'0.5'}));
+      for(var p=0;p<N;p++){
+        var rr=R0+(R1-R0)*(p/(N-1)), aa=p*STEP-Math.PI/2;
+        svg.appendChild(el('circle',{
+          cx:(CX+rr*Math.cos(aa)).toFixed(1),cy:(CY+rr*Math.sin(aa)).toFixed(1),
+          r:p%8===0?'3.4':'2.2',fill:p%8===0?'#b88418':'#1b5e46',opacity:'0.92'
+        }));
+      }
+      document.getElementById('ulm-cap').textContent='DFT(96) = 49.7% · Discrete-Log Spiral (multiplicative order)';
+    }
+    svg.appendChild(el('circle',{cx:CX,cy:CY,r:'3',fill:'#b88418'}));
+  }
+  wireSeg('#ulm-mode', function(btn){ drawMathPlot(btn.getAttribute('data-m')); });
+  wireSeg('#ulm-attr-seg', function(btn){
+    document.getElementById('ulm-attr-copy').innerHTML = btn.getAttribute('data-a')==='neural'
+      ? '<strong>Cycle 28 (20,000 params, 40 KB):</strong> given 39 candidate periods <code>m = 2..40</code> with zero prime labels across a 10M stride field, L1 sparsity kept all <strong>12/12 primes [2..37]</strong> and zeroed all 27/27 composites.'
+      : '<strong>Cycle 30 (0 neural params):</strong> sweeping <strong>68.72 Billion</strong> numbers in <code>2.015 s</code> and verifying <code>2<sup>19937</sup> &minus; 1</code> ran compiled CUDA Eratosthenes bit-sieves, Lucas&ndash;Lehmer, and Miller&ndash;Rabin &mdash; deterministic compute, not neural weights.';
+  });
+
+  /* Chapter 2: Pure C Live Evaluator (BigInt, zero eval) */
+  var curFn='pow2';
+  var fns={
+    pow2:{two:false,badge:'3.54× faster in WASM',tb:'(ux != 0) && ((ux & (ux - 1)) == 0)',cl:'(!ux) == ((ux - 1) & ux)',
+      ev:function(x){var ux=BigInt.asUintN(32,BigInt(x));var tb=(ux!==0n && ((ux&(ux-1n))===0n))?1n:0n;var cl=((ux===0n?1n:0n)===BigInt.asUintN(32,(ux-1n)&ux))?1n:0n;return [tb.toString(),cl.toString(),'uint32 ux = '+ux.toString()];}},
+    neg:{two:false,badge:'0 branches',tb:'x < 0',cl:'(~x) < x',
+      ev:function(x){var sx=BigInt.asIntN(32,BigInt(x));var tb=sx<0n?1n:0n;var cl=BigInt.asIntN(32,~sx)<sx?1n:0n;return [tb.toString(),cl.toString(),'int32 x = '+sx.toString()];}},
+    max:{two:true,badge:'Bit-inverted compare',tb:'(x > y) ? x : y',cl:'((~x) < (~y)) ? x : y',
+      ev:function(x,y){var sx=BigInt.asIntN(32,BigInt(x)),sy=BigInt.asIntN(32,BigInt(y));var tb=sx>sy?sx:sy;var cl=BigInt.asIntN(32,~sx)<BigInt.asIntN(32,~sy)?sx:sy;return [tb.toString(),cl.toString(),'int32 ('+sx+', '+sy+')'];}},
+    sub:{two:true,badge:'Two’s-complement identity',tb:'x - y',cl:'(~y) - (~x)',
+      ev:function(x,y){var sx=BigInt.asIntN(32,BigInt(x)),sy=BigInt.asIntN(32,BigInt(y));var tb=BigInt.asIntN(32,sx-sy);var cl=BigInt.asIntN(32,BigInt.asIntN(32,~sy)-BigInt.asIntN(32,~sx));return [tb.toString(),cl.toString(),'int32 ('+sx+', '+sy+')'];}}
+  };
+  var xIn=document.getElementById('ulc-x'), yIn=document.getElementById('ulc-y'), yWrap=document.getElementById('ulc-y-wrap');
+  function evalC(){
+    var f=fns[curFn], xv=parseInt(xIn.value,10); if(isNaN(xv)) xv=0;
+    var yv=parseInt(yIn.value,10); if(isNaN(yv)) yv=0;
+    var r=f.ev(xv,yv);
+    document.getElementById('ulc-tb-code').textContent=f.tb;
+    document.getElementById('ulc-cl-code').textContent=f.cl;
+    document.getElementById('ulc-badge').textContent=f.badge;
+    document.getElementById('ulc-tb-out').innerHTML=r[2]+' &rarr; <b>'+r[0]+'</b>';
+    document.getElementById('ulc-cl-out').innerHTML=r[2]+' &rarr; <b>'+r[1]+'</b>';
+    document.getElementById('ulc-match-txt').textContent='Exact match: '+r[0]+' === '+r[1];
+    document.querySelectorAll('#ulc-presets button').forEach(function(p){
+      p.classList.toggle('is-active', parseInt(p.getAttribute('data-p'),10)===xv);
+    });
+  }
+  wireSeg('#ulc-tabs', function(btn){
+    curFn=btn.getAttribute('data-fn');
+    yWrap.classList.toggle('is-hidden', !fns[curFn].two);
+    evalC();
+  });
+  xIn.addEventListener('input', evalC);
+  yIn.addEventListener('input', evalC);
+  document.querySelectorAll('#ulc-presets button').forEach(function(p){
+    p.addEventListener('click', function(){ xIn.value=p.getAttribute('data-p'); evalC(); });
+  });
+
+  /* Chapter 3: Interactive Logic Gate Schematic */
+  var gate='AND', A=1, B=0;
+  var gOps={
+    AND:{fn:function(a,b){return a&b;},desc:'Output is 1 only when both inputs are 1.'},
+    OR:{fn:function(a,b){return a|b;},desc:'Output is 1 when at least one input is 1.'},
+    XOR:{fn:function(a,b){return a^b;},desc:'Output is 1 when inputs differ — the heart of binary addition.'}
+  };
+  function drawGate(){
+    var out=gOps[gate].fn(A,B), svg=document.getElementById('ulg-svg'), NS='http://www.w3.org/2000/svg';
+    svg.textContent='';
+    function el(tag,attrs,txt){var n=document.createElementNS(NS,tag);for(var k in attrs)n.setAttribute(k,attrs[k]);if(txt!==undefined)n.textContent=txt;return n;}
+    var wA='ulg-wire'+(A?' ulg-wire--hot':''), wB='ulg-wire'+(B?' ulg-wire--hot':''), wO='ulg-wire'+(out?' ulg-wire--hot':'');
+    var xStop=(gate==='AND')?130:136, xOut=(gate==='AND')?218:226;
+    svg.appendChild(el('line',{x1:48,y1:58,x2:xStop,y2:58,'class':wA}));
+    svg.appendChild(el('line',{x1:48,y1:106,x2:xStop,y2:106,'class':wB}));
+    svg.appendChild(el('line',{x1:xOut,y1:82,x2:292,y2:82,'class':wO}));
+    if(gate==='AND'){
+      svg.appendChild(el('path',{d:'M130 40 H176 A42 42 0 0 1 176 124 H130 Z','class':'ulg-body'}));
+    } else if(gate==='OR'){
+      svg.appendChild(el('path',{d:'M128 40 Q152 82 128 124 H172 Q210 124 228 82 Q210 40 172 40 Z','class':'ulg-body'}));
+    } else {
+      svg.appendChild(el('path',{d:'M118 40 Q142 82 118 124',fill:'none',stroke:'#132018','stroke-width':'2','stroke-linecap':'round'}));
+      svg.appendChild(el('path',{d:'M130 40 Q154 82 130 124 H174 Q212 124 228 82 Q212 40 174 40 Z','class':'ulg-body'}));
+    }
+    svg.appendChild(el('text',{x:176,y:86,'text-anchor':'middle','font-family':'ui-sans-serif,system-ui,sans-serif','font-size':'12','font-weight':'700',fill:'#132018'},gate));
+    svg.appendChild(el('text',{x:28,y:62,'text-anchor':'middle','font-family':'ui-sans-serif,system-ui,sans-serif','font-size':'12','font-weight':'700',fill:A?'#1b5e46':'#4f6055'},'A='+A));
+    svg.appendChild(el('text',{x:28,y:110,'text-anchor':'middle','font-family':'ui-sans-serif,system-ui,sans-serif','font-size':'12','font-weight':'700',fill:B?'#1b5e46':'#4f6055'},'B='+B));
+    svg.appendChild(el('circle',{cx:312,cy:82,r:18,'class':'ulg-led'+(out?' ulg-led--hot':'')}));
+    svg.appendChild(el('text',{x:312,y:87,'text-anchor':'middle','font-family':'ui-sans-serif,system-ui,sans-serif','font-size':'14','font-weight':'700',fill:out?'#fffefb':'#4f6055'},String(out)));
+    document.getElementById('ulg-th-out').textContent='A '+gate+' B';
+    document.getElementById('ulg-desc').textContent=gOps[gate].desc;
+    var ov=document.getElementById('ulg-out-val'); ov.textContent=String(out); ov.classList.toggle('is-hot',!!out);
+    var rows=[[0,0],[0,1],[1,0],[1,1]].map(function(p){
+      var act=(p[0]===A && p[1]===B)?' class="is-active"':'';
+      return '<tr'+act+'><td>'+p[0]+'</td><td>'+p[1]+'</td><td>'+gOps[gate].fn(p[0],p[1])+'</td></tr>';
+    }).join('');
+    document.getElementById('ulg-tbody').innerHTML=rows;
+    var swA=document.getElementById('ulg-a'), swB=document.getElementById('ulg-b');
+    swA.setAttribute('aria-pressed',A?'true':'false'); swA.querySelector('b').textContent=String(A);
+    swB.setAttribute('aria-pressed',B?'true':'false'); swB.querySelector('b').textContent=String(B);
+  }
+  wireSeg('#ulg-sel', function(btn){ gate=btn.getAttribute('data-g'); drawGate(); });
+  document.getElementById('ulg-a').addEventListener('click', function(){ A^=1; drawGate(); });
+  document.getElementById('ulg-b').addEventListener('click', function(){ B^=1; drawGate(); });
+
+  /* Chapter 4: Media tabs */
+  wireSeg('#ulm2-tabs', function(btn){
+    var w=btn.getAttribute('data-mt')==='worked';
+    document.getElementById('ulm2-worked').hidden=!w;
+    document.getElementById('ulm2-limit').hidden=w;
+  });
 })();
 </script>
-<section class="band" id="highlights">
-    <div class="wrap">
-      <h2>What Cycles 1&ndash;50 Actually Showed (Wins &amp; Honest Failures)</h2>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:1.1rem;">
-        <div style="padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;">
-          <strong style="color:#0a6a5f;">96 KB Emergent Structure</strong>
-          <p style="margin:6px 0 0;font-size:0.92rem;color:var(--muted,#4b5d52);">Hypercubes and discrete-log spirals emerged without base-10 digits or hand-coded geometry.</p>
-        </div>
-        <div style="padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;">
-          <strong style="color:#0a6a5f;">The Perplexity Trap</strong>
-          <p style="margin:6px 0 0;font-size:0.92rem;color:var(--muted,#4b5d52);">Lower validation loss (<code>2.15</code>) still yielded <code>0 / 6</code> working code &mdash; proving real execution beats proxy scores.</p>
-        </div>
-        <div style="padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;">
-          <strong style="color:#0a6a5f;">Untaught Pure-C Discoveries</strong>
-          <p style="margin:6px 0 0;font-size:0.92rem;color:var(--muted,#4b5d52);">Setting human reference code 100% aside yielded working two&rsquo;s-complement equations tested directly by execution.</p>
-        </div>
-        <div style="padding:16px 18px;background:var(--surface,#fffefb);border:1px solid var(--line,#ddd7c8);border-radius:12px;">
-          <strong style="color:#0a6a5f;">Honest Limits Recorded</strong>
-          <p style="margin:6px 0 0;font-size:0.92rem;color:var(--muted,#4b5d52);">Cold-start XOR stalled at <code>50.61%</code>, <code>40 KB</code> primes trail tuned CUDA, and the <code>2.21 MB</code> 3D model was discarded when simpler rules won.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="band" id="explore">
-    <div class="wrap">
-      <h2>Explore &amp; Reproduce</h2>
-      <p>Every script, C11/CUDA/WASM engine, pure-C discovery, and verification ledger lives openly in the repository:</p>
-      <ul>
-        <li><a href="../growth/v7/"><strong>Interactive 99 KB Browser WASM Studio (Growth v7) &rarr;</strong></a> &mdash; 3D vision, sound, and <code>{AND, OR, XOR}</code> logic gates running locally in microseconds.</li>
-        <li><a href="https://github.com/santhoshsathish94/clover-framework/tree/main/research/unobstructed-learning"><strong><code>research/unobstructed-learning/</code> on GitHub &rarr;</strong></a> &mdash; full Cycles 1&ndash;50 source, proofs, and tests.</li>
-        <li><a href="../getting-started/#rules-full-doc"><strong><code>RULES.md</code> &rarr;</strong></a> &mdash; the standalone Golden Rule &amp; Craft Rule file distilled from this research.</li>
-      </ul>
-    </div>
-  </section>
 </main>
 
-<footer class="site-foot"><div class="wrap"><p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p><p><a href="../">Framework</a> &middot; <a href="../growth/">Journey</a> &middot; <a href="../hg-format/">HG4 Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../unobstructed-learning/">WASM</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../dna/">DNA</a> &middot; <a href="../adoption/">Adopt</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS &amp; RULES</a> &middot; <a href="../reviews/">Reviews</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p></div></footer>
+<footer class="site-foot"><div class="wrap"><p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p><p><a href="../">Framework</a> &middot; <a href="../growth/">Journey</a> &middot; <a href="../hg-format/">HG4 Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../unobstructed-learning/">Unobstructed</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../dna/">DNA</a> &middot; <a href="../adoption/">Adopt</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS &amp; RULES</a> &middot; <a href="../reviews/">Reviews</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p></div></footer>
 
 <div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
 <script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
