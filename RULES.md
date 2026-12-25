@@ -1,52 +1,24 @@
-# RULES.md — The Golden Rule, Craft Rule & Clarity Rule (Clover Universal Rules)
+# RULES.md — The 3 Clover Rules (And Why They Matter)
 
-**Drop this file beside `AGENTS.md` in any repository.** These rules are model-independent, tool-independent, and apply equally to humans, teams, and AI agents before any AI-specific infrastructure enters the picture.
-
----
-
-## 1. The Golden Rule — How to Look: *Look Before You Name*
-
-Never pre-fix categories, labels, architectures, or expected outcomes before touching reality.
-
-- **Run one real case first (`N = 1`).** Observe step by step what the actual code, data, logs, hardware, or environment show.
-- **Let anomalies speak.** An unexpected number, ratio, or failure is usually the highest-value signal in the room — investigate what happened instead of smoothing it over or guessing fluently.
-- **Work reveals truth; expectation hides it.** Keep hypotheses explicitly labeled as hypotheses until observed outcome confirms or refutes them.
+Keep these three rules on **every** project — human or AI, code or life.
 
 ---
 
-## 2. The Craft Rule — How to Learn: *Do, Don't Just Watch*
+## 1. The Golden Rule — *Look Before You Name*
+Observe reality directly (`N = 1` real case) before fixing labels, plans, or expected outcomes. Let unexpected results speak instead of smoothing them over.
 
-Work is the teacher. Passive reading, noisy wrapper imitation, and endless style policing cannot substitute for direct execution against real outcomes.
-
-- **Execute directly against reality.** Prefer running the smallest real test, binary, or query over debating abstract speculation.
-- **Remove unnecessary intermediaries.** Strip away redundant wrappers (`Language · Data · Tests · Rules · Following`) whenever they stand between your work and real system feedback.
-- **Judge strictly by whether the outcome works.** Deterministic checks (`0B` scripts, exact hashes, reproducible tests, domain sanity ratios) beat confident prose every time.
-- **Never weaken the judge.** Never edit tests, verifiers, or acceptance criteria just to make an output look green.
+**Why it matters:** Assumptions hide the truth; real work reveals it. Most wasted effort comes from naming a problem wrong before looking closely at one real example.
 
 ---
 
-## 3. The Clarity Rule — How to Explain: *Simplicity Is Clarity; Complexity Is Noise*
+## 2. The Craft Rule — *Do, Don't Just Watch*
+Execute directly against real outcomes. Remove unnecessary intermediaries, check results with deterministic tests (`0B` code — zero LLM tokens), and never weaken the test to look successful.
 
-Always explain simply and clearly so the work gets done properly.
-
-- **Don't rush toward complexity.** Break hard problems and explanations into small, clear parts before adding layers or jargon.
-- **Help the human understand, so the human can help you.** Clear shared understanding lets Human and AI think, decide, and build great things together.
-- **Simplicity reveals gaps.** If something cannot be explained plainly, examine it closer before shipping it.
+**Why it matters:** Passive reading and confident talk don't build real capability or catch real bugs. Work is the only honest teacher — if it works in reality, it works.
 
 ---
 
-## 4. The Growth Triad — How to Record Every Cycle
+## 3. The Clarity Rule — *Simplicity Is Clarity; Complexity Is Noise*
+Always explain simply and clearly so work gets done properly. Don't rush toward complexity — break hard problems apart into small pieces humans can easily understand.
 
-Never lose what an attempt taught, and never treat an unexpected outcome as wasted work. Record all three parts plainly:
-
-1. **Attempted** — what you actually ran or tested.
-2. **Worked** — exact measured capabilities and verified wins.
-3. **Did Not Work** — real failures, limits, counter-evidence, and unknowns (understanding *why* an attempt missed unlocks the next breakthrough).
-
----
-
-## 5. Honesty Over Guessing
-
-- State exact measured numbers, real limitations, and unverified gaps plainly.
-- When evidence is absent or ambiguous, say what is unknown instead of fabricating certainty.
-- Never leak internal hostnames, private IPs, tokens, or private paths into public files or commits.
+**Why it matters:** When you help humans understand clearly, they can help you steer and decide. Complexity hides flaws; clarity lets humans and AI build great things together.
