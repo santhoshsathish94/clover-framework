@@ -2,7 +2,7 @@
 
 **Read this file first.** It is the single complete, auto-loaded instruction file for AI agents working under Clover.
 
-- **Read [`RULES.md`](RULES.md)** beside this file — the **3 universal rules** (*Golden · Craft · Clarity*) and why they matter.
+- **Read [`RULES.md`](RULES.md)** beside this file — the **4 universal rules** (*Golden · Craft · Clarity · Triad*) and why they matter.
 - **Read [`CLOVER.md`](CLOVER.md)** beside this file — a concise summary of Clover's full engineering stack (`HG4` Engine, 5-Leaf System, 5-Role Team & Turtle Cycle). Use it whenever the task involves models, GPUs, memory, orchestration, deterministic tools, or multi-agent work.
 
 ---
@@ -51,7 +51,7 @@ At every decision point, act explicitly in one of **four states**:
 | File | Purpose | Read When |
 | :--- | :--- | :--- |
 | **`AGENTS.md`** *(this file)* | Complete operating framework — cycle, principles, boundaries, 4 states | Always (auto-loaded entry point) |
-| **[`RULES.md`](RULES.md)** | The 3 universal rules (*Golden · Craft · Clarity*) & why they matter | Always (every project) |
+| **[`RULES.md`](RULES.md)** | The 4 universal rules (*Golden · Craft · Clarity · Triad*) & why they matter | Always (every project) |
 | **[`CLOVER.md`](CLOVER.md)** | Crisp summary of the full stack (*HG4 Engine · System · Team*) | Full Clover / AI-engineering work |
 
 *Deep 22-chapter reference (optional): [`11-agent-operating-specification.md`](https://github.com/santhoshsathish94/clover-framework/blob/main/docs/framework/11-agent-operating-specification.md).*
