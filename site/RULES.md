@@ -1,6 +1,6 @@
-# RULES.md — The 3 Clover Rules (And Why They Matter)
+# RULES.md — The 4 Clover Rules (And Why They Matter)
 
-Keep these three rules on **every** project — human or AI, code or life.
+Keep these four rules on **every** project — human or AI, code or life.
 
 ---
 
@@ -22,3 +22,13 @@ Execute directly against real outcomes. Remove unnecessary intermediaries, check
 Always explain simply and clearly so work gets done properly. Don't rush toward complexity — break hard problems apart into small pieces humans can easily understand.
 
 **Why it matters:** When you help humans understand clearly, they can help you steer and decide. Complexity hides flaws; clarity lets humans and AI build great things together.
+
+---
+
+## 4. The Triad Rule — *Libraries + Model + Human*
+Give each of the three its exact seat:
+- **Libraries (`0B` code):** Handle **known data** — exact math, repeatable rules, lookups, and checks. Fast, cheap, and exact.
+- **Model (AI):** Explore **unknown data** — spot messy, unnamed patterns that rules alone miss, and surface the leftover gap honestly.
+- **Human:** **Guide** the direction, judge what matters, and **accept** the work only when real outcomes are reached.
+
+**Why it matters:** Libraries stop at what we already know. Models alone waste compute re-learning known rules and lose the point. Without a human guiding and accepting outcomes, both drift away from real truth. Only all three sitting in the right seat produce real outcomes.
