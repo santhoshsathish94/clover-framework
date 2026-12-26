@@ -26,9 +26,9 @@ Always explain simply and clearly so work gets done properly. Don't rush toward 
 ---
 
 ## 4. The Triad Rule — *Libraries + Model + Human*
-Give each of the three its exact seat:
-- **Libraries (`0B` code):** Handle **known data** — exact math, repeatable rules, lookups, and checks. Fast, cheap, and exact.
+First **verify** that the **known data** is actually true — never treat inherited labels, docs, or old results as true until checked against reality. Then give each of the three its exact seat:
+- **Libraries (`0B` code):** Handle **verified known data** — exact math, repeatable rules, lookups, and checks. Fast, cheap, and exact.
 - **Model (AI):** Explore **unknown data** — spot messy, unnamed patterns that rules alone miss, and surface the leftover gap honestly.
 - **Human:** **Guide** the direction, judge what matters, and **accept** the work only when real outcomes are reached.
 
-**Why it matters:** Libraries stop at what we already know. Models alone waste compute re-learning known rules and lose the point. Without a human guiding and accepting outcomes, both drift away from real truth. Only all three sitting in the right seat produce real outcomes.
+**Why it matters:** If known data is wrong, libraries lock in the mistake at full speed. Libraries alone stop at what we already know, and models alone waste compute re-learning known rules and lose the point. Without a human guiding and accepting outcomes, both drift away from real truth. Only all three sitting in the right seat produce real outcomes.
