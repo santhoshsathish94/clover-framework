@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSP — Model Structure Protocol | Clover Framework</title>
+<meta name="description" content="Model Structure Protocol (MSP) — Structure out, executable plan in, zero real data ever moves or gets accessed by external AI. Built alongside MCP 2.0 for DPDP, HIPAA, and regulated systems.">
+<link rel="canonical" href="https://cloverframework.com/msp/">
+<meta property="og:title" content="MSP — Model Structure Protocol (Zero-Data Companion to MCP 2.0)">
+<meta property="og:description" content="Let AI build, query, and orchestrate on your systems without moving or exposing a single byte of real data.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cloverframework.com/msp/">
+<meta name="theme-color" content="#1b5e46">
+<link rel="icon" type="image/svg+xml" href="./msp-logo.svg">
+<link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=3">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  :root {
+    --msp-bg: #faf8f2;
+    --msp-surf: #fffefb;
+    --msp-soft: #f2efe5;
+    --msp-ink: #132018;
+    --msp-muted: #4f6055;
+    --msp-line: rgba(19, 32, 24, 0.11);
+    --msp-green: #1b5e46;
+    --msp-green-soft: #e6f2ec;
+    --msp-gold: #b88418;
+    --msp-gold-soft: #fdf6e4;
+    --msp-red: #991b1b;
+    --msp-red-soft: #fef2f2;
+  }
+  .msp-wrap { max-width: 1060px; margin: 0 auto; padding: 0 clamp(1.1rem, 3.5vw, 2rem); }
+  .msp-hero {
+    padding: clamp(2.8rem, 6vw, 4.8rem) 0 clamp(2.2rem, 4vw, 3.2rem);
+    text-align: center;
+  }
+  .msp-hero__logo {
+    width: 96px; height: 96px; margin: 0 auto 1.1rem; display: block;
+    filter: drop-shadow(0 8px 18px rgba(27, 94, 70, 0.16));
+  }
+  .msp-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--msp-green); background: var(--msp-green-soft);
+    border: 1px solid rgba(27, 94, 70, 0.22); border-radius: 999px;
+    padding: 0.28rem 0.85rem; margin-bottom: 1rem;
+  }
+  .msp-hero h1 {
+    font-family: var(--serif, Georgia, serif);
+    font-size: clamp(2rem, 4.6vw, 3.15rem);
+    line-height: 1.12; color: var(--msp-ink); margin: 0 auto 0.9rem; max-width: 18ch;
+  }
+  .msp-hero__sub {
+    font-size: clamp(1rem, 1.8vw, 1.18rem); line-height: 1.58;
+    color: var(--msp-muted); max-width: 62ch; margin: 0 auto 1.65rem;
+  }
+  .msp-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
+  .msp-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 0.68rem 1.25rem; border-radius: 999px; font-weight: 700; font-size: 0.92rem;
+    text-decoration: none; border: 1.5px solid var(--msp-green); cursor: pointer;
+    transition: transform 160ms ease, background 160ms ease;
+  }
+  .msp-btn:hover { transform: translateY(-1px); }
+  .msp-btn--primary { background: var(--msp-green); color: #fff; }
+  .msp-btn--ghost { background: var(--msp-surf); color: var(--msp-green); }
+
+  .msp-sec { padding: clamp(2.2rem, 4.5vw, 3.6rem) 0; border-top: 1px solid var(--msp-line); }
+  .msp-sec__eyebrow {
+    font-size: 0.75rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase;
+    color: var(--msp-gold); margin-bottom: 0.4rem;
+  }
+  .msp-sec h2 {
+    font-family: var(--serif, Georgia, serif);
+    font-size: clamp(1.45rem, 3vw, 2.05rem); line-height: 1.2;
+    color: var(--msp-ink); margin: 0 0 0.65rem;
+  }
+  .msp-sec__lead { font-size: 1rem; line-height: 1.6; color: var(--msp-muted); max-width: 68ch; margin: 0 0 1.6rem; }
+
+  .msp-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
+  .msp-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.15rem; }
+  .msp-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.85rem; }
+  @media (max-width: 900px) {
+    .msp-grid-3, .msp-grid-5 { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 680px) {
+    .msp-grid-3, .msp-grid-2, .msp-grid-5 { grid-template-columns: 1fr; }
+  }
+
+  .msp-card {
+    background: var(--msp-surf); border: 1px solid var(--msp-line);
+    border-radius: 14px; padding: 1.25rem 1.35rem;
+    box-shadow: 0 2px 10px rgba(19, 32, 24, 0.04);
+  }
+  .msp-card--gold { border-color: #d9be84; background: linear-gradient(180deg, #fdf8ec 0%, #fffefb 100%); }
+  .msp-card h3 { font-size: 1.02rem; margin: 0 0 0.45rem; color: var(--msp-ink); }
+  .msp-card p { font-size: 0.91rem; line-height: 1.55; color: var(--msp-muted); margin: 0; }
+  .msp-tag {
+    display: inline-block; font-size: 0.72rem; font-weight: 800; padding: 0.16rem 0.55rem;
+    border-radius: 999px; background: var(--msp-green-soft); color: var(--msp-green);
+    margin-bottom: 0.55rem;
+  }
+  .msp-tag--gold { background: var(--msp-gold-soft); color: #7c4d05; border: 1px solid #e2c178; }
+
+  /* Interactive 5-Step Wire Walkthrough */
+  .step-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.15rem; }
+  .step-btn {
+    padding: 0.52rem 0.95rem; border-radius: 999px; font-size: 0.85rem; font-weight: 700;
+    border: 1.5px solid var(--msp-line); background: var(--msp-surf); color: var(--msp-ink);
+    cursor: pointer; transition: all 150ms ease;
+  }
+  .step-btn:hover { border-color: var(--msp-green); }
+  .step-btn.is-active { background: var(--msp-green); color: #fff; border-color: var(--msp-green); }
+
+  .wire-stage {
+    background: var(--msp-surf); border: 1.5px solid rgba(27, 94, 70, 0.25);
+    border-radius: 16px; padding: 1.35rem; box-shadow: 0 6px 22px rgba(19, 32, 24, 0.06);
+  }
+  .wire-header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 0.6rem; padding-bottom: 0.9rem; margin-bottom: 1rem; border-bottom: 1px solid var(--msp-line);
+  }
+  .wire-header h3 { margin: 0; font-size: 1.1rem; color: var(--msp-ink); }
+  .wire-egress {
+    font-size: 0.78rem; font-weight: 800; padding: 0.22rem 0.7rem; border-radius: 999px;
+    background: var(--msp-green-soft); color: var(--msp-green); border: 1px solid rgba(27, 94, 70, 0.28);
+  }
+  .wire-pane {
+    border: 1px solid var(--msp-line); border-radius: 12px; overflow: hidden; background: #fbfaf6;
+  }
+  .wire-pane__head {
+    padding: 0.55rem 0.85rem; font-size: 0.76rem; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.06em; border-bottom: 1px solid var(--msp-line);
+  }
+  .wire-pane__head--out { background: var(--msp-green-soft); color: var(--msp-green); }
+  .wire-pane__head--in { background: var(--msp-gold-soft); color: #7c4d05; }
+  .wire-code {
+    margin: 0; padding: 0.9rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8rem; line-height: 1.5; color: var(--msp-ink); overflow-x: auto; white-space: pre;
+  }
+  .wire-explain {
+    margin-top: 0.95rem; font-size: 0.92rem; line-height: 1.55; color: var(--msp-muted);
+    background: var(--msp-soft); padding: 0.75rem 1rem; border-radius: 10px;
+  }
+
+  /* Quickstart Code Tabs */
+  .code-box {
+    background: #132018; color: #f3f1e8; border-radius: 14px; overflow: hidden;
+    border: 1px solid rgba(19, 32, 24, 0.2);
+  }
+  .code-bar {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    padding: 0.55rem 0.9rem; background: #1c2e23; border-bottom: 1px solid rgba(255,255,255,0.08);
+    gap: 0.5rem;
+  }
+  .code-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .code-tab {
+    background: transparent; color: #b8c9bf; border: 1px solid transparent;
+    padding: 0.32rem 0.7rem; border-radius: 8px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+  }
+  .code-tab.is-active { background: #1b5e46; color: #fff; border-color: rgba(255,255,255,0.18); }
+  .copy-btn {
+    background: rgba(255,255,255,0.1); color: #f3f1e8; border: 1px solid rgba(255,255,255,0.18);
+    padding: 0.3rem 0.72rem; border-radius: 8px; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+  }
+  .copy-btn:hover { background: rgba(255,255,255,0.2); }
+  .code-pre {
+    margin: 0; padding: 1.1rem 1.2rem; overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.83rem; line-height: 1.55; color: #f3f1e8;
+  }
+
+  .proof-num {
+    font-family: var(--serif, Georgia, serif);
+    font-size: 1.85rem; font-weight: 700; color: var(--msp-green); line-height: 1.1; margin-bottom: 0.25rem;
+  }
+  .proof-num--gold { color: #8a5607; }
+</style>
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <defs>
+    <path id="clover-leaf" d="M50 44 C42 36, 36 22, 42 13 C46 7, 50 11, 50 15 C50 11, 54 7, 58 13 C64 22, 58 36, 50 44 Z"/>
+  </defs>
+</svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../">Clover <span>Framework</span></a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle__box" aria-hidden="true"><span></span></span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="../x-cruncher/">X-Cruncher</a></li><li><a href="../alphafill-qc/">AlphaFill QC</a></li></ul></div><a href="../adoption/">Adopt</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></li></ul></div></nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+
+  <!-- HERO -->
+  <section class="msp-hero">
+    <div class="msp-wrap">
+      <img class="msp-hero__logo" src="./msp-logo.svg" alt="MSP — Model Structure Protocol Symbol" width="96" height="96">
+      <div class="msp-pill">Open Protocol &middot; v0.2.1 &middot; Built Alongside MCP 2.0</div>
+      <h1>Model Structure Protocol</h1>
+      <p class="msp-hero__sub">
+        <strong>Structure out. Executable plan in. Zero real data ever moves or gets accessed by external AI.</strong><br>
+        MSP is not here to replace MCP &mdash; it works natively alongside MCP 2.0 to solve one specific boundary problem: letting organizations use frontier AI on sensitive databases, EHRs, APIs, and medical scans without a single real record leaving their firewall.
+      </p>
+      <div class="msp-cta">
+        <a class="msp-btn msp-btn--primary" href="#walkthrough">Interactive Walkthrough</a>
+        <a class="msp-btn msp-btn--ghost" href="#how-to-use">How to Use MSP</a>
+        <a class="msp-btn msp-btn--ghost" href="https://github.com/santhoshsathish94/msp" target="_blank" rel="noopener">GitHub Repo &rarr;</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- WHY WE BUILT MSP -->
+  <section class="msp-sec" id="why">
+    <div class="msp-wrap">
+      <div class="msp-sec__eyebrow">01 &middot; Why We Built MSP</div>
+      <h2>Why share data at all, when structure is all the AI needs?</h2>
+      <p class="msp-sec__lead">
+        Hospitals, banks, and regulated teams want AI to build dashboards, write analytics, and automate operations &mdash; yet strict data protection laws make moving raw records out of the firewall a non-starter.
+      </p>
+      <div class="msp-grid-3">
+        <div class="msp-card">
+          <span class="msp-tag">The Reality</span>
+          <h3>Regulated Data Cannot Move</h3>
+          <p>Under India&rsquo;s <strong>DPDP Act</strong> (up to &#8377;250 Cr liability), <strong>HIPAA</strong>, and <strong>GDPR</strong>, hospitals and banks are legally accountable for every byte of patient or customer data. Legal &ldquo;no-training&rdquo; clauses do not replace a provable technical boundary.</p>
+        </div>
+        <div class="msp-card">
+          <span class="msp-tag msp-tag--gold">Why Masking Fails</span>
+          <h3>Anonymized Rows Can Be Re-Identified</h3>
+          <p>Stripping a patient&rsquo;s name while sending age, rare diagnosis, date, and city still exposes an identifiable person. Organizations shouldn&rsquo;t have to gamble on anonymization proxies when external AI doesn&rsquo;t need the rows in the first place.</p>
+        </div>
+        <div class="msp-card msp-card--gold">
+          <span class="msp-tag">MSP&rsquo;s Role</span>
+          <h3>Companion to MCP 2.0 &mdash; Zero Data Access</h3>
+          <p>MSP does <strong>not</strong> replace MCP. It uses MCP 2.0&rsquo;s stateless JSON-RPC, <code>tools/call</code>, Tasks, Elicitation, and OAuth 2.1 &mdash; while guaranteeing at the protocol gate that <strong>only structure crosses out</strong> and real execution stays strictly local.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE WALKTHROUGH -->
+  <section class="msp-sec" id="walkthrough">
+    <div class="msp-wrap">
+      <div class="msp-sec__eyebrow">02 &middot; How MSP Works (Interactive Walkthrough)</div>
+      <h2>Click each step to see what crosses the wire &mdash; and what never leaves</h2>
+      <p class="msp-sec__lead">
+        Every interaction between your firewall and an external AI passes through a deterministic, fail-closed <strong>0B Egress Gate</strong>. Click any step below to inspect the real JSON payloads.
+      </p>
+
+      <div class="step-tabs" role="tablist" aria-label="MSP Walkthrough Steps">
+        <button class="step-btn is-active" type="button" data-step="1">1. Structure Out</button>
+        <button class="step-btn" type="button" data-step="2">2. Synthetic Mirror</button>
+        <button class="step-btn" type="button" data-step="3">3. Plan In &amp; Verify</button>
+        <button class="step-btn" type="button" data-step="4">4. Local Execute &amp; Render</button>
+        <button class="step-btn" type="button" data-step="5">5. Local GPU Scans</button>
+      </div>
+
+      <div class="wire-stage" id="wireStage">
+        <div class="wire-header">
+          <h3 id="wireTitle">Step 1: Export Structure Only (structure/describe)</h3>
+          <span class="wire-egress" id="wireBadge">dataEgressBytes: 0</span>
+        </div>
+        <div class="msp-grid-2">
+          <div class="wire-pane">
+            <div class="wire-pane__head wire-pane__head--out" id="wireLeftLabel">Sent to External AI (0 Real Rows)</div>
+            <pre class="wire-code" id="wireLeftCode"></pre>
+          </div>
+          <div class="wire-pane">
+            <div class="wire-pane__head wire-pane__head--in" id="wireRightLabel">Kept Strictly Inside Firewall</div>
+            <pre class="wire-code" id="wireRightCode"></pre>
+          </div>
+        </div>
+        <div class="wire-explain" id="wireExplain"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- UNIVERSAL ADAPTERS -->
+  <section class="msp-sec" id="universal">
+    <div class="msp-wrap">
+      <div class="msp-sec__eyebrow">03 &middot; Universal Across All Data</div>
+      <h2>One structural protocol &mdash; five real data paradigms</h2>
+      <p class="msp-sec__lead">
+        MSP is not tied to hospitals or SQL. One Universal Structure IR (supporting flat tables, recursive nested structs, relations, and binary media handles) works across every enterprise system.
+      </p>
+      <div class="msp-grid-5">
+        <div class="msp-card">
+          <span class="msp-tag">SQL</span>
+          <h3>PostgreSQL</h3>
+          <p>Static <code>sqlglot</code> AST allowlist + read-only DB role. Blocks <code>pg_stats</code>, <code>COPY</code>, <code>SELECT *</code>, and PII filters.</p>
+        </div>
+        <div class="msp-card">
+          <span class="msp-tag">Healthcare</span>
+          <h3>HL7 FHIR R4</h3>
+          <p>Recursive per-leaf sensitivity: <code>address.city</code> allowed while <code>address.line</code> &amp; <code>name.family</code> stay locked.</p>
+        </div>
+        <div class="msp-card">
+          <span class="msp-tag">Files</span>
+          <h3>CSV / JSONL / Parquet</h3>
+          <p>Portable <code>msp_ast_v1</code> JSON plans run locally over flat &amp; columnar files with zero SQL required.</p>
+        </div>
+        <div class="msp-card">
+          <span class="msp-tag">Services</span>
+          <h3>Internal REST APIs</h3>
+          <p>Queries internal ERP, billing, or TPA endpoints over private LAN using the exact same <code>msp_ast_v1</code> plan.</p>
+        </div>
+        <div class="msp-card msp-card--gold">
+          <span class="msp-tag msp-tag--gold">Multimodal</span>
+          <h3>Scans &amp; Notes</h3>
+          <p>Consent-gated local GPU Vision/Text models read X-rays &amp; clinical notes on-prem &mdash; 0 pixels leave.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW TO USE MSP -->
+  <section class="msp-sec" id="how-to-use">
+    <div class="msp-wrap">
+      <div class="msp-sec__eyebrow">04 &middot; How to Use MSP</div>
+      <h2>Run your own Zero-Data MSP server in 60 seconds</h2>
+      <p class="msp-sec__lead">
+        Connect MSP to any MCP 2.0 client over <code>stdio</code> or deploy it as a stateless Streamable HTTP gateway behind OAuth 2.1.
+      </p>
+
+      <div class="code-box">
+        <div class="code-bar">
+          <div class="code-tabs" role="tablist">
+            <button class="code-tab is-active" type="button" data-code="install">1. Install &amp; Run</button>
+            <button class="code-tab" type="button" data-code="policy">2. policy.yaml</button>
+            <button class="code-tab" type="button" data-code="rpc">3. MCP 2.0 Call</button>
+            <button class="code-tab" type="button" data-code="vlm">4. Local GPU Scans</button>
+          </div>
+          <button class="copy-btn" type="button" id="copyCodeBtn">Copy</button>
+        </div>
+        <pre class="code-pre" id="quickstartCode"></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 WIRE INVARIANTS -->
+  <section class="msp-sec" id="invariants">
+    <div class="msp-wrap">
+      <div class="msp-sec__eyebrow">05 &middot; Security &amp; Governance</div>
+      <h2>Six wire invariants you can verify mathematically</h2>
+      <div class="msp-grid-3">
+        <div class="msp-card">
+          <h3>1. Default-Deny Sensitivity</h3>
+          <p>Every unannotated column defaults to <code>restricted</code>. Only explicitly allowlisted <code>public_meta</code> columns can export <code>k</code>-anonymous enum profiles (<code>freq &ge; 20</code>).</p>
+        </div>
+        <div class="msp-card">
+          <h3>2. Fail-Closed 0B Egress Gate</h3>
+          <p>Every outbound JSON-RPC response is validated against a strict JSON Schema (<code>additionalProperties: false</code>). Any rogue row array or unexpected string is blocked before leaving.</p>
+        </div>
+        <div class="msp-card">
+          <h3>3. Blind-Oracle Protection</h3>
+          <p>Raw database error messages are never forwarded. Row counts and execution times are coarsened into buckets, and restricted/PII columns are blocked in <code>WHERE</code>/<code>HAVING</code> predicates.</p>
+        </div>
+        <div class="msp-card">
+          <h3>4. Static AST Allowlist</h3>
+          <p>Never relies on regex denylists. Parses SQL with <code>sqlglot</code> into an AST allowing only single <code>SELECT</code>, allowlisted tables/functions, explicit aliases, and bounded <code>LIMIT</code>.</p>
+        </div>
+        <div class="msp-card">
+          <h3>5. Session-Bound Human UI</h3>
+          <p>Real rows render directly from the local MSP runtime to the requesting human&rsquo;s browser (<code>GET /results/run_&lt;uuid&gt;</code>), enforcing JWT <code>sub</code> ownership (owner <code>200</code>, other user <code>403</code>).</p>
+        </div>
+        <div class="msp-card">
+          <h3>6. Hash-Chained DPDP Audit</h3>
+          <p>Every verification, block, consent flow, and local execution writes to an append-only SHA-256 hash-chained audit ledger with zero PII &mdash; tampering with 1 character breaks the chain.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- REAL-WORLD PROOF -->
+  <section class="msp-sec" id="proof">
+    <div class="msp-wrap">
+      <div class="msp-sec__eyebrow">06 &middot; Measured Real-World Proof</div>
+      <h2>Tested blindly on real systems &mdash; not just slides</h2>
+      <p class="msp-sec__lead">
+        We tested whether an AI agent that has never seen existing code and never receives a single real row can build a complete production analytics web application purely through MSP.
+      </p>
+      <div class="msp-grid-3">
+        <div class="msp-card msp-card--gold">
+          <div class="proof-num proof-num--gold">0 Bytes</div>
+          <h3>Blind Zero-Data App Build</h3>
+          <p>A fresh AI agent saw only <code>structure/describe</code>, <code>skills/read</code>, <code>sample_synthetic</code>, and <code>plan/verify</code>. It built a full 38-district Leaflet map &amp; analytics dashboard (<strong>17/17</strong> verified SQL queries, <strong>0</strong> console errors) that ran live on real PostgreSQL (8.40 Cr population, 2,168 hospitals, 1,843 schools).</p>
+        </div>
+        <div class="msp-card">
+          <div class="proof-num">5.2 s</div>
+          <h3>Live Local GPU Scan Triage</h3>
+          <p>Hosted <code>Qwen/Qwen2.5-VL-3B-Instruct</code> locally on an RTX 3090 (<code>127.0.0.1:8080</code>). Read a chest X-ray report PNG locally &rarr; <em>&ldquo;HIGH: Mild right lower lobe opacity suggestive of pneumonia.&rdquo;</em> Zero pixels left the GPU.</p>
+        </div>
+        <div class="msp-card">
+          <div class="proof-num">37 / 37</div>
+          <h3>Automated Red-Team &amp; E2E Tests</h3>
+          <p>Covers Postgres, HL7 FHIR R4, CSV, REST APIs, JSONL/Parquet, RS256/HS256 OAuth 2.1, Async Tasks, MRTR Elicitation, <code>stdio</code> CLI, session-bound sinks, and SHA-256 audit tamper detection.</p>
+        </div>
+      </div>
+      <div style="margin-top:1.8rem;text-align:center;">
+        <a class="msp-btn msp-btn--primary" href="https://github.com/santhoshsathish94/msp" target="_blank" rel="noopener">Explore Code, Spec &amp; Open Issues on GitHub &rarr;</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-foot"><div class="wrap"><p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p><p><a href="../">Framework</a> &middot; <a href="../growth/">Journey</a> &middot; <a href="../hg-format/">HG4 Engine</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../unobstructed-learning/">Unobstructed</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../dna/">DNA</a> &middot; <a href="../x-cruncher/">X-Cruncher</a> &middot; <a href="../alphafill-qc/">AlphaFill QC</a> &middot; <a href="../adoption/">Adopt</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS &amp; RULES</a> &middot; <a href="../reviews/">Reviews</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/santhoshsathish94/clover-framework">GitHub</a></p></div></footer>
+
+<script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
+<script>
+(function () {
+  var STEPS = {
+    "1": {
+      title: "Step 1: Export Structure Only (structure/describe)",
+      badge: "dataEgressBytes: 0",
+      leftLabel: "Sent to External AI (Structure IR — 0 Real Rows)",
+      rightLabel: "Kept Strictly Inside Hospital Firewall",
+      left: JSON.stringify({
+        mspVersion: "0.2.1",
+        sourceId: "hospital_fhir_r4",
+        entities: [{
+          name: "Patient",
+          rowCountBucket: "100-1k",
+          fields: [
+            { name: "name.family", type: "utf8", sensitivity: "pii_direct", safeProfile: null },
+            { name: "address.line", type: "utf8", sensitivity: "pii_direct", safeProfile: null },
+            {
+              name: "address.city", type: "utf8", sensitivity: "public_meta",
+              safeProfile: { kind: "k_anonymous_enum", kThreshold: 20, values: ["Chennai", "Coimbatore", "Madurai"] }
+            }
+          ]
+        }]
+      }, null, 2),
+      right: "Real Patient Records (NEVER sent):\n\n{\n  \"id\": \"PAT-88412\",\n  \"name\": \"Ravi Kumar\",\n  \"phone\": \"+91-98400-XXXXX\",\n  \"address\": \"14 Anna Salai, Chennai\",\n  \"diagnosis\": \"Acute coronary syndrome\"\n}\n\n-> Stays 100% inside the hospital DB.",
+      explain: "Notice how recursive per-leaf sensitivity works: the external AI learns that Patient.address.city is a safe category (with k-anonymous values appearing >= 20 times), while Patient.name.family and Patient.address.line are locked as pii_direct."
+    },
+    "2": {
+      title: "Step 2: Generate 100% Synthetic Mirror (structure/sample_synthetic)",
+      badge: "syntheticOnly: true · dataEgressBytes: 0",
+      leftLabel: "Sent to External AI (100% Fake Test Fixtures)",
+      rightLabel: "Real Production Database",
+      left: JSON.stringify({
+        syntheticOnly: true,
+        rowsPerEntity: 10,
+        datasets: {
+          Patient: [{
+            id: "synth_id_1",
+            gender: "female",
+            name: { family: "SYNTH_PII_DIRECT_1", given: "SYNTH_PII_DIRECT_1" },
+            address: { line: "SYNTH_PII_DIRECT_1", city: "Chennai" }
+          }]
+        },
+        dataEgressBytes: 0
+      }, null, 2),
+      right: "Real Database is NOT EVEN QUERIED.\n\nThe synthetic mirror is generated deterministically\nfrom the Structure IR alone, so AI agents can build\nand test full UI dashboards and code pipelines\nwithout touching a single real patient record.",
+      explain: "This solves the #1 problem when building or changing real systems: the AI tests its UI and queries against realistic fake data first, and then your team flips one switch to run the exact same code on live production data."
+    },
+    "3": {
+      title: "Step 3: Submit & Verify Executable Plan (plan/verify)",
+      badge: "Static AST Allowlist · 0 DB Execution",
+      leftLabel: "Plan Sent by AI -> Verified by Local MSP",
+      rightLabel: "0B Static AST Verifier Checks",
+      left: JSON.stringify({
+        method: "plan/verify",
+        params: {
+          sourceId: "hospital_fhir_r4",
+          plan: {
+            entity: "Encounter",
+            join: { entity: "Patient", on: { left: "subjectId", right: "id" } },
+            group_by: ["Patient.gender", "serviceType.text"],
+            select: [
+              { field: "Patient.gender", as: "gender" },
+              { field: "serviceType.text", as: "department" }
+            ],
+            aggregates: [{ fn: "avg", as: "avg_bill_inr", field: "billedAmountInr" }],
+            limit: 10
+          }
+        }
+      }, null, 2),
+      right: "Verifier Decision:\n\n[PASS] Entity 'Encounter' & 'Patient' allowlisted\n[PASS] 'Patient.gender' = public_meta\n[PASS] 'serviceType.text' = public_meta\n[PASS] 'billedAmountInr' = internal_metric\n[PASS] LIMIT 10 <= 500\n\nIf the AI tried to touch 'Patient.name.family'\nor 'pg_stats' or 'SELECT *', it is blocked\nimmediately with CONSENT_REQUIRED / POLICY_DENIED.",
+      explain: "No regex hacks: SQL plans are parsed into a full AST via sqlglot, and non-SQL plans use portable msp_ast_v1. Any unauthorized table, function, or PII predicate is blocked before touching the database."
+    },
+    "4": {
+      title: "Step 4: Execute Locally & Render to Human UI (plan/execute_local)",
+      badge: "dataEgressBytes: 0 · Session-Bound Sink",
+      leftLabel: "Zero-Data Receipt Returned to External AI",
+      rightLabel: "Rendered Directly to Doctor / Analyst Browser",
+      left: JSON.stringify({
+        status: "ok",
+        runId: "run_80692713-80fd-4ab6-acc5-47a46bf798bd",
+        resultHandle: "local://results/run_80692713-80fd-4ab6-acc5-47a46bf798bd",
+        renderedTo: "local_html",
+        rowCountBucket: "1-10",
+        executionBucket: "<100ms",
+        outputSchema: [
+          { name: "gender", type: "utf8" },
+          { name: "department", type: "utf8" },
+          { name: "avg_bill_inr", type: "float64" }
+        ],
+        dataEgressBytes: 0
+      }, null, 2),
+      right: "GET /results/run_80692713-... (Bearer: dr_ananya)\n\n  dr_ananya (owner) -> 200 OK (sees full table/chart)\n  dr_vikram (other) -> 403 Forbidden\n  unauthenticated   -> 401 Unauthorized\n\nAppended to SHA-256 hash-chained DPDP audit log.\n0 bytes of real rows ever returned to the cloud AI.",
+      explain: "The external AI only receives a Zero-Data Receipt confirming execution succeeded, with coarsened row/timing buckets so blind-oracle side channels cannot leak data."
+    },
+    "5": {
+      title: "Step 5: Medical Scans, X-Rays & Clinical Notes (local_vlm/execute)",
+      badge: "On-Prem GPU Only · 0 Pixels Out",
+      leftLabel: "MRTR Elicitation + Zero-Data Receipt to AI",
+      rightLabel: "Local Hospital GPU (127.0.0.1 / Private LAN)",
+      left: JSON.stringify({
+        stepA_beforeConsent: {
+          status: "input_required",
+          elicitationMode: "url",
+          consentUrl: "local://consent/dpdp/d202a964-9346-48d1",
+          errorCode: "CONSENT_REQUIRED",
+          dataEgressBytes: 0
+        },
+        stepB_afterLocalHumanConsent: {
+          status: "ok",
+          resultHandle: "local://results/run_vlm_triage",
+          renderedTo: "local_html",
+          dataEgressBytes: 0
+        }
+      }, null, 2),
+      right: "Local GPU (e.g. RTX 3090 running Qwen2.5-VL / MedGemma):\n\n1. assert_local_only_url() HARD-BLOCKS public cloud URLs.\n2. Reads chest_xray.png directly from hospital storage.\n3. Local GPU returns triage finding directly to Doctor UI:\n   'HIGH: Mild right lower lobe opacity suggestive\n    of pneumonia.'\n4. 0 pixels ever leave the hospital network.",
+      explain: "Structure alone cannot read X-rays or handwritten discharge summaries. MSP keeps the Vision/Medical model separate on your own GPU — coordinating the workflow safely while hard-blocking any external cloud endpoint."
+    }
+  };
+
+  function renderStep(id) {
+    var s = STEPS[id];
+    if (!s) return;
+    document.getElementById("wireTitle").textContent = s.title;
+    document.getElementById("wireBadge").textContent = s.badge;
+    document.getElementById("wireLeftLabel").textContent = s.leftLabel;
+    document.getElementById("wireRightLabel").textContent = s.rightLabel;
+    document.getElementById("wireLeftCode").textContent = s.left;
+    document.getElementById("wireRightCode").textContent = s.right;
+    document.getElementById("wireExplain").textContent = s.explain;
+    document.querySelectorAll(".step-btn").forEach(function (b) {
+      b.classList.toggle("is-active", b.getAttribute("data-step") === id);
+    });
+  }
+  document.querySelectorAll(".step-btn").forEach(function (b) {
+    b.addEventListener("click", function () { renderStep(b.getAttribute("data-step")); });
+  });
+  renderStep("1");
+
+  var CODE_SNIPPETS = {
+    install: "# 1. Clone & install MSP v0.2.1\ngit clone https://github.com/santhoshsathish94/msp.git\ncd msp\npython3 -m venv .venv && source .venv/bin/activate\npip install -r requirements.txt\n\n# 2. Run as an MCP 2.0 stdio server (connects to desktop/IDE agents)\npython -m msp_core.cli stdio\n\n# 3. Or run as a stateless Streamable HTTP server + local Human-UI sink\npython -m msp_core.cli serve --host 127.0.0.1 --port 8765",
+    policy: "# policy.yaml — Default-deny sensitivity (unlisted columns = restricted)\nsourceId: hospital_pg\nkThreshold: 20\nmaxLimit: 500\n\nentities:\n  encounters:\n    description: \"Hospital OPD/IPD encounters\"\n    fields:\n      department:     { sensitivity: public_meta, profileEnum: true }\n      length_of_stay: { sensitivity: internal_metric }\n      patient_name:   { sensitivity: pii_direct }    # Blocked from profiles & WHERE\n      clinical_note:  { sensitivity: phi_clinical }  # On-prem local GPU only",
+    rpc: "# Stateless MCP 2.0 tools/call over HTTP (returns 0 B real data)\ncurl -X POST http://127.0.0.1:8765/msp \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer <oauth21_jwt>\" \\\n  -d '{\n    \"jsonrpc\": \"2.0\",\n    \"id\": 1,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"msp_structure_describe\",\n      \"arguments\": { \"sourceId\": \"hospital_fhir_r4\" }\n    }\n  }'",
+    vlm: "# Dispatch medical scan triage strictly to your local/private GPU\nfrom msp_core.local_ai_operator import make_local_vlm_openai_compat_fn, run_local_vlm_operator\n\n# Hard-blocks any public cloud URL (loopback or private LAN only!)\nvlm_fn = make_local_vlm_openai_compat_fn(\n    base_url=\"http://127.0.0.1:8080/v1\",\n    model=\"Qwen/Qwen2.5-VL-3B-Instruct\"\n)\nreceipt = run_local_vlm_operator(\n    records=imaging_records, image_path_field=\"scanPath\",\n    group_field=\"department\", results_dir=results_dir, vlm_fn=vlm_fn\n)\nassert receipt[\"dataEgressBytes\"] == 0"
+  };
+
+  var activeCode = "install";
+  function renderCode(key) {
+    activeCode = key;
+    document.getElementById("quickstartCode").textContent = CODE_SNIPPETS[key];
+    document.querySelectorAll(".code-tab").forEach(function (t) {
+      t.classList.toggle("is-active", t.getAttribute("data-code") === key);
+    });
+  }
+  document.querySelectorAll(".code-tab").forEach(function (t) {
+    t.addEventListener("click", function () { renderCode(t.getAttribute("data-code")); });
+  });
+  document.getElementById("copyCodeBtn").addEventListener("click", function () {
+    var btn = this;
+    navigator.clipboard.writeText(CODE_SNIPPETS[activeCode]).then(function () {
+      btn.textContent = "Copied!";
+      setTimeout(function () { btn.textContent = "Copy"; }, 1400);
+    });
+  });
+  renderCode("install");
+})();
+</script>
+</body>
+</html>

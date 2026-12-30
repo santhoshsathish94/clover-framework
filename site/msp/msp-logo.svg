@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="MSP — Model Structure Protocol">
+  <!-- Clean Geometric Hexagon Structure -->
+  <polygon points="60,16 98,38 98,82 60,104 22,82 22,38" fill="none" stroke="#1b5e46" stroke-width="5.5" stroke-linejoin="round"/>
+  <!-- 6 Minimalist Symbolic Vertex Dots (Safety, Prosperity, Trust, Unity, Growth, Internal) -->
+  <circle cx="60" cy="16" r="9.5" fill="#1b5e46" stroke="#faf8f2" stroke-width="3"/>
+  <circle cx="98" cy="38" r="9.5" fill="#d4921c" stroke="#faf8f2" stroke-width="3"/>
+  <circle cx="98" cy="82" r="9.5" fill="#0f766e" stroke="#faf8f2" stroke-width="3"/>
+  <circle cx="60" cy="104" r="9.5" fill="#2d7a5e" stroke="#faf8f2" stroke-width="3"/>
+  <circle cx="22" cy="82" r="9.5" fill="#c6922c" stroke="#faf8f2" stroke-width="3"/>
+  <circle cx="22" cy="38" r="9.5" fill="#132018" stroke="#faf8f2" stroke-width="3"/>
+</svg>
