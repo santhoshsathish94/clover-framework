@@ -175,6 +175,23 @@
     font-size: 1.85rem; font-weight: 700; color: var(--msp-green); line-height: 1.1; margin-bottom: 0.25rem;
   }
   .proof-num--gold { color: #8a5607; }
+  .sbs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin-top: 1.6rem; }
+  @media (max-width: 860px) { .sbs-grid { grid-template-columns: 1fr; } }
+  .sbs-card {
+    background: var(--msp-surf); border: 1.5px solid var(--msp-line); border-radius: 16px;
+    overflow: hidden; box-shadow: 0 4px 16px rgba(19, 32, 24, 0.06);
+  }
+  .sbs-card--msp { border-color: #1b5e46; }
+  .sbs-card__head {
+    padding: 0.95rem 1.2rem; border-bottom: 1px solid var(--msp-line);
+    display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+  }
+  .sbs-card__head--msp { background: var(--msp-green-soft); }
+  .sbs-card__head--direct { background: var(--msp-soft); }
+  .sbs-card__head h3 { margin: 0; font-size: 1rem; color: var(--msp-ink); }
+  .sbs-img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--msp-line); }
+  .sbs-card__body { padding: 1rem 1.2rem; font-size: 0.89rem; line-height: 1.55; color: var(--msp-muted); }
+  .sbs-card__body strong { color: var(--msp-ink); }
 </style>
 </head>
 <body>
@@ -411,6 +428,31 @@
           <p>Covers Postgres, HL7 FHIR R4, CSV, REST APIs, JSONL/Parquet, RS256/HS256 OAuth 2.1, Async Tasks, MRTR Elicitation, <code>stdio</code> CLI, session-bound sinks, and SHA-256 audit tamper detection.</p>
         </div>
       </div>
+      <!-- SIDE-BY-SIDE VISUAL PROOF: DIRECT ACCESS (NEON) VS BLIND ZERO-DATA MSP (HELIUM) -->
+      <div class="sbs-grid">
+        <div class="sbs-card">
+          <div class="sbs-card__head sbs-card__head--direct">
+            <h3>Built With Direct Data Access (Neon)</h3>
+            <span class="msp-tag msp-tag--gold" style="margin:0;">Full DB &amp; Data Access</span>
+          </div>
+          <img class="sbs-img" src="./proof-direct-neon.png" alt="Tamil Nadu Spatial Analytics built with direct database access by Gemini Neon" loading="lazy">
+          <div class="sbs-card__body">
+            <strong>Live Site:</strong> <a href="https://santhoshsathish94.github.io/realestate-tn/analytics.html" target="_blank" rel="noopener">realestate-tn/analytics.html</a><br>
+            Built with full direct access to the PostgreSQL rows, custom 82k H3 population hexagons, and iterative data inspection across all 38 Tamil Nadu districts.
+          </div>
+        </div>
+        <div class="sbs-card sbs-card--msp">
+          <div class="sbs-card__head sbs-card__head--msp">
+            <h3>Built Blindly With MSP Only (Helium)</h3>
+            <span class="msp-tag" style="margin:0;">0 Bytes Real Data Seen</span>
+          </div>
+          <img class="sbs-img" src="./proof-msp-helium.png" alt="Tamil Nadu Spatial Analytics built blindly via MSP with zero real rows seen by Gemini Helium" loading="lazy">
+          <div class="sbs-card__body">
+            <strong>Audit-Verified Zero Egress:</strong> Built by a fresh blind <strong>Gemini Helium</strong> agent with <strong>0 MCP tools</strong>, <strong>0 access to existing code</strong>, and <strong>0 real rows ever returned</strong> (<code>88</code> audit-logged MSP calls, <code>dataEgressBytes: 0</code>). Renders all 38 districts, 2,168 official hospitals, 1,843 CBSE schools, and PhonePe trends live locally &mdash; proving you don&rsquo;t sacrifice capability to keep data inside your firewall.
+          </div>
+        </div>
+      </div>
+
       <div style="margin-top:1.8rem;text-align:center;">
         <a class="msp-btn msp-btn--primary" href="https://github.com/santhoshsathish94/msp" target="_blank" rel="noopener">Explore Code, Spec &amp; Open Issues on GitHub &rarr;</a>
       </div>
