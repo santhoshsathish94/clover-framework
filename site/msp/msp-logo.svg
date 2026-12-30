@@ -1,28 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="MSP — Model Structure Protocol Symbol">
-  <defs>
-    <linearGradient id="msp-emerald" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1b5e46"/>
-      <stop offset="100%" stop-color="#0f3d2d"/>
-    </linearGradient>
-    <linearGradient id="msp-gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#e3b24c"/>
-      <stop offset="100%" stop-color="#b88418"/>
-    </linearGradient>
-  </defs>
-  <polygon points="60,8 106,34 106,86 60,112 14,86 14,34" fill="#faf8f2" stroke="url(#msp-emerald)" stroke-width="5" stroke-linejoin="round"/>
-  <polygon points="60,20 95,40 95,80 60,100 25,80 25,40" fill="none" stroke="#1b5e46" stroke-width="1.8" stroke-dasharray="4 3" opacity="0.45"/>
-  <line x1="60" y1="34" x2="40" y2="52" stroke="#1b5e46" stroke-width="2.6" stroke-linecap="round"/>
-  <line x1="60" y1="34" x2="80" y2="52" stroke="#1b5e46" stroke-width="2.6" stroke-linecap="round"/>
-  <line x1="40" y1="52" x2="40" y2="74" stroke="#1b5e46" stroke-width="2.6" stroke-linecap="round"/>
-  <line x1="80" y1="52" x2="80" y2="74" stroke="#1b5e46" stroke-width="2.6" stroke-linecap="round"/>
-  <line x1="40" y1="74" x2="60" y2="86" stroke="#1b5e46" stroke-width="2.6" stroke-linecap="round"/>
-  <line x1="80" y1="74" x2="60" y2="86" stroke="#1b5e46" stroke-width="2.6" stroke-linecap="round"/>
-  <circle cx="60" cy="34" r="5.5" fill="url(#msp-emerald)"/>
-  <circle cx="40" cy="52" r="4.5" fill="url(#msp-emerald)"/>
-  <circle cx="80" cy="52" r="4.5" fill="url(#msp-emerald)"/>
-  <circle cx="40" cy="74" r="4.5" fill="url(#msp-emerald)"/>
-  <circle cx="80" cy="74" r="4.5" fill="url(#msp-emerald)"/>
-  <circle cx="60" cy="86" r="5.5" fill="url(#msp-emerald)"/>
-  <circle cx="60" cy="60" r="14" fill="url(#msp-gold)" stroke="#faf8f2" stroke-width="2.5"/>
-  <text x="60" y="64.5" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="11.5" font-weight="800" fill="#132018">0B</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="MSP — Model Structure Protocol">
+  <!-- Clean Geometric Hexagon Structure -->
+  <polygon points="60,16 98,38 98,82 60,104 22,82 22,38" fill="none" stroke="#1b5e46" stroke-width="5.5" stroke-linejoin="round"/>
+  <!-- 6 Minimalist Symbolic Vertex Dots (Safety, Prosperity, Trust, Unity, Growth, Internal) -->
+  <circle cx="60" cy="16" r="9.5" fill="#1b5e46" stroke="#faf8f2" stroke-width="3"/>
+  <circle cx="98" cy="38" r="9.5" fill="#d4921c" stroke="#faf8f2" stroke-width="3"/>
+  <circle cx="98" cy="82" r="9.5" fill="#0f766e" stroke="#faf8f2" stroke-width="3"/>
+  <circle cx="60" cy="104" r="9.5" fill="#2d7a5e" stroke="#faf8f2" stroke-width="3"/>
+  <circle cx="22" cy="82" r="9.5" fill="#c6922c" stroke="#faf8f2" stroke-width="3"/>
+  <circle cx="22" cy="38" r="9.5" fill="#132018" stroke="#faf8f2" stroke-width="3"/>
 </svg>
