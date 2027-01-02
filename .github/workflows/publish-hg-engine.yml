@@ -69,7 +69,7 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: |
-            ghcr.io/cloverone/clover-hg-engine
+            ghcr.io/cloverframework/clover-hg-engine
             ${{ steps.dh_check.outputs.enabled == 'true' && format('{0}/clover-hg-engine', secrets.DOCKERHUB_USERNAME) || '' }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
