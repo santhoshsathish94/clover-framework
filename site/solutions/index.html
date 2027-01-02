@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solutions &mdash; Clover Sovereign Intelligence</title>
+<meta name="description" content="Clover Sovereign Intelligence Solutions: zero-data-egress AI, deterministic 0B software, owned-hardware inference, and human-accountable systems built strictly inside your firewall.">
+<link rel="canonical" href="https://cloverframework.com/solutions/">
+<meta property="og:title" content="Clover — Sovereign Intelligence Solutions">
+<meta property="og:description" content="Own your data. Own your model. Keep humans accountable. Practical Sovereign AI diagnostics, N = 1 pilots, and architecture retainers.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cloverframework.com/solutions/">
+<meta property="og:image" content="https://raw.githubusercontent.com/cloverone/clover-framework/main/assets/branding/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a6a5f">
+<link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
+<link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=7">
+<script>document.documentElement.className = 'js';</script>
+<style>
+  #sol-root {
+    --bg: #faf8f2;
+    --card: #fffefb;
+    --soft: #efebe0;
+    --ink: #132018;
+    --muted: #4f6055;
+    --line: rgba(19, 32, 24, 0.10);
+    --green: #1b5e46;
+    --green-dark: #124331;
+    --gsf: #e6f0eb;
+    --gold: #b88418;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    max-width: 980px;
+    margin: 0 auto;
+    padding: clamp(2.5rem, 5vw, 4.2rem) clamp(1.15rem, 3.6vw, 2rem) 5rem;
+    color: var(--ink);
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #sol-root *, #sol-root *::before, #sol-root *::after { box-sizing: border-box; }
+  #sol-root p { max-width: none; }
+
+  .sol-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--green);
+    margin: 0 0 12px;
+  }
+  .sol-eyebrow::before { content: ""; width: 18px; height: 1px; background: var(--gold); display: inline-block; }
+
+  #sol-root h1 {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    font-size: clamp(2.3rem, 5vw, 3.55rem);
+    font-weight: 600;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+    margin: 0 0 16px;
+    color: var(--ink);
+  }
+  .sol-lede {
+    font-size: clamp(1.04rem, 1.6vw, 1.18rem);
+    line-height: 1.58;
+    color: var(--muted);
+    max-width: 60ch;
+    margin: 0 0 26px;
+  }
+  .sol-cta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 44px;
+  }
+  .sol-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 22px;
+    border-radius: 999px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: transform 0.18s var(--ease), background 0.18s, border-color 0.18s;
+  }
+  .sol-btn--primary {
+    background: var(--green);
+    color: #fffefb;
+    border: 1px solid var(--green);
+  }
+  .sol-btn--primary:hover { background: var(--green-dark); transform: translateY(-1px); color: #fffefb; }
+  .sol-btn--ghost {
+    background: var(--card);
+    color: var(--ink);
+    border: 1px solid var(--line);
+  }
+  .sol-btn--ghost:hover { border-color: var(--green); color: var(--green); transform: translateY(-1px); }
+
+  .sol-sec {
+    margin-top: 48px;
+    padding-top: 34px;
+    border-top: 1px solid var(--line);
+  }
+  .sol-sec h2 {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    font-size: clamp(1.5rem, 2.8vw, 2.05rem);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin: 0 0 10px;
+    color: var(--ink);
+  }
+  .sol-sec-sub {
+    font-size: 0.98rem;
+    line-height: 1.58;
+    color: var(--muted);
+    max-width: 62ch;
+    margin: 0 0 24px;
+  }
+
+  .sol-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+    gap: 14px;
+  }
+  .sol-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+    gap: 16px;
+  }
+  .sol-card {
+    background: rgba(255, 254, 251, 0.96);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 22px 22px 20px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 14px 34px -26px rgba(19, 32, 24, 0.16);
+  }
+  .sol-tag {
+    display: inline-block;
+    align-self: flex-start;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--green);
+    background: var(--gsf);
+    padding: 3px 9px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+  .sol-card h3 {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    font-size: 1.15rem;
+    font-weight: 600;
+    margin: 0 0 8px;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+  .sol-card p {
+    font-size: 0.92rem;
+    line-height: 1.56;
+    color: var(--muted);
+    margin: 0 0 14px;
+  }
+  .sol-card ul {
+    margin: 0 0 14px;
+    padding-left: 18px;
+    font-size: 0.89rem;
+    line-height: 1.52;
+    color: var(--muted);
+  }
+  .sol-card li { margin-bottom: 6px; }
+  .sol-card-link {
+    margin-top: auto;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--green);
+    text-decoration: none;
+  }
+  .sol-card-link:hover { text-decoration: underline; }
+
+  .sol-offer-meta {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+    color: var(--gold);
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+
+  .sol-architect {
+    background: linear-gradient(135deg, #15271d 0%, #0d1912 100%);
+    color: #faf8f2;
+    border-radius: 24px;
+    padding: clamp(1.8rem, 4vw, 2.8rem);
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: center;
+  }
+  .sol-architect .sol-eyebrow { color: #f4ce36; }
+  .sol-architect h2 {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    font-size: clamp(1.45rem, 2.6vw, 1.95rem);
+    margin: 0 0 10px;
+    color: #faf8f2;
+  }
+  .sol-architect p {
+    font-size: 0.96rem;
+    line-height: 1.6;
+    color: #c7d4cc;
+    margin: 0 0 14px;
+  }
+  .sol-contact-box {
+    background: rgba(255, 254, 251, 0.06);
+    border: 1px solid rgba(248, 207, 30, 0.25);
+    border-radius: 16px;
+    padding: 20px;
+  }
+  .sol-contact-box div {
+    font-size: 0.84rem;
+    color: #a8bab0;
+    margin-bottom: 6px;
+  }
+  .sol-contact-email {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.95rem;
+    color: #f4ce36;
+    text-decoration: none;
+    font-weight: 600;
+    margin: 4px 0 14px;
+    word-break: break-all;
+  }
+  .sol-contact-email:hover { text-decoration: underline; }
+  .sol-contact-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 0.84rem;
+  }
+  .sol-contact-links a { color: #faf8f2; text-decoration: underline; text-underline-offset: 3px; }
+  .sol-contact-links a:hover { color: #f4ce36; }
+
+  @media (max-width: 760px) {
+    .sol-architect { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<svg aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden"><defs><linearGradient id="clover-leaf-grad" x1="0.18" y1="0.05" x2="0.8" y2="1"><stop offset="0" stop-color="#FFF078"/><stop offset="0.55" stop-color="#F8CF1E"/><stop offset="1" stop-color="#D89606"/></linearGradient><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand-icon" href="../" aria-label="Clover">
+      <svg class="clover clover--brand" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path class="clover__stem" d="M50 48C50 68 50 80 50 95"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(72 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(144 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(216 50 44)"/>
+        <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
+      </svg>
+    </a>
+    <a class="brand" href="../">Clover <span>Framework</span></a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle__box" aria-hidden="true"><span></span></span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary"><a href="../">Framework</a><a href="../growth/">Journey</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">Works</button><ul class="subnav"><li><a href="../hg-format/">HG4 Engine</a></li><li><a href="../msp/">MSP Protocol</a></li><li><a href="../ai-system/">Agentic System</a></li><li><a href="../unobstructed-learning/">Unobstructed</a></li><li><a href="../atlas/">Science Atlas</a></li><li><a href="../dna/">Clover DNA</a></li><li><a href="../x-cruncher/">X-Cruncher</a></li><li><a href="../alphafill-qc/">AlphaFill QC</a></li></ul></div><a href="../adoption/">Adopt</a><a href="../solutions/">Solutions</a><div class="nav-item has-sub"><button type="button" class="nav-trigger" aria-expanded="false">About</button><ul class="subnav"><li><a href="../reviews/">Reviews</a></li><li><a href="../governance/">Governance</a></li><li><a href="../privacy/">Privacy</a></li><li><a href="../glossary/">Glossary</a></li><li><a href="../author/">Author</a></li><li><a href="https://github.com/cloverone/clover-framework">GitHub</a></li></ul></div></nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div id="sol-root">
+
+    <p class="sol-eyebrow">Clover &middot; Sovereign Intelligence Solutions</p>
+    <h1>Own your data. Own your model. Keep humans accountable.</h1>
+    <p class="sol-lede">
+      Clover partners with hospitals, regulated enterprises, and engineering organizations to build
+      practical software and AI systems <strong>strictly inside your own firewall</strong> &mdash;
+      without exposing sensitive records to external AI clouds, without replacing working legacy
+      systems, and with one verified real-world outcome (<code>N = 1</code>) proven before you scale.
+    </p>
+
+    <div class="sol-cta-row">
+      <a class="sol-btn sol-btn--primary" href="mailto:santhosh@cloverframework.com?subject=Clover%20Sovereign%20Intelligence%20%E2%80%94%20Context%20Call">
+        Start a 30-Minute Context Call &rarr;
+      </a>
+      <a class="sol-btn sol-btn--ghost" href="#engagements">See Engagement Models</a>
+      <a class="sol-btn sol-btn--ghost" href="../msp/">Inspect Zero-Egress Proof</a>
+    </div>
+
+    <section class="sol-sec" aria-labelledby="pillars-heading">
+      <h2 id="pillars-heading">Four architectural guarantees &mdash; backed by open code</h2>
+      <p class="sol-sec-sub">
+        Every consulting engagement stands on open, auditable engineering rather than proprietary lock-in.
+        You can inspect the underlying protocols, engines, and verification suites before we ever talk.
+      </p>
+
+      <div class="sol-grid-4">
+        <article class="sol-card">
+          <span class="sol-tag">MSP &middot; 0 BYTES OUT</span>
+          <h3>Zero Data Egress</h3>
+          <p>Structure out, executable plan in. Raw patient, customer, and financial rows stay inside your firewall &mdash; engineered for India&rsquo;s DPDP Act, HIPAA, and GDPR.</p>
+          <a class="sol-card-link" href="../msp/">Explore MSP Protocol &rarr;</a>
+        </article>
+
+        <article class="sol-card">
+          <span class="sol-tag">0B FIRST</span>
+          <h3>Deterministic Before AI</h3>
+          <p>Exact code, SQL/AST rules, and verified libraries handle every repeatable task at zero token cost. AI enters only where genuine ambiguity exists.</p>
+          <a class="sol-card-link" href="../adoption/">Read the Triad Rule &rarr;</a>
+        </article>
+
+        <article class="sol-card">
+          <span class="sol-tag">HG4 ENGINE</span>
+          <h3>Owned Hardware Economics</h3>
+          <p>Run capable open-weight models on servers and GPUs your organization owns and controls &mdash; no permanent API rent and no leaking industry know-how.</p>
+          <a class="sol-card-link" href="../hg-format/">See HG4 Benchmarks &rarr;</a>
+        </article>
+
+        <article class="sol-card">
+          <span class="sol-tag">N = 1 DISCIPLINE</span>
+          <h3>Human Accountability</h3>
+          <p>Named humans own Direction and sign-off. Every rollout proves measurable before-and-after impact on one live workflow before scaling across the group.</p>
+          <a class="sol-card-link" href="../">Read Clover Framework &rarr;</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="sol-sec" id="engagements" aria-labelledby="engagements-heading">
+      <h2 id="engagements-heading">How we work together</h2>
+      <p class="sol-sec-sub">
+        Three clear, bounded ways to engage Clover &mdash; designed so leadership verifies real system
+        reality at low risk before committing larger budgets.
+      </p>
+
+      <div class="sol-grid-3">
+        <article class="sol-card">
+          <span class="sol-tag">01 &middot; CONTEXT &amp; DIRECTION</span>
+          <h3>Sovereign AI Diagnostic &amp; Blueprint</h3>
+          <div class="sol-offer-meta">2&ndash;3 Weeks &middot; Fixed Scope</div>
+          <p>Clarity before spend. We inspect your real systems read-only and separate genuine operational wins from AI hype.</p>
+          <ul>
+            <li>Read-only system &amp; data-boundary audit</li>
+            <li><code>0B</code> deterministic vs. AI opportunity map</li>
+            <li>DPDP / zero-egress architecture &amp; 12-month cost plan</li>
+            <li>One working offline synthetic demo of your #1 workflow</li>
+          </ul>
+          <a class="sol-card-link" href="mailto:santhosh@cloverframework.com?subject=Clover%20Diagnostic%20%26%20Blueprint">Request a Diagnostic &rarr;</a>
+        </article>
+
+        <article class="sol-card">
+          <span class="sol-tag">02 &middot; N = 1 LIVE PROOF</span>
+          <h3><code>N = 1</code> Sovereign Pilot</h3>
+          <div class="sol-offer-meta">6&ndash;12 Weeks &middot; 90-Day Pilot</div>
+          <p>Ship one high-ROI workflow live inside your own infrastructure &mdash; without replacing existing ERP or HMS software.</p>
+          <ul>
+            <li>Signed <code>N = 1</code> success metrics upfront</li>
+            <li>Read-only connectors + deterministic core + optional local AI</li>
+            <li>Hash-chained audit trail &amp; human approval UI</li>
+            <li>Weekly Friday 1-page executive Outcome updates</li>
+          </ul>
+          <a class="sol-card-link" href="mailto:santhosh@cloverframework.com?subject=Clover%20N%3D1%20Sovereign%20Pilot">Scope an N = 1 Pilot &rarr;</a>
+        </article>
+
+        <article class="sol-card">
+          <span class="sol-tag">03 &middot; N = 1 &rarr; N = 10 SCALE</span>
+          <h3>Fractional Architect of Sovereign Intelligence</h3>
+          <div class="sol-offer-meta">Monthly Retainer &middot; Quarterly Review</div>
+          <p>Dedicated architectural stewardship to scale proven systems across multiple business units and build internal team capability.</p>
+          <ul>
+            <li>Committed weekly capacity (advisory or anchor builder)</li>
+            <li>Rollout of <code>AGENTS.md</code> &amp; <code>RULES.md</code> engineering governance</li>
+            <li>Owned-GPU inference &amp; model fleet optimization</li>
+            <li>Vendor-independent architecture &amp; product guidance</li>
+          </ul>
+          <a class="sol-card-link" href="mailto:santhosh@cloverframework.com?subject=Clover%20Fractional%20Architect%20Retainer">Discuss a Retainer &rarr;</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="sol-sec" aria-labelledby="verticals-heading">
+      <h2 id="verticals-heading">Where Clover fits best</h2>
+      <p class="sol-sec-sub">
+        Organizations with real operational data, strict trust boundaries, and zero patience for
+        demos that break in production.
+      </p>
+
+      <div class="sol-grid-3">
+        <article class="sol-card">
+          <span class="sol-tag">HEALTHCARE</span>
+          <h3>Hospitals &amp; Clinical Groups</h3>
+          <p>Non-disruptive read-only HMS layers, discharge billing &amp; summary acceleration, unified patient views, and OPD/IPD lead conversion aligned with HL7 FHIR R4 (ABDM v7.0), NABH 6th Ed, and DPDP.</p>
+          <a class="sol-card-link" href="https://github.com/cloverone/hospital-ai-transformation">View Healthcare Blueprints &rarr;</a>
+        </article>
+
+        <article class="sol-card">
+          <span class="sol-tag">REGULATED ENTERPRISE</span>
+          <h3>Multi-Business Groups &amp; BFSI</h3>
+          <p>Zero-egress operational intelligence, internal workflow products, and document automation across group companies where sensitive records must never leave owned servers.</p>
+          <a class="sol-card-link" href="https://github.com/cloverone/msp">Inspect MSP Zero-Egress &rarr;</a>
+        </article>
+
+        <article class="sol-card">
+          <span class="sol-tag">ENGINEERING TEAMS</span>
+          <h3>Product &amp; Platform Organizations</h3>
+          <p>Human-accountable AI engineering workflows, deterministic verification harnesses, and self-hosted open-weight model fleets that cut recurring cloud token burn.</p>
+          <a class="sol-card-link" href="../team/">See Clover Team Architecture &rarr;</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="sol-sec" aria-labelledby="architect-heading">
+      <div class="sol-architect">
+        <div>
+          <p class="sol-eyebrow">Led Directly By The Architect</p>
+          <h2 id="architect-heading">Santhosh Narayanan</h2>
+          <p>
+            <strong>Founder &amp; Architect of Sovereign Intelligence.</strong> Based in Chennai, India,
+            working with healthcare groups, regulated enterprises, and engineering leaders in India and globally.
+          </p>
+          <p>
+            A decade of production software architecture and multi-team engineering leadership &mdash;
+            now dedicated to helping organizations own their intelligence stack cleanly, with measurable
+            outcomes and zero vendor lock-in.
+          </p>
+        </div>
+
+        <div class="sol-contact-box">
+          <div>Direct email (no intermediaries)</div>
+          <a class="sol-contact-email" href="mailto:santhosh@cloverframework.com">santhosh@cloverframework.com</a>
+          <div>30-minute Context Call &mdash; plain engineering honesty, zero sales pitch.</div>
+          <div class="sol-contact-links" style="margin-top:14px;">
+            <a href="../author/">Author&rsquo;s Note</a>
+            <a href="https://github.com/cloverone">GitHub (cloverone)</a>
+            <a href="https://www.linkedin.com/in/santhosh-narayanan-link/">LinkedIn</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer class="site-foot"><div class="wrap"><p><strong>Clover Framework</strong> &middot; System, Human and AI working together for meaningful outcomes.</p><p><a href="../">Framework</a> &middot; <a href="../growth/">Journey</a> &middot; <a href="../hg-format/">HG4 Engine</a> &middot; <a href="../msp/">MSP</a> &middot; <a href="../ai-system/">System</a> &middot; <a href="../unobstructed-learning/">Unobstructed</a> &middot; <a href="../atlas/">Atlas</a> &middot; <a href="../dna/">DNA</a> &middot; <a href="../x-cruncher/">X-Cruncher</a> &middot; <a href="../alphafill-qc/">AlphaFill QC</a> &middot; <a href="../adoption/">Adopt</a> &middot; <a href="../solutions/">Solutions</a> &middot; <a href="../team/">Team</a> &middot; <a href="../getting-started/">AGENTS &amp; RULES</a> &middot; <a href="../reviews/">Reviews</a> &middot; <a href="../governance/">Governance</a> &middot; <a href="../privacy/">Privacy</a> &middot; <a href="../glossary/">Glossary</a> &middot; <a href="../author/">Author</a> &middot; <a href="https://github.com/cloverone/clover-framework">GitHub</a></p></div></footer>
+
+<div class="clover-chat-widget" hidden style="position:fixed;right:24px;bottom:24px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none"><div class="clover-chat-prompt" data-clover-chat-prompt style="display:inline-flex;align-items:center;gap:8px;pointer-events:auto"><button type="button" class="clover-chat-prompt__close" data-clover-chat-close aria-label="Dismiss chat prompt">&#x2715;</button><a class="clover-chat-prompt__pill" href="https://api.cloverframework.com/">Chat with Clover</a></div><a class="clover-chat-fab" href="https://api.cloverframework.com/" aria-label="Open Clover AI Studio" style="pointer-events:auto;width:60px;height:60px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative"><img src="../assets/robo-clover.png" alt="" width="52" height="52" decoding="async" style="width:52px;height:52px;border-radius:50%;object-fit:cover;display:block"><span class="clover-chat-fab__status" aria-hidden="true"></span></a></div>
+<script src="../website-interaction-controllers.js?v=7.0.0&amp;r=3" defer></script>
+</body>
+</html>
