@@ -545,7 +545,7 @@ namespace CloverAIStudioSetup
                             uk.SetValue("Publisher", "Santhosh Narayanan");
                             uk.SetValue("DisplayIcon", studioExe + ",0");
                             uk.SetValue("InstallLocation", baseDir);
-                            uk.SetValue("HelpLink", "https://github.com/santhoshtharikha/clover-framework/issues");
+                            uk.SetValue("HelpLink", "https://github.com/cloverone/clover-framework/issues");
                             uk.SetValue("URLInfoAbout", "https://cloverframework.com/");
                             uk.SetValue("NoModify", 1, RegistryValueKind.DWord);
                             uk.SetValue("NoRepair", 1, RegistryValueKind.DWord);

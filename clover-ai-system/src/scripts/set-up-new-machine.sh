@@ -10,7 +10,7 @@
 #
 # Variables (all optional):
 #   INSTALL_DIR     /opt/clover-k3        the code goes to $INSTALL_DIR/clover-framework (only the clover-kimi-k3 folder is checked out), linked as $INSTALL_DIR/clover-kimi-k3
-#   REPO_URL        https://github.com/santhoshtharikha/clover-framework.git
+#   REPO_URL        https://github.com/cloverone/clover-framework.git
 #   REPO_REF        main                  a branch, tag or commit
 #   HF_REPO         Santhoshsathish94/clover-ai-studio   HF_REPO_TYPE dataset    HF_REVISION main    HF_TOKEN (needed for a private repo)
 #   DATASET_DIR     $INSTALL_DIR/datasets/computed  (put it on the big NVMe filesystem; about 1.4 TB); $INSTALL_DIR/clover-kimi-k3/src/datasets/computed is linked to it
@@ -21,7 +21,7 @@
 # Exit status 0 only if no step failed. The report is written to $INSTALL_DIR/set-up-new-machine.report.
 set -u
 INSTALL_DIR="${INSTALL_DIR:-/opt/clover-k3}"
-REPO_URL="${REPO_URL:-https://github.com/santhoshtharikha/clover-framework.git}"
+REPO_URL="${REPO_URL:-https://github.com/cloverone/clover-framework.git}"
 REPO_REF="${REPO_REF:-main}"
 HF_REPO="${HF_REPO:-Santhoshsathish94/clover-ai-studio}"
 HF_REPO_TYPE="${HF_REPO_TYPE:-dataset}"

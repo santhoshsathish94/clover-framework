@@ -2737,7 +2737,7 @@ def build_workspace_tool_specs(
                 return {"ok": False, "error": f"git clone failed: {cl.stderr or cl.stdout}"}
 
         author_name = os.environ.get("CLOVER_GIT_AUTHOR_NAME", "Santhosh Narayanan")
-        author_email = os.environ.get("CLOVER_GIT_AUTHOR_EMAIL", "santhoshtharikha@gmail.com")
+        author_email = os.environ.get("CLOVER_GIT_AUTHOR_EMAIL", "santhosh@cloverframework.com")
         sandbox.run_command([git_bin, *SAFE_GIT_FLAGS, "config", "user.name", author_name], cwd=repo_dir, timeout_sec=10.0)
         sandbox.run_command([git_bin, *SAFE_GIT_FLAGS, "config", "user.email", author_email], cwd=repo_dir, timeout_sec=10.0)
         sandbox.run_command([git_bin, *SAFE_GIT_FLAGS, "config", "core.autocrlf", "false"], cwd=repo_dir, timeout_sec=10.0)

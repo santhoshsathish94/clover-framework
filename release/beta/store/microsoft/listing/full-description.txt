@@ -27,4 +27,4 @@ PRIVACY & CONTROL
 - Nothing leaves your PC unless you explicitly allow a tool or sync with your own private GitHub repository.
 - Website: https://cloverframework.com/
 - Privacy Policy: https://cloverframework.com/privacy/
-- Support & Issue Tracker: https://github.com/santhoshtharikha/clover-framework/issues
+- Support & Issue Tracker: https://github.com/cloverone/clover-framework/issues

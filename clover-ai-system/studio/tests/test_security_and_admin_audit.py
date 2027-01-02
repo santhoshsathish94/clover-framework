@@ -6,7 +6,7 @@ Verifies:
    `key_sha256`, verified GitHub token, or verified Google OIDC/OAuth token).
 2. Signed `acct:<user>:<hmac>` tokens authenticate (`200`) while the user is in `allowed-accounts.json` and are
    immediately rejected (`401`/`403`) once the user is removed.
-3. Strict privilege separation between user tokens (`acct:...`) and admin tokens (`admin:santhoshtharikha:<hmac>`):
+3. Strict privilege separation between user tokens (`acct:...`) and admin tokens (`admin:cloverone:<hmac>`):
    regular approved users cannot access `/api/admin/*`.
 4. Input validation on `manage_k3_users.cmd_add`: rejects malformed emails and invalid GitHub usernames (`ValueError`),
    and prevents removing the owner account.
@@ -70,7 +70,7 @@ def main() -> int:
             assert ok_good and matched_acct == "alice@gmail.com" and code_good == 200
 
             # 5. Verify token for one user cannot be used as another user
-            ok_cross, _, code_cross = server.authenticate_web_account("santhoshtharikha", alice_tok, base=base)
+            ok_cross, _, code_cross = server.authenticate_web_account("cloverone", alice_tok, base=base)
             assert not ok_cross and code_cross == 403
 
             # 6. Verify admin token vs user token privilege separation

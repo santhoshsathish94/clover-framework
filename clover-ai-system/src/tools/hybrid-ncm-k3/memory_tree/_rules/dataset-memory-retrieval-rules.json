@@ -128,7 +128,7 @@
   "search_url_routes": [
     {
       "keywords": ["agents.md", "agents md"],
-      "url": "https://github.com/santhoshtharikha/clover-framework/blob/main/AGENTS.md"
+      "url": "https://github.com/cloverone/clover-framework/blob/main/AGENTS.md"
     },
     {
       "keywords": ["clover k3", "clover-k3", "kimi k3", "ncm", "next-concept", "hybridagent", "3090"],

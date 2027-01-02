@@ -2155,7 +2155,7 @@
             </div>
             <button id="btn-copy-selfhost-cmd" class="btn btn--sm" type="button">Copy 1-Command Script</button>
           </div>
-          <pre id="txt-selfhost-cmd" style="margin-top:6px;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:11.4px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;">git clone https://github.com/santhoshtharikha/clover-framework.git &amp;&amp; bash clover-framework/clover-ai-system/scripts/start_host.sh</pre>
+          <pre id="txt-selfhost-cmd" style="margin-top:6px;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:11.4px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;">git clone https://github.com/cloverone/clover-framework.git &amp;&amp; bash clover-framework/clover-ai-system/scripts/start_host.sh</pre>
         </div>
 
         <div id="hosted-unlock-card" class="oui-card hidden">
@@ -11878,7 +11878,7 @@
   el('btn-close-modal').onclick = () => el('host-modal').classList.add('hidden');
   el('btn-local-0b').onclick = () => el('host-modal').classList.add('hidden');
 
-  const SELFHOST_BOOTSTRAP_CMD = 'git clone https://github.com/santhoshtharikha/clover-framework.git && bash clover-framework/clover-ai-system/scripts/start_host.sh';
+  const SELFHOST_BOOTSTRAP_CMD = 'git clone https://github.com/cloverone/clover-framework.git && bash clover-framework/clover-ai-system/scripts/start_host.sh';
   function flashCopyBtnLabel(btnEl, okText, restoreText) {
     if (!btnEl) return;
     btnEl.textContent = okText;

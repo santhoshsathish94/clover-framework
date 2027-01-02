@@ -979,7 +979,7 @@ class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
 def _build_bootstrap_cmd(user: str, host: str, port: int, _api_key: str | None = None) -> str:
     remote_sh = (
         "test -n \"${CLOVER_GATEWAY_API_KEY:-}\" || { echo 'ERROR: export CLOVER_GATEWAY_API_KEY (>=32 random chars) before starting gateway on 0.0.0.0' >&2; exit 1; }; "
-        "test -d /opt/clover/.git || git clone --depth 1 https://github.com/santhoshtharikha/clover-framework.git /opt/clover; "
+        "test -d /opt/clover/.git || git clone --depth 1 https://github.com/cloverone/clover-framework.git /opt/clover; "
         "cd /opt/clover && (pgrep -f 'gateway.py.*--port 8790' >/dev/null || "
         "nohup python3 clover-ai-system/src/tools/hg4-fusion-gateway/gateway.py --mode real --host 0.0.0.0 --port 8790 --api-key \"$CLOVER_GATEWAY_API_KEY\" >/var/log/clover-gw.log 2>&1 &)"
     )

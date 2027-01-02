@@ -2798,7 +2798,7 @@ full-model timing from a machine with a known degraded link.
 
 **PR #67, open:** `FareedKhan-dev/kimi-k3-in-c#67` — "perf: chunked expert reads, batched
 bf16 matmul, and fewer KDA sweep reads". Five commits, 6 files, +462 -15, based on `a2ad8e5`,
-from `santhoshtharikha:perf/chunked-reads-batched-matmul`.
+from `cloverone:perf/chunked-reads-batched-matmul`.
 
 Reviewed by the creator before being raised. What the body carries, deliberately:
 

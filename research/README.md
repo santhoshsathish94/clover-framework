@@ -18,7 +18,7 @@ later conclusions. A document's status describes its role, not whether its outco
 | Giant-Integer Trunk-LM | [Experiments & conversion study](giant-integer-trunk-lm/README.md) | Kronecker & Base-3 Salem–Spencer multi-channel giant-integer neural layers via `x-cruncher` (`10.6×` Toeplitz, `5,424×` `1M`-token causal, `42.75 KB` 24-layer QAT prototype, and `LFM3-Omni-2B` conversion limits) |
 
 For maintained framework guidance, use [docs](../docs/README.md). For the executable
-single-machine reference, use [Clover-K3](https://github.com/santhoshtharikha/clover-framework/blob/013cbc89a99ba506c567b081613049ac76d405a6/clover-k3/README.md). For reported real work,
+single-machine reference, use [Clover-K3](https://github.com/cloverone/clover-framework/blob/013cbc89a99ba506c567b081613049ac76d405a6/clover-k3/README.md). For reported real work,
 use [case studies](../docs/case-studies/README.md). The current seven-layer Clover AI version is
 described in [Clover AI v4](../docs/reference/release-v4.md).
 

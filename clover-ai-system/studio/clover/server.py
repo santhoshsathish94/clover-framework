@@ -41,7 +41,7 @@ MODEL_ID = "lfm3-omni-2b"
 STUDIO_VERSION = "6.0.0"
 RELEASE_CHANNEL = "release"
 PRIVACY_URL = "https://cloverframework.com/privacy/"
-SUPPORT_URL = "https://github.com/santhoshtharikha/clover-framework/issues"
+SUPPORT_URL = "https://github.com/cloverone/clover-framework/issues"
 MAX_BODY = 4 * 1024 * 1024
 CHAT_BODY = 100 * 1024 * 1024  # streamed chat carries images, audio and video as base64
 MEDIA_LIMITS = {"image": 15 << 20, "audio": 30 << 20, "video": 60 << 20}
@@ -2419,8 +2419,8 @@ WEB_ORIGINS = {
     "https://cloverframework.com", "https://www.cloverframework.com",
     "https://api.cloverframework.com",
 }
-OWNER_GITHUB_LOGIN = (os.environ.get("CLOVER_OWNER_GITHUB") or "santhoshtharikha").strip().lower().lstrip("@")
-OWNER_EMAIL = (os.environ.get("CLOVER_OWNER_EMAIL") or "santhoshtharikha@gmail.com").strip().lower()
+OWNER_GITHUB_LOGIN = (os.environ.get("CLOVER_OWNER_GITHUB") or "cloverone").strip().lower().lstrip("@")
+OWNER_EMAIL = (os.environ.get("CLOVER_OWNER_EMAIL") or "santhosh@cloverframework.com").strip().lower()
 GITHUB_DEVICE_CLIENT_ID = github_auth.CLIENT_ID
 _ENV_ALLOWED_ACCTS = tuple(
     x.strip().lower().lstrip("@")

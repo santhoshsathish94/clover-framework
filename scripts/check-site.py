@@ -221,8 +221,8 @@ def check_site(root):
     # Validate raw.githubusercontent.com paths in site/llms.txt when present
     llms_txt = site / "llms.txt"
     if llms_txt.is_file():
-        raw_pfx = "https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/"
-        for m_url in re.finditer(r"https://raw\.githubusercontent\.com/santhoshtharikha/clover-framework/main/([^\s)\]]+)", llms_txt.read_text(encoding="utf-8")):
+        raw_pfx = "https://raw.githubusercontent.com/cloverone/clover-framework/main/"
+        for m_url in re.finditer(r"https://raw\.githubusercontent\.com/cloverone/clover-framework/main/([^\s)\]]+)", llms_txt.read_text(encoding="utf-8")):
             rel_p = m_url.group(1)
             if not (root / rel_p).is_file():
                 errors.append(f"llms.txt: missing repository file for {raw_pfx}{rel_p}")
@@ -278,12 +278,12 @@ def check_site(root):
                         errors.append(f"atlas/index.html: missing CSP script-src hash 'sha256-{digest}'")
                 # Verify embedded app.js payload matches signed clover-science-atlas/docs/app.js SHA-256
                 if len(inline_scripts) >= 2:
-                    prefix = "\nwindow.CLOVER_ATLAS_BASE = 'https://santhoshtharikha.github.io/clover-science-atlas/';\n"
+                    prefix = "\nwindow.CLOVER_ATLAS_BASE = 'https://cloverone.github.io/clover-science-atlas/';\n"
                     embedded_app = inline_scripts[1]
                     if embedded_app.startswith(prefix) and embedded_app.endswith("\n"):
                         embedded_app = embedded_app[len(prefix):-1]
                     app_sha = hashlib.sha256(embedded_app.encode("utf-8")).hexdigest()
-                    expected_app_sha = "43c78872a7d4752424281f87c242fb10ffa850c6b8b823401cd70c6c5686780c"
+                    expected_app_sha = "a668d23639949f02cd50861cf355eeacc3bdce980d54228446edb82d2ca8aaff"
                     if app_sha != expected_app_sha:
                         errors.append(f"atlas/index.html: inline app.js sha256 {app_sha} != signed {expected_app_sha}")
 

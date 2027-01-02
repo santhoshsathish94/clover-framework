@@ -2,7 +2,7 @@
 
 ![HG4 Multi-Agent Queue and Host-RAM Session Parking](docs/assets/hg4_host_park_architecture.svg)
 
-> **Interactive HTML stepper:** [`hg4-engine/docs/hg4_host_park_diagram.html`](https://github.com/santhoshtharikha/hg4-engine/blob/feat/qwen4-multislot-scheduler/docs/hg4_host_park_diagram.html) &nbsp;|&nbsp; **Architecture doc:** [`ARCHITECTURE_HOST_PARK.md`](https://github.com/santhoshtharikha/hg4-engine/blob/feat/qwen4-multislot-scheduler/ARCHITECTURE_HOST_PARK.md)
+> **Interactive HTML stepper:** [`hg4-engine/docs/hg4_host_park_diagram.html`](https://github.com/cloverone/hg4-engine/blob/feat/qwen4-multislot-scheduler/docs/hg4_host_park_diagram.html) &nbsp;|&nbsp; **Architecture doc:** [`ARCHITECTURE_HOST_PARK.md`](https://github.com/cloverone/hg4-engine/blob/feat/qwen4-multislot-scheduler/ARCHITECTURE_HOST_PARK.md)
 
 > **Bottom line:** Running a lean Clover Team — **`0B` deterministic CPU tools (any laptop, VM, or CPU server) + on-demand `$0.20/hr` `1× RTX 3090` (`HG4` + `Boltz-2`) + `O(1)` Frontier Reviewer oversight** — cut measured `O(N)` agent token costs by **`15.6×–102.8×`** versus Frontier APIs alone **and** unlocked real structural-biology discoveries (`Boltz-2` co-folding, `280`-protein QC audit, donor-crystal causal proof) that text-only Frontier LLMs cannot perform at any price.
 
@@ -13,7 +13,7 @@
 Metrics like `tok/s` only matter if they produce real truth. Here is what this team actually discovered and shipped:
 
 1. **Shipped a verified, zero-LLM open-source QC tool (`alphafill-qc`):**
-   - Standalone CLI & Python library at [`alphafill-qc/`](https://github.com/santhoshtharikha/alphafill-qc), `6/6` unit tests passing in `0.696s`, independently signed off (`APPROVE`), plus a ready-to-file maintainer issue draft ([`ALPHAFILL_ISSUE_DRAFT.md`](https://github.com/PDB-REDO/alphafill/issues/97)).
+   - Standalone CLI & Python library at [`alphafill-qc/`](https://github.com/cloverone/alphafill-qc), `6/6` unit tests passing in `0.696s`, independently signed off (`APPROVE`), plus a ready-to-file maintainer issue draft ([`ALPHAFILL_ISSUE_DRAFT.md`](https://github.com/PDB-REDO/alphafill/issues/97)).
 2. **Quantified systemic AlphaFill placement defects across `280` disjoint proteins (`7,376` ligands):**
    - **`1,456 / 3,576` (`40.7%`)** non-solvent `drug_cofactor` transplants have severe heavy-atom clashes `< 1.2 Å` (**`1,170 / 3,001` = `39.0%`** even inside high-confidence `pLDDT ≥ 85` pockets!).
    - **`3,089 / 4,527` (`68.2%`)** evaluated protein–ligand `_struct_conn` bonds are broken (peaking at **`83.4%`** in human GPCRs).
@@ -25,7 +25,7 @@ Metrics like `tok/s` only matter if they produce real truth. Here is what this t
 4. **Separated what CPU physics can fix from what truly needs GPUs (`N = 10` OpenMM pilot, `176s` on CPU):**
    - **Side-chain only:** **`0 / 10`** fixed (all `10` hit backbone atoms or inverted `Cα` chirality).
    - **Soft backbone + tethered ligand:** **`6 / 10`** locally relaxable (`E_PL = -152 to -303 kJ/mol`, `75–100%` contact recall, still pinched at `0.70–0.85 Å` overlap) vs **`4 / 10`** hard backbone-blocked (`JAK1`, `JAK2`, `AR`, `NR3C1`).
-5. **Proved `Boltz-2` GPU co-folding solves the backbone-blocked problem (`N = 10` complete — [`BOLTZ_N10_RESULTS.md`](https://github.com/santhoshtharikha/alphafill-relax/blob/main/BOLTZ_N10_RESULTS.md)):**
+5. **Proved `Boltz-2` GPU co-folding solves the backbone-blocked problem (`N = 10` complete — [`BOLTZ_N10_RESULTS.md`](https://github.com/cloverone/alphafill-relax/blob/main/BOLTZ_N10_RESULTS.md)):**
    - Across `10` complexes (`91.1s/complex` batched, `21.9 GiB` peak VRAM, `0` OOMs), **`6 / 6` properly cropped single-pocket complexes achieved `PASS_CRYSTAL`** (`0` clashes, **`0` atoms `ov > 0.5 Å`**, **`87.5–100.0%` donor contact recall**, **`0.17–0.64 Å` COM shift**, **`iptm = 0.983–0.994`**), including **`ABL1` `DFG PHE382` `5.793 Å → 0.444 Å`** (`13×` closer) and rescuing **`AR 486` (`ov 1.40 → 0.17 Å`)** and **`NR3C1 486` (`ov 0.85 → 0.28 Å`)** where OpenMM completely failed.
    - **`iptm ≥ 0.95`** cleanly separated all `6` crystal-grade wins (`0.983–0.994`, plus `CHEK1` `0.960` / `93.3%` recall) from all `3` wrong-site failures (`JAK1`, `JAK2` over-cropped N-lobe; `F2 SVR` dimer-bridging polysulfonate: `iptm = 0.729–0.843`).
 

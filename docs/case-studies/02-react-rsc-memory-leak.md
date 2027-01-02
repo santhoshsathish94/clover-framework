@@ -304,6 +304,6 @@ end-to-end reproductions, not by the unit test.
 
 - React issue: https://github.com/react/react/issues/37288
 - React fix PR: https://github.com/react/react/pull/37289
-- Reproduction repo: https://github.com/santhoshtharikha/react-flight-oom-repro
+- Reproduction repo: https://github.com/cloverone/react-flight-oom-repro
 - Community reports: `vercel/next.js#84648` · `vercel/next.js#97316`
-- Contributor: Santhosh Narayanan (`santhoshtharikha`)
+- Contributor: Santhosh Narayanan (`cloverone`)

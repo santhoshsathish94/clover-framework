@@ -20,7 +20,7 @@ The authoritative implementation details, supported claims, evidence, and limita
 ## Verified v4 baseline and boundaries
 
 1. **Zero-state reproducible setup (`1936d4eb0d53`):**
-   - Verified on the `8 × NVIDIA RTX 3090` server (`gpu`) after wiping all legacy directories under `/home/usergpu/` and bootstrapping fresh from GitHub (`santhoshtharikha/clover-framework`) and Hugging Face (`Santhoshsathish94/clover-kimi-k3`).
+   - Verified on the `8 × NVIDIA RTX 3090` server (`gpu`) after wiping all legacy directories under `/home/usergpu/` and bootstrapping fresh from GitHub (`cloverone/clover-framework`) and Hugging Face (`Santhoshsathish94/clover-kimi-k3`).
 2. **What the 70-task head-to-head and 3-arm ablation prove ([`clover_70_ablation_report.json`](../../benchmarks/verified-runs/run-baseline-before-foundations/gpu/clover_70_ablation_report.json), [`frontier_70_scored_report.json`](../../benchmarks/verified-runs/run-baseline-before-foundations/gpu/frontier_70_scored_report.json)):**
    - **Scorer version & SHA-256:** [`run_real_ai_benchmark_suite.py`](../../clover-ai-system/src/tools/hybrid-ncm-k3/run_real_ai_benchmark_suite.py) (`sha256: 3736b986a27ca358...`, recorded in `provenance` inside `clover_70_ablation_report.json`).
    - **Clover's underlying model alone (`Arm 0`, no Clover mechanisms):** `33 / 70` (`47.14%` pass rate, `965.41 s` sum of task latencies, `234.04 GPU-s / solved task`).

@@ -134,14 +134,14 @@ code.tok {
 <main>
   <!-- 1. GitHub Owner Login Gate -->
   <section class="card" id="login-card" style="max-width:540px;margin:2rem auto">
-    <span class="badge owner">Owner Only · @santhoshtharikha</span>
+    <span class="badge owner">Owner Only · @cloverone</span>
     <h1 style="margin-top:.6rem">k3 Model Access Admin</h1>
-    <p class="lead">Sign in with your GitHub account (<b>@santhoshtharikha</b>) to manage the list of email addresses and GitHub accounts allowed to use the hosted <code>k3</code> models (<b>Clover-35B-A3B</b>, <b>Nemotron 3.5 Super VL</b>, <b>Kimi K3.1 Pro</b>, and <b>LFM3-Omni</b>).</p>
+    <p class="lead">Sign in with your GitHub account (<b>@cloverone</b>) to manage the list of email addresses and GitHub accounts allowed to use the hosted <code>k3</code> models (<b>Clover-35B-A3B</b>, <b>Nemotron 3.5 Super VL</b>, <b>Kimi K3.1 Pro</b>, and <b>LFM3-Omni</b>).</p>
 
     <div style="display:flex;flex-direction:column;gap:.65rem">
       <button type="button" class="btn gh" id="btn-gh-device" style="padding:.7rem 1.1rem;font-size:.96rem">
         <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-        Sign in with GitHub (@santhoshtharikha)
+        Sign in with GitHub (@cloverone)
       </button>
     </div>
 
@@ -151,7 +151,7 @@ code.tok {
       <div style="margin:.55rem 0">
         <a class="btn pri sm" id="device-link" href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">Copy Code &amp; Open GitHub &rarr;</a>
       </div>
-      <div style="font-size:.8rem;color:var(--muted)" id="device-status">Waiting for you to authorize @santhoshtharikha on GitHub…</div>
+      <div style="font-size:.8rem;color:var(--muted)" id="device-status">Waiting for you to authorize @cloverone on GitHub…</div>
     </div>
 
     <hr style="border:0;border-top:1px solid var(--line);margin:1.25rem 0">
@@ -182,7 +182,7 @@ code.tok {
       </div>
       <div class="user-pill">
         <img id="admin-avatar" src="" alt="" hidden>
-        <span class="badge owner" id="admin-badge">@santhoshtharikha · Owner</span>
+        <span class="badge owner" id="admin-badge">@cloverone · Owner</span>
       </div>
     </div>
 
@@ -317,7 +317,7 @@ code.tok {
     }
     tbody.innerHTML = users.map(function (u) {
       var ident = u.email || u.github || u.name;
-      var isOwner = u.role === 'owner' || u.github === 'santhoshtharikha';
+      var isOwner = u.role === 'owner' || u.github === 'cloverone';
       var setupText = 'Clover AI Studio (k3 models unlocked):\n' +
         '1. Open Clover AI Studio -> top-left Model dropdown -> + Add model…\n' +
         '2. Server URL / Account: ' + (u.email || u.github || 'k3') + '\n' +

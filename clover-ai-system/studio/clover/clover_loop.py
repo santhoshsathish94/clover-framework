@@ -670,7 +670,7 @@ def needs_agent_search_tool(user_prompt: str, history=None) -> str | None:
         if any(k in low for k in ("tell me how to use", "how to use the framework", "how to adopt", "adopt the framework", "in my regular work")):
             return "how to use and adopt the clover framework in regular work"
         if "agents.md" in low or "agents md" in low:
-            return "https://github.com/santhoshtharikha/clover-framework/blob/main/AGENTS.md"
+            return "https://github.com/cloverone/clover-framework/blob/main/AGENTS.md"
         if history:
             for h in reversed(history[-4:]):
                 prev_combined = f"{h.get('user', '')} {h.get('reply', '')}".lower()
