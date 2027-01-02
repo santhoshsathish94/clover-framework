@@ -285,5 +285,5 @@ limits, law lagged release, harms and benefits are uneven, and no one actor curr
 boundary.
 
 If a claim is wrong, correction matters more than agreement.
-[Open an issue](https://github.com/santhoshsathish94/clover-framework/issues) with the source that
+[Open an issue](https://github.com/santhoshtharikha/clover-framework/issues) with the source that
 changes it.

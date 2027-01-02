@@ -13,7 +13,7 @@ Clover separates learning into two strictly ordered tiers (`Personal > Collectiv
 2. **Collective problem-solving learning (`collective.py`, `collective_gateway.py`, `collective_evaluator.py`,
    `core_registry.py`, `core_sync.py`, `collective_repo.py`)**
    - Shared by every Clover user through the public repository
-     [`santhoshsathish94/clover-collective`](https://github.com/santhoshsathish94/clover-collective).
+     [`santhoshtharikha/clover-collective`](https://github.com/santhoshtharikha/clover-collective).
    - Two opt-in switches, both off by default:
      - **Receive** needs no account.
      - **Contribute** needs the GitHub sign-in. Each contribution is a **public GitHub issue under the person's GitHub

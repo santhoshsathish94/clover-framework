@@ -75,7 +75,7 @@ vs = {"vscode_open", "vscode_clone", "vscode_install", "vscode_run"}
 for msg, want in [("open my project folder C:\\work\\app in VS Code", True),
                   ("install the Rust extension so I get syntax checks", True),
                   ("Can you install the Python extension?", True),
-                  ("clone santhoshsathish94/clover-framework", True),
+                  ("clone santhoshtharikha/clover-framework", True),
                   ("open the website https://example.com", True),
                   ("run pip install requests in the terminal", True),
                   ("how do I install numpy on Windows?", False),

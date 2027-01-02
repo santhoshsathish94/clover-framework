@@ -19,7 +19,7 @@ command -v git-lfs > /dev/null || { echo "git-lfs is missing (apt-get install gi
 mkdir -p "$PUSH_DIR"
 if [ ! -d "$REPO/.git" ]; then GIT_LFS_SKIP_SMUDGE=1 git clone -q "git@hf.co:datasets/$HF_REPO" "$REPO" || exit 1; fi
 cd "$REPO" || exit 1
-git config user.name "${GIT_AUTHOR_NAME:-Santhosh Narayanan}"; git config user.email "${GIT_AUTHOR_EMAIL:-santhoshsathish94@gmail.com}"
+git config user.name "${GIT_AUTHOR_NAME:-Santhosh Narayanan}"; git config user.email "${GIT_AUTHOR_EMAIL:-santhoshtharikha@gmail.com}"
 git lfs install --local > /dev/null; git lfs track "*.direct" "*.f32" "*.pt" "*.pickle" "*.safetensors" > /dev/null; git config lfs.customtransfer.multipart.path "$hf"; "$hf" lfs-enable-largefiles . > /dev/null
 git config lfs.customtransfer.multipart.path "$hf"
 git add .gitattributes; git diff --cached --quiet || git commit -q -m "track *.direct, *.f32, *.pt, *.pickle, and *.safetensors with LFS"

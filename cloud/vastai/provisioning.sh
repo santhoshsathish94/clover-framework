@@ -28,7 +28,7 @@ fi
   "${PY_BIN}" -m pip install --break-system-packages -q --no-cache-dir numpy huggingface_hub hf_transfer tokenizers safetensors
 
 if [ ! -d "${REPO_DIR}/.git" ]; then
-  git clone --depth 1 https://github.com/santhoshsathish94/clover-framework.git "${REPO_DIR}"
+  git clone --depth 1 https://github.com/santhoshtharikha/clover-framework.git "${REPO_DIR}"
 else
   git -C "${REPO_DIR}" pull --ff-only || true
 fi

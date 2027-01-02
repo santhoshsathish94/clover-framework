@@ -12,11 +12,11 @@ Run **Clover's 100% Native C11 SIMD + GPU `HG4-16R` / `K31H` Engine** (`Zero lla
 | **RunPod / Vast.ai / Any Docker Cloud** | `MODEL_NAME=<any HF repo or preset>` + `:8000` Web Console | Built-in ([`runpod/`](./runpod/pod-template.json), [`vastai/`](./vastai/template.json)) |
 
 ## Container Images
-- **GitHub Container Registry (GHCR):** `ghcr.io/santhoshsathish94/clover-hg-engine:latest`
-- **Docker Hub Mirror:** `santhoshsathish94/clover-hg-engine:latest` *(published automatically when `DOCKERHUB_USERNAME` + `DOCKERHUB_TOKEN` secrets are enabled in GitHub Actions)*
+- **GitHub Container Registry (GHCR):** `ghcr.io/santhoshtharikha/clover-hg-engine:latest`
+- **Docker Hub Mirror:** `santhoshtharikha/clover-hg-engine:latest` *(published automatically when `DOCKERHUB_USERNAME` + `DOCKERHUB_TOKEN` secrets are enabled in GitHub Actions)*
 
 ## 1. RunPod (GPU Pods & RunPod Hub)
-- **Container Image:** `ghcr.io/santhoshsathish94/clover-hg-engine:latest`
+- **Container Image:** `ghcr.io/santhoshtharikha/clover-hg-engine:latest`
 - **Exposed Ports:** `8000/http` (OpenAI `/v1` API + Built-in HG Model Porter Web Console), `10200/tcp` (`tsock://` `4 B/token` binary socket)
 - **Volume Mount:** `/workspace` (`50 GB+` recommended so converted HG models persist across restarts)
 - **Environment Variables (vLLM-style):**
@@ -27,12 +27,12 @@ Run **Clover's 100% Native C11 SIMD + GPU `HG4-16R` / `K31H` Engine** (`Zero lla
 
 ## 2. Vast.ai (Public Template & `PROVISIONING_SCRIPT`)
 - **Option A — Direct Container Image Template ([`cloud/vastai/template.json`](./vastai/template.json)):**
-  - Image: `ghcr.io/santhoshsathish94/clover-hg-engine:latest`
+  - Image: `ghcr.io/santhoshtharikha/clover-hg-engine:latest`
   - Docker Options: `-p 8000:8000 -p 10200:10200 -e MODEL_NAME=qwen3.6-35b-a3b -e HG_BITS=4`
   - On-start: `python3 /app/clover-ai-system/src/tools/clover_docker_entry.py`
 - **Option B — Drop-in `PROVISIONING_SCRIPT` on `vastai/base-image` ([`cloud/vastai/provisioning.sh`](./vastai/provisioning.sh)):**
   ```text
-  PROVISIONING_SCRIPT=https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/cloud/vastai/provisioning.sh
+  PROVISIONING_SCRIPT=https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/cloud/vastai/provisioning.sh
   PORTAL_CONFIG=localhost:1111:11111:/:Instance Portal|localhost:8000:18000:/:Clover HG Engine
   MODEL_NAME=qwen3.6-35b-a3b
   ```

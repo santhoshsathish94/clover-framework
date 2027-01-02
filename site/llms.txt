@@ -44,44 +44,44 @@ Accountability follows the same scale boundary. Within a task or piece of work, 
 
 ## Core
 
-- [AGENTS.md](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/AGENTS.md): Instructions for agents — stages, evidence rules, authority boundaries, failure checks, and context handoff.
-- [Clover-Framework.md](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/Clover-Framework.md): Layer 1 — The Three General Pillars (`How to Work · How to Look · How to Learn`), Five-Stage Moving Cycle, Golden Rule, and Craft Rule.
-- [Clover-Engine.md](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/Clover-Engine.md): Layer 2 — Five AI Myths Broken & Model-Independent `HG` Engine.
-- [Clover-System.md](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/Clover-System.md): Layer 3 — `Persistence · Awareness · Orchestration · Capabilities · Improvise`.
-- [Clover-Team.md](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/Clover-Team.md): Layer 4 — Customizable Hybrid Team & `N = 1` Turtle Cycles.
-- [Unobstructed Learning Code & Proofs](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/research/unobstructed-learning/README.md): Cycles 1–50 reproducible scripts, C11/CUDA/WASM engines, verbatim pure C discoveries, and proof ledgers.
-- [RULES.md](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/RULES.md): The Golden Rule (Look Before You Name), the Craft Rule (Do, Don't Just Watch), and the Growth Triad.
-- [AGENTS.md](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/AGENTS.md): The Clover Framework operating contract for AI agents (5-stage cycle, human Direction boundary, 4 operating states).
-- [README](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/README.md): What Clover is, what makes it distinct, the five stages, adoption, and limits.
-- [The five stages](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/framework/04-framework.md): The framework, distinction, delegated execution, and evaluation model.
-- [Principles](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/framework/03-principles.md): One principle per stage, including the human Direction boundary.
+- [AGENTS.md](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/AGENTS.md): Instructions for agents — stages, evidence rules, authority boundaries, failure checks, and context handoff.
+- [Clover-Framework.md](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/Clover-Framework.md): Layer 1 — The Three General Pillars (`How to Work · How to Look · How to Learn`), Five-Stage Moving Cycle, Golden Rule, and Craft Rule.
+- [Clover-Engine.md](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/Clover-Engine.md): Layer 2 — Five AI Myths Broken & Model-Independent `HG` Engine.
+- [Clover-System.md](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/Clover-System.md): Layer 3 — `Persistence · Awareness · Orchestration · Capabilities · Improvise`.
+- [Clover-Team.md](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/Clover-Team.md): Layer 4 — Customizable Hybrid Team & `N = 1` Turtle Cycles.
+- [Unobstructed Learning Code & Proofs](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/research/unobstructed-learning/README.md): Cycles 1–50 reproducible scripts, C11/CUDA/WASM engines, verbatim pure C discoveries, and proof ledgers.
+- [RULES.md](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/RULES.md): The Golden Rule (Look Before You Name), the Craft Rule (Do, Don't Just Watch), and the Growth Triad.
+- [AGENTS.md](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/AGENTS.md): The Clover Framework operating contract for AI agents (5-stage cycle, human Direction boundary, 4 operating states).
+- [README](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/README.md): What Clover is, what makes it distinct, the five stages, adoption, and limits.
+- [The five stages](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/framework/04-framework.md): The framework, distinction, delegated execution, and evaluation model.
+- [Principles](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/framework/03-principles.md): One principle per stage, including the human Direction boundary.
 
 ## Putting it into practice
 
-- [The orchestration environment](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/guides/orchestration-environment.md): The access layer that feeds Context — what to connect, how to grant access safely, and a build sequence ordered by increasing risk.
-- [Context engineering](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/framework/05-context-engineering.md): Why context matters and where persistent context files should live.
-- [Adoption](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/guides/09-adoption.md): How to test whether Clover changes observable work.
-- [Governance](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/governance/08-governance.md): Ownership, approval, attribution, access, and delegated execution.
-- [Outcome in practice](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/framework/07-outcome.md): What counts as evidence of the intended outcome.
-- [Quickstart](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/QUICKSTART.md): First cycle in about 15 minutes.
-- [Orchestration brief template](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/templates/orchestration-brief.md): One-page working artifact covering every stage.
+- [The orchestration environment](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/guides/orchestration-environment.md): The access layer that feeds Context — what to connect, how to grant access safely, and a build sequence ordered by increasing risk.
+- [Context engineering](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/framework/05-context-engineering.md): Why context matters and where persistent context files should live.
+- [Adoption](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/guides/09-adoption.md): How to test whether Clover changes observable work.
+- [Governance](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/governance/08-governance.md): Ownership, approval, attribution, access, and delegated execution.
+- [Outcome in practice](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/framework/07-outcome.md): What counts as evidence of the intended outcome.
+- [Quickstart](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/QUICKSTART.md): First cycle in about 15 minutes.
+- [Orchestration brief template](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/templates/orchestration-brief.md): One-page working artifact covering every stage.
 
 ## Evidence
 
-- [Why Responsibility for AI Was Sidelined](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/governance/evidence/why-responsibility-was-sidelined.md): the master claim, direct sources, evidence limits, and links to the supporting papers.
-- [Reference implementations](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/guides/reference-implementations.md): Patterns for system access, AI-enabled work, and runtime enforcement boundaries.
-- [Runtime enforcement reference](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/runtime-enforcement/README.md): Executable examples showing how verification boundaries can be enforced outside the model.
-- [Case studies](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/case-studies/README.md): Delivered outcomes, each stating what it has not shown.
-- [How AI fails](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/guides/how-ai-fails.md): Failure modes and the stage that catches each.
-- [Practices and field lessons](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/guides/field-practices.md): Lessons from real work, including failures.
+- [Why Responsibility for AI Was Sidelined](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/governance/evidence/why-responsibility-was-sidelined.md): the master claim, direct sources, evidence limits, and links to the supporting papers.
+- [Reference implementations](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/guides/reference-implementations.md): Patterns for system access, AI-enabled work, and runtime enforcement boundaries.
+- [Runtime enforcement reference](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/runtime-enforcement/README.md): Executable examples showing how verification boundaries can be enforced outside the model.
+- [Case studies](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/case-studies/README.md): Delivered outcomes, each stating what it has not shown.
+- [How AI fails](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/guides/how-ai-fails.md): Failure modes and the stage that catches each.
+- [Practices and field lessons](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/guides/field-practices.md): Lessons from real work, including failures.
 
 ## Optional
 
-- [Research index](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/research/README.md): topic-based investigations, proposals and hypotheses; not framework doctrine.
-- [Clover AI System README](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/clover-ai-system/README.md): Clover AI Studio v6.0 architecture, 4-Part Steerable Harness, 0B Computed Specialists, and flexible device/server setup.
-- [Zero-Setup Myth Reproducibility](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/site/hg-format/REPRODUCE_AGENTS.md): Autonomous agent instructions to verify all 6 AI Myths & `HG4` locally in `<5s` with zero GPUs or API keys.
-- [Repository map](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/repository-organization.md): document roles and compatibility locations.
-- [Philosophy](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/framework/02-philosophy.md): What Clover believes and why.
-- [Glossary](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/docs/reference/glossary.md): Terms used throughout.
-- [The hypothesis](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/research/ai-future/README.md): An open question about future capability and Growth, explicitly separate from the engineering framework.
-- [Contributing](https://raw.githubusercontent.com/santhoshsathish94/clover-framework/main/CONTRIBUTING.md): How to raise a change.
+- [Research index](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/research/README.md): topic-based investigations, proposals and hypotheses; not framework doctrine.
+- [Clover AI System README](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/clover-ai-system/README.md): Clover AI Studio v6.0 architecture, 4-Part Steerable Harness, 0B Computed Specialists, and flexible device/server setup.
+- [Zero-Setup Myth Reproducibility](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/site/hg-format/REPRODUCE_AGENTS.md): Autonomous agent instructions to verify all 6 AI Myths & `HG4` locally in `<5s` with zero GPUs or API keys.
+- [Repository map](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/repository-organization.md): document roles and compatibility locations.
+- [Philosophy](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/framework/02-philosophy.md): What Clover believes and why.
+- [Glossary](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/docs/reference/glossary.md): Terms used throughout.
+- [The hypothesis](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/research/ai-future/README.md): An open question about future capability and Growth, explicitly separate from the engineering framework.
+- [Contributing](https://raw.githubusercontent.com/santhoshtharikha/clover-framework/main/CONTRIBUTING.md): How to raise a change.

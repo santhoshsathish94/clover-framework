@@ -47,4 +47,4 @@ Clover Team and Clover System are **not tied to any specific model, vendor, or m
 
 ---
 
-*Visual guides & benchmarks: [`cloverframework.com/hg-format/`](https://cloverframework.com/hg-format/) · [`/ai-system/`](https://cloverframework.com/ai-system/) · [`/team/`](https://cloverframework.com/team/) · [`/x-cruncher/`](https://cloverframework.com/x-cruncher/) · [`/alphafill-qc/`](https://cloverframework.com/alphafill-qc/) · [`COST_AND_OUTCOMES_REPORT.md`](https://github.com/santhoshsathish94/clover-framework/blob/main/COST_AND_OUTCOMES_REPORT.md).*
+*Visual guides & benchmarks: [`cloverframework.com/hg-format/`](https://cloverframework.com/hg-format/) · [`/ai-system/`](https://cloverframework.com/ai-system/) · [`/team/`](https://cloverframework.com/team/) · [`/x-cruncher/`](https://cloverframework.com/x-cruncher/) · [`/alphafill-qc/`](https://cloverframework.com/alphafill-qc/) · [`COST_AND_OUTCOMES_REPORT.md`](https://github.com/santhoshtharikha/clover-framework/blob/main/COST_AND_OUTCOMES_REPORT.md).*

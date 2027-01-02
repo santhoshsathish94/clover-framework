@@ -934,7 +934,7 @@ button.row:hover { background: rgba(23, 107, 44, .045); }
         <button type="button" class="row t" data-go="advanced"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg></span><span class="row__t">Advanced</span><svg class="ic chev" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
       </div>
       <p class="gfoot center">Clover runs on this laptop with the setup that measured best. Nothing leaves it unless you allow it.</p>
-      <p class="gfoot center" id="about-foot">Clover AI Studio <b id="v-version">v6.0.0</b> · <a href="https://cloverframework.com/privacy/" target="_blank" rel="noopener noreferrer">Privacy Policy</a> · <a href="https://github.com/santhoshsathish94/clover-framework/issues" target="_blank" rel="noopener noreferrer">Support</a></p>
+      <p class="gfoot center" id="about-foot">Clover AI Studio <b id="v-version">v6.0.0</b> · <a href="https://cloverframework.com/privacy/" target="_blank" rel="noopener noreferrer">Privacy Policy</a> · <a href="https://github.com/santhoshtharikha/clover-framework/issues" target="_blank" rel="noopener noreferrer">Support</a></p>
     </section>
 
     <section class="page" data-page="memory" hidden>
@@ -1027,7 +1027,7 @@ button.row:hover { background: rgba(23, 107, 44, .045); }
 
       <!-- 2. Collective Learning Sub-view -->
       <div class="learn-subview" id="learn-view-collective" hidden>
-        <p class="lead">Collective learning is shared by every Clover user through a public GitHub repository, <a id="lg-repo-link" href="https://github.com/santhoshsathish94/clover-collective" target="_blank" rel="noopener noreferrer">santhoshsathish94/clover-collective</a>, with no server: validated problem-solving strategies, never anyone's words, memory or chats (those stay in each person's own private repository). Receiving needs no sign-in: Clover downloads the signed shared core from GitHub and checks its signature. Contributing is public: Clover opens a GitHub issue under your GitHub name with the patterns you review, and the repository's automation adds a pattern once enough different accounts send it.</p>
+        <p class="lead">Collective learning is shared by every Clover user through a public GitHub repository, <a id="lg-repo-link" href="https://github.com/santhoshtharikha/clover-collective" target="_blank" rel="noopener noreferrer">santhoshtharikha/clover-collective</a>, with no server: validated problem-solving strategies, never anyone's words, memory or chats (those stay in each person's own private repository). Receiving needs no sign-in: Clover downloads the signed shared core from GitHub and checks its signature. Contributing is public: Clover opens a GitHub issue under your GitHub name with the patterns you review, and the repository's automation adds a pattern once enough different accounts send it.</p>
         <div class="glabel">Contributing (GitHub sign-in)</div>
         <div class="group pad">
           <div class="kv" id="lg-id-kv"><span>GitHub</span><b id="lg-id-status">Not signed in</b></div>
@@ -1557,7 +1557,7 @@ button.row:hover { background: rgba(23, 107, 44, .045); }
     <p class="note" id="auth-note" hidden></p>
     <div class="auth-links">
       <a href="../ai-system/">AI Studio Architecture</a>
-      <a href="https://github.com/santhoshsathish94/clover-framework/tree/main/clover-ai-system" target="_blank" rel="noopener noreferrer">Self-Host Source on GitHub</a>
+      <a href="https://github.com/santhoshtharikha/clover-framework/tree/main/clover-ai-system" target="_blank" rel="noopener noreferrer">Self-Host Source on GitHub</a>
     </div>
   </div>
 </div>
@@ -5849,7 +5849,7 @@ button.row:hover { background: rgba(23, 107, 44, .045); }
   function browseDirectGitHub(repoInput) {
     var clean = String(repoInput || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git\/?$/i, '').replace(/^\/+|\/+$/g, '');
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(clean)) {
-      setNote('ws-note', 'Enter a GitHub repository as owner/repo (for example santhoshsathish94/clover-framework) to browse directly.');
+      setNote('ws-note', 'Enter a GitHub repository as owner/repo (for example santhoshtharikha/clover-framework) to browse directly.');
       return;
     }
     var target = 'github:' + clean;

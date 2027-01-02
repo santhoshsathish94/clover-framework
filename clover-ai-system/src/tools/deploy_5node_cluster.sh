@@ -19,7 +19,7 @@
 set -euo pipefail
 
 SSH_KEY="${HOME}/.ssh/ssh-gpu-server"
-REPO_URL="https://github.com/santhoshsathish94/clover-framework.git"
+REPO_URL="https://github.com/santhoshtharikha/clover-framework.git"
 API_KEY="${CLOVER_GATEWAY_API_KEY:-}"
 CLUSTER_SECRET="${CLOVER_CLUSTER_SECRET:-}"
 ALLOW_PUBLIC_BIND=0

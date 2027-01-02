@@ -54,5 +54,5 @@ At every decision point, act explicitly in one of **four states**:
 | **[`RULES.md`](RULES.md)** | The 4 universal rules (*Golden · Craft · Clarity · Triad*) & why they matter | Always (every project) |
 | **[`CLOVER.md`](CLOVER.md)** | Crisp summary of the full stack (*HG4 Engine · System · Team*) | Full Clover / AI-engineering work |
 
-*Deep 22-chapter reference (optional): [`11-agent-operating-specification.md`](https://github.com/santhoshsathish94/clover-framework/blob/main/docs/framework/11-agent-operating-specification.md).*
-*Drop-in kit mirror: [`docs/clover-chain/README.md`](https://github.com/santhoshsathish94/clover-framework/blob/main/docs/clover-chain/README.md).*
+*Deep 22-chapter reference (optional): [`11-agent-operating-specification.md`](https://github.com/santhoshtharikha/clover-framework/blob/main/docs/framework/11-agent-operating-specification.md).*
+*Drop-in kit mirror: [`docs/clover-chain/README.md`](https://github.com/santhoshtharikha/clover-framework/blob/main/docs/clover-chain/README.md).*

@@ -80,7 +80,7 @@ def publish_vastai(image: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--target", choices=("runpod", "vastai", "both"), required=True)
-    ap.add_argument("--image", default="ghcr.io/santhoshsathish94/clover-hg-engine:latest")
+    ap.add_argument("--image", default="ghcr.io/santhoshtharikha/clover-hg-engine:latest")
     args = ap.parse_args()
     if args.target in ("runpod", "both"):
         publish_runpod(args.image)

@@ -88,14 +88,14 @@ assets/
 | `hypothesis/ai-future.md` | [AI future hypothesis](../research/ai-future/README.md) |
 | `k3-analysis/clover-ai.md` | [Meaning development experiment](experiments/meaning-development/experiment-design.md) |
 | Other `k3-analysis/**/*.md` | Purpose-based folders under [research/k3](../research/k3/README.md) |
-| `clover-k3/clover-k3-equation.md` | [Implementation equation](https://github.com/santhoshsathish94/clover-framework/blob/013cbc89a99ba506c567b081613049ac76d405a6/clover-k3/docs/reference/implementation-equation.md) |
-| `clover-k3/clover-k3-proof.md` | [Results](https://github.com/santhoshsathish94/clover-framework/blob/013cbc89a99ba506c567b081613049ac76d405a6/clover-k3/docs/evidence/results.md) |
-| `clover-k3/clover-k3-scaling.md` | [Scaling entry point](https://github.com/santhoshsathish94/clover-framework/blob/013cbc89a99ba506c567b081613049ac76d405a6/clover-k3/docs/scaling/README.md), with the image at the end and no forwarding-heading list |
+| `clover-k3/clover-k3-equation.md` | [Implementation equation](https://github.com/santhoshtharikha/clover-framework/blob/013cbc89a99ba506c567b081613049ac76d405a6/clover-k3/docs/reference/implementation-equation.md) |
+| `clover-k3/clover-k3-proof.md` | [Results](https://github.com/santhoshtharikha/clover-framework/blob/013cbc89a99ba506c567b081613049ac76d405a6/clover-k3/docs/evidence/results.md) |
+| `clover-k3/clover-k3-scaling.md` | [Scaling entry point](https://github.com/santhoshtharikha/clover-framework/blob/013cbc89a99ba506c567b081613049ac76d405a6/clover-k3/docs/scaling/README.md), with the image at the end and no forwarding-heading list |
 
 The legacy benchmark script and JSON evidence live with the [upstream investigation](../research/k3/upstream/README.md).
 The script was moved without content changes and was not executed. The historical
 `clover-k3/proof-campaign.sh` is in git history; its scope is described in
-[evidence methods](https://github.com/santhoshsathish94/clover-framework/blob/013cbc89a99ba506c567b081613049ac76d405a6/clover-k3/docs/evidence/evidence-methods.md).
+[evidence methods](https://github.com/santhoshtharikha/clover-framework/blob/013cbc89a99ba506c567b081613049ac76d405a6/clover-k3/docs/evidence/evidence-methods.md).
 
 The runnable v6.0 AI system lives in `clover-ai-system/`. The first version `clover-k3/`, `clover-kimi-k3/` (renamed into `clover-ai-system/`), and the distributed experiment `clover-intelegence/` were retired from the root working tree; early K3 derivation artifacts remain in git history at commit `013cbc8`, and links to them point there.
 Case studies, examples and templates already have small, coherent scopes; they do not

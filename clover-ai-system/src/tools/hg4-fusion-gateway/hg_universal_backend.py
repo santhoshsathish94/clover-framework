@@ -37,7 +37,7 @@ _IS_WIN = platform.system() == "Windows"
 _SO = ".dll" if _IS_WIN else (".dylib" if platform.system() == "Darwin" else ".so")
 UHG_INDEX_MAGIC = b"UHG1"
 
-FORBIDDEN_EXPORT_OWNERS = frozenset({"santhoshsathish94", "clover-framework", "cloverai"})
+FORBIDDEN_EXPORT_OWNERS = frozenset({"santhoshtharikha", "clover-framework", "cloverai"})
 
 
 def compile_universal_engine(lib_dir: Path | None = None, force: bool = False) -> Path:

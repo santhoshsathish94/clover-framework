@@ -129,8 +129,8 @@ Per the human's direction (*"can you buld the current version into the apps so I
    - **Live Site & GitHub Release Links Verified**:
      - `https://cloverframework.com/download/laptop/CloverAIStudio-Setup.exe` (`HTTP 200`, `9,592,280` bytes, `SHA-256: 1ac5091885360d4fcd3eff0f0209fd25de7b4c556eda306928ebcff74ca2603b`)
      - `https://cloverframework.com/download/SHA256SUMS.txt` (`HTTP 200`, updated hashes)
-     - `https://github.com/santhoshsathish94/clover-framework/releases/download/v5.0.6/CloverAIStudio-Setup.exe` (`HTTP 200`, `9,592,280` bytes)
-     - `https://github.com/santhoshsathish94/clover-framework/releases/download/v5.0.6/CloverAIStudio.apk` (`HTTP 200`, `82,639,595` bytes)
+     - `https://github.com/santhoshtharikha/clover-framework/releases/download/v5.0.6/CloverAIStudio-Setup.exe` (`HTTP 200`, `9,592,280` bytes)
+     - `https://github.com/santhoshtharikha/clover-framework/releases/download/v5.0.6/CloverAIStudio.apk` (`HTTP 200`, `82,639,595` bytes)
      - `https://api.cloverframework.com/download/mobile/CloverAIStudio.apk` (`HTTP 200`, `82,639,595` bytes)
 
 ---

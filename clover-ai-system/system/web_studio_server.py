@@ -7446,7 +7446,7 @@ def _resolve_local_github_credentials() -> tuple[str, str]:
     if not tok:
         for cred_input in (
             "protocol=https\nhost=github.com\n\n",
-            "protocol=https\nhost=github.com\npath=santhoshsathish94/clover-framework.git\n\n",
+            "protocol=https\nhost=github.com\npath=santhoshtharikha/clover-framework.git\n\n",
         ):
             p = subprocess.run(
                 [git_bin, "-C", cwd_dir, "credential", "fill"],

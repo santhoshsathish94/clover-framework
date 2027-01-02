@@ -3383,7 +3383,7 @@ except Exception:
 repo = os.path.join(work, "clover-framework")
 if not os.path.isdir(repo):
     emit_prog(30, "Cloning Clover AI System repository (branch=main, depth=1)...")
-    subprocess.check_call(["git", "clone", "--depth", "1", "--branch", "main", "https://github.com/santhoshsathish94/clover-framework.git", repo], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.check_call(["git", "clone", "--depth", "1", "--branch", "main", "https://github.com/santhoshtharikha/clover-framework.git", repo], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 elif os.path.isdir(os.path.join(repo, ".git")):
     emit_prog(30, "Syncing Clover AI System repository (origin/main)...")
     try:

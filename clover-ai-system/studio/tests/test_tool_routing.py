@@ -26,11 +26,11 @@ def check(cond, what):
 # the user's messages and what each needs
 asked = {m: N.asked_tools(m) for m in (
     "can you generate and image of parrot", "check the recent commits what's done so far",
-    "https://github.com/santhoshsathish94/clover-framework", "clone this repo please",
+    "https://github.com/santhoshtharikha/clover-framework", "clone this repo please",
     "why you have access to terminal and vscode they can help you do that why not do it",
     "then install it use the terminal", "where is AI heading towards", "hi")}
 check("run_powershell" in asked["check the recent commits what's done so far"], "recent commits -> terminal")
-check("vscode_clone" in asked["https://github.com/santhoshsathish94/clover-framework"], "pasted GitHub repo link -> clone")
+check("vscode_clone" in asked["https://github.com/santhoshtharikha/clover-framework"], "pasted GitHub repo link -> clone")
 check("vscode_clone" in asked["clone this repo please"], "clone request -> clone")
 check("vscode_run" in asked["why you have access to terminal and vscode they can help you do that why not do it"]
       and "run_powershell" not in asked["why you have access to terminal and vscode they can help you do that why not do it"],
@@ -62,7 +62,7 @@ check(bool(O.ASKS_USER.search(probe_text)), "clarifying question detected")
 check(not O.ASKS_USER.search("I'll run git log in the folder you cloned."), "plain preamble keeps the call")
 
 # the knowledge graph does not read links or paths as topics
-check(not L.re.search(r"[A-Za-z]{3}", L.LINKS_AND_PATHS.sub(" ", "https://github.com/santhoshsathish94/clover-framework")),
+check(not L.re.search(r"[A-Za-z]{3}", L.LINKS_AND_PATHS.sub(" ", "https://github.com/santhoshtharikha/clover-framework")),
       "a bare link leaves no topic")
 check("Clover" in L.LINKS_AND_PATHS.sub(" ", r"What is Clover? see C:\Users\santh\CloverAI\x.md"), "words survive")
 

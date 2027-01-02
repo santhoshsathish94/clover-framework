@@ -268,7 +268,7 @@
     sync makes at most 2 requests.
 
 ### Direction (human, 2026-11-11)
-- **No server.** A public repository, `santhoshsathish94/clover-collective`; GitHub, not Hugging Face, so
+- **No server.** A public repository, `santhoshtharikha/clover-collective`; GitHub, not Hugging Face, so
   contributors need only one account.
 - **Contributions are public:** a GitHub issue under the contributor's GitHub name, with readable patterns.
 - **Signing key:** generated on this PC and stored straight into the repository secret; the value is never shown.
@@ -294,7 +294,7 @@
 - **Website:** it refuses contributions and shows no account.
 - **Signing out** stops contributing only; receiving stays as it was.
 - **The test server** now also refuses every GitHub call that is not a GET, so it can never open an issue.
-- **The repository `santhoshsathish94/clover-collective`** (public, Apache-2.0):
+- **The repository `santhoshtharikha/clover-collective`** (public, Apache-2.0):
   - `engine/`: 8 stdlib-only modules whose blob ids equal framework commit 20dd3e70, recorded in `engine/SOURCE.md`.
   - The workflow, with actions/checkout v7.0.1 pinned by SHA.
   - `seed/rules.json`: k3's 5 rules, with their original strategy texts kept as provenance.
