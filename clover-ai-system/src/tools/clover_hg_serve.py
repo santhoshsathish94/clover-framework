@@ -26,14 +26,14 @@ from pathlib import Path
 
 MODEL_REGISTRY: dict[str, dict[str, object]] = {
     "lfm3-omni-2b": {
-        "hf_repos": ["Santhoshsathish94/LFM3-Omni-2B-HG4-16R"],
+        "hf_repos": ["cloverframework/LFM3-Omni-2B-HG4-16R"],
         "env_var": "CLOVER_OMNI_HG4_DIR",
         "c_rel": "models/lfm3-1.7b/lfm3_hg4_engine.c",
         "so_name": "liblfm3_hg4_engine.so",
         "size_note": "0.83 GiB HG4-16R (Phone / Laptop / 1 GB VRAM)",
     },
     "qwen4-35b-a3b": {
-        "hf_repos": ["Santhoshsathish94/Qwen4-35B-A3B-HG4-16R-OP"],
+        "hf_repos": ["cloverframework/Qwen4-35B-A3B-HG4-16R-OP"],
         "env_var": "CLOVER_QWEN4_35B_HG4_DIR",
         "c_rel": "models/qwen4-35b-a3b/qwen4_35b_hg4_engine.c",
         "so_name": "libqwen4_35b_hg4_engine.so",
@@ -47,14 +47,14 @@ MODEL_REGISTRY: dict[str, dict[str, object]] = {
         "size_note": "550B-A55B Hybrid Mamba-2 + LatentMoE + MTP (94.7 RULER @ 1M; ~210 GiB K31H HG4/HG2 — highest released open-weights Nemotron)",
     },
     "nemotron-3.5-super-vl": {
-        "hf_repos": ["Santhoshsathish94/Nemotron-3.5-Super-VL-120B-HG4-16R-OP"],
+        "hf_repos": ["cloverframework/Nemotron-3.5-Super-VL-120B-HG4-16R-OP"],
         "env_var": "CLOVER_NEMO_HG4_DIR",
         "c_rel": "models/nemotron-3.5-super-vl/nemotron_hg4_engine.c",
         "so_name": "libnemotron_hg4_engine.so",
         "size_note": "60.2 GiB HG4-16R-OP (120B-A12B Multimodal VL + 2L-MTP; 128 GB RAM or 4x 24 GB RTX 3090/4090)",
     },
     "clover-35b-a3b": {
-        "hf_repos": ["Santhoshsathish94/Clover-35B-A3B-HG4-16R-OP"],
+        "hf_repos": ["cloverframework/Clover-35B-A3B-HG4-16R-OP"],
         "env_var": "CLOVER35B_HG4_DIR",
         "c_rel": "models/clover-35b-a3b/clover35b_hg4_engine.c",
         "so_name": "libclover35b_hg4_engine.so",
@@ -62,10 +62,10 @@ MODEL_REGISTRY: dict[str, dict[str, object]] = {
     },
     "kimi-k3": {
         "hf_repos": [
-            "Santhoshsathish94/Kimi-K3.1-Pro-K31H-Hot-HG4-OP",
-            "Santhoshsathish94/Kimi-K3.1-Pro-K31H-Cold-HG2-Part1",
-            "Santhoshsathish94/Kimi-K3.1-Pro-K31H-Cold-HG2-Part2",
-            "Santhoshsathish94/Kimi-K3.1-Pro-K31H-Cold-HG2-Part3",
+            "cloverframework/Kimi-K3.1-Pro-K31H-Hot-HG4-OP",
+            "cloverframework/Kimi-K3.1-Pro-K31H-Cold-HG2-Part1",
+            "cloverframework/Kimi-K3.1-Pro-K31H-Cold-HG2-Part2",
+            "cloverframework/Kimi-K3.1-Pro-K31H-Cold-HG2-Part3",
         ],
         "env_var": "CLOVER_KIMI_HG4_DIR",
         "c_rel": "models/kimi-k3/kimi_k31_hg4_engine.c",
@@ -77,25 +77,25 @@ MODEL_REGISTRY: dict[str, dict[str, object]] = {
 ALIASES = {
     "2b": "lfm3-omni-2b",
     "lfm3": "lfm3-omni-2b",
-    "cloverone/lfm3-omni-2b-hg4-16r": "lfm3-omni-2b",
+    "cloverframework/lfm3-omni-2b-hg4-16r": "lfm3-omni-2b",
     "qwen4": "qwen4-35b-a3b",
     "qwen4-35b": "qwen4-35b-a3b",
     "qwen/qwen4-35b-a3b": "qwen4-35b-a3b",
-    "cloverone/qwen4-35b-a3b-hg4-16r-op": "qwen4-35b-a3b",
+    "cloverframework/qwen4-35b-a3b-hg4-16r-op": "qwen4-35b-a3b",
     "35b": "qwen4-35b-a3b",
     "qwen3.6-35b-a3b": "qwen4-35b-a3b",
     "qwen3.5-35b-a3b": "qwen4-35b-a3b",
     "clover-35b": "clover-35b-a3b",
-    "cloverone/clover-35b-a3b-hg4-16r-op": "clover-35b-a3b",
+    "cloverframework/clover-35b-a3b-hg4-16r-op": "clover-35b-a3b",
     "nemotron-ultra": "nemotron-3-ultra-550b",
     "nemotron-550b": "nemotron-3-ultra-550b",
     "120b": "nemotron-3.5-super-vl",
     "nemotron": "nemotron-3.5-super-vl",
     "nemotron-120b": "nemotron-3.5-super-vl",
-    "cloverone/nemotron-3.5-super-vl-120b-hg4-16r-op": "nemotron-3.5-super-vl",
+    "cloverframework/nemotron-3.5-super-vl-120b-hg4-16r-op": "nemotron-3.5-super-vl",
     "kimi": "kimi-k3",
     "kimi-k3.1-pro": "kimi-k3",
-    "cloverone/kimi-k3.1-pro-k31h-hot-hg4-op": "kimi-k3",
+    "cloverframework/kimi-k3.1-pro-k31h-hot-hg4-op": "kimi-k3",
 }
 
 
@@ -108,7 +108,7 @@ def resolve_src_root() -> Path:
             return cand
     raise FileNotFoundError(
         "Could not locate `clover-ai-system/src`. Run inside a clone of "
-        "`https://github.com/cloverone/clover-framework.git`."
+        "`https://github.com/cloverframework/clover-framework.git`."
     )
 
 
