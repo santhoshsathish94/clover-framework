@@ -404,7 +404,7 @@ def check_myth4_tsock_vs_http_json() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Myth 5: Computed `0B` Prebuilt Specialists Beat Giant Generalist Prediction
+# Myth 5: Computed deterministic Prebuilt Specialists Beat Giant Generalist Prediction
 # ---------------------------------------------------------------------------
 
 
@@ -444,7 +444,7 @@ def check_myth5_computed_specialists() -> dict[str, Any]:
     ]
     math_ms = (time.perf_counter() - t0) * 1000.0
 
-    # 5B: 0B Periodogram + OLS + Split-Conformal Forecaster (Probe 0: 512 -> 48 steps, seed=0)
+    # 5B: deterministic Periodogram + OLS + Split-Conformal Forecaster (Probe 0: 512 -> 48 steps, seed=0)
     t1 = time.perf_counter()
     rng = np.random.default_rng(0)
     t = np.arange(560, dtype=np.float64)
@@ -482,7 +482,7 @@ def check_myth5_computed_specialists() -> dict[str, Any]:
     )
     ts_ms = (time.perf_counter() - t1) * 1000.0
 
-    # 5C: 0B Defeasible Epistemic Rule Resolver (executes shipped `resolve_defeasible_rules_0b` when in repo!)
+    # 5C: deterministic Defeasible Epistemic Rule Resolver (executes shipped `resolve_defeasible_rules_0b` when in repo!)
     t2 = time.perf_counter()
     timeout_rules = [
         {"id": "t_default", "status": "accepted", "conditions": [], "unless": [], "action": 30000, "updated_seq": 1},
@@ -810,7 +810,7 @@ def main() -> None:
         m5 = checks["myth5_computed_0b_specialists_vs_prediction"]
         print(f"  HG4 FWHT-128 Cos  : {c0['clover_hg4_output_cosine']} (+{c0['sqnr_gain_db']} dB SQNR over naive INT4, {c0['compression_ratio_x']}x smaller)")
         print(f"  tsock:// Wire     : {m4['tsock_bytes_per_token']} B/tok ({m4['wire_bloat_reduction_x']}x smaller than HTTP JSON SSE)")
-        print(f"  0B Specialists    : BigInt={m5['exact_bigint_obligations']} | TS MASE={m5['0b_timeseries_forecaster']['mase']} | Rules={m5['0b_defeasible_rule_resolver']['grid_passed']}")
+        print(f"  deterministic Specialists    : BigInt={m5['exact_bigint_obligations']} | TS MASE={m5['0b_timeseries_forecaster']['mase']} | Rules={m5['0b_defeasible_rule_resolver']['grid_passed']}")
     print(f"  Report Written    : {out_path.resolve()} (SHA-256: {report['report_sha256'][:16]}...)")
     print("=" * 74)
     if not all_passed:

@@ -125,7 +125,7 @@
         </div>
         <div class="hl-card">
           <div>
-            <div class="hl-card__tag">3. Human Steering + 0B Legs</div>
+            <div class="hl-card__tag">3. Human Steering + deterministic Legs</div>
             <div class="hl-card__win">83.3% Solved &middot; &minus;96% Proof Cost</div>
           </div>
           <div class="hl-card__vs"><strong>vs. Unsteered 120B Monoliths:</strong> <code>5/6</code> Human+AI vs. <code>0/6</code> AI-alone (<code>&minus;53%</code> tokens); <code>Goedel-32B + 0B</code> beat <code>120B</code> on Lean 4.</div>
@@ -272,7 +272,7 @@
               <td><strong>4. Models</strong><br><em>&ldquo;120B monolith beats all&rdquo;</em></td>
               <td>Prompting a <code>120B</code> LLM (<code>~$10/hr</code>) for formal proofs, exact math &amp; forecasting</td>
               <td><code>120B</code> scored <code>41.7%</code> Lean 4, <code>7/10</code> math, and <code>0/3</code> time-series</td>
-              <td><code>Goedel-32B-HG4</code> (<code>$0.35/hr</code>) + <code>0B</code> hit <strong><code>66.7%</code> Lean 4, <code>10/10</code> math (<code>&lt;1 ms</code>) &amp; <code>0.3084 MASE</code> (<code>-96%</code> cost)</strong>.</td>
+              <td><code>Goedel-32B-HG4</code> (<code>$0.35/hr</code>) + deterministic hit <strong><code>66.7%</code> Lean 4, <code>10/10</code> math (<code>&lt;1 ms</code>) &amp; <code>0.3084 MASE</code> (<code>-96%</code> cost)</strong>.</td>
             </tr>
             <tr class="row-win">
               <td><strong>5. Humans</strong><br><em>&ldquo;Full autonomy needs no human&rdquo;</em></td>
@@ -332,7 +332,7 @@
             <tr class="row-win">
               <td><strong>Role Division</strong></td>
               <td>Every clone runs the same heavy frontier model on every step; workers grade their own output</td>
-              <td><strong>Human Architect</strong> owns Direction &amp; <code>N=1</code> taste; <strong>Opus Reviewer</strong> critiques plans/pilots at <code>O(1)</code> cost; <strong>Lead</strong> builds <code>$0</code> <code>0B</code> NCBI/arXiv gates; <strong>Qwen4-HG4 Engineers</strong> run <code>32</code>-slot streams; <strong>Specialists</strong> load on demand.</td>
+              <td><strong>Human Architect</strong> owns Direction &amp; <code>N=1</code> taste; <strong>Opus Reviewer</strong> critiques plans/pilots at <code>O(1)</code> cost; <strong>Lead</strong> builds <code>$0</code> deterministic NCBI/arXiv gates; <strong>Qwen4-HG4 Engineers</strong> run <code>32</code>-slot streams; <strong>Specialists</strong> load on demand.</td>
             </tr>
             <tr class="row-win">
               <td><strong>Wall-Clock Time &amp; Pacing</strong></td>
