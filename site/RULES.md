@@ -12,7 +12,7 @@ Observe reality directly (`N = 1` real case) before fixing labels, plans, or exp
 ---
 
 ## 2. The Craft Rule — *Do, Don't Just Watch*
-Execute directly against real outcomes. Remove unnecessary intermediaries, check results with deterministic tests (`0B` code — zero LLM tokens), and never weaken the test to look successful.
+Execute directly against real outcomes. Remove unnecessary intermediaries, check results with deterministic tests (standard code — zero LLM tokens), and never weaken the test to look successful.
 
 **Why it matters:** Passive reading and confident talk don't build real capability or catch real bugs. Work is the only honest teacher — if it works in reality, it works.
 
@@ -26,8 +26,8 @@ Always explain simply and clearly so work gets done properly. Don't rush toward 
 ---
 
 ## 4. The Triad Rule — *Libraries + Model + Human*
-First **verify** that the **known data** is actually true — never treat inherited labels, docs, or old results as true until checked against reality. State clearly **what the library (`0B` ruler) can and cannot do**, and **improve the ruler first** before spending model compute. Then give each of the three its exact seat:
-- **Libraries (`0B` code):** Handle **verified known data** — exact math, repeatable rules, lookups, and checks. Fast, cheap, and exact, with known limits written down plainly.
+First **verify** that the **known data** is actually true — never treat inherited labels, docs, or old results as true until checked against reality. State clearly **what the library (deterministic ruler) can and cannot do**, and **improve the ruler first** before spending model compute. Then give each of the three its exact seat:
+- **Libraries (deterministic code):** Handle **verified known data** — exact math, repeatable rules, lookups, and checks. Fast, cheap, and exact, with known limits written down plainly.
 - **Model (AI):** Explore **unknown data** — spot messy, unnamed patterns that rules alone miss, and surface the leftover gap honestly.
 - **Human:** **Guide** the direction, judge what matters, and **accept** the work only when real outcomes are reached.
 

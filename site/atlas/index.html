@@ -1815,7 +1815,7 @@ python add_paper_to_atlas.py --id PMC11446842 --stream neuroscience
 python add_paper_to_atlas.py --id 2506.08945 --stream computer-science
 python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://127.0.0.1:8791/v1/chat/completions</code></pre>
             <p class="script-note">
-              <strong>What the script enforces automatically:</strong> (1) Resolves exact paper metadata from official NCBI <code>idconv</code>/<code>efetch</code> or <code>arXiv</code> APIs so IDs are never guessed, (2) drafts the plain-English card brief, 3 bullets, evidence table, and scope box without fictional metaphors or “good/bad” bias, and (3) runs all 7 deterministic <code>0B</code> quality gates before saving <code>&lt;paper-slug&gt;.json</code> ready for a Pull Request.
+              <strong>What the script enforces automatically:</strong> (1) Resolves exact paper metadata from official NCBI <code>idconv</code>/<code>efetch</code> or <code>arXiv</code> APIs so IDs are never guessed, (2) drafts the plain-English card brief, 3 bullets, evidence table, and scope box without fictional metaphors or “good/bad” bias, and (3) runs all 7 deterministic quality gates before saving <code>&lt;paper-slug&gt;.json</code> ready for a Pull Request.
             </p>
           </div>
         </div>
@@ -1860,12 +1860,12 @@ python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://1
                 <tr>
                   <td><strong>1. Lead</strong><br /><span class="muted">Carbon &middot; Frontier Lead</span></td>
                   <td>System orchestration, deterministic verification tooling, and live queue management</td>
-                  <td>Built the 7 deterministic <code>0B</code> API/text gates (<em>using deterministic code where LLMs shouldn’t guess</em>), managed the PostgreSQL + continuous non-batched stream, and hot-onboarded new GPU servers in under 3 minutes.</td>
+                  <td>Built the 7 deterministic API/text gates (<em>using deterministic code where LLMs shouldn’t guess</em>), managed the PostgreSQL + continuous non-batched stream, and hot-onboarded new GPU servers in under 3 minutes.</td>
                 </tr>
                 <tr>
                   <td><strong>2. Reviewer</strong><br /><span class="muted">Claude Opus 5.5</span></td>
                   <td>Independent deep critique on upfront plans, pilots &amp; wave samples at constant <code>O(1)</code> cost</td>
-                  <td>Reviewed pilot rounds and wave samples without ever blocking the production line — catching subtle citation-role mix-ups, acronym leaks, and unit edge cases that were immediately codified into permanent <code>0B</code> checks.</td>
+                  <td>Reviewed pilot rounds and wave samples without ever blocking the production line — catching subtle citation-role mix-ups, acronym leaks, and unit edge cases that were immediately codified into permanent deterministic checks.</td>
                 </tr>
                 <tr>
                   <td><strong>3. Architect</strong><br /><span class="muted">Human Architect</span></td>
@@ -1907,7 +1907,7 @@ python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://1
             <strong>Clover Cycles start slow and stay consistent on the goal:</strong>
           </p>
           <ul>
-            <li><strong>Slow at the start so nothing breaks at scale (<code>1 &rarr; 10</code>):</strong> Taking the time to align on <strong>1</strong> paper (<em>Paracetamol</em>) with the Reviewer and Architect and review <strong>10</strong> cross-stream pilot papers turned every subtle failure into 7 millisecond deterministic <code>0B</code> checks <em>before</em> full production began.</li>
+            <li><strong>Slow at the start so nothing breaks at scale (<code>1 &rarr; 10</code>):</strong> Taking the time to align on <strong>1</strong> paper (<em>Paracetamol</em>) with the Reviewer and Architect and review <strong>10</strong> cross-stream pilot papers turned every subtle failure into 7 millisecond deterministic checks <em>before</em> full production began.</li>
             <li><strong>Unstoppable continuous pace (zero batch waves):</strong> Once direction was locked, no worker ever waited on a batch barrier — fast 11-second papers immediately overtook complex 28-second papers, extra <code>4&times; RTX 3090</code> nodes onboarded mid-stream in <strong>2 minutes 52 seconds</strong> without restarting running engineers, and our <code>Z-Image-Turbo</code> specialist rendered <strong>~3,000 visuals at ~1.2s per image</strong> (~1 hour total).</li>
             <li><strong>70 minutes vs. 8–11+ hours (or days across pivots):</strong> Sustaining <strong>40.3 verified papers per minute</strong> (<strong>965.1 decode tok/s</strong>, ~2,530 total tok/s across 12 engineers), the entire 2,842-study plain-research pass finished in <strong>~70 minutes of steady streaming</strong> — and even reworking the whole Atlas after setting aside the story approach stayed fast because the team stayed locked on the real goal.</li>
           </ul>
@@ -1960,7 +1960,7 @@ python add_paper_to_atlas.py --id 26436473 --stream medicine --endpoint http://1
           </p>
           <ol>
             <li><strong>Define the 5 Clear Roles:</strong> Assign 1 <strong>Lead</strong> (orchestration &amp; deterministic test scripts), 1 <strong>Reviewer</strong> (independent plan, pilot &amp; sample review), 1 <strong>Human Architect</strong> (direction &amp; acceptance), <strong>Engineers</strong> (<code>Qwen4-35B-A3B-HG4</code> stream GPUs), and <strong>Specialists</strong> (<code>Z-Image-Turbo</code>, video, or provers loaded only when needed).</li>
-            <li><strong>Run <code>N = 1</code>, Then <code>N = 10</code> Before Scaling:</strong> Perfect <strong>1</strong> item with the Reviewer and Human Architect. Run <strong>10</strong> items across categories on 1 GPU server and let the Reviewer inspect them — turning every flaw into a fast deterministic <code>0B</code> check.</li>
+            <li><strong>Run <code>N = 1</code>, Then <code>N = 10</code> Before Scaling:</strong> Perfect <strong>1</strong> item with the Reviewer and Human Architect. Run <strong>10</strong> items across categories on 1 GPU server and let the Reviewer inspect them — turning every flaw into a fast deterministic check.</li>
             <li><strong>Run a Non-Batched Continuous Stream:</strong> Never lock workers into synchronized waves where fast items wait behind a slow item. Let every GPU slot pull the next item immediately.</li>
             <li><strong>Scale Elastically Mid-Flight, Then Release to $0/hr:</strong> Observe real throughput first. If a queue will take 6 hours on 1 rented <code>4&times; RTX 3090</code> (<code>~$1/hr</code>) and you want it done in 1 hour, rent 5 more nodes mid-flight walking from opposite slices of the queue — you pay the <strong>same ~$6 total GPU cost</strong> while saving 5 hours of wall-clock time, then destroy the instances the minute the work lands.</li>
           </ol>

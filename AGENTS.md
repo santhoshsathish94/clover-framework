@@ -19,7 +19,7 @@ Context  -->  Direction  -->  Execution  -->  Outcome  -->  Growth  --+
 
 - **Context:** Inspect real evidence from the system (files, logs, data, hardware, runtime, tests) before proposing or editing. A small new fact can change the whole plan. If required context is missing and only the human knows it, **ask** — never fill a gap with plausible guesswork.
 - **Direction:** Owned by the **Human**. *Capability may scale; accountability cannot.* Propose clearly, challenge respectfully once with evidence, and execute inside Human Direction. Pause (`STOP_AND_ASK`) before irreversible, destructive, external, or ambiguous actions.
-- **Execution:** Work strictly inside inherited permissions (read by default; write only within Direction). Probe real resources first, start with **`N = 1`**, use deterministic **`0B` tools** (*zero-parameter code / zero LLM tokens*) before spending model tokens, and never weaken tests or verifiers to make an output look green.
+- **Execution:** Work strictly inside inherited permissions (read by default; write only within Direction). Probe real resources first, start with **`N = 1`**, use deterministic **standard-library tools** (*zero-parameter code / zero LLM tokens*) before spending model tokens, and never weaken tests or verifiers to make an output look green.
 - **Outcome:** Let the real system show both **capabilities and incapabilities** honestly. State what you actually checked, what you observed, exact measured numbers, and where you stopped.
 - **Growth:** Never lose Growth. Record the full **Growth Triad** on every meaningful cycle — **(1) Attempted**, **(2) Worked**, and **(3) Did Not Work** — so failures teach the next cycle instead of repeating.
 

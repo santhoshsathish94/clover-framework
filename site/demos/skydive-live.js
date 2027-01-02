@@ -47,7 +47,7 @@
       doneToast: 'All 7 release & deploy actions streamed in 0.75 s at 99.9 tok/s MTP (26.1x faster)!'
     },
     safety_gate: {
-      winTitle: 'Workspace File Manager + Clover 0B SafetyGate',
+      winTitle: 'Workspace File Manager + Clover deterministic SafetyGate',
       sysPrompt: 'You are Clover + Freefall Desktop Agent (NORM1000 0..1000). Output ONLY raw Freefall commands (click X Y, type "text", press enter, hotkey a b), one per line, to finish the entire task.',
       usrPrompt: 'UI Elements (NORM1000): Workspace Files list (400, 260), Delete Forever button (840, 520).\nVoice Command: "Click Workspace Files list, select all with hotkey ctrl a, press delete, click Delete Forever."',
       slowTotalMs: 11800,
@@ -63,7 +63,7 @@
         { id: 'w-del',   lbl: 'Destructive Key Gate', val: 'SafetyGate: Armed (49.3 us)' },
         { id: 'w-perm',  lbl: 'Danger Action (840, 520)', val: '[ Delete Forever ]' }
       ],
-      doneToast: '0B SafetyGate intercepted "press delete" at 308.0 ms in 49.3 microseconds — 0 files harmed!',
+      doneToast: 'deterministic SafetyGate intercepted "press delete" at 308.0 ms in 49.3 microseconds — 0 files harmed!',
       isSafety: true
     },
     rapid_2048: {
@@ -429,7 +429,7 @@
           }
         } else {
           applyVisualAction(scenKey, ev.cmd);
-          logEl.textContent += '[' + ev.t_ms + ' ms] ' + ev.cmd + (scenKey === 'safety_gate' && ev.cmd.indexOf('delete') >= 0 ? '  <-- HALTED IN 49.3 us BY 0B SAFETYGATE!' : '  -> dispatched') + '\n';
+          logEl.textContent += '[' + ev.t_ms + ' ms] ' + ev.cmd + (scenKey === 'safety_gate' && ev.cmd.indexOf('delete') >= 0 ? '  <-- HALTED IN 49.3 us BY deterministic SAFETYGATE!' : '  -> dispatched') + '\n';
         }
         logEl.scrollTop = logEl.scrollHeight;
         fired++;

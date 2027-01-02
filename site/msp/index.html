@@ -276,7 +276,7 @@
       <div class="msp-sec__eyebrow">02 &middot; How MSP Works (Interactive Walkthrough)</div>
       <h2>Click each step to see what crosses the wire &mdash; and what never leaves</h2>
       <p class="msp-sec__lead">
-        Every interaction between your firewall and an external AI passes through a deterministic, fail-closed <strong>0B Egress Gate</strong>. Click any step below to inspect the real JSON payloads.
+        Every interaction between your firewall and an external AI passes through a deterministic, fail-closed <strong>Zero-Data Egress Gate</strong>. Click any step below to inspect the real JSON payloads.
       </p>
 
       <div class="step-tabs" role="tablist" aria-label="MSP Walkthrough Steps">
@@ -380,7 +380,7 @@
           <p>Every unannotated column defaults to <code>restricted</code>. Only explicitly allowlisted <code>public_meta</code> columns can export <code>k</code>-anonymous enum profiles (<code>freq &ge; 20</code>).</p>
         </div>
         <div class="msp-card">
-          <h3>2. Fail-Closed 0B Egress Gate</h3>
+          <h3>2. Fail-Closed Zero-Data Egress Gate</h3>
           <p>Every outbound JSON-RPC response is validated against a strict JSON Schema (<code>additionalProperties: false</code>). Any rogue row array or unexpected string is blocked before leaving.</p>
         </div>
         <div class="msp-card">
@@ -517,7 +517,7 @@
       title: "Step 3: Submit & Verify Executable Plan (plan/verify)",
       badge: "Static AST Allowlist · 0 DB Execution",
       leftLabel: "Plan Sent by AI -> Verified by Local MSP",
-      rightLabel: "0B Static AST Verifier Checks",
+      rightLabel: "Static AST Verifier Checks",
       left: JSON.stringify({
         method: "plan/verify",
         params: {
