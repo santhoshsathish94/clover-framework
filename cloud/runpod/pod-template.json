@@ -1,7 +1,7 @@
 {
   "name": "Clover HG Engine (OpenAI /v1 + Universal HG4 Model Porter)",
-  "imageName": "ghcr.io/cloverone/clover-hg-engine:latest",
-  "dockerHubMirror": "cloverone/clover-hg-engine:latest",
+  "imageName": "ghcr.io/cloverframework/clover-hg-engine:latest",
+  "dockerHubMirror": "cloverframework/clover-hg-engine:latest",
   "category": "NVIDIA",
   "isPublic": true,
   "isServerless": false,

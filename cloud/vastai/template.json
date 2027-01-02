@@ -1,8 +1,8 @@
 {
   "name": "Clover HG Engine (OpenAI /v1 + Universal HG4 Model Porter)",
-  "image": "ghcr.io/cloverone/clover-hg-engine",
+  "image": "ghcr.io/cloverframework/clover-hg-engine",
   "image_tag": "latest",
-  "dockerhub_mirror": "cloverone/clover-hg-engine:latest",
+  "dockerhub_mirror": "cloverframework/clover-hg-engine:latest",
   "env": "-p 8000:8000 -p 10200:10200 -e MODEL_NAME=qwen3.6-35b-a3b -e HG_BITS=4 -e CLOVER_POD_MODE=1 -e CLOVER_POD_CONSOLE=1",
   "onstart_cmd": "python3 /app/clover-ai-system/src/tools/clover_docker_entry.py",
   "disk_space": 50,
