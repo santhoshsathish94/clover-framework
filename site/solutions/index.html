@@ -274,62 +274,65 @@
     margin-bottom: 10px;
   }
 
-  /* Executive Architect Band */
+  /* Executive Architect Band — Botanical Parchment & Cotton Linen */
   .sol-architect {
-    background: linear-gradient(135deg, #15271d 0%, #0d1912 100%);
-    color: #faf8f2;
-    border-radius: 24px;
+    background: linear-gradient(135deg, #fffefb 0%, #f4efe3 100%);
+    color: #132018;
+    border: 1px solid #dfd8c8;
+    border-top: 4px solid #1b5e46;
+    border-radius: 22px;
     padding: clamp(2rem, 4.5vw, 3rem);
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     gap: 28px;
     align-items: center;
-    box-shadow: 0 22px 48px -28px rgba(10, 20, 14, 0.55);
+    box-shadow: 0 18px 40px -24px rgba(19, 32, 24, 0.16);
   }
-  .sol-architect .sol-sec__eyebrow { color: var(--sol-gold-bright); }
+  .sol-architect .sol-sec__eyebrow { color: #1b5e46; }
   .sol-architect h2 {
     font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
     font-size: clamp(1.6rem, 2.8vw, 2.15rem);
     margin: 0 0 10px;
-    color: #faf8f2;
+    color: #132018;
   }
   .sol-architect p {
     font-size: 0.97rem;
     line-height: 1.62;
-    color: #c7d4cc;
+    color: #2d3e34;
     margin: 0 0 14px;
   }
   .sol-architect strong {
-    color: #faf8f2;
+    color: #132018;
   }
   .sol-contact-box {
-    background: rgba(255, 254, 251, 0.06);
-    border: 1px solid rgba(248, 207, 30, 0.28);
+    background: #fffefb;
+    border: 1px solid #dfd8c8;
     border-radius: 18px;
     padding: 22px;
+    box-shadow: 0 8px 20px -14px rgba(19, 32, 24, 0.12);
   }
   .sol-contact-box__label {
     font-size: 0.82rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: #a8bab0;
+    color: #596a5f;
     font-weight: 700;
   }
   .sol-contact-email {
     display: inline-block;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 1rem;
-    color: var(--sol-gold-bright);
+    color: #1b5e46;
     text-decoration: none;
     font-weight: 700;
     margin: 8px 0 14px;
     word-break: break-all;
   }
-  .sol-contact-email:hover { text-decoration: underline; }
+  .sol-contact-email:hover { color: #124331; text-decoration: underline; }
   .sol-contact-note {
     font-size: 0.88rem;
     line-height: 1.5;
-    color: #c7d4cc;
+    color: #596a5f;
     margin: 0 0 16px;
   }
   .sol-contact-links {
@@ -339,8 +342,8 @@
     font-size: 0.86rem;
     font-weight: 600;
   }
-  .sol-contact-links a { color: #faf8f2; text-decoration: underline; text-underline-offset: 3px; }
-  .sol-contact-links a:hover { color: var(--sol-gold-bright); }
+  .sol-contact-links a { color: #132018; text-decoration: underline; text-underline-offset: 3px; }
+  .sol-contact-links a:hover { color: #1b5e46; }
 
   @media (max-width: 960px) {
     .sol-ribbon, .sol-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
