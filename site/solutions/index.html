@@ -3,256 +3,360 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Solutions &mdash; Clover Sovereign Intelligence</title>
-<meta name="description" content="Clover Sovereign Intelligence Solutions: zero-data-egress AI, deterministic 0B software, owned-hardware inference, and human-accountable systems built strictly inside your firewall.">
+<title>Clover — Sovereign Intelligence Solutions</title>
+<meta name="description" content="Clover — Sovereign Intelligence Solutions. Zero-data-egress AI, deterministic 0B software, owned-hardware inference, and human-accountable systems built strictly inside your firewall.">
 <link rel="canonical" href="https://cloverframework.com/solutions/">
 <meta property="og:title" content="Clover — Sovereign Intelligence Solutions">
-<meta property="og:description" content="Own your data. Own your model. Keep humans accountable. Practical Sovereign AI diagnostics, N = 1 pilots, and architecture retainers.">
+<meta property="og:description" content="Own your data. Own your model. Keep humans accountable. Sovereign AI diagnostics, N = 1 pilots, and architecture retainers.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://cloverframework.com/solutions/">
 <meta property="og:image" content="https://raw.githubusercontent.com/cloverone/clover-framework/main/assets/branding/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0a6a5f">
+<meta name="theme-color" content="#1b5e46">
 <link rel="icon" type="image/svg+xml" href="../clover-leaf-favicon.svg">
 <link rel="stylesheet" href="../botanical-design-system.css?v=7.0.0&amp;r=7">
 <script>document.documentElement.className = 'js';</script>
 <style>
   #sol-root {
-    --bg: #faf8f2;
-    --card: #fffefb;
-    --soft: #efebe0;
-    --ink: #132018;
-    --muted: #4f6055;
-    --line: rgba(19, 32, 24, 0.10);
-    --green: #1b5e46;
-    --green-dark: #124331;
-    --gsf: #e6f0eb;
-    --gold: #b88418;
-    --ease: cubic-bezier(0.22, 1, 0.36, 1);
-    max-width: 980px;
+    --sol-bg: #faf8f2;
+    --sol-card: #fffefb;
+    --sol-soft: #f2eee4;
+    --sol-ink: #132018;
+    --sol-ink-2: #2d3e34;
+    --sol-muted: #4f6055;
+    --sol-line: rgba(19, 32, 24, 0.10);
+    --sol-green: #1b5e46;
+    --sol-green-dark: #124331;
+    --sol-gsf: #e6f2ec;
+    --sol-gold: #b88418;
+    --sol-gold-bright: #f4ce36;
+    --sol-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    max-width: 1060px;
     margin: 0 auto;
-    padding: clamp(2.5rem, 5vw, 4.2rem) clamp(1.15rem, 3.6vw, 2rem) 5rem;
-    color: var(--ink);
+    padding: 0 clamp(1.15rem, 3.6vw, 2rem) 5.5rem;
+    color: var(--sol-ink);
     font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
   #sol-root *, #sol-root *::before, #sol-root *::after { box-sizing: border-box; }
   #sol-root p { max-width: none; }
 
-  .sol-eyebrow {
+  /* Commanding Company Hero */
+  .sol-hero {
+    padding: clamp(3rem, 6.5vw, 5.2rem) 0 clamp(2.4rem, 4.5vw, 3.4rem);
+    text-align: center;
+  }
+  .sol-company-lockup {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 1.4rem;
+  }
+  .sol-hero__emblem {
+    width: 84px;
+    height: 84px;
+    display: block;
+    margin-bottom: 0.9rem;
+    filter: drop-shadow(0 10px 22px rgba(216, 150, 6, 0.24));
+  }
+  .sol-company-name {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    font-size: clamp(2.9rem, 6.4vw, 4.6rem);
+    font-weight: 700;
+    line-height: 0.98;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--sol-ink);
+    margin: 0;
+  }
+  .sol-company-sub {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    font-size: 0.73rem;
+    gap: 10px;
+    margin-top: 0.85rem;
+    padding: 0.42rem 1.15rem;
+    border-radius: 999px;
+    background: var(--sol-gsf);
+    border: 1px solid rgba(27, 94, 70, 0.24);
+    color: var(--sol-green);
+    font-size: clamp(0.84rem, 1.3vw, 0.96rem);
     font-weight: 700;
-    letter-spacing: 0.11em;
+    letter-spacing: 0.09em;
     text-transform: uppercase;
-    color: var(--green);
-    margin: 0 0 12px;
   }
-  .sol-eyebrow::before { content: ""; width: 18px; height: 1px; background: var(--gold); display: inline-block; }
-
-  #sol-root h1 {
+  .sol-company-sub__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--sol-gold);
+    display: inline-block;
+  }
+  .sol-manifesto {
     font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
-    font-size: clamp(2.3rem, 5vw, 3.55rem);
+    font-size: clamp(1.38rem, 2.8vw, 2.05rem);
     font-weight: 600;
-    line-height: 1.06;
-    letter-spacing: -0.03em;
-    margin: 0 0 16px;
-    color: var(--ink);
+    line-height: 1.24;
+    letter-spacing: -0.015em;
+    color: var(--sol-ink-2);
+    max-width: 34ch;
+    margin: 0 auto 1rem;
   }
   .sol-lede {
-    font-size: clamp(1.04rem, 1.6vw, 1.18rem);
-    line-height: 1.58;
-    color: var(--muted);
-    max-width: 60ch;
-    margin: 0 0 26px;
+    font-size: clamp(1rem, 1.55vw, 1.14rem);
+    line-height: 1.62;
+    color: var(--sol-muted);
+    max-width: 62ch;
+    margin: 0 auto 2rem;
   }
   .sol-cta-row {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 12px;
     align-items: center;
-    margin-bottom: 44px;
   }
   .sol-btn {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 12px 22px;
+    padding: 13px 24px;
     border-radius: 999px;
-    font-size: 0.92rem;
+    font-size: 0.94rem;
     font-weight: 600;
     text-decoration: none;
-    transition: transform 0.18s var(--ease), background 0.18s, border-color 0.18s;
+    transition: transform 0.18s var(--sol-ease), background 0.18s, border-color 0.18s;
   }
   .sol-btn--primary {
-    background: var(--green);
+    background: var(--sol-green);
     color: #fffefb;
-    border: 1px solid var(--green);
+    border: 1.5px solid var(--sol-green);
+    box-shadow: 0 10px 24px -14px rgba(27, 94, 70, 0.55);
   }
-  .sol-btn--primary:hover { background: var(--green-dark); transform: translateY(-1px); color: #fffefb; }
+  .sol-btn--primary:hover { background: var(--sol-green-dark); transform: translateY(-1px); color: #fffefb; }
   .sol-btn--ghost {
-    background: var(--card);
-    color: var(--ink);
-    border: 1px solid var(--line);
+    background: var(--sol-card);
+    color: var(--sol-ink);
+    border: 1.5px solid rgba(19, 32, 24, 0.16);
   }
-  .sol-btn--ghost:hover { border-color: var(--green); color: var(--green); transform: translateY(-1px); }
+  .sol-btn--ghost:hover { border-color: var(--sol-green); color: var(--sol-green); transform: translateY(-1px); }
 
+  /* Proof Metric Ribbon */
+  .sol-ribbon {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 1.2rem 0 0;
+  }
+  .sol-metric {
+    background: var(--sol-card);
+    border: 1px solid var(--sol-line);
+    border-radius: 16px;
+    padding: 18px 16px;
+    text-align: center;
+  }
+  .sol-metric__val {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--sol-green);
+    line-height: 1.15;
+  }
+  .sol-metric__lbl {
+    font-size: 0.82rem;
+    color: var(--sol-muted);
+    margin-top: 5px;
+    line-height: 1.38;
+  }
+
+  /* Sections */
   .sol-sec {
-    margin-top: 48px;
-    padding-top: 34px;
-    border-top: 1px solid var(--line);
+    margin-top: 3.4rem;
+    padding-top: 2.8rem;
+    border-top: 1px solid var(--sol-line);
+  }
+  .sol-sec__eyebrow {
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--sol-gold);
+    margin: 0 0 0.45rem;
   }
   .sol-sec h2 {
     font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
-    font-size: clamp(1.5rem, 2.8vw, 2.05rem);
+    font-size: clamp(1.55rem, 2.9vw, 2.15rem);
     font-weight: 600;
     letter-spacing: -0.02em;
-    margin: 0 0 10px;
-    color: var(--ink);
+    margin: 0 0 0.65rem;
+    color: var(--sol-ink);
   }
   .sol-sec-sub {
-    font-size: 0.98rem;
-    line-height: 1.58;
-    color: var(--muted);
-    max-width: 62ch;
-    margin: 0 0 24px;
+    font-size: 0.99rem;
+    line-height: 1.6;
+    color: var(--sol-muted);
+    max-width: 66ch;
+    margin: 0 0 1.8rem;
   }
 
   .sol-grid-4 {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
   }
   .sol-grid-3 {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
   }
   .sol-card {
-    background: rgba(255, 254, 251, 0.96);
-    border: 1px solid var(--line);
+    background: var(--sol-card);
+    border: 1px solid var(--sol-line);
     border-radius: 20px;
-    padding: 22px 22px 20px;
+    padding: 24px 22px 22px;
     display: flex;
     flex-direction: column;
     box-shadow: 0 14px 34px -26px rgba(19, 32, 24, 0.16);
+    transition: border-color 0.2s, transform 0.2s var(--sol-ease);
+  }
+  .sol-card:hover {
+    border-color: rgba(27, 94, 70, 0.35);
+    transform: translateY(-2px);
   }
   .sol-tag {
     display: inline-block;
     align-self: flex-start;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    color: var(--green);
-    background: var(--gsf);
-    padding: 3px 9px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--sol-green);
+    background: var(--sol-gsf);
+    padding: 4px 10px;
     border-radius: 999px;
     margin-bottom: 12px;
   }
   .sol-card h3 {
     font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
-    font-size: 1.15rem;
+    font-size: 1.18rem;
     font-weight: 600;
     margin: 0 0 8px;
-    color: var(--ink);
+    color: var(--sol-ink);
     line-height: 1.25;
   }
   .sol-card p {
-    font-size: 0.92rem;
-    line-height: 1.56;
-    color: var(--muted);
+    font-size: 0.93rem;
+    line-height: 1.58;
+    color: var(--sol-muted);
     margin: 0 0 14px;
   }
   .sol-card ul {
-    margin: 0 0 14px;
+    margin: 0 0 16px;
     padding-left: 18px;
-    font-size: 0.89rem;
-    line-height: 1.52;
-    color: var(--muted);
+    font-size: 0.9rem;
+    line-height: 1.54;
+    color: var(--sol-muted);
   }
   .sol-card li { margin-bottom: 6px; }
   .sol-card-link {
     margin-top: auto;
-    font-size: 0.86rem;
-    font-weight: 600;
-    color: var(--green);
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--sol-green);
     text-decoration: none;
   }
   .sol-card-link:hover { text-decoration: underline; }
 
   .sol-offer-meta {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.78rem;
-    color: var(--gold);
-    font-weight: 600;
+    font-size: 0.79rem;
+    color: var(--sol-gold);
+    font-weight: 700;
     margin-bottom: 10px;
   }
 
+  /* Executive Architect Band */
   .sol-architect {
     background: linear-gradient(135deg, #15271d 0%, #0d1912 100%);
     color: #faf8f2;
     border-radius: 24px;
-    padding: clamp(1.8rem, 4vw, 2.8rem);
+    padding: clamp(2rem, 4.5vw, 3rem);
     display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-    gap: 24px;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 28px;
     align-items: center;
+    box-shadow: 0 22px 48px -28px rgba(10, 20, 14, 0.55);
   }
-  .sol-architect .sol-eyebrow { color: #f4ce36; }
+  .sol-architect .sol-sec__eyebrow { color: var(--sol-gold-bright); }
   .sol-architect h2 {
     font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
-    font-size: clamp(1.45rem, 2.6vw, 1.95rem);
+    font-size: clamp(1.6rem, 2.8vw, 2.15rem);
     margin: 0 0 10px;
     color: #faf8f2;
   }
   .sol-architect p {
-    font-size: 0.96rem;
-    line-height: 1.6;
+    font-size: 0.97rem;
+    line-height: 1.62;
     color: #c7d4cc;
     margin: 0 0 14px;
   }
+  .sol-architect strong {
+    color: #faf8f2;
+  }
   .sol-contact-box {
     background: rgba(255, 254, 251, 0.06);
-    border: 1px solid rgba(248, 207, 30, 0.25);
-    border-radius: 16px;
-    padding: 20px;
+    border: 1px solid rgba(248, 207, 30, 0.28);
+    border-radius: 18px;
+    padding: 22px;
   }
-  .sol-contact-box div {
-    font-size: 0.84rem;
+  .sol-contact-box__label {
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
     color: #a8bab0;
-    margin-bottom: 6px;
+    font-weight: 700;
   }
   .sol-contact-email {
     display: inline-block;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.95rem;
-    color: #f4ce36;
+    font-size: 1rem;
+    color: var(--sol-gold-bright);
     text-decoration: none;
-    font-weight: 600;
-    margin: 4px 0 14px;
+    font-weight: 700;
+    margin: 8px 0 14px;
     word-break: break-all;
   }
   .sol-contact-email:hover { text-decoration: underline; }
+  .sol-contact-note {
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: #c7d4cc;
+    margin: 0 0 16px;
+  }
   .sol-contact-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
-    font-size: 0.84rem;
+    gap: 14px;
+    font-size: 0.86rem;
+    font-weight: 600;
   }
   .sol-contact-links a { color: #faf8f2; text-decoration: underline; text-underline-offset: 3px; }
-  .sol-contact-links a:hover { color: #f4ce36; }
+  .sol-contact-links a:hover { color: var(--sol-gold-bright); }
 
+  @media (max-width: 960px) {
+    .sol-ribbon, .sol-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sol-grid-3 { grid-template-columns: 1fr; }
+  }
   @media (max-width: 760px) {
     .sol-architect { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 520px) {
+    .sol-ribbon, .sol-grid-4 { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
-<svg aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden"><defs><linearGradient id="clover-leaf-grad" x1="0.18" y1="0.05" x2="0.8" y2="1"><stop offset="0" stop-color="#FFF078"/><stop offset="0.55" stop-color="#F8CF1E"/><stop offset="1" stop-color="#D89606"/></linearGradient><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
-<a class="skip-link" href="#main">Skip to content</a>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="clover-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs><path id="clover-leaf" d="M50 44C48 35 38 31 38 21C38 12 46 9 50 17C54 9 62 12 62 21C62 31 52 35 50 44Z"/></defs></svg>
 
 <header class="site-head">
   <div class="wrap">
@@ -266,7 +370,7 @@
         <use class="clover__leaf is-filled" href="#clover-leaf" transform="rotate(288 50 44)"/>
       </svg>
     </a>
-    <a class="brand" href="../">Clover <span>Framework</span></a>
+    <a class="brand" href="../">Clover<span> Framework</span></a>
     <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <span class="nav-toggle__box" aria-hidden="true"><span></span></span>
     </button>
@@ -277,54 +381,84 @@
 <main id="main" tabindex="-1">
   <div id="sol-root">
 
-    <p class="sol-eyebrow">Clover &middot; Sovereign Intelligence Solutions</p>
-    <h1>Own your data. Own your model. Keep humans accountable.</h1>
-    <p class="sol-lede">
-      Clover partners with hospitals, regulated enterprises, and engineering organizations to build
-      practical software and AI systems <strong>strictly inside your own firewall</strong> &mdash;
-      without exposing sensitive records to external AI clouds, without replacing working legacy
-      systems, and with one verified real-world outcome (<code>N = 1</code>) proven before you scale.
-    </p>
+    <section class="sol-hero" aria-labelledby="sol-company-heading">
+      <div class="sol-company-lockup">
+        <img class="sol-hero__emblem" src="../clover-leaf-favicon.svg" alt="Clover five-leaf golden emblem" width="84" height="84">
+        <h1 id="sol-company-heading" class="sol-company-name">Clover</h1>
+        <div class="sol-company-sub">
+          <span class="sol-company-sub__dot" aria-hidden="true"></span>
+          <span>Sovereign Intelligence Solutions</span>
+        </div>
+      </div>
 
-    <div class="sol-cta-row">
-      <a class="sol-btn sol-btn--primary" href="mailto:santhosh@cloverframework.com?subject=Clover%20Sovereign%20Intelligence%20%E2%80%94%20Context%20Call">
-        Start a 30-Minute Context Call &rarr;
-      </a>
-      <a class="sol-btn sol-btn--ghost" href="#engagements">See Engagement Models</a>
-      <a class="sol-btn sol-btn--ghost" href="../msp/">Inspect Zero-Egress Proof</a>
+      <p class="sol-manifesto">Own your data. Own your model. Keep humans accountable.</p>
+      <p class="sol-lede">
+        Clover partners with hospitals, regulated enterprises, and engineering organizations to design
+        and deploy practical software and AI systems <strong>strictly inside your own firewall</strong> &mdash;
+        without exposing sensitive records to external AI clouds, without replacing working legacy
+        software, and with one verified real-world outcome (<code>N = 1</code>) proven before you scale.
+      </p>
+
+      <div class="sol-cta-row">
+        <a class="sol-btn sol-btn--primary" href="mailto:santhosh@cloverframework.com?subject=Clover%20Sovereign%20Intelligence%20%E2%80%94%20Context%20Call">
+          Start a 30-Minute Context Call &rarr;
+        </a>
+        <a class="sol-btn sol-btn--ghost" href="#engagements">Engagement Models</a>
+        <a class="sol-btn sol-btn--ghost" href="../msp/">Zero-Egress Proof (MSP)</a>
+      </div>
+    </section>
+
+    <div class="sol-ribbon" aria-label="Core Sovereign Commitments">
+      <div class="sol-metric">
+        <div class="sol-metric__val">0 Bytes</div>
+        <div class="sol-metric__lbl">Raw client data sent to external AI clouds</div>
+      </div>
+      <div class="sol-metric">
+        <div class="sol-metric__val">0B First</div>
+        <div class="sol-metric__lbl">Deterministic software before model compute</div>
+      </div>
+      <div class="sol-metric">
+        <div class="sol-metric__val">100% Owned</div>
+        <div class="sol-metric__lbl">Servers, data, and workflows stay yours</div>
+      </div>
+      <div class="sol-metric">
+        <div class="sol-metric__val">N = 1</div>
+        <div class="sol-metric__lbl">One live verified outcome before scaling</div>
+      </div>
     </div>
 
     <section class="sol-sec" aria-labelledby="pillars-heading">
+      <p class="sol-sec__eyebrow">Open Foundations &middot; Verifiable Proof</p>
       <h2 id="pillars-heading">Four architectural guarantees &mdash; backed by open code</h2>
       <p class="sol-sec-sub">
-        Every consulting engagement stands on open, auditable engineering rather than proprietary lock-in.
-        You can inspect the underlying protocols, engines, and verification suites before we ever talk.
+        Every Clover engagement stands on open, auditable engineering rather than proprietary lock-in.
+        Inspect the underlying protocols, engines, and verification suites before we ever talk.
       </p>
 
       <div class="sol-grid-4">
         <article class="sol-card">
           <span class="sol-tag">MSP &middot; 0 BYTES OUT</span>
           <h3>Zero Data Egress</h3>
-          <p>Structure out, executable plan in. Raw patient, customer, and financial rows stay inside your firewall &mdash; engineered for India&rsquo;s DPDP Act, HIPAA, and GDPR.</p>
+          <p>Structure out, executable plan in. Raw patient, customer, and financial rows never leave your firewall &mdash; engineered for India&rsquo;s DPDP Act, HIPAA, and GDPR.</p>
           <a class="sol-card-link" href="../msp/">Explore MSP Protocol &rarr;</a>
         </article>
 
         <article class="sol-card">
           <span class="sol-tag">0B FIRST</span>
           <h3>Deterministic Before AI</h3>
-          <p>Exact code, SQL/AST rules, and verified libraries handle every repeatable task at zero token cost. AI enters only where genuine ambiguity exists.</p>
+          <p>Exact code, SQL/AST checks, and verified libraries handle every repeatable task at zero token cost. AI enters only where genuine ambiguity exists.</p>
           <a class="sol-card-link" href="../adoption/">Read the Triad Rule &rarr;</a>
         </article>
 
         <article class="sol-card">
           <span class="sol-tag">HG4 ENGINE</span>
-          <h3>Owned Hardware Economics</h3>
+          <h3>Owned Hardware</h3>
           <p>Run capable open-weight models on servers and GPUs your organization owns and controls &mdash; no permanent API rent and no leaking industry know-how.</p>
           <a class="sol-card-link" href="../hg-format/">See HG4 Benchmarks &rarr;</a>
         </article>
 
         <article class="sol-card">
-          <span class="sol-tag">N = 1 DISCIPLINE</span>
+          <span class="sol-tag">CLOVER CYCLE</span>
           <h3>Human Accountability</h3>
           <p>Named humans own Direction and sign-off. Every rollout proves measurable before-and-after impact on one live workflow before scaling across the group.</p>
           <a class="sol-card-link" href="../">Read Clover Framework &rarr;</a>
@@ -333,10 +467,11 @@
     </section>
 
     <section class="sol-sec" id="engagements" aria-labelledby="engagements-heading">
+      <p class="sol-sec__eyebrow">Consulting &amp; Delivery</p>
       <h2 id="engagements-heading">How we work together</h2>
       <p class="sol-sec-sub">
-        Three clear, bounded ways to engage Clover &mdash; designed so leadership verifies real system
-        reality at low risk before committing larger budgets.
+        Three clear, bounded ways to engage Clover &mdash; structured so leadership verifies real
+        system reality at low risk before committing larger budgets.
       </p>
 
       <div class="sol-grid-3">
@@ -349,7 +484,7 @@
             <li>Read-only system &amp; data-boundary audit</li>
             <li><code>0B</code> deterministic vs. AI opportunity map</li>
             <li>DPDP / zero-egress architecture &amp; 12-month cost plan</li>
-            <li>One working offline synthetic demo of your #1 workflow</li>
+            <li>Working offline synthetic demo of your #1 workflow</li>
           </ul>
           <a class="sol-card-link" href="mailto:santhosh@cloverframework.com?subject=Clover%20Diagnostic%20%26%20Blueprint">Request a Diagnostic &rarr;</a>
         </article>
@@ -385,10 +520,11 @@
     </section>
 
     <section class="sol-sec" aria-labelledby="verticals-heading">
+      <p class="sol-sec__eyebrow">Target Domains</p>
       <h2 id="verticals-heading">Where Clover fits best</h2>
       <p class="sol-sec-sub">
-        Organizations with real operational data, strict trust boundaries, and zero patience for
-        demos that break in production.
+        Organizations with sensitive operational data, strict compliance boundaries, and zero patience
+        for demos that fail in production.
       </p>
 
       <div class="sol-grid-3">
@@ -418,11 +554,12 @@
     <section class="sol-sec" aria-labelledby="architect-heading">
       <div class="sol-architect">
         <div>
-          <p class="sol-eyebrow">Led Directly By The Architect</p>
+          <p class="sol-sec__eyebrow">Led Directly By The Founder</p>
           <h2 id="architect-heading">Santhosh Narayanan</h2>
           <p>
-            <strong>Founder &amp; Architect of Sovereign Intelligence.</strong> Based in Chennai, India,
-            working with healthcare groups, regulated enterprises, and engineering leaders in India and globally.
+            <strong>Founder &amp; Architect of Sovereign Intelligence &mdash; Clover.</strong> Based in
+            Chennai, India, working with healthcare groups, regulated enterprises, and engineering
+            leaders across India and globally.
           </p>
           <p>
             A decade of production software architecture and multi-team engineering leadership &mdash;
@@ -432,10 +569,10 @@
         </div>
 
         <div class="sol-contact-box">
-          <div>Direct email (no intermediaries)</div>
+          <div class="sol-contact-box__label">Direct Architect Contact</div>
           <a class="sol-contact-email" href="mailto:santhosh@cloverframework.com">santhosh@cloverframework.com</a>
-          <div>30-minute Context Call &mdash; plain engineering honesty, zero sales pitch.</div>
-          <div class="sol-contact-links" style="margin-top:14px;">
+          <p class="sol-contact-note">30-minute Context Call &mdash; plain engineering honesty, zero sales pitch.</p>
+          <div class="sol-contact-links">
             <a href="../author/">Author&rsquo;s Note</a>
             <a href="https://github.com/cloverone">GitHub (cloverone)</a>
             <a href="https://www.linkedin.com/in/santhosh-narayanan-link/">LinkedIn</a>
