@@ -12,7 +12,7 @@ Observe reality directly (`N = 1` real case) before fixing labels, plans, or exp
 ---
 
 ## 2. The Craft Rule — *Do, Don't Just Watch*
-Execute directly against real outcomes. Remove unnecessary intermediaries, check results with deterministic tests (deterministic code — zero LLM tokens), and never weaken the test to look successful.
+Execute directly against real outcomes. Remove unnecessary intermediaries, check results with deterministic tests (standard code — zero LLM tokens), and never weaken the test to look successful.
 
 **Why it matters:** Passive reading and confident talk don't build real capability or catch real bugs. Work is the only honest teacher — if it works in reality, it works.
 

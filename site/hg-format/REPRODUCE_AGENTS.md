@@ -65,7 +65,7 @@ Download (or copy from `site/hg-format/reproduce_hg_myths.py` if already inside 
 2. **`myth1_wire_bandwidth_4x_reduction`:** Measures real host memory-bus bandwidth (`GB/s`) hauling full-precision weights vs. `4x` smaller packed 4-bit bytes.
 3. **`myth2_and_3_bus_clubbing_throughput`:** Proves 1 clubbed weight haul serving 4 concurrent requests beats 4 contended serial memory-bus hauls with `<1e-3` numerical diff.
 4. **`myth4_tsock_4byte_wire_vs_http_json`:** Opens a real loopback TCP `tsock://` binary token socket (`4 Bytes/token`) vs. an OpenAI-style HTTP JSON SSE stream (`>30x–50x` wire byte reduction).
-5. **`myth5_computed_0b_specialists_vs_prediction`:** Executes three deterministic deterministic engines (`50!` & 18-digit exact math in `<1 ms`, deterministic Periodogram + OLS + Split-Conformal time-series forecaster hitting `MASE = 0.3084` vs. LLM `0/3`, and a deterministic Defeasible Rule Resolver scoring `180/180 = 1.000` on `unless` overrides & `rejected` proposals).
+5. **`myth5_computed_0b_specialists_vs_prediction`:** Executes three deterministic engines (`50!` & 18-digit exact math in `<1 ms`, deterministic Periodogram + OLS + Split-Conformal time-series forecaster hitting `MASE = 0.3084` vs. LLM `0/3`, and a deterministic Defeasible Rule Resolver scoring `180/180 = 1.000` on `unless` overrides & `rejected` proposals).
 6. **`myth6_human_steering_wheel`:** Verifies why unsteered default assumptions score `0/3` on domain-specific specs (`fiscal_quarter`, `round_invoice_cents`, `sanitize_cryo_mk`) while 1 sentence of Human Direction reaches `3/3` (`100%`).
 
 ---

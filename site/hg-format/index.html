@@ -874,8 +874,8 @@ raf=requestAnimationFrame(tick);
             </div>
             <p style="margin:0;display:flex;gap:0.75rem;flex-wrap:wrap">
               <a href="https://github.com/cloverone/hg4-engine" style="font-weight:700">GitHub: <code>cloverone/hg4-engine</code> &rarr;</a>
-              <a href="https://huggingface.co/spaces/Santhoshsathish94/hg4-my-repo" style="font-weight:700">1-Click HF Space: <code>hg4-my-repo</code> &rarr;</a>
-              <a href="https://huggingface.co/Santhoshsathish94/Muse-Glimmer-1.5-30B-HG4" style="font-weight:700">New: <code>Muse-Glimmer-1.5-30B-HG4</code> (18.7 GiB, 0.9960 cos) &rarr;</a>
+              <a href="https://huggingface.co/spaces/cloverone/hg4-my-repo" style="font-weight:700">1-Click HF Space: <code>hg4-my-repo</code> &rarr;</a>
+              <a href="https://huggingface.co/cloverone/Muse-Glimmer-1.5-30B-HG4" style="font-weight:700">New: <code>Muse-Glimmer-1.5-30B-HG4</code> (18.7 GiB, 0.9960 cos) &rarr;</a>
             </p>
           </div>
         </div>
@@ -1054,7 +1054,7 @@ raf=requestAnimationFrame(tick);
       <h2>How Clover <code>HG</code> shrinks weights 4&times; without losing the quiet voices</h2>
       <p class="lede"><strong>Why did ordinary 4-bit compression break reasoning in the first place?</strong></p>
       <p>Imagine trying to record a quiet conversation in the same room as a sudden thunderclap. If you turn the volume down to fit the thunderclap, every quiet voice disappears.</p>
-      <p><strong>Neural networks have the same thunderclaps &mdash; rare outlier weights ten times larger than their neighbors.</strong> Clover&rsquo;s Hadamard-Grouped (<code>HG</code>) format applies a fast, reversible mathematical rotation across every 128 weights first. The spike spreads evenly across its neighbors, packs cleanly into <code>4 bits</code>, and travels straight into GPU registers before unpacking (<a href="https://huggingface.co/Santhoshsathish94">browse converted <code>HG</code> models on Hugging Face &rarr;</a>).</p>
+      <p><strong>Neural networks have the same thunderclaps &mdash; rare outlier weights ten times larger than their neighbors.</strong> Clover&rsquo;s Hadamard-Grouped (<code>HG</code>) format applies a fast, reversible mathematical rotation across every 128 weights first. The spike spreads evenly across its neighbors, packs cleanly into <code>4 bits</code>, and travels straight into GPU registers before unpacking (<a href="https://huggingface.co/cloverone">browse converted <code>HG</code> models on Hugging Face &rarr;</a>).</p>
     </div>
   </section>
 
