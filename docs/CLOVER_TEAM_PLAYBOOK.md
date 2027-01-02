@@ -104,7 +104,7 @@ Today's instrumented table above reflects the final `2,842`-article rewrite pass
 
 ```bash
 # 1. Boot 4 separate Qwen4-35B-A3B-HG4 engineers on any rented 4x RTX 3090 ($0.80-$1.20/hr)
-git clone --depth 1 https://github.com/santhoshsathish94/clover-framework.git /workspace/clover-framework
+git clone --depth 1 https://github.com/cloverone/clover-framework.git /workspace/clover-framework
 python /workspace/clover-framework/clover-ai-system/src/tools/clover_hg_serve.py --model qwen4-35b-a3b --gpus 0,1,2,3 --build-only
 HF_XET_HIGH_PERFORMANCE=1 python -c "from huggingface_hub import snapshot_download; snapshot_download('Santhoshsathish94/Qwen4-35B-A3B-HG4-16R-OP', local_dir='/workspace/hg-cache/qwen4-35b-a3b', max_workers=8)"
 

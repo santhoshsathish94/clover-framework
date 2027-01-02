@@ -45,8 +45,8 @@ No hardware size is locked in upfront (do not anchor to `24 GB` GPUs). Measure t
 
 ## 5. Existing Assets Ready to Reuse (Zero-Cost Oracles)
 
-- **Audit & `0B` QC gate:** [`santhoshsathish94/alphafill-qc`](https://github.com/santhoshsathish94/alphafill-qc) (upstream issue: [PDB-REDO/alphafill#97](https://github.com/PDB-REDO/alphafill/issues/97))
-- **Relaxation & `Boltz-2` benchmark:** [`santhoshsathish94/alphafill-relax`](https://github.com/santhoshsathish94/alphafill-relax) (note: historical PDBs predate `Boltz-2`'s training cutoff, so post-cutoff cases are mandatory for final claims)
+- **Audit & `0B` QC gate:** [`cloverone/alphafill-qc`](https://github.com/cloverone/alphafill-qc) (upstream issue: [PDB-REDO/alphafill#97](https://github.com/PDB-REDO/alphafill/issues/97))
+- **Relaxation & `Boltz-2` benchmark:** [`cloverone/alphafill-relax`](https://github.com/cloverone/alphafill-relax) (note: historical PDBs predate `Boltz-2`'s training cutoff, so post-cutoff cases are mandatory for final claims)
 
 ## 6. Resume Trigger
 

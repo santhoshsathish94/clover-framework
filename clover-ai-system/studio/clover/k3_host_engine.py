@@ -1239,7 +1239,7 @@ def _slug(s):
 def probe_remote_server(url, api_key="", model_hint="", name_hint=""):
     """Probes a user-hosted model server (a Clover Studio / k3 server or any OpenAI-compatible server) and returns a
     list of model descriptors ready to save in settings['remote_models'].
-    Also allows entering 'k3', a Gmail address (user@gmail.com), or a GitHub username (e.g. santhoshsathish94) as `url`
+    Also allows entering 'k3', a Gmail address (user@gmail.com), or a GitHub username (e.g. cloverone) as `url`
     together with a GitHub token, Google token, or k3 access key to unlock the 4 k3 models."""
     raw = (url or "").strip()
     acct_hint = ""

@@ -30,9 +30,9 @@
 
 ## 2. What is Clover Framework (`https://cloverframework.com/`)
 
-- **Clover Framework** (`https://cloverframework.com/`, GitHub: `https://github.com/santhoshsathish94/clover-framework`, created by Santhosh Narayanan) is an open-source framework for **System, Human, and AI working together for meaningful outcomes**.
+- **Clover Framework** (`https://cloverframework.com/`, GitHub: `https://github.com/cloverone/clover-framework`, created by Santhosh Narayanan) is an open-source framework for **System, Human, and AI working together for meaningful outcomes**.
 - It structures work around the five-stage system cycle: **Context → Direction → Execution → Outcome → Growth** (represented by the five-leaf Clover mark), where the Human owns Direction and accountability, AI provides Knowledge and Execution inside system boundaries, and Reality validates Outcomes.
-- Its complete operating specification for AI agents is defined in **`AGENTS.md`** (`https://github.com/santhoshsathish94/clover-framework/blob/main/AGENTS.md`, 22 sections).
+- Its complete operating specification for AI agents is defined in **`AGENTS.md`** (`https://github.com/cloverone/clover-framework/blob/main/AGENTS.md`, 22 sections).
 
 ---
 

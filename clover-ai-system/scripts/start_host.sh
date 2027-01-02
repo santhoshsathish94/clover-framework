@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Clover AI System — 1-Command Self-Hosted GPU Bootstrap (`scripts/start_host.sh`)
 # Usage:
-#   git clone https://github.com/santhoshsathish94/clover-framework.git && bash clover-framework/clover-ai-system/scripts/start_host.sh
+#   git clone https://github.com/cloverone/clover-framework.git && bash clover-framework/clover-ai-system/scripts/start_host.sh
 #   bash clover-framework/clover-ai-system/scripts/start_host.sh --tunnel=cloudflared
 set -euo pipefail
 
@@ -26,7 +26,7 @@ if [[ "${TUNNEL_MODE}" == "cloudflared" ]]; then
   export CLOVER_GROUP_MODE="1"
 fi
 
-REPO_URL="${CLOVER_REPO_URL:-https://github.com/santhoshsathish94/clover-framework.git}"
+REPO_URL="${CLOVER_REPO_URL:-https://github.com/cloverone/clover-framework.git}"
 BRANCH="${CLOVER_BRANCH:-main}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

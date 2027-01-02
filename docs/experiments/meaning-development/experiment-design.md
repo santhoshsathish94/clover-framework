@@ -1,7 +1,7 @@
 # Experiment Design: Meaning Formation, Grounded Execution, and Developmental Growth in Clover
 
 - **Date:** 2026-10-29
-- **Repository:** `https://github.com/santhoshsathish94/clover-framework`
+- **Repository:** `https://github.com/cloverone/clover-framework`
 - **Canonical Cycle:** **Context → Direction → Execution → Outcome → Growth**
 - **Status:** Exploratory Pilot (`N_A = 14` queries across `14` controlled entries in `2` domains; `N_B = 8` tasks $\times$ `4` conditions = `32` task-condition evaluations; `N_C = 10` sequential & transfer tasks $\times$ `3` conditions = `30` evaluations; `5` deterministic seeds `[11, 23, 37, 53, 71]` where stochastic exploration applies)
 

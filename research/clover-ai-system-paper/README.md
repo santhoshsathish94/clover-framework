@@ -2,7 +2,7 @@
 
 **Author:** Santhosh (Creator of the Clover Framework) & Clover AI Research  
 **Date:** October 30, 2026  
-**Repository:** [santhoshsathish94/clover-framework](https://github.com/santhoshsathish94/clover-framework)  
+**Repository:** [cloverone/clover-framework](https://github.com/cloverone/clover-framework)  
 **Hugging Face Datasets & Checkpoints:** [Santhoshsathish94/clover-kimi-k3](https://huggingface.co/datasets/Santhoshsathish94/clover-kimi-k3)  
 **Hardware Environments Verified:**
 - **CPU Server (`k3`):** AMD Ryzen 9 7950X3D (16 cores / 32 threads, 128 MB 3D V-Cache L3, 124 GiB DDR5 RAM, dual NVMe RAID1 at 14.5 GB/s)
@@ -562,7 +562,7 @@ In accordance with Clover's evidence rules ([AGENTS.md Sections 4, 5, and 11](..
 
 ### 7.1 Zero-State Clean Bootstrap Verification (`1936d4eb0d53`)
 To verify that no hidden state, unpushed local file, or stale binary on `/home/usergpu` contributed to our results (`Cycle 9` in [clover-foundations-to-clover-gpu-context.md](../../docs/runtime-context/engine-and-architecture/clover-foundations-to-clover-gpu-context.md)):
-1. We pushed all source code and build scripts to GitHub ([santhoshsathish94/clover-framework](https://github.com/santhoshsathish94/clover-framework)) and all 32 required checkpoints, VQ-VAE/HybridLink bridges, vision shards, and benchmark datasets to Hugging Face ([Santhoshsathish94/clover-kimi-k3](https://huggingface.co/datasets/Santhoshsathish94/clover-kimi-k3)).
+1. We pushed all source code and build scripts to GitHub ([cloverone/clover-framework](https://github.com/cloverone/clover-framework)) and all 32 required checkpoints, VQ-VAE/HybridLink bridges, vision shards, and benchmark datasets to Hugging Face ([Santhoshsathish94/clover-kimi-k3](https://huggingface.co/datasets/Santhoshsathish94/clover-kimi-k3)).
 2. We **wiped all 48 project directories under `/home/usergpu/*`** (`150 GB` removed) and deleted the existing `/opt/clover-k3/clover-kimi-k3` code and checkpoints, keeping only the `1.4 TB` precomputed `expert-1..92` and `trunk-0..92` dataset.
 3. We cloned the repository fresh from GitHub, downloaded all 32 artifacts from Hugging Face via [download-hybrid-ncm-datasets.sh](../../clover-ai-system/src/scripts/download-hybrid-ncm-datasets.sh), compiled `libslotcache.so`, `libpoolinit.so`, `libsupply.so`, and `libk3_gpu_experts.so` from source via `cargo build --release` and `nvcc`, and re-ran the full 70-task suite with `working_tree_clean = True` and `all_imports_resolve_to_frozen_checkout = True`.
 4. That clean-room bootstrap caught a real bug in `_check_prefix_rustc_fallback` (missing `panic!()` before closing the outer `fn` brace when sealing a mid-loop Rust prefix), which we fixed in commit `1936d4eb0d53`, restoring **`70 / 70` (`100.00%`, `99.08%` mean canonical score)**.

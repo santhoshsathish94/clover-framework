@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN pip install --no-cache-dir numpy huggingface_hub hf_transfer tokenizers safetensors
 
 WORKDIR /app
-RUN git clone --depth 1 https://github.com/santhoshsathish94/clover-framework.git /app/repo && \
+RUN git clone --depth 1 https://github.com/cloverone/clover-framework.git /app/repo && \
     chmod 0444 /app/repo/AGENTS.md && \
     python3 /app/repo/clover-ai-system/src/tools/clover_hg_serve.py \
       --model lfm3-omni-2b --gpus none --cache-dir /tmp/clover-hg-cache --build-only

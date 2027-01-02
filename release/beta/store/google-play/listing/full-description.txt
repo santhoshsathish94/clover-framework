@@ -26,4 +26,4 @@ PRIVACY & PERMISSIONS BY DESIGN
 BETA FEEDBACK & SUPPORT
 - Website & Documentation: https://cloverframework.com/
 - Privacy Policy: https://cloverframework.com/privacy/
-- Issue Tracker & Beta Feedback: https://github.com/santhoshsathish94/clover-framework/issues
+- Issue Tracker & Beta Feedback: https://github.com/cloverone/clover-framework/issues

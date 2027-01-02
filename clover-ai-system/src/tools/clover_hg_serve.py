@@ -77,25 +77,25 @@ MODEL_REGISTRY: dict[str, dict[str, object]] = {
 ALIASES = {
     "2b": "lfm3-omni-2b",
     "lfm3": "lfm3-omni-2b",
-    "santhoshsathish94/lfm3-omni-2b-hg4-16r": "lfm3-omni-2b",
+    "cloverone/lfm3-omni-2b-hg4-16r": "lfm3-omni-2b",
     "qwen4": "qwen4-35b-a3b",
     "qwen4-35b": "qwen4-35b-a3b",
     "qwen/qwen4-35b-a3b": "qwen4-35b-a3b",
-    "santhoshsathish94/qwen4-35b-a3b-hg4-16r-op": "qwen4-35b-a3b",
+    "cloverone/qwen4-35b-a3b-hg4-16r-op": "qwen4-35b-a3b",
     "35b": "qwen4-35b-a3b",
     "qwen3.6-35b-a3b": "qwen4-35b-a3b",
     "qwen3.5-35b-a3b": "qwen4-35b-a3b",
     "clover-35b": "clover-35b-a3b",
-    "santhoshsathish94/clover-35b-a3b-hg4-16r-op": "clover-35b-a3b",
+    "cloverone/clover-35b-a3b-hg4-16r-op": "clover-35b-a3b",
     "nemotron-ultra": "nemotron-3-ultra-550b",
     "nemotron-550b": "nemotron-3-ultra-550b",
     "120b": "nemotron-3.5-super-vl",
     "nemotron": "nemotron-3.5-super-vl",
     "nemotron-120b": "nemotron-3.5-super-vl",
-    "santhoshsathish94/nemotron-3.5-super-vl-120b-hg4-16r-op": "nemotron-3.5-super-vl",
+    "cloverone/nemotron-3.5-super-vl-120b-hg4-16r-op": "nemotron-3.5-super-vl",
     "kimi": "kimi-k3",
     "kimi-k3.1-pro": "kimi-k3",
-    "santhoshsathish94/kimi-k3.1-pro-k31h-hot-hg4-op": "kimi-k3",
+    "cloverone/kimi-k3.1-pro-k31h-hot-hg4-op": "kimi-k3",
 }
 
 
@@ -108,7 +108,7 @@ def resolve_src_root() -> Path:
             return cand
     raise FileNotFoundError(
         "Could not locate `clover-ai-system/src`. Run inside a clone of "
-        "`https://github.com/santhoshsathish94/clover-framework.git`."
+        "`https://github.com/cloverone/clover-framework.git`."
     )
 
 

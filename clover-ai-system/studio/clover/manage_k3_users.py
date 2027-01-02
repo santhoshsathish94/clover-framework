@@ -28,8 +28,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_BASE = Path(os.environ.get("CLOVER_WEB_BASE") or ("/opt/clover-k3/web-studio" if Path("/opt/clover-k3/web-studio").is_dir() else str(HERE.parent)))
-DEFAULT_OWNER_GITHUB = (os.environ.get("CLOVER_OWNER_GITHUB") or "santhoshsathish94").strip().lower().lstrip("@")
-DEFAULT_OWNER_EMAIL = (os.environ.get("CLOVER_OWNER_EMAIL") or "santhoshsathish94@gmail.com").strip().lower()
+DEFAULT_OWNER_GITHUB = (os.environ.get("CLOVER_OWNER_GITHUB") or "cloverone").strip().lower().lstrip("@")
+DEFAULT_OWNER_EMAIL = (os.environ.get("CLOVER_OWNER_EMAIL") or "santhosh@cloverframework.com").strip().lower()
 EMAIL_RE = re.compile(r"^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$")
 GITHUB_RE = re.compile(r"^[a-z0-9](?:[a-z0-9\-]{0,37}[a-z0-9])?$")
 

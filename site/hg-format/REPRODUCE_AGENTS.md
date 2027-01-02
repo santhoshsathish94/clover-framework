@@ -101,4 +101,4 @@ python3 convert_to_hg.py --model Qwen/Qwen3-0.6B --out ./qwen3-0.6b-hg4 --ldlq -
 
 Read `./repro_hg_myths_report.json` and print a concise table comparing:
 1. **Local Measured Results** on the human's own machine (OS, CPU/GPU, `HG4` cosine & SQNR gain, `tsock://` bytes/token vs. HTTP SSE, `0B` specialist scores, and `report_sha256`), and
-2. **Clover's Published Cluster Run Ledger** (`benchmarks/public-runs-20261126/` in `https://github.com/santhoshsathish94/clover-framework`).
+2. **Clover's Published Cluster Run Ledger** (`benchmarks/public-runs-20261126/` in `https://github.com/cloverone/clover-framework`).

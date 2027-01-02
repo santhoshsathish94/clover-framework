@@ -98,13 +98,13 @@ def generate_all() -> dict | None:
         "cpsl_release_signing": {
             "algorithm": "Ed25519 (RFC 8032)",
             "public_key_hex": cpsl_ed25519_pub,
-            "private_key_location": "GitHub Actions secret CLOVER_CPSL_PRIVATE_KEY of santhoshsathish94/clover-collective (generated straight into the secret; never in client builds or Git)"
+            "private_key_location": "GitHub Actions secret CLOVER_CPSL_PRIVATE_KEY of cloverone/clover-collective (generated straight into the secret; never in client builds or Git)"
         },
         "urls": {
             "website": "https://cloverframework.com/",
             "privacy_policy": "https://cloverframework.com/privacy/",
-            "support": "https://github.com/santhoshsathish94/clover-framework/issues",
-            "windows_direct_installer": "https://github.com/santhoshsathish94/clover-framework/raw/main/download/laptop/CloverAIStudio-Setup.exe",
+            "support": "https://github.com/cloverone/clover-framework/issues",
+            "windows_direct_installer": "https://github.com/cloverone/clover-framework/raw/main/download/laptop/CloverAIStudio-Setup.exe",
             "google_play_instant_test": "https://play.google.com/apps/test/RQvTblUjN2Y/ahAO29uNTcFWSSv5oQlYxX4CR1FRn-gmS9nbIh1lp2D4iNBgJ3-XLPM1fzjbC2vHYtpYtoJmtPROkQr48qz_-RbaOs",
             "google_play_closed_beta_web": "https://play.google.com/apps/testing/ai.clover.studio",
             "google_play_store_listing": "https://play.google.com/store/apps/details?id=ai.clover.studio"

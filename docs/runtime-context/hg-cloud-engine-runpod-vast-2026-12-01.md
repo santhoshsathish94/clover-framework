@@ -5,8 +5,8 @@
 Make Clover's **HG Engine** directly selectable on **RunPod** and **Vast.ai** GPUs (just like `vLLM`), with built-in support to:
 1. Pick and run pre-converted Clover `HG4-16R-OP` / `K31H` models in 1 click or via `MODEL_NAME=...` env vars.
 2. **Port any Hugging Face model** (`Llama`, `Qwen`, `Mistral`, `DeepSeek`, `Gemma`, fine-tunes, etc.) into `HG4-16R` (`4.125 bpw`) or `K31H` (`HG4` hot + `HG2` cold) directly on the user's rented GPU and execute it on Clover's **native Hadamard `LUT16` / `LUT4` CUDA kernel** (`libhg_cuda_accel.so`) so users experience genuine `4×` VRAM compression and memory-bandwidth speedups.
-3. Follow **industry-standard Pod auth** (`RunPod` HTTPS proxy + `Vast.ai` `PORTAL_CONFIG` / `OPEN_BUTTON_TOKEN` + optional `OPENAI_API_KEY`) and **never store or push user-converted models into `Santhoshsathish94/*`** (`100%` BYO-GPU `/workspace` storage; optional export requires the user's own `HF_TOKEN` and non-`santhoshsathish94` repo).
-4. Publish container workflows for **both GHCR (`ghcr.io/santhoshsathish94/clover-hg-engine`) and Docker Hub (`santhoshsathish94/clover-hg-engine`)**, plus `.runpod/hub.json` + RunPod/Vast template manifests and 1-click deploy guides on `cloverframework.com`.
+3. Follow **industry-standard Pod auth** (`RunPod` HTTPS proxy + `Vast.ai` `PORTAL_CONFIG` / `OPEN_BUTTON_TOKEN` + optional `OPENAI_API_KEY`) and **never store or push user-converted models into `Santhoshsathish94/*`** (`100%` BYO-GPU `/workspace` storage; optional export requires the user's own `HF_TOKEN` and non-`cloverone` repo).
+4. Publish container workflows for **both GHCR (`ghcr.io/cloverone/clover-hg-engine`) and Docker Hub (`cloverone/clover-hg-engine`)**, plus `.runpod/hub.json` + RunPod/Vast template manifests and 1-click deploy guides on `cloverframework.com`.
 
 ---
 

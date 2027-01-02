@@ -67,7 +67,7 @@ Section: science
 Priority: optional
 Architecture: amd64
 Depends: libc6 (>= 2.31), libgomp1, gcc, python3
-Maintainer: Clover Framework <santhoshsathish94@gmail.com>
+Maintainer: Clover Framework <santhosh@cloverframework.com>
 Homepage: https://cloverframework.com
 Description: Clover AI Studio — 7-Layer Linux Workstation Edition (Nemotron 3.5 Super VL)
  Complete 7-layer neuro-symbolic, compiler-verified, memory-accumulating

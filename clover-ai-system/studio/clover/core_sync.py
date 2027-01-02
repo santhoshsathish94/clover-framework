@@ -33,7 +33,7 @@ import semantics
 # Official 32-byte RFC 8032 Ed25519 public verification key for Clover Collective Core releases. The private key is a
 # secret of the clover-collective repository, used only by its GitHub Actions automation.
 DEFAULT_VERIFY_PUBLIC_KEY = "a4d9d040035a19a5f1214bd30881b40842d4b06d0990c1bfdd6252fd90280283"
-DEFAULT_COLLECTIVE_REPO = "santhoshsathish94/clover-collective"
+DEFAULT_COLLECTIVE_REPO = "cloverone/clover-collective"
 RAW_URL = "https://raw.githubusercontent.com/{repo}/main/"
 API_URL = "https://api.github.com"
 _REPO_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}")

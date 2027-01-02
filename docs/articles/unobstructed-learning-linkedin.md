@@ -92,6 +92,6 @@ Everything — the `40 KB` to `8.95 MB` zero-pickle `.npz` weights, CUDA bit-uni
 
 - **Full Essay & Live Microsecond Browser Proofs:** https://cloverframework.com/clover/
 - **Hugging Face Model Collection (`40 KB – 8.95 MB`):** https://huggingface.co/collections/Santhoshsathish94/clover-unobstructed-learning-6b201c1ecc3270efbf0a8720
-- **GitHub Code & Proof Ledgers:** https://github.com/santhoshsathish94/clover-framework/tree/main/research/unobstructed-learning
+- **GitHub Code & Proof Ledgers:** https://github.com/cloverone/clover-framework/tree/main/research/unobstructed-learning
 
 *Look before you name. Work is the best teacher.*

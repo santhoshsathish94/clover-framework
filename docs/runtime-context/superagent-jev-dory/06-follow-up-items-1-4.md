@@ -160,7 +160,7 @@ Repository suites: `test_tool_tasks` 18/18 and `test_caution_only` 16/16 pass. T
 
 ## 10. Release 5.0.2 (2026-11-10)
 
-- **Published:** [GitHub release v5.0.2](https://github.com/santhoshsathish94/clover-framework/releases/tag/v5.0.2) (Latest), with the same 12 assets as v5.0.1, and the site.
+- **Published:** [GitHub release v5.0.2](https://github.com/cloverone/clover-framework/releases/tag/v5.0.2) (Latest), with the same 12 assets as v5.0.1, and the site.
 - **Windows:** Setup `62c1dde2…` (9,349,592 bytes, Authenticode Valid, `843BC847…`). Its payload equals the Studio source: 12 key files compared, and no source `.py` is missing. MSIX and `.msixupload` identity is `5.0.2.0`. This Setup is a rebuild of the tested sources (no code change since the device runs), so it was installed again on the laptop.
 - **Android:** APK `5026958a…` (versionCode 16, v2+v3 signed with the release certificate), the same file tested on the S23. The AAB is `7cf3d1a0…`, and its bundled Python equals k3's Android tree.
 - **Checks after publishing:**

@@ -29,7 +29,7 @@
 - **Contact Details**:
   - Website: `https://cloverframework.com/`
   - Privacy Policy URL: `https://cloverframework.com/privacy/`
-  - Support URL: `https://github.com/santhoshsathish94/clover-framework/issues`
+  - Support URL: `https://github.com/cloverone/clover-framework/issues`
 - **Visual Assets (`screenshots/`)**:
   - App Icon (`512x512` 32-bit PNG): `screenshots/app-icon-512x512.png`
   - Feature Graphic (`1024x500` PNG): `screenshots/feature-graphic-1024x500.png`
